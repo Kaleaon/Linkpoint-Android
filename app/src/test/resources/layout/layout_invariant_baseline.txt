@@ -257,6 +257,7 @@ settings|compact_phone_360dp_shell_chrome_lcars_compact|text_visual_overflow|tex
 teleport|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='topbar_master_mute_button' <-> text='Ahern · 128,128'
 teleport|compact_phone_360dp_shell_chrome_font_scale_2.0x|sibling_overlap|tag='topbar_master_mute_button' <-> text='Teleport'
 teleport|compact_phone_360dp_shell_chrome_lcars_compact|text_visual_overflow|text='LCARS-47'
+teleport|flip_phone_sc3218_320dp|text_mid_word_wrap|text='Show Favorites bar'
 teleport|foldable_book_600dp|collapsed_node|text='Show Favorites bar'
 teleport|foldable_book_600dp|min_touch_target|tag='places_favorites_bar_switch'
 teleport|font_scale_2.0x_360dp|collapsed_node|text='Show Favorites bar'

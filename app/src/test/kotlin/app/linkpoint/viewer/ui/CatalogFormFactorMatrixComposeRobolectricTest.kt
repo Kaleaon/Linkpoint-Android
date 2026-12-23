@@ -930,6 +930,96 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun syntheticMidWordWrapIsDetectedWhileCleanWrapHyphensAndTechnicalTokensPass() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_mid_word_wrap",
+            displayName = "Synthetic Mid-Word Wrap",
+            tier = "tooling",
+            composableName = "SyntheticMidWordWrap",
+            primaryRootTag = "synthetic_mid_word_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_mid_word_root"),
+                ) {
+                    Text(
+                        text = "Places",
+                        modifier = Modifier
+                            .width(36.dp)
+                            .testTag("broken_mid_word_label"),
+                    )
+                    Text(
+                        text = "ACCOUNT SETUP",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("clean_word_wrap_label"),
+                    )
+                    Text(
+                        text = "Alpha-beta",
+                        modifier = Modifier
+                            .width(52.dp)
+                            .testTag("hyphen_wrap_label"),
+                    )
+                    Text(
+                        text = "https://example.invalid/very/long/path/segment",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("exempt_url_label"),
+                    )
+                    Text(
+                        text = "22222222-3333-4444-5555-666666666666",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("exempt_uuid_label"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_mid_word_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            checkMidWordWrap = true,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected mid-word wrap violation on broken_mid_word_label; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP &&
+                    it.nodeDescriptor.contains("broken_mid_word_label")
+            },
+        )
+        for (exemptTag in listOf("clean_word_wrap_label", "hyphen_wrap_label", "exempt_url_label", "exempt_uuid_label")) {
+            assertFalse(
+                "Did not expect mid-word wrap violation on $exemptTag; got:\n" +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.any {
+                    it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP &&
+                        it.nodeDescriptor.contains(exemptTag)
+                },
+            )
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun matrixScreenHostComposesShellChromeAroundSplitHostWhenBothEnabled() {
         val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {

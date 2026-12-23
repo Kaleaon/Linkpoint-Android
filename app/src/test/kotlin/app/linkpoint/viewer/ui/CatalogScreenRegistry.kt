@@ -109,6 +109,7 @@ data class FormFactorMatrixConfig(
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val palette: PaletteDef = Palettes.ALL.first(),
+    val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
 )
 
 /**
