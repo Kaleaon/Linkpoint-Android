@@ -2432,6 +2432,10 @@ class AttachmentStateReconcilerTest {
                     // 3) Explicit empty AttachmentBlock (attachCount == 0) must finalize the transition early as before.
                     sim2.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 4, attachments = emptyList()))
                     val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "explicit empty AttachmentBlock finalizes transition") { !it }
+                    val _ = session.wornAttachmentIds.awaitState(what = "explicit empty AttachmentBlock prunes unconfirmed collar") { collarItemId !in it }
+                    val _ = session.rlvaRestrictions.awaitState(what = "explicit empty AttachmentBlock releases unconfirmed collar RLVa lock") {
+                        !session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId))
+                    }
                     assertTrue(session.scene.avatarAppearance(agentId)?.attachments.orEmpty().isEmpty())
                     assertFalse("Explicit empty AttachmentBlock must prune unconfirmed collar", collarItemId in session.wornAttachmentIds.value)
                     assertFalse("Explicit empty AttachmentBlock must release unconfirmed collar RLVa lock", session.rlva.isAnyObjectDetachLocked(setOf(collarObjFullId)))
