@@ -1,60 +1,84 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
-import android.opengl.GLES11Ext
-import android.opengl.GLES30
+import android.os.Handler
 import android.util.Log
 import app.linkpoint.core.scene.Vec3
 import com.google.android.filament.Box
+import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.RenderTarget
 import com.google.android.filament.RenderableManager
+import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
+import com.google.android.filament.Stream
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.VertexBuffer
+import com.google.android.filament.View
+import com.google.android.filament.Viewport
+import com.google.android.filament.android.StreamHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Lazily initialized Filament scene layer for ARCore 6DoF passthrough:
- * - Fullscreen external camera texture quad (`ar_camera_bg.filamat`) rendered behind 3D geometry.
- * - Transparent shadow-catcher ground plane (`ar_shadow_catcher.filamat`) beneath the anchored
- *   avatar so Filament directional light casts soft contact shadows onto the real floor/table.
- * - Subtle cyan surface placement ring (`flat.filamat`) rendered on the ground plane around the
- *   avatar's feet matching the approved mixed-reality viewfinder design.
+ * Lazily initialized Filament dual-view scene layer for ARCore 6DoF passthrough:
+ * - Offscreen EGL14 camera bridge ([ArCoreEglCameraBridge]) that blits ARCore's OES camera texture
+ *   into a GPU `HardwareBuffer` imported into Filament via a [Stream] (`StreamHelper.setAcquiredImage`),
+ *   working identically on both Vulkan and OpenGL ES backends without CPU readback.
+ * - Dedicated un-post-processed opaque background [View] + [Scene] rendering the fullscreen camera
+ *   quad (`ar_camera_bg.filamat`) first onto the swapchain so camera brightness and ISP color stay
+ *   unaffected by Phototools EV, adaptive exposure, tone mapping, or color grading.
+ * - Transparent shadow-catcher ground plane (`ar_shadow_catcher.filamat`) and cyan surface
+ *   placement ring (`flat.filamat`) attached to the main 3D HDR [scene] beneath the anchored avatar.
  *
- * All GPU resources are allocated only when ARCore passthrough activates and cleanly released when
- * ARCore deactivates or the renderer is destroyed.
+ * All GPU resources, the Filament [Stream], `ImageReader`, and offscreen EGL14 context are
+ * allocated only when ARCore activates and cleanly released when ARCore pauses or destroys.
  */
 internal class ArCoreFilamentSceneLayer(
     private val context: Context,
     private val engine: Engine,
     private val scene: Scene,
     private val flatMaterialProvider: () -> Material?,
-    private val sharedEglContext: FilamentSharedEglContext? = null,
 ) {
     private var initialized = false
     private var attachedToScene = false
     private var activeShadowOpacity = DEFAULT_SHADOW_OPACITY
 
-    /** True when ARCore camera quad, shadow catcher, and placement ring are attached to [scene]. */
+    /** True when ARCore background view, shadow catcher, and placement ring are active. */
     val isVisible: Boolean
         get() = attachedToScene
+
+    private var eglCameraBridge: ArCoreEglCameraBridge? = null
+    private var cameraStream: Stream? = null
+    private var cameraStreamWidth: Int = 0
+    private var cameraStreamHeight: Int = 0
+    private var hasSubmittedCameraFrame: Boolean = false
+    private val inFlightCameraFrames: MutableSet<AcquiredCameraFrame> =
+        Collections.newSetFromMap(ConcurrentHashMap())
+
+    private var cameraBgScene: Scene? = null
+    private var cameraBgView: View? = null
+    private var cameraBgCameraEntity: Int = 0
+    private var cameraBgCamera: Camera? = null
+    private var lastBgViewportWidth: Int = 0
+    private var lastBgViewportHeight: Int = 0
 
     private var cameraBgMaterial: Material? = null
     private var cameraBgInstance: MaterialInstance? = null
     private var cameraBgVertexBuffer: VertexBuffer? = null
     private var cameraBgIndexBuffer: IndexBuffer? = null
     private var cameraBgEntity: Int = 0
-    private var cameraExternalTextureId: Int = 0
     private var cameraFilamentTexture: Texture? = null
 
     private var shadowCatcherMaterial: Material? = null
@@ -81,65 +105,49 @@ internal class ArCoreFilamentSceneLayer(
     private var hasUploadedUvs = false
     private val transformBuf = FloatArray(16)
 
-    /** OpenGL external OES texture ID bound to Filament's [Stream] and passed to ARCore `Session.setCameraTextureName`. */
+    /** OpenGL external OES texture ID owned by [ArCoreEglCameraBridge] and passed to ARCore `Session.setCameraTextureName`. */
     val cameraTextureId: Int
-        get() = cameraExternalTextureId
+        get() = eglCameraBridge?.cameraTextureId ?: 0
 
-    /** Lazily compile/load ARCore Filament materials and create GPU buffers. Returns true when ready. */
+    /**
+     * Execute [block] with the bridge's offscreen 1x1 pbuffer EGL14 context current, restoring
+     * the previous EGL context in `finally` so Filament's driver thread never contends.
+     */
+    fun <T> withArCoreGlContext(block: () -> T): T? = eglCameraBridge?.withPbufferContext(block)
+
+    /** Lazily compile/load ARCore Filament materials, EGL14 bridge, Stream, and background View. Returns true when ready. */
     fun ensureInitialized(): Boolean {
         if (initialized) return true
-        val sharedEgl = sharedEglContext ?: return false
         return runCatching {
-            val bgMat = loadPrecompiledMaterial("materials/ar_camera_bg.filamat") ?: return false
-            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat") ?: return false
+            val bridge = ArCoreEglCameraBridge.createOrNull() ?: return false
+            eglCameraBridge = bridge
+
+            val bgMat = loadPrecompiledMaterial("materials/ar_camera_bg.filamat")
+            val shadowMat = loadPrecompiledMaterial("materials/ar_shadow_catcher.filamat")
+            if (bgMat == null || shadowMat == null) {
+                bgMat?.let { engine.destroyMaterial(it) }
+                shadowMat?.let { engine.destroyMaterial(it) }
+                destroy()
+                return false
+            }
 
             cameraBgMaterial = bgMat
             shadowCatcherMaterial = shadowMat
 
-            // Allocate an OES external texture ID on the Filament-shared EGL context and bind it to Filament.
+            val stream = Stream.Builder()
+                .width(DEFAULT_STREAM_WIDTH)
+                .height(DEFAULT_STREAM_HEIGHT)
+                .build(engine)
+            cameraStream = stream
+            cameraStreamWidth = DEFAULT_STREAM_WIDTH
+            cameraStreamHeight = DEFAULT_STREAM_HEIGHT
+
             val filamentTex = Texture.Builder()
                 .sampler(Texture.Sampler.SAMPLER_EXTERNAL)
                 .format(Texture.InternalFormat.RGB8)
                 .build(engine)
+            filamentTex.setExternalStream(engine, stream)
             cameraFilamentTexture = filamentTex
-
-            val oesId = sharedEgl.withCurrentContext {
-                val texIds = IntArray(1)
-                GLES30.glGenTextures(1, texIds, 0)
-                val generatedId = texIds[0]
-                if (generatedId != 0) {
-                    GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, generatedId)
-                    GLES30.glTexParameteri(
-                        GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                        GLES30.GL_TEXTURE_MIN_FILTER,
-                        GLES30.GL_LINEAR,
-                    )
-                    GLES30.glTexParameteri(
-                        GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                        GLES30.GL_TEXTURE_MAG_FILTER,
-                        GLES30.GL_LINEAR,
-                    )
-                    GLES30.glTexParameteri(
-                        GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                        GLES30.GL_TEXTURE_WRAP_S,
-                        GLES30.GL_CLAMP_TO_EDGE,
-                    )
-                    GLES30.glTexParameteri(
-                        GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                        GLES30.GL_TEXTURE_WRAP_T,
-                        GLES30.GL_CLAMP_TO_EDGE,
-                    )
-                    GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
-                    filamentTex.setExternalImage(engine, generatedId.toLong())
-                }
-                generatedId
-            } ?: 0
-
-            if (oesId == 0) {
-                destroy()
-                return false
-            }
-            cameraExternalTextureId = oesId
 
             val bgInst = bgMat.createInstance()
             val sampler = TextureSampler(
@@ -151,6 +159,7 @@ internal class ArCoreFilamentSceneLayer(
             cameraBgInstance = bgInst
 
             buildCameraBackgroundQuad(bgInst)
+            buildCameraBackgroundView()
             buildShadowCatcherPlane(shadowMat)
             flatMaterialProvider()?.let { flatMat ->
                 buildPlacementReticleRing(flatMat)
@@ -165,17 +174,92 @@ internal class ArCoreFilamentSceneLayer(
         }
     }
 
-    /** Attach or detach the ARCore background quad, shadow catcher, and placement ring from the Filament scene. */
+    /**
+     * Blit the latest ARCore OES camera frame into the 3-buffer `ImageReader` and submit its
+     * `HardwareBuffer` into Filament's [Stream] via `StreamHelper.setAcquiredImage`.
+     * Each `Image` and `HardwareBuffer` is released inside Filament's release callback.
+     */
+    fun acquireAndSubmitCameraFrame(
+        width: Int,
+        height: Int,
+        releaseHandler: Handler,
+    ): Boolean {
+        if (!initialized) return false
+        val bridge = eglCameraBridge ?: return false
+        val stream = cameraStream ?: return false
+        val frame = bridge.blitAndAcquireFrame(width, height) ?: return false
+        if (frame.width != cameraStreamWidth || frame.height != cameraStreamHeight) {
+            stream.setDimensions(frame.width, frame.height)
+            cameraStreamWidth = frame.width
+            cameraStreamHeight = frame.height
+        }
+        val _ = inFlightCameraFrames.add(frame)
+        return try {
+            StreamHelper.setAcquiredImage(
+                stream,
+                frame.hardwareBuffer,
+                releaseHandler,
+                Runnable {
+                    val _ = inFlightCameraFrames.remove(frame)
+                    frame.release()
+                },
+            )
+            hasSubmittedCameraFrame = true
+            true
+        } catch (err: Throwable) {
+            val _ = inFlightCameraFrames.remove(frame)
+            frame.release()
+            Log.w(TAG, "Failed to submit acquired HardwareBuffer to Filament Stream", err)
+            false
+        }
+    }
+
+    /**
+     * Render Pass 1 of dual-view ARCore passthrough: the fullscreen un-post-processed opaque
+     * camera background [View]. Must be called inside `renderer.beginFrame` / `renderer.endFrame`
+     * before rendering the main 3D HDR [View] (`BlendMode.TRANSLUCENT`, `clear = false`).
+     */
+    fun renderCameraBackground(
+        renderer: Renderer,
+        width: Int,
+        height: Int,
+        target: RenderTarget? = null,
+    ) {
+        if (!initialized || !attachedToScene || !hasSubmittedCameraFrame) return
+        if (width <= 0 || height <= 0) return
+        val bgView = cameraBgView ?: return
+        if (target != null) {
+            bgView.renderTarget = target
+            bgView.viewport = Viewport(0, 0, width, height)
+            try {
+                renderer.render(bgView)
+            } finally {
+                bgView.renderTarget = null
+                if (lastBgViewportWidth > 0 && lastBgViewportHeight > 0) {
+                    bgView.viewport = Viewport(0, 0, lastBgViewportWidth, lastBgViewportHeight)
+                }
+            }
+            return
+        }
+        if (width != lastBgViewportWidth || height != lastBgViewportHeight) {
+            bgView.viewport = Viewport(0, 0, width, height)
+            lastBgViewportWidth = width
+            lastBgViewportHeight = height
+        }
+        renderer.render(bgView)
+    }
+
+    /** Attach or detach the ARCore background quad, shadow catcher, and placement ring from their scenes. */
     fun setVisible(visible: Boolean) {
         if (visible && !initialized && !ensureInitialized()) return
         if (visible == attachedToScene) return
         if (visible) {
-            if (cameraBgEntity != 0) scene.addEntity(cameraBgEntity)
+            if (cameraBgEntity != 0) cameraBgScene?.addEntity(cameraBgEntity)
             if (shadowCatcherEntity != 0) scene.addEntity(shadowCatcherEntity)
             if (reticleEntity != 0) scene.addEntity(reticleEntity)
             attachedToScene = true
         } else {
-            if (cameraBgEntity != 0) scene.remove(cameraBgEntity)
+            if (cameraBgEntity != 0) cameraBgScene?.remove(cameraBgEntity)
             if (shadowCatcherEntity != 0) scene.remove(shadowCatcherEntity)
             if (reticleEntity != 0) scene.remove(reticleEntity)
             attachedToScene = false
@@ -288,9 +372,22 @@ internal class ArCoreFilamentSceneLayer(
         }
     }
 
-    /** Destroy all Filament entities, buffers, materials, and external GL texture cleanly. */
+    /** Destroy all Filament views, scenes, entities, buffers, materials, Stream, ImageReader, and EGL14 bridge cleanly. */
     fun destroy() {
         setVisible(false)
+        cameraBgView?.let { engine.destroyView(it) }
+        cameraBgView = null
+        cameraBgScene?.let { engine.destroyScene(it) }
+        cameraBgScene = null
+        if (cameraBgCameraEntity != 0) {
+            engine.destroyCameraComponent(cameraBgCameraEntity)
+            EntityManager.get().destroy(cameraBgCameraEntity)
+            cameraBgCameraEntity = 0
+        }
+        cameraBgCamera = null
+        lastBgViewportWidth = 0
+        lastBgViewportHeight = 0
+
         if (cameraBgEntity != 0) {
             engine.destroyEntity(cameraBgEntity)
             EntityManager.get().destroy(cameraBgEntity)
@@ -334,19 +431,49 @@ internal class ArCoreFilamentSceneLayer(
         cameraFilamentTexture?.let { engine.destroyTexture(it) }
         cameraFilamentTexture = null
 
-        if (cameraExternalTextureId != 0) {
-            val texToDelete = cameraExternalTextureId
-            cameraExternalTextureId = 0
-            try {
-                sharedEglContext?.withCurrentContext {
-                    GLES30.glDeleteTextures(1, intArrayOf(texToDelete), 0)
-                }
-            } catch (_: Throwable) {
-                // GL context may already be torn down on destroy.
-            }
+        cameraStream?.let { stream ->
+            engine.destroyStream(stream)
+            val _ = runCatching { engine.flushAndWait(STREAM_TEARDOWN_FLUSH_TIMEOUT_NS) }
         }
+        cameraStream = null
+        cameraStreamWidth = 0
+        cameraStreamHeight = 0
+        hasSubmittedCameraFrame = false
+
+        val remainingFrames = inFlightCameraFrames.toList()
+        inFlightCameraFrames.clear()
+        for (frame in remainingFrames) {
+            frame.release()
+        }
+
+        eglCameraBridge?.destroy()
+        eglCameraBridge = null
+
         hasUploadedUvs = false
         initialized = false
+    }
+
+    private fun buildCameraBackgroundView() {
+        val bgScene = engine.createScene()
+        val bgCamEntity = EntityManager.get().create()
+        val bgCam = engine.createCamera(bgCamEntity)
+        val bgView = engine.createView().apply {
+            scene = bgScene
+            camera = bgCam
+            isPostProcessingEnabled = false
+            blendMode = View.BlendMode.OPAQUE
+            isShadowingEnabled = false
+            isScreenSpaceRefractionEnabled = false
+            antiAliasing = View.AntiAliasing.NONE
+            dithering = View.Dithering.NONE
+            dynamicResolutionOptions = View.DynamicResolutionOptions().apply {
+                enabled = false
+            }
+        }
+        cameraBgScene = bgScene
+        cameraBgCameraEntity = bgCamEntity
+        cameraBgCamera = bgCam
+        cameraBgView = bgView
     }
 
     private fun loadPrecompiledMaterial(assetPath: String): Material? {
@@ -577,6 +704,9 @@ internal class ArCoreFilamentSceneLayer(
 
     companion object {
         private const val TAG = "ArCoreFilamentLayer"
+        private const val DEFAULT_STREAM_WIDTH = 1280
+        private const val DEFAULT_STREAM_HEIGHT = 720
+        private const val STREAM_TEARDOWN_FLUSH_TIMEOUT_NS = 250_000_000L
         private const val DEFAULT_SHADOW_OPACITY = 0.58f
         private const val UNANCHORED_SHADOW_OPACITY = 0.35f
         private const val SHADOW_PLANE_BASE_SIZE_METERS = 4.5f

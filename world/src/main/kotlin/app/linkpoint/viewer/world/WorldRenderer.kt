@@ -1486,33 +1486,18 @@ class WorldRenderer(
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
-    private var sharedArCoreEglContext: FilamentSharedEglContext? = null
-
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
             val isSoftwareGles = api == FilamentBackendApi.OPENGL_ES &&
                 !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
-            val createdSharedEgl = if (api == FilamentBackendApi.OPENGL_ES && !isSoftwareGles) {
-                FilamentSharedEglContext.createOrNull()
-            } else {
-                null
-            }
-            try {
-                FilamentEngineConfigFactory.createEngine(
-                    api = api,
-                    deviceTier = deviceTier,
-                    memoryBudgetProfile = memoryBudgetProfile,
-                    workload = FilamentEngineWorkload.WORLD,
-                    isSoftwareOpenGlEs = isSoftwareGles,
-                    sharedEglContext = createdSharedEgl?.eglContext,
-                ).also {
-                    sharedArCoreEglContext = createdSharedEgl
-                }
-            } catch (t: Throwable) {
-                createdSharedEgl?.destroy()
-                throw t
-            }
+            FilamentEngineConfigFactory.createEngine(
+                api = api,
+                deviceTier = deviceTier,
+                memoryBudgetProfile = memoryBudgetProfile,
+                workload = FilamentEngineWorkload.WORLD,
+                isSoftwareOpenGlEs = isSoftwareGles,
+            )
         },
         onVulkanInitFailed = { t ->
             android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
@@ -2069,6 +2054,7 @@ class WorldRenderer(
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
     private var appliedTransparentPassthrough: Boolean = false
+    private var appliedArCoreBackdrop: Boolean = false
     private var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
     private var studioLightEntity: Int? = null
     private val _studioLightThermalCapActive = MutableStateFlow(false)
@@ -3584,6 +3570,7 @@ class WorldRenderer(
                 renderTarget = builtTarget
                 viewport = Viewport(0, 0, capW, capH)
                 isPostProcessingEnabled = false
+                blendMode = if (arCoreSessionActive) View.BlendMode.TRANSLUCENT else View.BlendMode.OPAQUE
                 isShadowingEnabled = view.isShadowingEnabled
                 shadowType = view.shadowType
                 fogOptions = view.fogOptions
@@ -3602,6 +3589,9 @@ class WorldRenderer(
             val gpuResources = HdrCaptureGpuResources(builtColor, builtDepth, builtTarget, builtView)
             resources = gpuResources
 
+            if (arCoreSessionActive) {
+                arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+            }
             renderer.render(builtView)
 
             val byteCount = capW * capH * 8
@@ -4182,13 +4172,12 @@ class WorldRenderer(
         get() = postProcessingSupported
 
     /**
-     * ARCore 6DoF in-Filament passthrough requires hardware OpenGL ES with a shared EGL context
-     * for external OES camera textures; Vulkan and software OpenGL ES fall back to 2D CameraX.
+     * ARCore 6DoF in-Filament passthrough bridges ARCore's OES camera texture through an offscreen
+     * EGL14 context and `HardwareBuffer` into a Filament `Stream`, supporting both hardware Vulkan
+     * and hardware OpenGL ES backends (software OpenGL ES falls back to 2D CameraX).
      */
     private val arCorePassthroughSupported: Boolean
-        get() = activeFilamentApi == FilamentBackendApi.OPENGL_ES &&
-            postProcessingSupported &&
-            sharedArCoreEglContext != null
+        get() = postProcessingSupported
 
     override val supportsArCorePassthrough: Boolean
         get() = arCorePassthroughSupported
@@ -4417,6 +4406,11 @@ class WorldRenderer(
                                 layer.restoreDisplayAspectUvs()
                                 videoUvsApplied = false
                             }
+                        }
+                    },
+                    onRenderBackgroundPass = activeArLayer?.let { layer ->
+                        { passRenderer, passWidth, passHeight ->
+                            layer.renderCameraBackground(passRenderer, passWidth, passHeight)
                         }
                     },
                 )
@@ -5053,6 +5047,9 @@ class WorldRenderer(
                     sceneDepthTexture = sceneDepthPass.depthTexture,
                 )
                 bindParticleSceneDepthMap(nextParticleDepth)
+                if (arCoreSessionActive) {
+                    arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
+                }
                 lookCompareDelegate.renderMainMonoViewWithOptionalSplitWipe(
                     renderer = renderer,
                     view = view,
@@ -5310,12 +5307,8 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
-        if (arCoreSessionActive || arCoreSceneLayer?.isVisible == true || arCoreCustomProjection != null) {
-            arCoreSession?.pause()
-            arCoreSceneLayer?.setVisible(false)
-            arCoreSessionActive = false
-            arCoreCustomProjection = null
-            lastAppliedFov = -1.0
+        if (arCoreSessionActive || arCoreSceneLayer != null || arCoreCustomProjection != null) {
+            deactivateArCoreSession()
         }
         started = false
         lastFrame = 0L
@@ -13360,13 +13353,16 @@ class WorldRenderer(
         val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
         val backdropVisualsChanged =
-            appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
+            appliedStudioBackdrop != mode ||
+                appliedTransparentPassthrough != transparentActive ||
+                appliedArCoreBackdrop != arCoreBackdropActive
         if (!backdropVisualsChanged && !swapChainFlagsChanged && !swapChainCoordinator.hasPendingWindowCreate) {
             return
         }
         if (backdropVisualsChanged) {
             appliedStudioBackdrop = mode
             appliedTransparentPassthrough = transparentActive
+            appliedArCoreBackdrop = arCoreBackdropActive
 
             if (transparentActive) {
                 val prev = studioSkybox
@@ -13384,10 +13380,14 @@ class WorldRenderer(
                 studioSkybox = null
                 scene.skybox = null
                 if (prev != null) engine.destroySkybox(prev)
-                view.blendMode = View.BlendMode.OPAQUE
+                // Dual-view ARCore HDR passthrough: Pass 1 renders the opaque un-post-processed
+                // camera background View; Pass 2 composites this HDR post-processed View with
+                // TRANSLUCENT blendMode and clear = false so 3D geometry and shadow catchers
+                // alpha-composite over un-shifted camera pixels.
+                view.blendMode = View.BlendMode.TRANSLUCENT
                 renderer.clearOptions = Renderer.ClearOptions().apply {
-                    clear = true
-                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
+                    clear = false
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
                     discard = true
                 }
             } else {
@@ -13461,32 +13461,32 @@ class WorldRenderer(
             return
         }
 
-        val sharedEgl = sharedArCoreEglContext
-        if (sharedEgl == null) {
-            deactivateArCoreSession()
-            arCorePassthroughRequested = false
-            onArCoreSessionError?.invoke("Shared OpenGL ES context unavailable for ARCore")
-            return
-        }
-
         val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
             context = context,
             engine = engine,
             scene = scene,
             flatMaterialProvider = { materials.flat },
-            sharedEglContext = sharedEgl,
         ).also { arCoreSceneLayer = it }
 
         if (!layer.ensureInitialized()) {
             deactivateArCoreSession()
             arCorePassthroughRequested = false
-            onArCoreSessionError?.invoke("ARCore Filament materials or shared GL context unavailable")
+            onArCoreSessionError?.invoke("ARCore Filament materials or offscreen EGL14 bridge unavailable")
             return
         }
 
         val session = arCoreSession ?: ArCorePassthroughSession(context).also { arCoreSession = it }
         if (!arCoreSessionActive) {
-            val err = session.resume(layer.cameraTextureId)
+            var resumeError: String? = null
+            val ranResume = layer.withArCoreGlContext {
+                resumeError = session.resume(layer.cameraTextureId)
+                true
+            } ?: false
+            val err = if (!ranResume) {
+                "Offscreen EGL14 context unavailable for ARCore resume"
+            } else {
+                resumeError
+            }
             if (err != null) {
                 deactivateArCoreSession()
                 arCorePassthroughRequested = false
@@ -13515,14 +13515,14 @@ class WorldRenderer(
             val _ = session.hitTestAndAnchor(tapX, tapY)
         }
 
-        val updateResult = sharedEgl.withCurrentContext {
+        val updateResult = layer.withArCoreGlContext {
             session.updateFrame(
                 near = CAMERA_NEAR,
                 far = CAMERA_FAR,
                 dtSeconds = dt,
                 extractLightEstimate = arCoreLiveLightMatchRequested,
             )
-        } ?: ArCoreFrameUpdateResult.Failed("Shared OpenGL ES context unavailable during ARCore update")
+        } ?: ArCoreFrameUpdateResult.Failed("Offscreen EGL14 context unavailable during ARCore update")
 
         val snapshot = when (updateResult) {
             ArCoreFrameUpdateResult.NotReady -> return
@@ -13536,6 +13536,14 @@ class WorldRenderer(
 
             is ArCoreFrameUpdateResult.Frame -> updateResult.snapshot
         }
+
+        val camFrameW = if (snapshot.cameraTextureWidth > 0) snapshot.cameraTextureWidth else viewportWidth.coerceAtLeast(1280)
+        val camFrameH = if (snapshot.cameraTextureHeight > 0) snapshot.cameraTextureHeight else viewportHeight.coerceAtLeast(720)
+        val _ = layer.acquireAndSubmitCameraFrame(
+            width = camFrameW,
+            height = camFrameH,
+            releaseHandler = mainHandler,
+        )
 
         if (snapshot.trackingStatus != lastReportedArCoreTracking) {
             lastReportedArCoreTracking = snapshot.trackingStatus
@@ -13568,7 +13576,7 @@ class WorldRenderer(
         if (arCoreLiveLightMatchRequested) {
             val estimate = snapshot.lightEstimate
             if (estimate != null) {
-                applyArCoreHdrLightEstimate(estimate)
+                applyArCoreHdrLightEstimate(estimate, dt)
             }
         } else if (arCoreLightingOverrideActive) {
             session.resetLightSmoother()
@@ -13580,7 +13588,8 @@ class WorldRenderer(
         arCoreSession?.pause()
         arCoreSession?.close()
         arCoreSession = null
-        arCoreSceneLayer?.setVisible(false)
+        arCoreSceneLayer?.destroy()
+        arCoreSceneLayer = null
         arCoreSessionActive = false
         arCoreCustomProjection = null
         lastAppliedFov = -1.0
@@ -13593,7 +13602,10 @@ class WorldRenderer(
         }
     }
 
-    private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
+    private fun applyArCoreHdrLightEstimate(
+        estimate: ArCoreHdrLightEstimate,
+        dtSeconds: Float,
+    ) {
         val sunInst = lm.getInstance(sunEntity)
         if (sunInst != 0) {
             lm.setDirection(sunInst, estimate.directionX, estimate.directionY, estimate.directionZ)
@@ -13605,13 +13617,16 @@ class WorldRenderer(
             }
             appliedSunIntensity = estimate.intensityLux
         }
-        val _ = ibl.updateReflections(
-            engine = engine,
-            scene = scene,
-            reflections = activeLocalProbeTexture ?: reflections.reflections,
-            shOverride = estimate.shCoefficients,
-            transitionSeconds = 0f,
-        )
+        if (ibl.updateThrottledShOverride(
+                engine = engine,
+                scene = scene,
+                reflections = activeLocalProbeTexture ?: reflections.reflections,
+                shOverride = estimate.shCoefficients,
+                dtSeconds = dtSeconds,
+            )
+        ) {
+            stats = stats.copy(iblRebuilds = ibl.rebuilds)
+        }
         arCoreLightingOverrideActive = true
     }
 
@@ -15653,8 +15668,6 @@ class WorldRenderer(
                 engine.destroyCameraComponent(cameraEntity)
                 EntityManager.get().destroy(cameraEntity)
                 engine.destroy()
-                sharedArCoreEglContext?.destroy()
-                sharedArCoreEglContext = null
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true

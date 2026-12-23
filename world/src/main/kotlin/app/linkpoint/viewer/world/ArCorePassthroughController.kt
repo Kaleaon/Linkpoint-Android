@@ -75,6 +75,8 @@ internal data class ArCoreFrameSnapshot(
     val lightEstimate: ArCoreHdrLightEstimate?,
     val anchorYawOffsetRad: Float,
     val avatarScale: Float,
+    val cameraTextureWidth: Int = 0,
+    val cameraTextureHeight: Int = 0,
 )
 
 /** Typed result from [ArCorePassthroughSession.updateFrame]. */
@@ -362,6 +364,10 @@ internal class ArCorePassthroughSession(
                 null
             }
 
+            val texDims = runCatching { arCamera.textureIntrinsics.imageDimensions }.getOrNull()
+            val camTexW = texDims?.getOrNull(0) ?: 0
+            val camTexH = texDims?.getOrNull(1) ?: 0
+
             ArCoreFrameSnapshot(
                 cameraPoseMatrixAr = cameraMatrixAr.copyOf(),
                 projectionMatrixAr = projectionMatrixAr.copyOf(),
@@ -373,6 +379,8 @@ internal class ArCorePassthroughSession(
                 lightEstimate = hdrEstimate,
                 anchorYawOffsetRad = anchorYawOffsetRad,
                 avatarScale = avatarScale,
+                cameraTextureWidth = camTexW,
+                cameraTextureHeight = camTexH,
             )
         }
     }
