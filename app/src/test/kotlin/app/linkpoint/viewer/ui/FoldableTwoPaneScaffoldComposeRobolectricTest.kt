@@ -37,6 +37,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -869,5 +870,174 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         for (token in secondaryTokens) {
             assertSame(initialSecondaryToken, token)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTwoPaneScaffold_providesCompactHeightLayoutClassInTabletopPanesAndRestoresOnCollapse() {
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var showSecondary by mutableStateOf(true)
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        showSecondary = showSecondary,
+                        trailingTabletopBar = if (showSecondary) null else ({ Box(Modifier.testTag("stub_toggle_bar")) }),
+                        primaryContent = { paneModifier ->
+                            observedPrimaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("scoped_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            observedSecondaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("scoped_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedPrimary = requireNotNull(observedPrimaryClass)
+        val expandedSecondary = requireNotNull(observedSecondaryClass)
+        assertTrue("Expected primary tabletop pane to report isCompactHeight", expandedPrimary.isCompactHeight)
+        assertTrue("Expected secondary tabletop pane to report isCompactHeight", expandedSecondary.isCompactHeight)
+        assertEquals(390f, expandedPrimary.heightDp, 1f)
+        assertEquals(390f, expandedSecondary.heightDp, 1f)
+        assertFalse(expandedPrimary.supportsTwoPaneForContainer(600.dp))
+        assertFalse(expandedSecondary.supportsTwoPaneForContainer(600.dp))
+
+        // Collapsing secondary restores full structural window height in primary pane.
+        composeRule.runOnIdle { showSecondary = false }
+        composeRule.waitForIdle()
+        val collapsedPrimary = requireNotNull(observedPrimaryClass)
+        assertFalse("Expected collapsed tabletop primary pane to restore non-compact height", collapsedPrimary.isCompactHeight)
+        assertEquals(800f, collapsedPrimary.heightDp, 1f)
+        assertTrue(collapsedPrimary.supportsTwoPaneForContainer(600.dp))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun foldableTwoPaneScaffold_preservesNonCompactHeightOnFlatTabletEvenWhenContainerHeightShrinks() {
+        var containerHeightPx by mutableStateOf(768f)
+        var observedPrimaryClass: WindowLayoutClass? = null
+        var observedSecondaryClass: WindowLayoutClass? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides WindowPostureState.FLAT,
+                LocalWindowLayoutClass provides classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = containerHeightPx,
+                        primaryContent = { paneModifier ->
+                            observedPrimaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("flat_primary"))
+                        },
+                        secondaryContent = { paneModifier ->
+                            observedSecondaryClass = LocalWindowLayoutClass.current
+                            Box(paneModifier.testTag("flat_secondary"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val initialPrimary = requireNotNull(observedPrimaryClass)
+        val initialSecondary = requireNotNull(observedSecondaryClass)
+        assertFalse(initialPrimary.isCompactHeight)
+        assertFalse(initialSecondary.isCompactHeight)
+        assertTrue(initialPrimary.supportsTwoPaneForContainer(600.dp))
+
+        // Simulate IME shrinking container height below 480dp on a flat tablet.
+        composeRule.runOnIdle { containerHeightPx = 360f }
+        composeRule.waitForIdle()
+        val imePrimary = requireNotNull(observedPrimaryClass)
+        val imeSecondary = requireNotNull(observedSecondaryClass)
+        assertFalse("Flat tablet primary pane must stay non-compact when IME shrinks container", imePrimary.isCompactHeight)
+        assertFalse("Flat tablet secondary pane must stay non-compact when IME shrinks container", imeSecondary.isCompactHeight)
+        assertTrue(imePrimary.supportsTwoPaneForContainer(600.dp))
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun nonWorldSplitHost_tabletopRadarAndMapUseSingleCompactBarWithInlineCollapse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        var destination by mutableStateOf(NavDestination.MAP)
+        var sidePaneVisible by mutableStateOf(true)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowPosture provides tabletopPosture,
+                LocalWindowLayoutClass provides classifyWindowLayout(600f, 800f, tabletopPosture),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = destination,
+                        splitMode = SplitCockpitMode.TABLETOP,
+                        posture = tabletopPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 600f,
+                        containerHeightPx = 800f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("tabletop_compact_primary"))
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        // MAP secondary pane uses compact single-bar PersistentRadarMapPane without outer summary chrome.
+        val _ = composeRule.onNodeWithTag("detail_inspector_map").assertExists()
+        assertTrue(
+            "Expected no redundant non_world_detail_summary in compact TABLETOP MAP pane",
+            composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
+        )
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertTrue(toggleBounds.height.value >= 48f - 1f)
+        assertTrue(toggleBounds.width.value >= 48f - 1f)
+        assertTrue(toggleBounds.top.value >= secondaryBounds.top.value - 1f)
+        assertTrue(toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1f)
+
+        // RADAR secondary pane also uses compact single-bar chrome without outer summary.
+        destination = NavDestination.RADAR
+        pumpFrames()
+        val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertExists()
+        assertTrue(
+            "Expected no redundant non_world_detail_summary in compact TABLETOP RADAR pane",
+            composeRule.onAllNodesWithTag("non_world_detail_summary").fetchSemanticsNodes().isEmpty(),
+        )
     }
 }
