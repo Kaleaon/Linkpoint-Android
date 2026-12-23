@@ -768,6 +768,7 @@ class ScreenSubViewRegistry(
             SCREEN_PROFILE,
             SCREEN_GROUPS,
             SCREEN_NOTICES,
+            SCREEN_TELEPORT,
             SCREEN_MAP,
             SCREEN_INVENTORY,
             SCREEN_OUTFITS,

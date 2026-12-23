@@ -1599,10 +1599,13 @@ private fun BoxScope.RootModalAndStatusOverlays(
     val context = LocalContext.current
     val recentTeleportLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val teleportState by session.teleportSession.collectAsStateWithLifecycle()
+    val activeMoreSubscreen by host.activeMoreSubscreen.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
     val canSkipAndRetryLater = remember(teleportState, hopItineraryState) {
         host.hopItineraryController.canSkipAndRetryLater(teleportState)
     }
+    val suppressFloatingTeleportError =
+        currentDestination == NavDestination.MORE && activeMoreSubscreen == MoreScreen.TELEPORT.name
     TeleportModalSheet(
         session = session,
         modifier = Modifier.align(Alignment.TopCenter),
@@ -1620,6 +1623,7 @@ private fun BoxScope.RootModalAndStatusOverlays(
         onSkipAndRetryLater = {
             val _ = host.hopItineraryController.skipAndRetryLaterCurrentStop()
         },
+        suppressErrorBanner = suppressFloatingTeleportError,
     )
     RootAutoPilotChipOverlay(
         isZen = isZen,
@@ -6504,6 +6508,7 @@ internal fun resolveSubViewKey(
         "SETTINGS" -> ScreenSubViewRegistry.SCREEN_SETTINGS
         "CACHE" -> ScreenSubViewRegistry.SCREEN_CACHE
         "NOTICES" -> ScreenSubViewRegistry.SCREEN_NOTICES
+        "TELEPORT" -> ScreenSubViewRegistry.SCREEN_TELEPORT
         "PROFILE" -> ScreenSubViewRegistry.SCREEN_PROFILE
         "DIAGNOSTICS" -> ScreenSubViewRegistry.SCREEN_DIAGNOSTICS
         "OFFLINE_GRID" -> ScreenSubViewRegistry.SCREEN_OFFLINE_GRID
