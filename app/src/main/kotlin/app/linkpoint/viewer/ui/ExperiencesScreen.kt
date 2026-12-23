@@ -429,7 +429,8 @@ internal fun ExperiencesScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("experiences_list"),
-                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
+                            .withShellOverlayBottom(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         items(

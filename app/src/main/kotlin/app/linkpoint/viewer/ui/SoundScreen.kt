@@ -263,6 +263,7 @@ fun SoundScreen(host: ViewerHost) {
             listModifier = Modifier.testTag("sound_mixer_list"),
             maxWidth = 760.dp,
             state = soundListState,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "voice_sheet") {
                 VoiceControlsSheet(host = host)

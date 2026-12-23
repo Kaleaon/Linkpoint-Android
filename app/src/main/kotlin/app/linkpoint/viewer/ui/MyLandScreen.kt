@@ -208,7 +208,7 @@ internal fun MyLandScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("my_land_list"),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(16.dp).withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item(key = "my_land_tier_section") {

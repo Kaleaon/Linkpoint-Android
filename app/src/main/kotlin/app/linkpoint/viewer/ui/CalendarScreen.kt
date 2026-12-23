@@ -264,7 +264,8 @@ internal fun CalendarScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding(),
                 verticalArrangement = Arrangement.spacedBy(density.cardPadding),
             ) {
                 if (host != null && activeTabId == "watchdog") {

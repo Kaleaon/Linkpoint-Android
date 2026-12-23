@@ -921,7 +921,7 @@ internal fun SettingsScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag(if (activeSubView == "cache") "settings_cache_section" else "settings_prefs_section"),
-                contentPadding = densityTokens.screenContentPadding,
+                contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (activeSubView == "cache") {

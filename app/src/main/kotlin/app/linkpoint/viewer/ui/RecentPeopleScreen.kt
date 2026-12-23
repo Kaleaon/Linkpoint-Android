@@ -362,6 +362,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("recent_people_list"),
+                        contentPadding = PaddingValues().withShellOverlayBottom(),
                     ) {
                         items(visibleRecent, key = { it.id }) { person ->
                             val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
