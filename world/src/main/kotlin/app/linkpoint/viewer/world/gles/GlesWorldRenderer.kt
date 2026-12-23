@@ -6398,11 +6398,16 @@ class GlesWorldRenderer(
                     },
                 )
             } else {
-                val iblParamsLoc = prog.uniform("uIblParams")
-                if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
-                if (drawShadowState.shouldActivateTextureUnit(0)) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                }
+                GlesSkyIblManager.bindDisabledForProgram(
+                    program = prog,
+                    envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                    brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                    activateTextureUnit = { unit ->
+                        if (drawShadowState.shouldActivateTextureUnit(unit)) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                        }
+                    },
+                )
             }
         }
         if (!prog.usesFrameUbo || !uboReady) {

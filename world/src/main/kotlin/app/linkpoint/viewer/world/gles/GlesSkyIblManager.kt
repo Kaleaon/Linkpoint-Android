@@ -578,8 +578,10 @@ class GlesSkyIblManager(
         brdfLutUnit: Int,
         ambiance: Float,
         activateTextureUnit: (Int) -> Unit = { unit -> GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit) },
+        glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
+        glUniform1i: (location: Int, value: Int) -> Unit = GLES20::glUniform1i,
+        glUniform4f: (location: Int, x: Float, y: Float, z: Float, w: Float) -> Unit = GLES20::glUniform4f,
     ) {
-        val paramsLoc = program.uniform("uIblParams")
         val useDynamic = dynamicModeEnabled && dynamicCubemapReady && dynamicCubemapTexId != 0
         val activeCubemap = if (useDynamic) dynamicCubemapTexId else neutralCubemapTexId
         val activeLevels = if (useDynamic) dynamicCubemapLevels else neutralCubemapLevels
@@ -587,12 +589,19 @@ class GlesSkyIblManager(
         val activeIntensity = if (dynamicModeEnabled) activeDynamicIntensity else neutralIntensity
 
         if (activeCubemap == 0 || brdfLutTexId == 0) {
-            if (paramsLoc >= 0) {
-                GLES20.glUniform4f(paramsLoc, 0f, 0f, 0f, 1f)
-            }
+            bindDisabledForProgram(
+                program = program,
+                envMapUnit = envMapUnit,
+                brdfLutUnit = brdfLutUnit,
+                activateTextureUnit = activateTextureUnit,
+                glBindTexture = glBindTexture,
+                glUniform1i = glUniform1i,
+                glUniform4f = glUniform4f,
+            )
             return
         }
 
+        val paramsLoc = program.uniform("uIblParams")
         val shLoc = program.uniform("uIblSh")
         if (shLoc >= 0) {
             GLES20.glUniform3fv(shLoc, 9, activeSh, 0)
@@ -600,20 +609,20 @@ class GlesSkyIblManager(
         if (paramsLoc >= 0) {
             val maxMip = (activeLevels - 1).coerceAtLeast(0).toFloat()
             val clampedAmbiance = if (ambiance.isFinite()) ambiance.coerceAtLeast(0f) else 1f
-            GLES20.glUniform4f(paramsLoc, 1f, maxMip, activeIntensity, clampedAmbiance)
+            glUniform4f(paramsLoc, 1f, maxMip, activeIntensity, clampedAmbiance)
         }
 
         val envLoc = program.uniform("uIblEnvMap")
         if (envLoc >= 0) {
             activateTextureUnit(envMapUnit)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, activeCubemap)
-            GLES20.glUniform1i(envLoc, envMapUnit)
+            glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, activeCubemap)
+            glUniform1i(envLoc, envMapUnit)
         }
         val lutLoc = program.uniform("uBrdfLut")
         if (lutLoc >= 0) {
             activateTextureUnit(brdfLutUnit)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, brdfLutTexId)
-            GLES20.glUniform1i(lutLoc, brdfLutUnit)
+            glBindTexture(GLES20.GL_TEXTURE_2D, brdfLutTexId)
+            glUniform1i(lutLoc, brdfLutUnit)
         }
         // Always restore GL_TEXTURE0 after binding IBL samplers.
         activateTextureUnit(0)
@@ -853,19 +862,72 @@ class GlesSkyIblManager(
             )
         }
 
+        /**
+         * Disables sky IBL for [program] by zeroing `uIblParams`, binding texture `0` on
+         * [envMapUnit] and [brdfLutUnit], assigning `uIblEnvMap` and `uBrdfLut` to their dedicated
+         * units so `samplerCube uIblEnvMap` never collides with `sampler2D` uniforms on unit `0`
+         * under strict ES 3.0 drivers, and restoring `GL_TEXTURE0` via [activateTextureUnit].
+         */
+        internal fun bindDisabledForProgram(
+            program: GlesProgram,
+            envMapUnit: Int,
+            brdfLutUnit: Int,
+            activateTextureUnit: (Int) -> Unit = { unit -> GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit) },
+            glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
+            glUniform1i: (location: Int, value: Int) -> Unit = GLES20::glUniform1i,
+            glUniform4f: (location: Int, x: Float, y: Float, z: Float, w: Float) -> Unit = GLES20::glUniform4f,
+        ) {
+            val paramsLoc = program.uniform("uIblParams")
+            if (paramsLoc >= 0) {
+                glUniform4f(paramsLoc, 0f, 0f, 0f, 1f)
+            }
+            val envLoc = program.uniform("uIblEnvMap")
+            if (envLoc >= 0) {
+                activateTextureUnit(envMapUnit)
+                glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+                glUniform1i(envLoc, envMapUnit)
+            }
+            val lutLoc = program.uniform("uBrdfLut")
+            if (lutLoc >= 0) {
+                activateTextureUnit(brdfLutUnit)
+                glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                glUniform1i(lutLoc, brdfLutUnit)
+            }
+            // Always restore GL_TEXTURE0 after binding IBL samplers.
+            activateTextureUnit(0)
+        }
+
         /** Binds terrain ES 3.0 IBL uniforms/textures or disables IBL if [skyIbl] is null, restoring `GL_TEXTURE0`. */
-        internal fun bindTerrainIbl(skyIbl: GlesSkyIblManager?, program: GlesProgram, ambiance: Float) {
+        internal fun bindTerrainIbl(
+            skyIbl: GlesSkyIblManager?,
+            program: GlesProgram,
+            ambiance: Float,
+            activateTextureUnit: (Int) -> Unit = { unit -> GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit) },
+            glBindTexture: (target: Int, texture: Int) -> Unit = GLES20::glBindTexture,
+            glUniform1i: (location: Int, value: Int) -> Unit = GLES20::glUniform1i,
+            glUniform4f: (location: Int, x: Float, y: Float, z: Float, w: Float) -> Unit = GLES20::glUniform4f,
+        ) {
             if (skyIbl != null) {
                 skyIbl.bindForProgram(
                     program = program,
                     envMapUnit = TERRAIN_IBL_ENV_TEXTURE_UNIT,
                     brdfLutUnit = TERRAIN_BRDF_LUT_TEXTURE_UNIT,
                     ambiance = ambiance,
+                    activateTextureUnit = activateTextureUnit,
+                    glBindTexture = glBindTexture,
+                    glUniform1i = glUniform1i,
+                    glUniform4f = glUniform4f,
                 )
             } else {
-                val iblParamsLoc = program.uniform("uIblParams")
-                if (iblParamsLoc >= 0) GLES20.glUniform4f(iblParamsLoc, 0f, 0f, 0f, 1f)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                bindDisabledForProgram(
+                    program = program,
+                    envMapUnit = TERRAIN_IBL_ENV_TEXTURE_UNIT,
+                    brdfLutUnit = TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                    activateTextureUnit = activateTextureUnit,
+                    glBindTexture = glBindTexture,
+                    glUniform1i = glUniform1i,
+                    glUniform4f = glUniform4f,
+                )
             }
         }
     }

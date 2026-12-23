@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.env.DynamicCubemap
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
@@ -13,6 +14,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesBrdfLutGenerator
 import app.linkpoint.viewer.world.gles.GlesCubemapPacker
+import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShEvaluator
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
@@ -359,5 +361,252 @@ class GlesSkyIblTest {
             assertFalse("${id.name} ES2 must not declare uBrdfLut", es2Fs.contains("uBrdfLut"))
             assertFalse("${id.name} ES2 must not declare uIblSh", es2Fs.contains("uIblSh"))
         }
+    }
+
+    private fun createProgramWithUniforms(
+        id: GlesShaderProgramId,
+        uniforms: Map<String, Int>,
+    ): GlesProgram {
+        val program = GlesProgram(
+            id = id,
+            handle = 1,
+            glslVersionLabel = "300 es",
+            maxBones = 0,
+        )
+        val uniformCacheField =
+            GlesProgram::class.java.getDeclaredField("uniformCache").apply { isAccessible = true }
+        val uniformCache = uniformCacheField.get(program)
+        val putMethod = Map::class.java.getMethod("put", Any::class.java, Any::class.java)
+        for ((name, loc) in uniforms) {
+            check(putMethod.invoke(uniformCache, name, loc) == null)
+        }
+        return program
+    }
+
+    private class RecordedIblGlCalls {
+        var activeUnit: Int = -1
+        val activatedUnits = mutableListOf<Int>()
+        val boundTextures = mutableListOf<Triple<Int, Int, Int>>() // (unit, target, textureId)
+        val uniformInts = mutableMapOf<Int, Int>()
+        val uniformVec4s = mutableMapOf<Int, List<Float>>()
+
+        val activateTextureUnit: (Int) -> Unit = { unit ->
+            activeUnit = unit
+            activatedUnits += unit
+        }
+        val glBindTexture: (Int, Int) -> Unit = { target, texture ->
+            boundTextures += Triple(activeUnit, target, texture)
+        }
+        val glUniform1i: (Int, Int) -> Unit = { loc, value ->
+            uniformInts[loc] = value
+        }
+        val glUniform4f: (Int, Float, Float, Float, Float) -> Unit = { loc, x, y, z, w ->
+            uniformVec4s[loc] = listOf(x, y, z, w)
+        }
+    }
+
+    @Test
+    fun bindDisabledForProgramAssignsDedicatedLitUnitsZeroesParamsAndRestoresUnit0() {
+        val locParams = 101
+        val locEnv = 102
+        val locLut = 103
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.PRIM_LIT,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+            ),
+        )
+        val gl = RecordedIblGlCalls()
+
+        GlesSkyIblManager.bindDisabledForProgram(
+            program = program,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            activateTextureUnit = gl.activateTextureUnit,
+            glBindTexture = gl.glBindTexture,
+            glUniform1i = gl.glUniform1i,
+            glUniform4f = gl.glUniform4f,
+        )
+
+        assertEquals(listOf(0f, 0f, 0f, 1f), gl.uniformVec4s[locParams])
+        assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, gl.uniformInts[locEnv])
+        assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, gl.uniformInts[locLut])
+        assertEquals(
+            listOf(
+                Triple(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GLES20.GL_TEXTURE_CUBE_MAP, 0),
+                Triple(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, GLES20.GL_TEXTURE_2D, 0),
+            ),
+            gl.boundTextures,
+        )
+        assertEquals(
+            listOf(
+                GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                0,
+            ),
+            gl.activatedUnits,
+        )
+        assertEquals(0, gl.activeUnit)
+    }
+
+    @Test
+    fun bindForProgramWhenUninitializedOrAfterContextLostAssignsDedicatedUnitsAndRestoresUnit0() {
+        val locParams = 201
+        val locEnv = 202
+        val locLut = 203
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.RIGGED_MESH,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+            ),
+        )
+        val executor = ManualExecutorService()
+        val manager = GlesSkyIblManager(workerExecutor = executor)
+        try {
+            // Uninitialized manager has zero texture handles (same state as after handleContextLost).
+            val glInitial = RecordedIblGlCalls()
+            manager.bindForProgram(
+                program = program,
+                envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                ambiance = 0.75f,
+                activateTextureUnit = glInitial.activateTextureUnit,
+                glBindTexture = glInitial.glBindTexture,
+                glUniform1i = glInitial.glUniform1i,
+                glUniform4f = glInitial.glUniform4f,
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), glInitial.uniformVec4s[locParams])
+            assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, glInitial.uniformInts[locEnv])
+            assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, glInitial.uniformInts[locLut])
+            assertEquals(
+                listOf(
+                    Triple(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, GLES20.GL_TEXTURE_CUBE_MAP, 0),
+                    Triple(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, GLES20.GL_TEXTURE_2D, 0),
+                ),
+                glInitial.boundTextures,
+            )
+            assertEquals(0, glInitial.activeUnit)
+
+            // Context loss clears handles and must continue assigning reserved IBL units off unit 0.
+            manager.handleContextLost()
+            val glAfterLoss = RecordedIblGlCalls()
+            manager.bindForProgram(
+                program = program,
+                envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+                brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+                ambiance = 1f,
+                activateTextureUnit = glAfterLoss.activateTextureUnit,
+                glBindTexture = glAfterLoss.glBindTexture,
+                glUniform1i = glAfterLoss.glUniform1i,
+                glUniform4f = glAfterLoss.glUniform4f,
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), glAfterLoss.uniformVec4s[locParams])
+            assertEquals(GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT, glAfterLoss.uniformInts[locEnv])
+            assertEquals(GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT, glAfterLoss.uniformInts[locLut])
+            assertEquals(0, glAfterLoss.activeUnit)
+        } finally {
+            manager.handleContextLost()
+            executor.shutdown()
+        }
+    }
+
+    @Test
+    fun bindTerrainIblWhenNullOrUninitializedAssignsTerrainUnitsAndRestoresUnit0() {
+        val locParams = 301
+        val locEnv = 302
+        val locLut = 303
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.TERRAIN,
+            uniforms = mapOf(
+                "uIblParams" to locParams,
+                "uIblEnvMap" to locEnv,
+                "uBrdfLut" to locLut,
+            ),
+        )
+
+        val glNull = RecordedIblGlCalls()
+        GlesSkyIblManager.bindTerrainIbl(
+            skyIbl = null,
+            program = program,
+            ambiance = 1f,
+            activateTextureUnit = glNull.activateTextureUnit,
+            glBindTexture = glNull.glBindTexture,
+            glUniform1i = glNull.glUniform1i,
+            glUniform4f = glNull.glUniform4f,
+        )
+        assertEquals(listOf(0f, 0f, 0f, 1f), glNull.uniformVec4s[locParams])
+        assertEquals(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, glNull.uniformInts[locEnv])
+        assertEquals(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, glNull.uniformInts[locLut])
+        assertEquals(
+            listOf(
+                Triple(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, GLES20.GL_TEXTURE_CUBE_MAP, 0),
+                Triple(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, GLES20.GL_TEXTURE_2D, 0),
+            ),
+            glNull.boundTextures,
+        )
+        assertEquals(
+            listOf(
+                GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT,
+                GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT,
+                0,
+            ),
+            glNull.activatedUnits,
+        )
+        assertEquals(0, glNull.activeUnit)
+
+        val executor = ManualExecutorService()
+        val uninitialized = GlesSkyIblManager(workerExecutor = executor)
+        try {
+            val glUninit = RecordedIblGlCalls()
+            GlesSkyIblManager.bindTerrainIbl(
+                skyIbl = uninitialized,
+                program = program,
+                ambiance = 0.5f,
+                activateTextureUnit = glUninit.activateTextureUnit,
+                glBindTexture = glUninit.glBindTexture,
+                glUniform1i = glUninit.glUniform1i,
+                glUniform4f = glUninit.glUniform4f,
+            )
+            assertEquals(listOf(0f, 0f, 0f, 1f), glUninit.uniformVec4s[locParams])
+            assertEquals(GlesSkyIblManager.TERRAIN_IBL_ENV_TEXTURE_UNIT, glUninit.uniformInts[locEnv])
+            assertEquals(GlesSkyIblManager.TERRAIN_BRDF_LUT_TEXTURE_UNIT, glUninit.uniformInts[locLut])
+            assertEquals(0, glUninit.activeUnit)
+        } finally {
+            uninitialized.handleContextLost()
+            executor.shutdown()
+        }
+    }
+
+    @Test
+    fun bindDisabledForProgramSkipsMissingUniformsAndStillRestoresUnit0() {
+        val program = createProgramWithUniforms(
+            id = GlesShaderProgramId.PRIM_LIT,
+            uniforms = mapOf(
+                "uIblParams" to -1,
+                "uIblEnvMap" to -1,
+                "uBrdfLut" to -1,
+            ),
+        )
+        val gl = RecordedIblGlCalls()
+
+        GlesSkyIblManager.bindDisabledForProgram(
+            program = program,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            activateTextureUnit = gl.activateTextureUnit,
+            glBindTexture = gl.glBindTexture,
+            glUniform1i = gl.glUniform1i,
+            glUniform4f = gl.glUniform4f,
+        )
+
+        assertTrue("Missing uIblParams must not call glUniform4f", gl.uniformVec4s.isEmpty())
+        assertTrue("Missing samplers must not call glUniform1i", gl.uniformInts.isEmpty())
+        assertTrue("Missing samplers must not bind textures", gl.boundTextures.isEmpty())
+        assertEquals(listOf(0), gl.activatedUnits)
+        assertEquals(0, gl.activeUnit)
     }
 }
