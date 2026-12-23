@@ -25,6 +25,10 @@ inputs:
     description: 'Optional dynamic suffix appended to the primary key (enables prefix restore-keys)'
     required: false
     default: ''
+  extra-restore-keys:
+    description: 'Optional newline-separated extra fallback restore-keys appended after the primary prefix'
+    required: false
+    default: ''
 
 outputs:
   cache-hit:
@@ -45,6 +49,7 @@ runs:
         INPUT_SCOPE: ${{ inputs.scope }}
         INPUT_KEY_VERSION: ${{ inputs.key-version }}
         INPUT_KEY_SUFFIX: ${{ inputs.key-suffix }}
+        INPUT_EXTRA_RESTORE_KEYS: ${{ inputs.extra-restore-keys }}
         INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS: ${{ inputs.include-import-build-scripts }}
         BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/gradle-cache-retention.init.gradle.kts') }}
         IMPORT_BUILD_SCRIPTS_HASH: ${{ inputs.include-import-build-scripts == 'true' && hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') || '' }}
@@ -78,7 +83,18 @@ runs:
           RESTORE_KEYS=""
         fi
         echo "cache-key=${CACHE_KEY}" >> "$GITHUB_OUTPUT"
-        echo "restore-keys=${RESTORE_KEYS}" >> "$GITHUB_OUTPUT"
+        if [ -n "${INPUT_EXTRA_RESTORE_KEYS}" ]; then
+          {
+            echo "restore-keys<<__SETUP_GRADLE_CONFIG_CACHE_EOF__"
+            if [ -n "${RESTORE_KEYS}" ]; then
+              printf '%s\n' "${RESTORE_KEYS}"
+            fi
+            printf '%s\n' "${INPUT_EXTRA_RESTORE_KEYS}"
+            echo "__SETUP_GRADLE_CONFIG_CACHE_EOF__"
+          } >> "$GITHUB_OUTPUT"
+        else
+          echo "restore-keys=${RESTORE_KEYS}" >> "$GITHUB_OUTPUT"
+        fi
 
     - name: Restore Gradle configuration cache
       id: restore-config-cache
