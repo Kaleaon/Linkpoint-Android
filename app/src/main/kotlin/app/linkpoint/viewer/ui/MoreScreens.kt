@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -135,6 +133,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal enum class MoreSection(
@@ -1099,7 +1098,7 @@ private fun MoreHubTile(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = tile.title,
@@ -1339,14 +1338,14 @@ private fun MetroMoreTileGrid(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         tiles.chunked(columns).forEachIndexed { rowIdx, rowItems ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 rowItems.forEachIndexed { colIdx, tile ->
                     val tileIndex = colorOffset + rowIdx * columns + colIdx
@@ -1400,9 +1399,9 @@ private fun MetroMoreLiveTile(
             val badgeTag = tile.badgeTag
             if (tile.badgeCount > 0 && badgeTag != null) {
                 val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                Surface(
+                ThemedSurface(
                     shape = RectangleShape,
-                    color = contentColor,
+                    containerColor = contentColor,
                     contentColor = backgroundColor,
                     modifier = Modifier.testTag(badgeTag),
                 ) {
@@ -1420,7 +1419,7 @@ private fun MetroMoreLiveTile(
         Spacer(modifier = Modifier.height(10.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = tile.title.lowercase(),
@@ -1487,7 +1486,7 @@ private fun MoreSectionToggleHeader(
             .audioClickable(role = Role.Button, onClick = onToggle)
             .testTag("more_section_toggle_${section.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             ThemedSectionTitle(stringResource(section.titleRes))
@@ -1777,7 +1776,7 @@ internal fun MoreProfileCard(
                     )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier =
@@ -1786,7 +1785,7 @@ internal fun MoreProfileCard(
                         .clip(look.avatarClipShape)
                         .then(
                             if (avatarBorder != null) {
-                                Modifier.border(avatarBorder, look.avatarClipShape)
+                                Modifier.themedBorder(border = avatarBorder, shape = look.avatarClipShape)
                             } else {
                                 Modifier
                             },
@@ -1804,7 +1803,7 @@ internal fun MoreProfileCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         Text(
                             text = residentTitle,
@@ -1818,7 +1817,7 @@ internal fun MoreProfileCard(
                             modifier =
                             Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(look.statusDotShape)
                                 .background(dotColor),
                         )
                         Text(
@@ -1927,15 +1926,15 @@ internal fun resolveMoreProfileAvatarBorder(
     PreviewCardChrome.CYBERPUNK_CHAMFER,
     PreviewCardChrome.STARGATE_COMMAND,
     PreviewCardChrome.CRT_TERMINAL,
-    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+    -> look.borderStroke(color = look.controlBorder, width = look.controlBorderWidth)
 
-    PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
+    PreviewCardChrome.LCARS_CAP -> look.borderStroke(color = look.cardAccentBarColor, width = look.lcars.hudSurfaceBorderWidth)
 
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-    -> BorderStroke(1.dp, colorScheme.outlineVariant)
+    -> look.borderStroke(color = colorScheme.outlineVariant, width = 1.dp)
 
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: BorderStroke(1.dp, look.liquidGlassRimBorder)
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(color = look.liquidGlassRimBorder, width = 1.dp)
 
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.BEVEL_3D,

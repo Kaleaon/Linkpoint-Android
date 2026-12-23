@@ -455,6 +455,8 @@
     <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
     <string name="hud_visibility_bottom_chat_bar_summary">로컬 채팅 입력기 및 빠른 기록</string>
     <string name="hud_visibility_bottom_chat_bar_title">하단 채팅 표시줄</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">카메라 프리셋 및 그래픽 상태 빠른 바</string>
+    <string name="hud_visibility_inline_cam_gfx_title">인라인 카메라/그래픽 바</string>
     <string name="hud_visibility_minimap_summary">플로팅 3D 지역 미니맵 오버레이</string>
     <string name="hud_visibility_minimap_title">미니맵</string>
     <string name="hud_visibility_movement_pad_summary">화면 조이스틱 또는 방향 버튼</string>
@@ -1326,6 +1328,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
@@ -1974,6 +1977,7 @@
     <string name="world_cam_state_following">%1$s 추적 중</string>
     <string name="world_cam_state_orbit">자유 궤도 활성</string>
     <string name="world_cam_state_pan">카메라 이동 활성</string>
+    <string name="world_cam_toggle_inline_strip_action">인라인 카메라/그래픽 바 전환</string>
     <string name="world_chat_channel_label">채널 %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">0으로 나누기</string>
     <string name="world_chat_error_calc_expected_number">숫자가 필요합니다</string>
@@ -2383,6 +2387,7 @@
     <string name="world_hud_panel_title">착용 중인 HUD</string>
     <string name="world_hud_quick_chip">빠른 설정</string>
     <string name="world_hud_quick_prefs_restore_cd">빠른 설정 및 HUD 표시 설정 열기</string>
+    <string name="world_hud_reattach_loading">인벤토리 확인 중…</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
     <string name="world_hud_restore_chip">HUD 표시</string>
@@ -3006,6 +3011,7 @@
     <string name="world_oxp_backup_deny_not_creator">다른 주민이 제작함</string>
     <string name="world_oxp_backup_deny_not_owner">내 소유가 아님</string>
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 내보내기에서 지원되지 않는 에셋 유형</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">내보내기 중지됨: %1$s 항목이 이 기기의 에셋당 %2$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_backup_export_button">.oxp 내보내기</string>
     <string name="world_oxp_backup_failed_downloads_detail">다운로드에 실패한 에셋 %1$d개 및 콘텐츠 항목 %2$d개가 누락되었습니다.</string>
     <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
@@ -3014,6 +3020,7 @@
     <string name="world_oxp_backup_interrupted_summary">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</string>
     <string name="world_oxp_backup_inventory_load_warning">다음 항목의 작업 인벤토리를 불러올 수 없습니다: %1$s. 일부 콘텐츠가 누락될 수 있습니다.</string>
     <string name="world_oxp_backup_item_permitted">허용됨</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</string>
     <string name="world_oxp_backup_open_output_error">대상 파일을 쓰기용으로 열 수 없습니다.</string>
     <string name="world_oxp_backup_phase_auditing">프림 검사 중: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">다운로드 중 %1$d/%2$d: %3$s</string>
@@ -3065,6 +3072,7 @@
     <string name="world_oxp_import_error_missing_manifest">아카이브에 LLSD 매니페스트가 없습니다.</string>
     <string name="world_oxp_import_error_open_file">선택한 아카이브를 열 수 없습니다.</string>
     <string name="world_oxp_import_error_safety_limit">아카이브가 압축 해제 안전 한도를 초과합니다.</string>
+    <string name="world_oxp_import_error_too_large">아카이브가 이 기기의 %1$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_import_error_unsupported_version">지원되지 않는 .oxp 형식 버전 %1$d(최대 %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">예상 업로드 비용:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">미견적</string>
@@ -3077,6 +3085,7 @@
     <string name="world_oxp_import_legacy_coords_summary">레즈 전에 자식 프림의 위치와 회전을 루트 프림 기준으로 합성합니다.</string>
     <string name="world_oxp_import_legacy_coords_toggle">구버전 부모 로컬 좌표 복구</string>
     <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">메모리를 확보하기 위해 불러온 아카이브를 지웠습니다. 계속하려면 .oxp 파일을 다시 선택하세요.</string>
     <string name="world_oxp_import_parcel_label">구획: %1$s</string>
     <string name="world_oxp_import_permission_allowed">오브젝트 생성: 허용됨</string>
     <string name="world_oxp_import_permission_denied">오브젝트 생성: 거부됨</string>

@@ -26,14 +26,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -938,6 +934,17 @@ sealed interface StudioPlanRezInterruptionReason {
 
 /** Typed reasons why streaming a `.pfs` project failed while connected. */
 sealed interface StudioPlanRezFailureReason {
+    /**
+     * Bundled-asset upload was requested but referenced texture/material payloads could not be
+     * resolved. Rez fails closed before any upload fee or prim, rather than silently dropping
+     * the missing assets and rezzing sanitized faces. Turning upload off remains the explicit
+     * opt-out that rezzes with sanitized (NIL/original) faces.
+     */
+    data class MissingBundledAssetPayload(
+        val missingTextureIds: List<UUID>,
+        val missingMaterialIds: List<UUID>,
+    ) : StudioPlanRezFailureReason
+
     data class RezBlockedBySession(val primName: String) : StudioPlanRezFailureReason
     data class ObjectUpdateTimedOut(val primName: String) : StudioPlanRezFailureReason
     data object UnexpectedError : StudioPlanRezFailureReason
@@ -991,8 +998,7 @@ sealed interface StudioPlanRezOutcome {
  * [ViewerSession]'s existing public live-build, PBR material, and upload APIs via
  * [ViewerSessionStudioPlanAdapter].
  */
-interface StudioPlanRezSession {
-    val state: StateFlow<ConnectionState>
+interface StudioPlanRezSession : PrimRezSession {
     val parcel: StateFlow<ParcelInfo?>
     val region: StateFlow<RegionInfo?>
     val regionSizeX: Float
@@ -1000,13 +1006,10 @@ interface StudioPlanRezSession {
     val regionSizeY: Float
         get() = region.value?.regionSizeY ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
     val agentPosition: StateFlow<Vec3?>
-    val selfId: UUID?
     val activeGroupId: StateFlow<UUID?>
     val groups: StateFlow<List<GroupInfo>>
     val rlvaAllowsRez: Boolean
     val localTextures: LocalTextureRegistry
-    val scene: SceneStore
-    val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>
 
     suspend fun requestTextureUploadQuote(
         name: String,
@@ -1035,9 +1038,6 @@ interface StudioPlanRezSession {
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     suspend fun flushMaterialUpdates(): Boolean
 
-    fun rezPrim(preset: PrimPreset, addFlags: Long = 0L): Vec3?
-    fun inspectObject(localId: Long)
-    fun deselectObject(localId: Long)
     fun updateObjectShape(localId: Long, params: PrimParams)
     fun editObjectTransform(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null)
     fun renameObject(localId: Long, name: String, description: String)
@@ -1178,6 +1178,11 @@ class StudioPlanRezCoordinator(
     private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    private val primCorrelator = RezzedPrimCorrelator(
+        session = session,
+        rezObjectTimeoutMs = rezObjectTimeoutMs,
+    )
+
     init {
         require(assetBatchConcurrency >= 1) {
             "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
@@ -1462,20 +1467,38 @@ class StudioPlanRezCoordinator(
             )
         }
 
-        val textureUploadQueue = if (uploadBundledAssets) {
+        val texturePayloadsById = if (uploadBundledAssets) {
             project.referencedUploadableTextureIds()
                 .filterNot { it in initialPromotedTextures }
-                .mapNotNull { id -> resolveTexturePayload(id, project) }
+                .associateWith { id -> resolveTexturePayload(id, project) }
+        } else {
+            emptyMap()
+        }
+        val missingTextureIds = texturePayloadsById.filterValues { it == null }.keys.toList()
+        val textureUploadQueue = texturePayloadsById.values.filterNotNull()
+
+        val referencedMaterialIds = if (uploadBundledAssets) {
+            project.referencedUploadableMaterialIds()
+                .filterNot { it in initialPromotedMaterials }
         } else {
             emptyList()
         }
+        val missingMaterialIds = referencedMaterialIds.filterNot {
+            it in project.pbrMaterials || project.assets[it]?.bytes?.isNotEmpty() == true
+        }
+        val materialUploadQueue = referencedMaterialIds - missingMaterialIds.toSet()
 
-        val materialUploadQueue = if (uploadBundledAssets) {
-            project.referencedUploadableMaterialIds()
-                .filterNot { it in initialPromotedMaterials }
-                .filter { it in project.pbrMaterials || project.assets[it]?.bytes?.isNotEmpty() == true }
-        } else {
-            emptyList()
+        // Fail closed before Phase 1: a missing payload must not become a silently
+        // sanitized face/material on a completed rez, and no upload fee is spent first.
+        if (missingTextureIds.isNotEmpty() || missingMaterialIds.isNotEmpty()) {
+            return StudioPlanRezOutcome.Failed(
+                rezzedCount = 0,
+                localIds = emptyList(),
+                failureReason = StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                    missingTextureIds = missingTextureIds,
+                    missingMaterialIds = missingMaterialIds,
+                ),
+            )
         }
 
         val primActionsCount = initialPlan.items.count { item ->
@@ -1628,7 +1651,7 @@ class StudioPlanRezCoordinator(
                         emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, matName)
                     }
                     val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTexturesSnapshot)
-                        ?: return@mapBoundedParallel
+                        ?: error("Bundled material payload missing at upload time: $matId")
                     val uploaded = session.uploadMaterialAsset(
                         name = matName,
                         gltfMaterialBytes = gltfBytes,
@@ -1782,7 +1805,7 @@ class StudioPlanRezCoordinator(
                         ),
                     )
                     val preset = inferPrimPreset(prim.params)
-                    val rezTarget = session.rezPrim(
+                    val rezTarget = primCorrelator.rezPrim(
                         preset = preset,
                         addFlags = SimObject.FLAGS_CREATE_SELECTED,
                     ) ?: return StudioPlanRezOutcome.Failed(
@@ -1791,7 +1814,7 @@ class StudioPlanRezCoordinator(
                         failureReason = StudioPlanRezFailureReason.RezBlockedBySession(primName = prim.name),
                     )
 
-                    val matched = awaitNextRezzedPrim(
+                    val matched = primCorrelator.awaitNextRezzedPrim(
                         knownLocalIds = knownLocalIds,
                         rezTarget = rezTarget,
                         preset = preset,
@@ -2226,177 +2249,6 @@ class StudioPlanRezCoordinator(
         return project.assets[matId]?.takeIf { it.bytes.isNotEmpty() }?.bytes
     }
 
-    private data class MatchedRezzedPrim(
-        val localId: Long,
-        val needsDeselect: Boolean,
-    )
-
-    private suspend fun awaitNextRezzedPrim(
-        knownLocalIds: Set<Long>,
-        rezTarget: Vec3,
-        preset: PrimPreset,
-    ): MatchedRezzedPrim? {
-        val inspectedLocalIds = HashSet<Long>()
-        findMatchingRezzedPrim(
-            knownLocalIds = knownLocalIds,
-            rezTarget = rezTarget,
-            preset = preset,
-            objectProperties = session.objectProperties.value,
-            inspectedLocalIds = inspectedLocalIds,
-        )?.let { return it }
-        return try {
-            withTimeout(rezObjectTimeoutMs) {
-                var matched: MatchedRezzedPrim? = null
-                val _ = combine(
-                    session.state,
-                    session.scene.structuralRevision,
-                    session.objectProperties,
-                ) { connState, _, props ->
-                    connState to props
-                }.first { (connState, props) ->
-                    if (connState != ConnectionState.CONNECTED) {
-                        true
-                    } else {
-                        matched = findMatchingRezzedPrim(
-                            knownLocalIds = knownLocalIds,
-                            rezTarget = rezTarget,
-                            preset = preset,
-                            objectProperties = props,
-                            inspectedLocalIds = inspectedLocalIds,
-                        )
-                        matched != null
-                    }
-                }
-                matched
-            }
-        } catch (_: TimeoutCancellationException) {
-            null
-        }
-    }
-
-    private fun findMatchingRezzedPrim(
-        knownLocalIds: Set<Long>,
-        rezTarget: Vec3,
-        preset: PrimPreset,
-        objectProperties: Map<UUID, ObjectPropertiesInfo>,
-        inspectedLocalIds: MutableSet<Long>,
-    ): MatchedRezzedPrim? {
-        val selfId = session.selfId
-        val maxDistSq = REZ_MATCH_RADIUS_METERS * REZ_MATCH_RADIUS_METERS
-
-        var bestCreateSelected: SimObject? = null
-        var bestCreateSelectedDistSq = Float.POSITIVE_INFINITY
-        val nearbyUnknownOwner = ArrayList<SimObject>()
-        var bestFallback: SimObject? = null
-        var bestFallbackDistSq = Float.POSITIVE_INFINITY
-
-        session.scene.forEachObject { obj ->
-            if (
-                obj.pcode != PCode.PRIM ||
-                obj.parentId != 0L ||
-                obj.attachmentPoint != 0 ||
-                obj.localId in knownLocalIds
-            ) {
-                return@forEachObject
-            }
-            val distSq = distanceSquared(obj.position, rezTarget)
-            if (distSq > maxDistSq) return@forEachObject
-
-            val knownOwner = resolveKnownOwner(obj, objectProperties)
-            if (knownOwner != null && knownOwner != selfId) return@forEachObject
-
-            if ((obj.updateFlags and SimObject.FLAGS_CREATE_SELECTED) != 0L) {
-                if (distSq < bestCreateSelectedDistSq) {
-                    bestCreateSelected = obj
-                    bestCreateSelectedDistSq = distSq
-                }
-                return@forEachObject
-            }
-
-            if (knownOwner == null) {
-                val _ = nearbyUnknownOwner.add(obj)
-            } else if (selfId != null && knownOwner == selfId && matchesPresetShapeCurve(obj.params, preset)) {
-                if (distSq < bestFallbackDistSq) {
-                    bestFallback = obj
-                    bestFallbackDistSq = distSq
-                }
-            }
-        }
-
-        bestCreateSelected?.let { matched ->
-            return MatchedRezzedPrim(localId = matched.localId, needsDeselect = true)
-        }
-        bestFallback?.let { matched ->
-            return MatchedRezzedPrim(
-                localId = matched.localId,
-                needsDeselect = matched.localId in inspectedLocalIds,
-            )
-        }
-
-        if (selfId != null && nearbyUnknownOwner.isNotEmpty()) {
-            var inspectedAny = false
-            for (candidate in nearbyUnknownOwner) {
-                if (inspectedLocalIds.add(candidate.localId)) {
-                    session.inspectObject(candidate.localId)
-                    inspectedAny = true
-                }
-            }
-            if (inspectedAny) {
-                val updatedProps = session.objectProperties.value
-                var bestAfterInspect: SimObject? = null
-                var bestAfterInspectDistSq = Float.POSITIVE_INFINITY
-                for (candidate in nearbyUnknownOwner) {
-                    val refreshed = session.scene.get(candidate.localId) ?: candidate
-                    if (
-                        refreshed.pcode != PCode.PRIM ||
-                        refreshed.parentId != 0L ||
-                        refreshed.attachmentPoint != 0 ||
-                        refreshed.localId in knownLocalIds
-                    ) {
-                        continue
-                    }
-                    val distSq = distanceSquared(refreshed.position, rezTarget)
-                    if (distSq > maxDistSq) continue
-                    val knownOwner = resolveKnownOwner(refreshed, updatedProps)
-                    if (knownOwner == selfId && matchesPresetShapeCurve(refreshed.params, preset)) {
-                        if (distSq < bestAfterInspectDistSq) {
-                            bestAfterInspect = refreshed
-                            bestAfterInspectDistSq = distSq
-                        }
-                    }
-                }
-                bestAfterInspect?.let { matched ->
-                    return MatchedRezzedPrim(
-                        localId = matched.localId,
-                        needsDeselect = matched.localId in inspectedLocalIds,
-                    )
-                }
-            }
-        }
-        return null
-    }
-
-    private fun resolveKnownOwner(
-        obj: SimObject,
-        objectProperties: Map<UUID, ObjectPropertiesInfo>,
-    ): UUID? {
-        val propsOwner = obj.fullId?.let { objectProperties[it]?.ownerId }
-            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-        val sceneOwner = obj.ownerId
-            ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-        return propsOwner ?: sceneOwner
-    }
-
-    private fun matchesPresetShapeCurve(params: PrimParams, preset: PrimPreset): Boolean = params.pathCurve == preset.pathCurve &&
-        (params.profileCurve and 0x0F) == (preset.profileCurve and 0x0F)
-
-    private fun distanceSquared(a: Vec3, b: Vec3): Float {
-        val dx = a.x - b.x
-        val dy = a.y - b.y
-        val dz = a.z - b.z
-        return dx * dx + dy * dy + dz * dz
-    }
-
     private fun applyPromotedTextures(
         entry: TextureEntry,
         promotedMap: Map<UUID, UUID>,
@@ -2432,8 +2284,8 @@ class StudioPlanRezCoordinator(
     }
 
     companion object {
-        const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = 10_000L
-        const val REZ_MATCH_RADIUS_METERS: Float = 6.0f
+        const val DEFAULT_REZ_OBJECT_TIMEOUT_MS: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS
+        const val REZ_MATCH_RADIUS_METERS: Float = RezzedPrimCorrelator.DEFAULT_REZ_MATCH_RADIUS_METERS
         const val MAX_REGION_Z: Float = 4096f
 
         /** Reorder [localIds] so the prim at [rootIndex] is placed first for `ObjectLink`. */

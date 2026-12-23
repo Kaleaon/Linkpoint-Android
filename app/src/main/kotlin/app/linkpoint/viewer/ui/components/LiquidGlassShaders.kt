@@ -594,25 +594,12 @@ internal fun applyLiquidGlassOverlayTint(
     overlayColor: Color,
     overlayOpacity: Float,
     overlayBlendMode: String? = "screen",
-): Color {
-    val opacity = overlayOpacity.coerceIn(0f, 1f)
-    if (overlayColor == Color.Unspecified || opacity <= 0f) return tint
-    val mode = overlayBlendMode?.trim()?.lowercase()
-    fun blendChannel(base: Float, overlay: Float): Float {
-        val blended = when (mode) {
-            "screen", null, "" -> 1f - (1f - base) * (1f - overlay)
-            "multiply" -> base * overlay
-            else -> overlay
-        }
-        return (base + (blended - base) * opacity).coerceIn(0f, 1f)
-    }
-    return Color(
-        red = blendChannel(tint.red, overlayColor.red),
-        green = blendChannel(tint.green, overlayColor.green),
-        blue = blendChannel(tint.blue, overlayColor.blue),
-        alpha = tint.alpha,
-    )
-}
+): Color = ColorContrast.applyLiquidGlassOverlayTint(
+    tint = tint,
+    overlayColor = overlayColor,
+    overlayOpacity = overlayOpacity,
+    overlayBlendMode = overlayBlendMode,
+)
 
 /**
  * Pure policy helper computing the pixel blur radius for an API 31+ 2D Compose `RenderEffect`
@@ -3409,7 +3396,7 @@ fun MacAquaTrafficLights(
     val dotColors = listOf(cs.error, lp.warn, lp.ok)
     Row(
         modifier = modifier.testTag("mac_aqua_traffic_lights"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         dotColors.forEach { color ->
             Box(
@@ -3436,6 +3423,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth: Dp = 1.dp,
     drawRim: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    isLightOverride: Boolean? = null,
 ): Modifier = this then ThemedLiquidGlassElement(
     cornerRadius = cornerRadius,
     alpha = alpha,
@@ -3446,6 +3434,7 @@ fun Modifier.themedLiquidGlass(
     rimWidth = rimWidth,
     drawRim = drawRim,
     cornerRadii = cornerRadii,
+    isLightOverride = isLightOverride,
 )
 
 private data class ThemedLiquidGlassElement(
@@ -3458,6 +3447,7 @@ private data class ThemedLiquidGlassElement(
     val rimWidth: Dp,
     val drawRim: Boolean,
     val cornerRadii: SurfaceCornerRadii?,
+    val isLightOverride: Boolean?,
 ) : ModifierNodeElement<ThemedLiquidGlassNode>() {
 
     override fun create(): ThemedLiquidGlassNode = ThemedLiquidGlassNode(
@@ -3470,6 +3460,7 @@ private data class ThemedLiquidGlassElement(
         rimWidth = rimWidth,
         drawRim = drawRim,
         cornerRadii = cornerRadii,
+        isLightOverride = isLightOverride,
     )
 
     override fun update(node: ThemedLiquidGlassNode) {
@@ -3483,6 +3474,7 @@ private data class ThemedLiquidGlassElement(
             rimWidth = rimWidth,
             drawRim = drawRim,
             cornerRadii = cornerRadii,
+            isLightOverride = isLightOverride,
         )
     }
 
@@ -3499,6 +3491,9 @@ private data class ThemedLiquidGlassElement(
         if (cornerRadii != null) {
             properties["cornerRadii"] = cornerRadii
         }
+        if (isLightOverride != null) {
+            properties["isLightOverride"] = isLightOverride
+        }
     }
 }
 
@@ -3512,6 +3507,7 @@ private class ThemedLiquidGlassNode(
     private var rimWidth: Dp,
     private var drawRim: Boolean,
     private var cornerRadii: SurfaceCornerRadii?,
+    private var isLightOverride: Boolean?,
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
@@ -3530,6 +3526,7 @@ private class ThemedLiquidGlassNode(
         rimWidth: Dp,
         drawRim: Boolean,
         cornerRadii: SurfaceCornerRadii?,
+        isLightOverride: Boolean?,
     ) {
         val changed = this.cornerRadius != cornerRadius ||
             this.alpha != alpha ||
@@ -3539,7 +3536,8 @@ private class ThemedLiquidGlassNode(
             this.tintOverride != tintOverride ||
             this.rimWidth != rimWidth ||
             this.drawRim != drawRim ||
-            this.cornerRadii != cornerRadii
+            this.cornerRadii != cornerRadii ||
+            this.isLightOverride != isLightOverride
         this.cornerRadius = cornerRadius
         this.alpha = alpha
         this.refractionStrength = refractionStrength
@@ -3549,6 +3547,7 @@ private class ThemedLiquidGlassNode(
         this.rimWidth = rimWidth
         this.drawRim = drawRim
         this.cornerRadii = cornerRadii
+        this.isLightOverride = isLightOverride
         if (changed && isAttached) {
             invalidateDraw()
         }
@@ -3594,7 +3593,7 @@ private class ThemedLiquidGlassNode(
         val lp = currentValueOf(LocalLinkpoint)
         val look = currentValueOf(LocalLinkpointLook)
         val highlight = lp.specularHighlight
-        val isLight = lp.isLight
+        val isLight = isLightOverride ?: lp.isLight
         val tint = drawCache.resolvedLiquidGlassTint(
             baseTint = resolvedBaseColor,
             paletteOverlayEnabled = look.paletteOverlayEnabled,
