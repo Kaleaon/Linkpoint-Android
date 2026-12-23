@@ -3620,7 +3620,7 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Qualifying workflow_run routes by PR number, coalescing empty pull_requests into pr-audit-sweep.
+        # Qualifying workflow_run routes by PR number; empty pull_requests fall through to per-run noop groups.
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3663,7 +3663,7 @@ class WorkflowConfigTest(unittest.TestCase):
                     "inputs": {},
                 },
             ),
-            "pr-audit-sweep",
+            "pr-audit-noop-1008",
         )
         # Non-qualifying workflow_run (failed or non-pull_request) routes to unique per-run noop group.
         self.assertEqual(
@@ -3733,10 +3733,10 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
 
-        # workflow_run watches all required check workflows on completion.
+        # workflow_run watches only CI completions; scheduled sweeps cover delayed sibling checks.
         self.assertIn("- CI", on_text)
-        self.assertIn("- Sensitive Path Gate", on_text)
-        self.assertIn("- OpenSim Live Tests", on_text)
+        self.assertNotIn("- Sensitive Path Gate", on_text)
+        self.assertNotIn("- OpenSim Live Tests", on_text)
         self.assertIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
         self.assertIn("recover_stalled:", on_text)

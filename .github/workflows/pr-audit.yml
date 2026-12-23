@@ -1,7 +1,8 @@
 name: PR Conflict & Merge Queue Audit
 
 # Audits open non-draft pull requests every 15 minutes against `main` and
-# promptly on required check workflow completion or review submission:
+# promptly on `CI` `workflow_run` completion or review submission (scheduled
+# sweeps cover delayed sibling checks):
 # - Detects merge conflicts and branch drift without rewriting Git history
 # - Updates eligible non-conflicting stale same-repo PRs via GitHub's
 #   `update-branch` API ONLY when the `BRANCH_UPDATE_TOKEN` secret is
@@ -27,8 +28,6 @@ on:
   workflow_run:
     workflows:
       - CI
-      - Sensitive Path Gate
-      - OpenSim Live Tests
     types: [completed]
   pull_request_review:
     types: [submitted]
@@ -57,7 +56,6 @@ concurrency:
       (github.event_name == 'workflow_dispatch' && inputs.pr_number != '') && format('pr-audit-pr-{0}', inputs.pr_number) ||
       (github.event_name == 'pull_request_review' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number) && format('pr-audit-pr-{0}', github.event.workflow_run.pull_requests[0].number) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request') && 'pr-audit-sweep' ||
       format('pr-audit-noop-{0}', github.run_id)
     }}
   cancel-in-progress: false
