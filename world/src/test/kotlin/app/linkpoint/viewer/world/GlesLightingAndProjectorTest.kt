@@ -1307,8 +1307,8 @@ class GlesLightingAndProjectorTest {
     @Test
     fun glesProjectorShadowAtlasPcfClampsBothSlotsWithinHalfTexelTileBounds() {
         val slotSize = 512
-        val bounds0 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
-        val bounds1 = ProjectorShadowPass.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
+        val bounds0 = ProjectorShadowMathTestSupport.atlasTileUvBounds(slotIndex = 0, slotSize = slotSize)
+        val bounds1 = ProjectorShadowMathTestSupport.atlasTileUvBounds(slotIndex = 1, slotSize = slotSize)
 
         val proj0 = testSpotProjector(
             origin = Vec3(0f, 0f, 2f),

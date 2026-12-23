@@ -260,6 +260,8 @@ class ObjectDropSessionLifecycleTest {
                     ),
                 )
                 val _ = session.wornAttachmentIds.first { attachItemId in it }
+                val _ = session.scene.awaitObject(tempLocalId)
+                val _ = session.scene.awaitObject(groundLocalId)
 
                 // 1. Non-worn object -> NotWorn
                 assertTrue(session.dropWornObjectResult(groundLocalId) is OutfitActionResult.NotWorn)
@@ -370,6 +372,7 @@ class ObjectDropSessionLifecycleTest {
         @Volatile
         private var client: java.net.SocketAddress? = null
         private var seq = 0
+        private val sendLock = Any()
 
         init {
             Thread {
@@ -438,11 +441,13 @@ class ObjectDropSessionLifecycleTest {
         fun inject(m: Outgoing) = send(m)
 
         private fun send(m: Outgoing, zero: Boolean = false) {
-            val c = client ?: return
-            val s = ++seq
-            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
-            val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
-            socket.send(DatagramPacket(bytes, bytes.size, c))
+            synchronized(sendLock) {
+                val c = client ?: return
+                val s = ++seq
+                val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+                val bytes = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+                socket.send(DatagramPacket(bytes, bytes.size, c))
+            }
         }
 
         override fun close() {

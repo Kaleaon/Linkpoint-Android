@@ -24,6 +24,16 @@
         <item quantity="other">%1$d temporaire</item>
     </plurals>
     <string name="blacklist_type_all">Tous types</string>
+    <string name="calendar_duration_custom_label">Personnalisé (min)</string>
+    <string name="calendar_duration_label">Durée</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">Valider</string>
+    <string name="calendar_share_ics_short">Partager .ics</string>
+    <string name="calendar_start_date_label">Date de début</string>
+    <string name="calendar_start_time_label">Heure de début</string>
+    <string name="calendar_tab_events">Événements</string>
+    <string name="calendar_tab_land_watchdog">Veille foncière</string>
+    <string name="calendar_tab_land_watchdog_short">Veille</string>
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
@@ -144,7 +154,8 @@
     <string name="event_action_reminder_set">Rappel actif</string>
     <string name="event_action_save_to_calendar">Enregistrer dans l’agenda</string>
     <string name="event_error_share_failed">Impossible de partager l’événement du calendrier sur cet appareil.</string>
-    <string name="event_planner_manual_form_title">Créer un événement manuel</string>
+    <string name="event_planner_new_event_action">Nouvel événement</string>
+    <string name="event_planner_new_event_title">Nouvel événement</string>
     <string name="event_planner_reminder_meta">%1$s · Alerte %2$d min avant</string>
     <string name="event_planner_upcoming_empty">Aucun rappel programmé. Ajoutez un rappel depuis la recherche ou une annonce de groupe.</string>
     <string name="event_planner_upcoming_title">Événements à venir</string>
@@ -339,6 +350,28 @@
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d prim supprimée</item>
+        <item quantity="many">%1$d prims supprimées</item>
+        <item quantity="other">%1$d prims supprimées</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Créer une prim</string>
+    <string name="offline_build_edit_kind_delete">Supprimer une prim</string>
+    <string name="offline_build_edit_kind_nudge">Décalage</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Échelle</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">%1$s rétabli (%2$d prim)</item>
+        <item quantity="many">%1$s rétabli (%2$d prims)</item>
+        <item quantity="other">%1$s rétabli (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">%1$s annulé (%2$d prim)</item>
+        <item quantity="many">%1$s annulé (%2$d prims)</item>
+        <item quantity="other">%1$s annulé (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Boîte</string>
     <string name="offline_build_shape_cylinder">Cylindre</string>
     <string name="offline_build_shape_prism">Prisme</string>
@@ -1429,11 +1462,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_contact_deleted_undo">Contact supprimé \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Contrôleur : Mouvement en position L · Caméra en position R · Saut %1$s · Vol %2$s</string>
     <string name="shell_more_copy">Copier</string>
-    <string name="shell_more_create_and_share_ics">Créer et partager .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Paramètres du développeur (3D HUD: %1$s · Log Exporter: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filtrer les résidents, objets et sons bloqués</string>
     <string name="shell_more_invite_code">Code d\'invitation : %1$s</string>
-    <string name="shell_more_length_in_minutes">Durée en minutes</string>
     <string name="shell_more_links">Liens</string>
     <string name="shell_more_mute_all_channels_off">Tous les canaux coupés sont désactivés. Cette entrée n\'est effectivement plus en sourdine tant qu\'un canal n\'est pas réactivé ou qu\'elle n\'est pas débloquée.</string>
     <string name="shell_more_mute_flag_particles">Particules</string>
@@ -1444,10 +1475,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_more_note">Remarque</string>
     <string name="shell_more_remove">Supprimer</string>
     <string name="shell_more_return_to_tab">Retourner à %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Début (local, p.ex. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">L\'adresse de partage apparaît après le démarrage du serveur. Les visiteurs l\'entrent comme une URL de connexion de réseau personnalisée.</string>
     <string name="shell_more_title">Titre</string>
-    <string name="shell_more_turn_an_event_you_read">Transformez un événement que vous lisez dans un avis de groupe en un fichier de calendrier pour toute application de calendrier.</string>
     <string name="shell_more_unblock">Débloquer</string>
     <string name="shell_more_username_id_or_address">Nom d\'utilisateur, id ou adresse</string>
     <string name="shell_more_visual_game_controller_key_mapping">Contrôleur de jeu visuel et cartographie des clés (SL par défaut)</string>

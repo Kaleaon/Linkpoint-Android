@@ -111,6 +111,7 @@ import app.linkpoint.viewer.world.SnapshotFramingMode
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -318,12 +319,17 @@ fun SnapshotPreviewSheet(
     val deviceTier by host.deviceTierState.collectAsState()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
     val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaverEnabled,
+        telemetry = powerTelemetry,
+    )
     val isSevereThermal = severeThermalActive || powerTelemetry.powerState.isSevereThermal
+    val thermalProtectionActive = isSevereThermal || powerTelemetry.powerState.isThermalProtectionActive
     val motionExportAvailable = remember(
         motionReplayClip,
         is360Panorama,
         deviceTier,
-        batterySaverEnabled,
+        effectiveBatterySaver,
         isSevereThermal,
     ) {
         motionReplayClip != null &&
@@ -331,13 +337,24 @@ fun SnapshotPreviewSheet(
             SnapshotCapture.isMotionExportSupported(
                 is360Panorama = is360Panorama,
                 deviceTier = deviceTier,
-                batterySaverEnabled = batterySaverEnabled,
+                batterySaverEnabled = effectiveBatterySaver,
                 severeThermalActive = isSevereThermal,
             )
     }
-    val allowedFormats = remember(deviceTier, batterySaverEnabled) { SnapshotCapture.allowedFormats(deviceTier, batterySaverEnabled) }
-    val effectiveFormat = remember(selectedFormat, deviceTier, batterySaverEnabled) {
-        SnapshotCapture.clampFormatForDevice(selectedFormat, deviceTier, batterySaverEnabled)
+    val allowedFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.allowedFormats(
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    }
+    val effectiveFormat = remember(selectedFormat, deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        SnapshotCapture.clampFormatForDevice(
+            format = selectedFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
     }
     val allowedResolutions = remember(deviceTier) {
         SnapshotCapture.allowedResolutions(deviceTier)
@@ -933,8 +950,9 @@ fun SnapshotPreviewSheet(
                                                 includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                                 is360Panorama = is360Panorama,
                                                 deviceTier = deviceTier,
-                                                batterySaverEnabled = batterySaverEnabled,
+                                                batterySaverEnabled = effectiveBatterySaver,
                                                 severeThermalActive = isSevereThermal,
+                                                thermalProtectionActive = thermalProtectionActive,
                                                 motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
                                                 exportAnimatedWebp = activeAnimatedWebp,
                                                 animatedWebpClip = motionReplayClip,
@@ -998,8 +1016,9 @@ fun SnapshotPreviewSheet(
                                                 includePostcardBadge = showPostcardBadge && !activeStickerWebp,
                                                 is360Panorama = is360Panorama,
                                                 deviceTier = deviceTier,
-                                                batterySaverEnabled = batterySaverEnabled,
+                                                batterySaverEnabled = effectiveBatterySaver,
                                                 severeThermalActive = isSevereThermal,
+                                                thermalProtectionActive = thermalProtectionActive,
                                                 motionReplayClip = if (activeMotionPhoto) motionReplayClip else null,
                                                 exportAnimatedWebp = activeAnimatedWebp,
                                                 animatedWebpClip = motionReplayClip,
@@ -2424,6 +2443,7 @@ private suspend fun saveSnapshotPreviewToDevice(
     exportStickerWebp: Boolean = false,
     journalStore: app.linkpoint.viewer.data.SnapshotJournalStore? = null,
     accountScope: String? = null,
+    thermalProtectionActive: Boolean = false,
 ): String? {
     if (exportStickerWebp) {
         return SnapshotCapture.saveStickerWebpToDevice(
@@ -2468,6 +2488,7 @@ private suspend fun saveSnapshotPreviewToDevice(
         chromaKeyConfig = chromaKeyConfig,
         journalStore = journalStore,
         accountScope = accountScope,
+        thermalProtectionActive = thermalProtectionActive || severeThermalActive,
     )
 }
 
@@ -2491,6 +2512,7 @@ private suspend fun prepareSnapshotPreviewForShare(
     animatedWebpExporter: (suspend (ReplayMicroVideoClip, Bitmap?) -> ByteArray?)?,
     chromaKeyConfig: ChromaKeyConfig? = null,
     exportStickerWebp: Boolean = false,
+    thermalProtectionActive: Boolean = false,
 ): app.linkpoint.viewer.world.PreparedShareSnapshot? {
     if (exportStickerWebp) {
         return SnapshotCapture.prepareShareStickerWebpFile(
@@ -2535,5 +2557,6 @@ private suspend fun prepareSnapshotPreviewForShare(
         severeThermalActive = severeThermalActive,
         customSize = customSize,
         chromaKeyConfig = chromaKeyConfig,
+        thermalProtectionActive = thermalProtectionActive || severeThermalActive,
     )
 }
