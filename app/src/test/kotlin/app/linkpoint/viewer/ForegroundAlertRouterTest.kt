@@ -71,6 +71,7 @@ class ForegroundAlertRouterTest {
         val isAppInForeground: () -> Boolean = { true },
         val isConversationOpenInBubble: (String) -> Boolean = { false },
         val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
+        val isVipFriend: (UUID) -> Boolean = { false },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -123,6 +124,7 @@ class ForegroundAlertRouterTest {
             experiencePermissions = experiencePermissions,
             isAppInForeground = isAppInForeground,
             isConversationOpenInBubble = isConversationOpenInBubble,
+            isVipFriend = isVipFriend,
         )
     }
 
@@ -1282,5 +1284,70 @@ class ForegroundAlertRouterTest {
             "Non-bubble alerts must emit zero in-app chimes when MainActivity is backgrounded",
             fixture.played.isEmpty(),
         )
+    }
+
+    @Test
+    fun `VIP friend IM in foreground and Chat Bubble routes to VIP_FRIEND_IM, bypasses Busy DND, and uses isolated cooldown`() = runTest {
+        val vipId = UUID.randomUUID()
+        val regularId = UUID.randomUUID()
+        val mutedVipId = UUID.randomUUID()
+        var nowMs = 10_000L
+        var inForeground = true
+        val openBubbles = mutableSetOf<String>()
+        val policy = UiSoundPolicy(clockMs = { nowMs })
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+            doNotDisturb = MutableStateFlow(true),
+            mutedIds = MutableStateFlow(setOf(mutedVipId)),
+            isAppInForeground = { inForeground },
+            isConversationOpenInBubble = { it in openBubbles },
+            isVipFriend = { it == vipId || it == mutedVipId },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Non-VIP IM and OBJECT_IM from VIP ID are suppressed under Busy/DND.
+        fixture.chat.value = listOf(
+            ChatEntry(1L, ChatKind.IM, regularId, "Regular", "Hey", timestampMs = nowMs),
+            ChatEntry(2L, ChatKind.OBJECT_IM, vipId, "Vendor", "Item", timestampMs = nowMs),
+            ChatEntry(3L, ChatKind.IM, mutedVipId, "Muted VIP", "Blocked", timestampMs = nowMs),
+        )
+        runCurrent()
+        assertTrue(fixture.played.isEmpty())
+
+        // VIP friend IM breaks through Busy/DND on VIP_FRIEND_IM channel in foreground.
+        fixture.chat.value = fixture.chat.value + ChatEntry(4L, ChatKind.IM, vipId, "Partner VIP", "Are you there?", timestampMs = nowMs)
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[0].effect)
+        assertEquals(vipId, fixture.played[0].senderId)
+        assertEquals(false, fixture.played[0].respectDoNotDisturb)
+        assertEquals(listOf<AlertBackgroundChannel?>(AlertBackgroundChannel.VIP_FRIEND_IM), fixture.playedChannels)
+
+        // Rapid non-VIP IM burst (with DND off) must not debounce a VIP friend IM because cooldown buckets are isolated.
+        nowMs += 5_000L
+        fixture.doNotDisturb.value = false
+        fixture.chat.value = fixture.chat.value + ChatEntry(5L, ChatKind.IM, regularId, "Regular", "Burst 1", timestampMs = nowMs)
+        runCurrent()
+        assertEquals(2, fixture.played.size)
+        assertEquals(AlertBackgroundChannel.PRIVATE_IM, fixture.playedChannels[1])
+
+        nowMs += 100L // within PRIVATE_IM cooldown window
+        fixture.chat.value = fixture.chat.value + ChatEntry(6L, ChatKind.IM, vipId, "Partner VIP", "Quick ping", timestampMs = nowMs)
+        runCurrent()
+        assertEquals(3, fixture.played.size)
+        assertEquals(AlertBackgroundChannel.VIP_FRIEND_IM, fixture.playedChannels[2])
+
+        // When MainActivity is backgrounded but VIP conversation is open in a Chat Bubble, VIP IM still routes on VIP_FRIEND_IM under DND.
+        nowMs += 5_000L
+        inForeground = false
+        fixture.doNotDisturb.value = true
+        val _ = openBubbles.add(BackgroundNotificationManager.privateImKey(vipId))
+        fixture.chat.value = fixture.chat.value + ChatEntry(7L, ChatKind.IM, vipId, "Partner VIP", "In bubble!", timestampMs = nowMs)
+        runCurrent()
+        assertEquals(4, fixture.played.size)
+        assertEquals(false, fixture.played[3].respectDoNotDisturb)
+        assertEquals(AlertBackgroundChannel.VIP_FRIEND_IM, fixture.playedChannels[3])
     }
 }
