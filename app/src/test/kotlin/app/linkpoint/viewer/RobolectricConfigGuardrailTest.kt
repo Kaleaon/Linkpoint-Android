@@ -112,6 +112,13 @@ class RobolectricConfigGuardrailTest {
             },
         )
 
+        val adHocDesktopQual = AdHocDesktopQualifierFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
+        assertTrue(
+            validateConfig("AdHocDesktopQualifierFixture", adHocDesktopQual).any {
+                it.contains("unapproved ad-hoc qualifiers")
+            },
+        )
+
         val emptyConfig = EmptyConfigFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
         assertTrue(
             validateConfig("EmptyConfigFixture", emptyConfig).any {
@@ -124,6 +131,10 @@ class RobolectricConfigGuardrailTest {
     fun validatorAllowsCanonicalOverrides() {
         val validQualifier = ValidCanonicalQualifierFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
         assertTrue(validateConfig("ValidCanonicalQualifierFixture", validQualifier).isEmpty())
+
+        val validDesktopQualifier =
+            ValidDesktopCanonicalQualifierFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
+        assertTrue(validateConfig("ValidDesktopCanonicalQualifierFixture", validDesktopQualifier).isEmpty())
 
         val validFontScale = ValidFontScaleFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
         assertTrue(validateConfig("ValidFontScaleFixture", validFontScale).isEmpty())
@@ -194,11 +205,17 @@ class RobolectricConfigGuardrailTest {
     @Config(qualifiers = "w412dp-h915dp")
     private class AdHocQualifierFixture
 
+    @Config(qualifiers = "w1920dp-h1080dp-land")
+    private class AdHocDesktopQualifierFixture
+
     @Config
     private class EmptyConfigFixture
 
     @Config(qualifiers = "w1024dp-h768dp-land")
     private class ValidCanonicalQualifierFixture
+
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    private class ValidDesktopCanonicalQualifierFixture
 
     @Config(fontScale = 2.0f)
     private class ValidFontScaleFixture
@@ -206,7 +223,7 @@ class RobolectricConfigGuardrailTest {
     companion object {
         const val DEFAULT_SDK = 35
         const val DEFAULT_PHONE_QUALIFIERS = "w411dp-h891dp"
-        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 24
+        const val MAX_DISTINCT_CONFIG_COMBINATIONS = 25
 
         private val EMPTY_CONFIG_DEFAULTS: Config =
             EmptyConfigFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
@@ -224,6 +241,7 @@ class RobolectricConfigGuardrailTest {
          * - Tablet portrait (840dp split breakpoint): `w840dp-h1200dp-port`
          * - Expanded landscape (840dp split breakpoint): `w840dp-h768dp-land`, `w840dp-h900dp-land`
          * - Tablet landscape (WindowWidthSizeClass.Expanded): `w1024dp-h768dp-land`, `w1280dp-h800dp-land`
+         * - Desktop landscape (1440x900 canonical floater workspace): `w1440dp-h900dp-land`
          * - Night mode overlay: `+night`
          * - Locale overlays: `+de`, `+es`, `+fr`, `+ja`
          */
@@ -243,6 +261,7 @@ class RobolectricConfigGuardrailTest {
             "w840dp-h900dp-land",
             "w1024dp-h768dp-land",
             "w1280dp-h800dp-land",
+            "w1440dp-h900dp-land",
             "+night",
             "+de",
             "+es",

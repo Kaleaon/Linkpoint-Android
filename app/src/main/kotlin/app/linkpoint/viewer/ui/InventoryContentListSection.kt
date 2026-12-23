@@ -8,8 +8,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -50,6 +48,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
+internal data class InventoryScrollHeaderItem(
+    val key: String,
+    val content: @Composable () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InventoryContentListSection(
@@ -83,7 +86,7 @@ internal fun ColumnScope.InventoryContentListSection(
     items: List<InventoryItem>,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
     focusedEntryId: UUID? = null,
-    headerContent: (@Composable () -> Unit)? = null,
+    leadingHeaderItems: List<InventoryScrollHeaderItem> = emptyList(),
 ) {
     val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
@@ -97,26 +100,7 @@ internal fun ColumnScope.InventoryContentListSection(
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
             val retryActionLabel = if (canRetryInventoryLoad) stringResource(R.string.action_retry) else null
             val retryAction = if (canRetryInventoryLoad) onRetryInventoryLoad else null
-            if (headerContent != null) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(PaddingValues().withShellOverlayBottom()),
-                ) {
-                    headerContent()
-                    LinkpointStateBlock(
-                        message = errText,
-                        kind = StateBlockKind.ERROR,
-                        title = stringResource(R.string.inventory_load_failed),
-                        actionLabel = retryActionLabel,
-                        onAction = retryAction,
-                        modifier = Modifier.fillMaxWidth(),
-                        scrollable = false,
-                    )
-                }
-            } else {
+            if (leadingHeaderItems.isEmpty()) {
                 LinkpointStateBlock(
                     message = errText,
                     kind = StateBlockKind.ERROR,
@@ -125,6 +109,34 @@ internal fun ColumnScope.InventoryContentListSection(
                     onAction = retryAction,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("inventory_content_list"),
+                ) {
+                    leadingHeaderItems.forEach { headerItem ->
+                        item(key = headerItem.key) {
+                            headerItem.content()
+                        }
+                    }
+                    item(key = "inventory_error_state") {
+                        LinkpointStateBlock(
+                            message = errText,
+                            kind = StateBlockKind.ERROR,
+                            title = stringResource(R.string.inventory_load_failed),
+                            actionLabel = retryActionLabel,
+                            onAction = retryAction,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                        )
+                    }
+                }
             }
         } else if (folders.isEmpty() && items.isEmpty() && !loading) {
             val q = filterQuery.trim()
@@ -142,30 +154,39 @@ internal fun ColumnScope.InventoryContentListSection(
             }
             val clearFiltersLabel = if (isFilteredEmpty) stringResource(R.string.inventory_clear_filters) else null
             val clearFiltersAction = if (isFilteredEmpty) clearSearchAndFilters else null
-            if (headerContent != null) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(PaddingValues().withShellOverlayBottom()),
-                ) {
-                    headerContent()
-                    LinkpointStateBlock(
-                        message = emptyMessage,
-                        actionLabel = clearFiltersLabel,
-                        onAction = clearFiltersAction,
-                        modifier = Modifier.fillMaxWidth(),
-                        scrollable = false,
-                    )
-                }
-            } else {
+            if (leadingHeaderItems.isEmpty()) {
                 LinkpointStateBlock(
                     message = emptyMessage,
                     actionLabel = clearFiltersLabel,
                     onAction = clearFiltersAction,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("inventory_content_list"),
+                ) {
+                    leadingHeaderItems.forEach { headerItem ->
+                        item(key = headerItem.key) {
+                            headerItem.content()
+                        }
+                    }
+                    item(key = "inventory_empty_state") {
+                        LinkpointStateBlock(
+                            message = emptyMessage,
+                            actionLabel = clearFiltersLabel,
+                            onAction = clearFiltersAction,
+                            scrollable = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                        )
+                    }
+                }
             }
         } else if (layoutMode == InventoryLayoutMode.GRID) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -180,14 +201,12 @@ internal fun ColumnScope.InventoryContentListSection(
                     .fillMaxWidth()
                     .testTag("inventory_content_grid"),
             ) {
-                if (headerContent != null) {
+                leadingHeaderItems.forEach { headerItem ->
                     item(
-                        key = "inventory_header_section",
+                        key = headerItem.key,
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            headerContent()
-                        }
+                        headerItem.content()
                     }
                 }
                 gridItems(folders, key = { "folder_${it.id}" }) { f ->
@@ -264,11 +283,9 @@ internal fun ColumnScope.InventoryContentListSection(
                 contentPadding = PaddingValues().withShellOverlayBottom(),
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("inventory_content_list"),
             ) {
-                if (headerContent != null) {
-                    item(key = "inventory_header_section") {
-                        Column(Modifier.fillMaxWidth()) {
-                            headerContent()
-                        }
+                leadingHeaderItems.forEach { headerItem ->
+                    item(key = headerItem.key) {
+                        headerItem.content()
                     }
                 }
                 items(folders, key = { "folder_${it.id}" }) { f ->
