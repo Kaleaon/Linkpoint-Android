@@ -8,6 +8,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateUiState
+import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -298,5 +299,76 @@ class BenchmarkIntentHandlingTest {
             assertEquals(initialEnabled, host.pbrMaterialsEnabled.value)
             assertEquals(initialEnabled, host.prefs.pbrMaterialsEnabled)
         }
+    }
+
+    @Test
+    fun benchmarkFilamentApiExtraSelectsVulkanOpenglEsAndAuto() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+
+        val cases = listOf(
+            "vulkan" to FilamentGraphicsApi.VULKAN,
+            "opengl_es" to FilamentGraphicsApi.OPENGL_ES,
+            "auto" to FilamentGraphicsApi.AUTO,
+            " VULKAN " to FilamentGraphicsApi.VULKAN,
+            "OpenGL_ES" to FilamentGraphicsApi.OPENGL_ES,
+        )
+        for ((rawExtra, expected) in cases) {
+            val intent = Intent().apply {
+                val _ = putExtra("benchmark_backend", "filament")
+                val _ = putExtra("benchmark_filament_api", rawExtra)
+            }
+            activity.handleBenchmarkIntent(host, intent)
+
+            assertEquals(RenderEngineBackend.FILAMENT, host.renderEngineBackend.value)
+            assertEquals("Expected $expected for extra '$rawExtra'", expected, host.filamentGraphicsApi.value)
+            assertEquals("Expected pref ${expected.key} for extra '$rawExtra'", expected.key, host.prefs.filamentGraphicsApiKey)
+            assertTrue(host.updates.isAutoCheckSuppressed)
+            assertTrue(host.bugReporter.isCrashPromptSuppressed)
+        }
+    }
+
+    @Test
+    fun benchmarkOmittedOrBlankFilamentApiLeavesExistingPreferenceUnchanged() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+
+        for (initial in listOf(FilamentGraphicsApi.VULKAN, FilamentGraphicsApi.OPENGL_ES, FilamentGraphicsApi.AUTO)) {
+            host.setFilamentGraphicsApi(initial)
+            val omittedIntent = Intent().apply {
+                val _ = putExtra("benchmark_backend", "filament")
+            }
+            activity.handleBenchmarkIntent(host, omittedIntent)
+            assertEquals(initial, host.filamentGraphicsApi.value)
+            assertEquals(initial.key, host.prefs.filamentGraphicsApiKey)
+
+            val blankIntent = Intent().apply {
+                val _ = putExtra("benchmark_backend", "filament")
+                val _ = putExtra("benchmark_filament_api", "   ")
+            }
+            activity.handleBenchmarkIntent(host, blankIntent)
+            assertEquals(initial, host.filamentGraphicsApi.value)
+            assertEquals(initial.key, host.prefs.filamentGraphicsApiKey)
+        }
+    }
+
+    @Test
+    fun benchmarkUnknownFilamentApiExtraFallsBackToAuto() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setFilamentGraphicsApi(FilamentGraphicsApi.VULKAN)
+        val activity = MainActivity()
+
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_filament_api", "metal")
+        }
+        activity.handleBenchmarkIntent(host, intent)
+
+        assertEquals(FilamentGraphicsApi.AUTO, host.filamentGraphicsApi.value)
+        assertEquals(FilamentGraphicsApi.AUTO.key, host.prefs.filamentGraphicsApiKey)
+        assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
     }
 }
