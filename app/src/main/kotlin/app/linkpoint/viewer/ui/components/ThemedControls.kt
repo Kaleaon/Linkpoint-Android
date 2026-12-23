@@ -199,49 +199,18 @@ internal fun resolveMacAquaButtonGelStyle(
     pressed: Boolean = false,
     cornerRadius: Dp = 999.dp,
 ): MacAquaButtonGelStyle {
-    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
-    val opaqueContainer = containerColor.copy(alpha = 1f)
-    val opaquePrimary = primary.copy(alpha = 1f)
-    val opaqueScrim = scrim.copy(alpha = 1f)
-    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
-    val isLightContainer = containerLuminance >= 0.45
-
-    val groundedBase = if (isLightContainer) {
-        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
-            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
-        } else {
-            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
-        }
-    } else {
-        opaqueContainer
-    }
-    val pressedBase = if (pressed) {
-        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
-    } else {
-        groundedBase
-    }
-    val resolvedBase = if (baseAlpha < 1f) {
-        pressedBase.copy(alpha = baseAlpha)
-    } else {
-        pressedBase
-    }
-
-    val baseHighlightAlpha = if (isLightContainer) {
-        specularHighlight.alpha * 0.50f
-    } else {
-        specularHighlight.alpha
-    }
-    val resolvedHighlightAlpha = if (pressed) {
-        baseHighlightAlpha * 0.60f
-    } else {
-        baseHighlightAlpha
-    }
-    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
-
-    return MacAquaButtonGelStyle(
-        base = resolvedBase,
-        highlight = adjustedHighlight,
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = containerColor,
+        primary = primary,
+        scrim = scrim,
+        specularHighlight = specularHighlight,
+        pressed = pressed,
         cornerRadius = cornerRadius,
+    )
+    return MacAquaButtonGelStyle(
+        base = resolved.base,
+        highlight = resolved.highlight,
+        cornerRadius = resolved.cornerRadius,
     )
 }
 
@@ -293,7 +262,7 @@ fun ThemedButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
-    val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
+    val isRetroBevel = look.retroControlBevel.enabled
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
@@ -464,7 +433,11 @@ fun ThemedButton(
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
             if (applyRetroBevel) {
-                Modifier.bevel3DFrame(sunken = isPressed, doubleBevel = true)
+                Modifier.bevel3DFrame(
+                    sunken = isPressed,
+                    doubleBevel = look.retroControlBevel.doubleBevel,
+                    strokeWidth = look.retroControlBevel.thickness,
+                )
             } else {
                 treatmentModifier
             },
@@ -2367,9 +2340,9 @@ internal fun resolveThemedSurfaceStyle(
     )
 }
 
-private fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
-    LookResolver.isSharpBevel(layout) || layout.navChrome == NavChrome.WINAMP_CLASSIC -> 2.dp
+internal fun bevelThicknessFor(look: ResolvedLook, layout: LayoutPack): Dp = when {
     look.retroControlBevel.enabled -> look.retroControlBevel.thickness
+    LookResolver.isSharpBevel(layout) -> 2.dp
     else -> 1.5.dp
 }
 
@@ -2578,6 +2551,7 @@ fun ThemedSurface(
     applySurfaceTreatment: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
+    bevelRaised: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
@@ -2697,6 +2671,8 @@ fun ThemedSurface(
                 bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = resolvedSurfaceColors.border == null,
                 cornerRadii = asymmetricCornerRadii,
+                doubleBevel = look.retroControlBevel.doubleBevel,
+                bevelRaised = bevelRaised,
             )
         } else {
             Modifier
@@ -3019,6 +2995,7 @@ fun ThemedCard(
                     isSharpBevel = LookResolver.isSharpBevel(layout),
                     bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
+                    doubleBevel = look.retroControlBevel.doubleBevel,
                     cornerRadii = asymmetricCornerRadii,
                 )
                 .then(decorationModifier)
@@ -3561,6 +3538,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
         cornerRadii = asymmetricCornerRadii,
+        doubleBevel = look.retroControlBevel.doubleBevel,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(
@@ -3917,6 +3895,7 @@ fun ThemedClickableSurface(
                             overlayBlendMode = look.paletteOverlayBlendMode,
                             isSharpBevel = LookResolver.isSharpBevel(layout),
                             drawRim = resolvedSurfaceColors.border == null,
+                            doubleBevel = look.retroControlBevel.doubleBevel,
                         )
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,
