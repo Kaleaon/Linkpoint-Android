@@ -4029,7 +4029,7 @@ class UiLocalizationCoverageTest {
                 add("settings_theme_combo_${combo.id}_label")
             }
         }
-        assertEquals("Expected 188 canonical theme catalog keys", 188, requiredCatalogKeys.size)
+        assertEquals("Expected 189 canonical theme catalog keys", 189, requiredCatalogKeys.size)
         val missingOrBlank = mutableListOf<String>()
         for (dirName in localeDirs) {
             val catalog = parseStringMap(File(File(resDir, dirName), "strings_settings.xml"))
