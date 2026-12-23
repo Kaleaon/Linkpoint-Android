@@ -18,13 +18,22 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerService
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
+import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1500,6 +1509,94 @@ class ParcelAudioMediaLibraryServiceTest {
             ViewerService.activeInstance = null
             shadowOf(Looper.getMainLooper()).idle()
             nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun libraryAndStandaloneMediaSessionCallbacksInterceptHeadsetHookPttAndPassThroughOtherKeys() {
+        val libraryController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+        val libraryService = libraryController.get()
+        val router = HardwarePttKeyRouter()
+        val voiceScope = CoroutineScope(SupervisorJob())
+        val voice = VoiceController(UrlConnectionHttp(), voiceScope) { emptyMap() }
+        voice.setPttEnabled(true)
+        voice.setPttToggleMode(false)
+        // Simulate connected spatial voice state via VoiceController's internal/testable state.
+        val stateField = VoiceController::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val stateFlow = stateField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<VoiceSessionState>
+        stateFlow.value = VoiceSessionState.CONNECTED
+        val spatialField = VoiceController::class.java.getDeclaredField("_isSpatialChannel")
+        spatialField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val spatialFlow = spatialField.get(voice) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
+        spatialFlow.value = true
+
+        var currentBinding = HardwarePttBinding.HEADSET_HOOK
+        val handler: (Intent) -> Boolean = { intent ->
+            dispatchHardwarePttMediaButtonEvent(
+                mediaButtonIntent = intent,
+                router = router,
+                binding = currentBinding,
+                voice = voice,
+            )
+        }
+        libraryService.mediaButtonHandler = handler
+
+        val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            "com.android.bluetooth",
+            0,
+            0,
+            1,
+            1,
+            false,
+            Bundle.EMPTY,
+        )
+        val librarySession = libraryService.onGetSession(controllerInfo)!!
+        val libraryCallback = libraryService.libraryCallback!!
+        val standaloneCallback = ParcelAudioMediaSessionCallback(handler)
+
+        try {
+            val hookDown = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+            val hookUp = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK),
+            )
+            val playPauseDown = Intent(Intent.ACTION_MEDIA_BUTTON).putExtra(
+                Intent.EXTRA_KEY_EVENT,
+                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+            )
+
+            // Hold mode via LibraryCallback: DOWN opens mic, UP closes mic.
+            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, controllerInfo, hookDown))
+            assertTrue(voice.pttActive.value)
+            assertTrue(libraryCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            assertFalse(voice.pttActive.value)
+
+            // Toggle mode via standalone ParcelAudioMediaSessionCallback (including ACTION_UP-only Bluetooth tap).
+            voice.setPttToggleMode(true)
+            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            assertTrue(voice.pttActive.value)
+            assertTrue(standaloneCallback.onMediaButtonEvent(librarySession, controllerInfo, hookUp))
+            assertFalse(voice.pttActive.value)
+
+            // Non-hook media button (KEYCODE_MEDIA_PLAY_PAUSE) passes through without toggling PTT.
+            assertFalse(handler(playPauseDown))
+            assertFalse(voice.pttActive.value)
+
+            // Unbound (OFF) passes through KEYCODE_HEADSETHOOK without toggling PTT.
+            currentBinding = HardwarePttBinding.OFF
+            assertFalse(handler(hookDown))
+            assertFalse(voice.pttActive.value)
+        } finally {
+            voiceScope.cancel()
+            val _ = libraryController.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
         }
     }
 

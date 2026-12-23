@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -8,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -223,6 +221,7 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.core.tools.ViewerAgentVerb
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.core.worlds.LocalWorldSession
@@ -364,7 +363,6 @@ import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
-import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
@@ -377,12 +375,15 @@ import app.linkpoint.viewer.ui.formatStatusLocalized
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.HardwarePttBinding
+import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
+import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1358,7 +1359,8 @@ class ViewerHost(
     private val renderBackendProbeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     credentialGatewayOverride: LoginCredentialGateway? = null,
     networkMonitorOverride: NetworkMonitor? = null,
-    notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    @Volatile
+    internal var notificationIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         /** Default background teardown grace period aligned with `AgentPause` background throttling (~10s). */
@@ -2319,6 +2321,11 @@ class ViewerHost(
         defaultHandheldSpeaker = prefs.voiceHandheldSpeakerDefault,
     )
 
+    /** Shared hardware Push-to-Talk key state machine used by both foreground window keys and background Media3 sessions. */
+    val hardwarePttKeyRouter = HardwarePttKeyRouter()
+
+    private val backgroundHeadsetPttStandbyActive = MutableStateFlow(false)
+
     /** Jetpack Core-Telecom coordinator for incoming/outgoing calls, spatial voice, hold/resume, and endpoints. */
     val voiceTelecomCoordinator = VoiceTelecomCoordinator(
         context = app,
@@ -2346,6 +2353,7 @@ class ViewerHost(
         onTelecomRoutingChanged = { availableRoutes, activeRoute ->
             voiceEngine.updateTelecomRoutingState(availableRoutes, activeRoute)
         },
+        shouldSuppressSpatialTelecomForHeadsetPtt = ::isSpatialHeadsetHookPttActive,
     )
 
     /** Opt-in API 33+ on-device live captions and transcript controller for incoming WebRTC voice. */
@@ -2423,6 +2431,8 @@ class ViewerHost(
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = hapticsController.parcelAudioBeatProcessor,
         onMusicPlaybackInactive = hapticsController::onMusicPlaybackInactive,
+        headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
+        onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
     ).also { parcelAudioRef = it }
 
@@ -6797,22 +6807,35 @@ class ViewerHost(
                     silencedCallId = silencedId,
                 )
             }
+            val headsetHookPttFlow = kotlinx.coroutines.flow.combine(
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { pttEnabled, binding ->
+                pttEnabled && binding == HardwarePttBinding.HEADSET_HOOK
+            }
             kotlinx.coroutines.flow.combine(
                 voiceCoreFlow,
                 session.region,
                 telecomIncomingFlow,
-            ) { core, region, telecomIncoming ->
-                Triple(core, region?.name, telecomIncoming)
-            }.collect { (core, regionName, telecomIncoming) ->
-                voiceTelecomCoordinator.syncVoiceSession(
-                    voiceState = core.voiceState,
-                    voiceContinuityActive = core.voiceContinuityActive,
-                    isSpatialChannel = core.isSpatialChannel,
-                    activeCallLabel = core.activeCallLabel,
-                    regionName = regionName,
+                headsetHookPttFlow,
+            ) { core, region, telecomIncoming, headsetHookPtt ->
+                TelecomSyncSnapshot(
+                    core = core,
+                    regionName = region?.name,
                     incomingCall = telecomIncoming,
+                    headsetHookPttActive = headsetHookPtt,
                 )
-                if (telecomIncoming == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
+            }.collect { snap ->
+                voiceTelecomCoordinator.syncVoiceSession(
+                    voiceState = snap.core.voiceState,
+                    voiceContinuityActive = snap.core.voiceContinuityActive,
+                    isSpatialChannel = snap.core.isSpatialChannel,
+                    activeCallLabel = snap.core.activeCallLabel,
+                    regionName = snap.regionName,
+                    incomingCall = snap.incomingCall,
+                    headsetHookPttActive = snap.headsetHookPttActive,
+                )
+                if (snap.incomingCall == null && voiceTelecomCoordinator.hasActiveTelecomCall.value) {
                     withContext(Dispatchers.Main) {
                         VoiceCallNotifications.syncWithTelecomState(
                             context = app,
@@ -6821,6 +6844,32 @@ class ViewerHost(
                         )
                     }
                 }
+            }
+        }
+        // Keep background headset-hook Media3 standby session synced with ViewerService's
+        // microphone foreground service and release any held hardware PTT on voice disconnect,
+        // PTT disable, or binding change even when MainActivity is backgrounded.
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                ViewerService.microphoneForegroundServiceActive,
+                session.voice.state,
+                session.voice.isSpatialChannel,
+                session.voice.pttEnabled,
+                voiceHardwarePttBinding,
+            ) { micFgsActive, voiceState, isSpatial, pttEnabled, binding ->
+                val spatialPttActive = voiceState == VoiceSessionState.CONNECTED &&
+                    isSpatial &&
+                    pttEnabled
+                val hardwarePttActive = spatialPttActive && binding != HardwarePttBinding.OFF
+                val standbyNeeded = micFgsActive &&
+                    spatialPttActive &&
+                    binding == HardwarePttBinding.HEADSET_HOOK
+                hardwarePttActive to standbyNeeded
+            }.collect { (hardwarePttActive, standbyNeeded) ->
+                if (!hardwarePttActive) {
+                    releaseHardwarePttHold()
+                }
+                backgroundHeadsetPttStandbyActive.value = standbyNeeded
             }
         }
         // Keep ViewerService notification, foreground type, active-call controls, and master mute
@@ -7191,6 +7240,13 @@ class ViewerHost(
         val activeCallLabel: String?,
     )
 
+    private data class TelecomSyncSnapshot(
+        val core: TelecomVoiceCoreSnapshot,
+        val regionName: String?,
+        val incomingCall: IncomingVoiceCall?,
+        val headsetHookPttActive: Boolean,
+    )
+
     private data class VoiceStateSync(
         val voiceState: VoiceSessionState,
         val voiceContinuityActive: Boolean,
@@ -7366,6 +7422,13 @@ class ViewerHost(
         }
     }
 
+    /** Dismisses any active incoming voice call notification off the main thread. */
+    internal fun dismissIncomingVoiceCallNotificationAsync() {
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissIncomingCall(app)
+        }
+    }
+
     /** Initiates a return P2P or group voice call from a missed-call card or notification. */
     fun callBackMissedVoiceCall(
         sessionId: UUID,
@@ -7375,7 +7438,9 @@ class ViewerHost(
         notificationId: String? = null,
     ) {
         notificationId?.let { session.markNotificationRead(it) }
-        VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        val _ = scope.launch(notificationIoDispatcher) {
+            VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        }
         openVoiceCallUi()
         scope.launch {
             val _ = runCatching {
@@ -7399,13 +7464,31 @@ class ViewerHost(
         session.voice.setPttToggleMode(toggle)
     }
 
-    fun setVoiceHardwarePttBinding(binding: app.linkpoint.viewer.voice.HardwarePttBinding) {
-        if (voiceHardwarePttBinding.value != binding &&
-            session.voice.pttEnabled.value &&
-            !session.voice.pttToggleMode.value &&
-            session.voice.pttActive.value
-        ) {
-            session.voice.setUserPttState(false)
+    internal fun isSpatialHeadsetHookPttActive(): Boolean = session.voice.isSpatialChannel.value &&
+        session.voice.pttEnabled.value &&
+        voiceHardwarePttBinding.value == HardwarePttBinding.HEADSET_HOOK
+
+    internal fun releaseHardwarePttHold() {
+        val voice = session.voice
+        val isHoldModeActive = voice.pttEnabled.value &&
+            !voice.pttToggleMode.value &&
+            voice.pttActive.value
+        val _ = hardwarePttKeyRouter.releaseHold(
+            isHoldModePttActive = isHoldModeActive,
+            onSetUserPttState = voice::setUserPttState,
+        )
+    }
+
+    internal fun dispatchBackgroundHeadsetPttMediaButton(mediaButtonIntent: Intent?): Boolean = dispatchHardwarePttMediaButtonEvent(
+        mediaButtonIntent = mediaButtonIntent,
+        router = hardwarePttKeyRouter,
+        binding = voiceHardwarePttBinding.value,
+        voice = session.voice,
+    )
+
+    fun setVoiceHardwarePttBinding(binding: HardwarePttBinding) {
+        if (voiceHardwarePttBinding.value != binding) {
+            releaseHardwarePttHold()
         }
         prefs.voiceHardwarePttBinding = binding
         voiceHardwarePttBinding.value = binding
@@ -8102,15 +8185,15 @@ class ViewerHost(
         val targetKey = GridCacheKey.fromGrid(grid)
         val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         reloadGridScopedPrefs(
             targetKey = targetKey,
             gridKey = grid.key,
             clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
         )
         activeGridDisplayLabel.value = grid.label
-        if (updateLindenSession) {
-            session.setActiveGrid(grid)
-        }
         if (!updateLindenSession) {
             // A grid-switch job launched while disconnected can land after a fast
             // reconnect; never wipe account state (AO profile, pinned outfits,
@@ -8921,6 +9004,13 @@ class ViewerHost(
         pendingUnsupportedUriNotice.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
+        if (session.state.value == ConnectionState.DISCONNECTED &&
+            (session.inventory.value.folders.isNotEmpty() || session.inventory.value.rootId != null)
+        ) {
+            val resetGrid = resolveActiveGrid().takeIf { it.kind != DestinationKind.LINKPOINT_WORLD }
+                ?: Grid.AGNI
+            session.setActiveGrid(resetGrid)
+        }
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
         parcelAudio.clearReconnectMediaContinuity()
@@ -10571,7 +10661,12 @@ class ViewerHost(
             prefs.appLocaleMigratedToPlatform = true
         }
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+        AppLocaleController.applyAppLocaleAndRefresh(
+            context = app,
+            languageTag = normalized,
+            onRefresh = (app as? LinkpointApp)?.let { it::enqueueLocaleRefresh }
+                ?: LocaleRefreshCoordinator::refresh,
+        )
         refreshChatTranslationTargetLocale(app)
     }
 
@@ -14546,19 +14641,7 @@ class ViewerHost(
     fun syncUserProtectedFoldersFromPrefs() {
         val accountScope = activeAccountKey()
         val persisted = prefs.loadProtectedFolderIds(accountScope)
-        val inv = session.inventory.value
-        val pruned = if (inv.folders.isNotEmpty()) {
-            val existing = persisted.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-            if (existing.size != persisted.size) {
-                prefs.saveProtectedFolderIds(accountScope, existing)
-            }
-            existing
-        } else {
-            persisted
-        }
-        session.setUserProtectedFolderIds(pruned)
+        session.setUserProtectedFolderIds(persisted)
     }
 
     /**
@@ -14572,19 +14655,14 @@ class ViewerHost(
             return inv.isUserProtectedFolder(folderId)
         }
         val accountScope = activeAccountKey()
-        val current = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
-        current.addAll(inv.userProtectedFolderIds)
+        val updated = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
         if (protected) {
-            val _ = current.add(folderId)
+            val _ = updated.add(folderId)
         } else {
-            val _ = current.remove(folderId)
+            val _ = updated.remove(folderId)
         }
-        val normalized = if (inv.folders.isNotEmpty()) {
-            current.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-        } else {
-            current
+        val normalized = updated.filterTo(LinkedHashSet()) { id ->
+            !inv.isSystemProtectedFolder(id)
         }
         prefs.saveProtectedFolderIds(accountScope, normalized)
         session.setUserProtectedFolderIds(normalized)

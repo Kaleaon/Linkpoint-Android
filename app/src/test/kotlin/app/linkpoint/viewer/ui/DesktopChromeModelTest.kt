@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.viewer.R
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
