@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -20,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -28,6 +32,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -50,11 +57,15 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         isWide: Boolean,
         selected: NavDestination,
         onSelect: (NavDestination) -> Unit,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Welcome Island",
         subtitle = "Welcome Island · 128,128",
         balance = "L$1,250",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = {},
@@ -218,5 +229,201 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsElbowAndRailStartX_alignAcrossAllDensityProfilesInWorldAndNonWorldModes() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val baseLcars = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var activeDensity by mutableStateOf(DensityProfile.COMPACT)
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val layout = baseLcars.copy(densityProfile = activeDensity)
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+
+        for (density in DensityProfile.entries) {
+            for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                composeRule.runOnUiThread {
+                    activeDensity = density
+                    selected = dest
+                }
+                composeRule.waitForIdle()
+
+                val elbowBounds = composeRule.onNodeWithTag("shell_lcars_elbow_header").getUnclippedBoundsInRoot()
+                val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+                val deltaDp = abs(elbowBounds.left.value - railBounds.left.value)
+                assertTrue(
+                    "LCARS elbow start (${elbowBounds.left}) must match rail start (${railBounds.left}) " +
+                        "within 0.5.dp for density=$density dest=$dest (delta=${deltaDp}dp)",
+                    deltaDp <= 0.5f,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun narrowLandscape640x360_mergesHeaderIntoRailExposesAllActionsAndMeets85PercentViewport() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                    Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Top bar and bottom bar are omitted; header merges into the active LCARS start rail.
+            composeRule.onNodeWithTag("shell_lcars_elbow_header").assertDoesNotExist()
+            composeRule.onNodeWithTag("topbar_more_actions_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_lcars_bar").assertDoesNotExist()
+
+            val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+            val mergedHeaderBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+            val _ = composeRule.onNodeWithTag("shell_lcars_rail_badge").assertExists()
+            assertTrue(
+                "Merged rail header (${mergedHeaderBounds.left}..${mergedHeaderBounds.right}) must sit inside rail (${railBounds.left}..${railBounds.right})",
+                mergedHeaderBounds.left >= railBounds.left - 0.5.dp && mergedHeaderBounds.right <= railBounds.right + 0.5.dp,
+            )
+
+            val triggerBounds = composeRule.onNodeWithTag("shell_rail_header_actions_button").getUnclippedBoundsInRoot()
+            assertTrue("Rail header trigger width (${triggerBounds.width}) must be >= 48.dp", triggerBounds.width >= 48.dp)
+            assertTrue("Rail header trigger height (${triggerBounds.height}) must be >= 48.dp", triggerBounds.height >= 48.dp)
+
+            val worldBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+            val unobstructedFraction = (worldBounds.width.value * worldBounds.height.value) / (640f * 360f)
+            assertTrue(
+                "Narrow landscape 640x360 world unobstructed fraction ($unobstructedFraction) must meet >= 0.85",
+                unobstructedFraction >= 0.85f,
+            )
+
+            // Opening the merged rail header overflow exposes all 5 global header actions.
+            val _ = composeRule.onNodeWithTag("shell_rail_header_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_notifications_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_appearance_button").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_my_profile_button").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_logout_button").assertExists()
+
+            // ErrorRecoveryBanner remains visible via ShellCompactMergedHeaderContent when offline.
+            runBlocking { host.errorRecoveryManager.setOnlineStatus(false) }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("error_recovery_banner").assertExists()
+        } finally {
+            runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        }
+    }
+
+    @Test
+    fun lcarsRailBaseHeaderHeight_reservesMergedHeaderInFitRailMetrics() {
+        val mergedHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail = true)
+        val unmergedHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail = false)
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, mergedHeight)
+        assertEquals(0.dp, unmergedHeight)
+
+        val metrics = computeFitRailMetrics(
+            availableHeight = 720.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            subItemCount = 0,
+            baseItemHeight = 58.dp,
+            baseSubItemHeight = 48.dp,
+            baseHeaderHeight = mergedHeight,
+            baseGap = 3.dp,
+            primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            primarySubItemMinHeight = 36.dp,
+            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+            secondarySubItemMinHeight = SHELL_FIT_RAIL_DENSE_MIN_HEIGHT,
+            extraFixedHeight = 22.dp,
+        )
+        assertEquals(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT, metrics.headerHeight)
+        assertFalse("12 items + 48dp merged header must fit within 720dp without scrolling", metrics.requiresScroll)
+        assertTrue(
+            "Solved rail totalHeight (${metrics.totalHeight}) must fit within 720.dp without clipping",
+            metrics.totalHeight <= 720.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun keypadModeAt640x360_keepsSingleLineHeaderAndBottomBar() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val keypadPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+            keypadActive = true,
+        )
+        assertFalse("Keypad mode must keep useStartRail = false", keypadPolicy.useStartRail)
+        assertTrue("Keypad mode must keep collapseHeaderToSingleLine = true", keypadPolicy.collapseHeaderToSingleLine)
+        assertEquals(0.dp, resolveLcarsRailBaseHeaderHeight(keypadPolicy.useStartRail && keypadPolicy.isCompactHeight))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                    Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_lcars_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_compact_rail_header").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_compact_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
     }
 }

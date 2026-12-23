@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,43 @@ import kotlinx.coroutines.flow.map
 import java.util.Locale
 
 private val WINAMP_TITLEBAR_MIN_WINDOW_HEIGHT: Dp = 480.dp
+private val WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT: Dp = 20.dp
+
+/**
+ * Fixed vertical chrome budget passed from [WinampClassicShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `PLAYLIST` header label and, when compact landscape
+ * mode merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal
+ * divider, and two extra `Column` gaps.
+ */
+@Immutable
+internal data class WinampRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveWinampRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+): WinampRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        WinampRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        WinampRailChromeBudget(
+            baseHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            minHeaderHeight = WINAMP_RAIL_PLAYLIST_HEADER_HEIGHT,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}
 
 /**
  * Shows the decorative grooved Winamp titlebar only on wide, non-world viewports with sufficient
@@ -124,6 +162,12 @@ internal fun WinampClassicShell(
         isDesktopMode = state.isDesktopMode,
     )
     val showStartRail = compactPolicy.useStartRail && !state.isDesktopMode
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railBudget = resolveWinampRailChromeBudget(
+        baseGap = railBaseGap,
+        mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+        dividerThickness = chromeRuleWidth,
+    )
 
     Row(
         modifier = Modifier
@@ -144,9 +188,11 @@ internal fun WinampClassicShell(
                     horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                     vertical = (spacingUnit * 0.6f).coerceIn(4.dp, 8.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 66.dp,
-                baseHeaderHeight = 42.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.surfaceContainerHigh,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
@@ -285,11 +331,20 @@ internal fun WinampClassicShell(
                             } else {
                                 null
                             },
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    showBalance = !state.isDesktopMode,
+                                    showAppearance = !state.isDesktopMode,
+                                    compactDesktop = state.isDesktopMode,
+                                )
+                            },
+                            minHeight = if (state.isDesktopMode) 32.dp else state.packGeometry.toolbarHeightDp.dp,
                             modifier = Modifier
                                 .testTag("shell_winamp_led_strip")
                                 .padding(
                                     horizontal = 6.dp,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    vertical = if (compactPolicy.collapseHeaderToSingleLine || state.isDesktopMode) 0.dp else 2.dp,
                                 )
                                 .background(cs.background)
                                 .bevel3DFrame(sunken = true, doubleBevel = false)
@@ -523,7 +578,7 @@ internal fun Win95ClassicShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail
+    val showCompactRail = compactPolicy.isCompactHeight && compactPolicy.useStartRail && !state.isDesktopMode
 
     Row(
         modifier = Modifier
@@ -601,6 +656,7 @@ internal fun Win95ClassicShell(
             containerColor = cs.background,
             hideBottomBarOnWide = false,
             hideBottomBarOnIme = !state.isDesktopMode,
+            hideTopBarWhenHeaderMerged = !state.isDesktopMode,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
@@ -899,6 +955,7 @@ internal fun FrutigerAeroStartOrb(
     rimWidth: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -914,11 +971,12 @@ internal fun FrutigerAeroStartOrb(
     val orbRimColor = resolveFrutigerAeroOuterRimColor(orbCoreColor, cs.primary)
     val orbHighlight = lp.specularHighlight
     val iconTint = if (selected) cs.onPrimary else cs.onPrimaryContainer
+    val iconSize = if (size < 40.dp) 16.dp else 18.dp
 
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .size(48.dp)
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .size(size)
             .semantics {
                 contentDescription = startMenuCd
                 this.selected = selected
@@ -932,8 +990,8 @@ internal fun FrutigerAeroStartOrb(
                 onClick = onClick,
             )
             .drawBehind {
-                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                val fullRadius = size.minDimension * 0.5f
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val fullRadius = this.size.minDimension * 0.5f
                 val orbRadius = (fullRadius - 4.dp.toPx()).coerceAtLeast(14.dp.toPx())
                 if (selected || glassEnabled) {
                     val haloAlpha = when {
@@ -988,7 +1046,7 @@ internal fun FrutigerAeroStartOrb(
             imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -1942,6 +2000,7 @@ internal data class MacAquaTabGelStyle(
     val base: Color,
     val highlight: Color,
     val cornerRadius: Dp,
+    val activeDotColor: Color,
 )
 
 internal fun resolveMacAquaTabGelStyle(
@@ -1967,10 +2026,16 @@ internal fun resolveMacAquaTabGelStyle(
     } else {
         groundedBase
     }
+    val activeDotColor = ColorContrast.ensureMinContrast(
+        fg = primary,
+        bg = groundedBase,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return MacAquaTabGelStyle(
         base = resolvedBase,
         highlight = adjustedHighlight,
         cornerRadius = layout.navIndicatorRadius.topStart,
+        activeDotColor = activeDotColor,
     )
 }
 
@@ -2079,6 +2144,15 @@ internal fun MacAquaShell(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                             ) {
+                                if (active) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(look.badgeShape)
+                                            .background(railTabGelStyle.activeDotColor)
+                                            .testTag("mac_aqua_active_dot_${dest.testTagKey}"),
+                                    )
+                                }
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
@@ -2123,7 +2197,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 5.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) railTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }
@@ -2241,7 +2322,14 @@ internal fun MacAquaShell(
                                     modifier = Modifier
                                         .size(if (active) 4.dp else 0.dp)
                                         .clip(look.badgeShape)
-                                        .background(if (active) cs.primary else Color.Transparent),
+                                        .background(if (active) dockTabGelStyle.activeDotColor else Color.Transparent)
+                                        .then(
+                                            if (active) {
+                                                Modifier.testTag("mac_aqua_active_dot_${dest.testTagKey}")
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 )
                             }
                         }

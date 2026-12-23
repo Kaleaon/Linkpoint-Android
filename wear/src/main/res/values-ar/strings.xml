@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">قبول</string>
     <string name="wear_action_away">غائب</string>
     <string name="wear_action_back">رجوع</string>
     <string name="wear_action_busy">مشغول</string>
     <string name="wear_action_cancel">إلغاء</string>
     <string name="wear_action_confirm_tp">انتقال فوري</string>
+    <string name="wear_action_decline">رفض</string>
     <string name="wear_action_mute">كتم الميكروفون</string>
     <string name="wear_action_online">متصل</string>
     <string name="wear_action_shutter">التقاط</string>
@@ -91,6 +93,24 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="wear_nav_offers">العروض</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="zero">%1$d معلق</item>
+        <item quantity="one">%1$d معلق</item>
+        <item quantity="two">%1$d معلقان</item>
+        <item quantity="few">%1$d معلقة</item>
+        <item quantity="many">%1$d معلقاً</item>
+        <item quantity="other">%1$d معلق</item>
+    </plurals>
+    <string name="wear_nav_outfits">الأزياء</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="zero">%1$d محفوظ</item>
+        <item quantity="one">%1$d محفوظ</item>
+        <item quantity="two">%1$d محفوظان</item>
+        <item quantity="few">%1$d محفوظة</item>
+        <item quantity="many">%1$d محفوظاً</item>
+        <item quantity="other">%1$d محفوظ</item>
+    </plurals>
     <string name="wear_nav_radar">الرادار</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="zero">لا يوجد أحد بالقرب (%1$d)</item>
@@ -109,6 +129,23 @@
         <item quantity="many">%1$d روتينًا متاحًا</item>
         <item quantity="other">%1$d روتين متاح</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">هل تريد الانضمام إلى %1$s مقابل L$%2$d؟</string>
+    <string name="wear_offer_confirm_group_fee_title">الانضمام إلى مجموعة مدفوعة؟</string>
+    <string name="wear_offer_confirm_lure_body">هل تقبل دعوة الانتقال من %1$s؟</string>
+    <string name="wear_offer_confirm_lure_title">قبول الانتقال؟</string>
+    <string name="wear_offer_kind_conference">مؤتمر</string>
+    <string name="wear_offer_kind_friend">صديق</string>
+    <string name="wear_offer_kind_group">مجموعة</string>
+    <string name="wear_offer_kind_inventory">المخزون</string>
+    <string name="wear_offer_kind_lure">دعوة انتقال</string>
+    <string name="wear_offer_kind_tp_request">طلب انتقال</string>
+    <string name="wear_offers_empty">لا توجد عروض معلقة</string>
+    <string name="wear_offers_fee_linden">الرسوم: L$%1$d</string>
+    <string name="wear_offers_title">العروض المعلقة</string>
+    <string name="wear_outfits_active_badge">نشط</string>
+    <string name="wear_outfits_empty">لا توجد أزياء محفوظة</string>
+    <string name="wear_outfits_title">الأزياء المحفوظة</string>
+    <string name="wear_outfits_wearing_hint">الزي المرتدى حالياً</string>
     <string name="wear_presence_away">غائب</string>
     <string name="wear_presence_busy">مشغول</string>
     <string name="wear_presence_offline">غير متصل</string>
@@ -127,6 +164,14 @@
     <string name="wear_teleport_confirm_title">الانتقال إلى المنزل؟</string>
     <string name="wear_tile_description">راقب حالة Second Life وبدّل كتم الصوت أو حالة الغياب.</string>
     <string name="wear_tile_label">حضور Linkpoint</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="zero">%1$d عرض</item>
+        <item quantity="one">%1$d عرض</item>
+        <item quantity="two">%1$d عرضان</item>
+        <item quantity="few">%1$d عروض</item>
+        <item quantity="many">%1$d عرضاً</item>
+        <item quantity="other">%1$d عرض</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d رسالة</string>
     <string name="wear_voice_live">الميكروفون نشط</string>
     <string name="wear_voice_muted">مكتوم</string>

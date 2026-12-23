@@ -14,6 +14,7 @@ import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
@@ -385,6 +386,75 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Glossy buttons/cards/surfaces WCAG AA contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun desktopAeroBarsAndTaskbarControlsPassWcagAaAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val gloss = resolveFrutigerAeroGlossColors(cs, extra)
+
+            if (ColorContrast.relativeLuminance(cs.surface) > 0.35) {
+                assertTrue(
+                    "${palette.key} desktop Aero bar highlight must stay bright and never use dark onSurface",
+                    gloss.highlight != cs.onSurface &&
+                        ColorContrast.relativeLuminance(gloss.highlight) > ColorContrast.relativeLuminance(cs.onSurface),
+                )
+            }
+
+            // DesktopMenuBar & DesktopTaskbar gloss contrast colors
+            val barContrast = resolveFrutigerAeroShellContrastColors(cs, gloss.highlight)
+            val barChecks = listOf(
+                "barHeader vs glossed" to ColorContrast.contrastRatio(barContrast.headerTitleColor, barContrast.barGlossSurface),
+                "barHeader vs base" to ColorContrast.contrastRatio(barContrast.headerTitleColor, cs.surfaceContainerHigh),
+                "barSecondary vs glossed" to ColorContrast.contrastRatio(barContrast.inactiveTabForeground, barContrast.barGlossSurface),
+                "barSecondary vs base" to ColorContrast.contrastRatio(barContrast.inactiveTabForeground, cs.surfaceContainerHigh),
+                "menuExpanded vs glossed" to ColorContrast.contrastRatio(barContrast.activeTabForeground, barContrast.activeTabGlossSurface),
+                "menuExpanded vs base" to ColorContrast.contrastRatio(barContrast.activeTabForeground, cs.primaryContainer),
+            )
+            for ((label, ratio) in barChecks) {
+                if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "${palette.key} $label: ${"%.2f".format(ratio)}:1 < 4.5:1"
+                }
+            }
+
+            // DesktopTaskbarWindowPill (focused, unfocused, minimized) & DesktopTaskbarToggleButton (active, inactive)
+            val controlStates = listOf(
+                Triple("pillFocused", cs.primaryContainer, cs.onPrimaryContainer to cs.onSurface),
+                Triple("pillUnfocused", cs.surfaceContainerHigh, cs.onSurface to cs.onBackground),
+                Triple("pillMinimized", cs.surfaceContainerLow, cs.onSurfaceVariant to cs.onSurface),
+                Triple("toggleActive", cs.primaryContainer, cs.onPrimaryContainer to cs.onSurface),
+                Triple("toggleInactive", cs.surfaceContainerHigh, cs.onSurface to cs.onBackground),
+            )
+            for ((stateName, container, fgPair) in controlStates) {
+                val contentColor = resolveDesktopTaskbarControlContentColor(
+                    containerColor = container,
+                    preferredContentColor = fgPair.first,
+                    alternateContentColor = fgPair.second,
+                    colorScheme = cs,
+                    extra = extra,
+                    applyGlossTreatment = true,
+                )
+                val glossedContainer = ColorContrast.aeroGlossCompositedSurface(container, gloss.highlight)
+                val glossedRatio = ColorContrast.contrastRatio(contentColor, glossedContainer)
+                val baseRatio = ColorContrast.contrastRatio(contentColor, container)
+                if (glossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "${palette.key} $stateName vs glossed: ${"%.2f".format(glossedRatio)}:1 < 4.5:1"
+                }
+                if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "${palette.key} $stateName vs base: ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Desktop Aero bar & taskbar control WCAG AA contrast failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

@@ -632,6 +632,7 @@ class GlesPostBloomPass(
         wantWaterRefraction: Boolean = false,
         wantSsao: Boolean = false,
         wantSsr: Boolean = false,
+        wantParticleDepthSnapshot: Boolean = false,
     ): Boolean {
         activeOffscreen = false
         val plan =
@@ -648,6 +649,7 @@ class GlesPostBloomPass(
                 wantWaterRefraction = wantWaterRefraction && !refractFboUnsupported,
                 wantSsao = wantSsao && !ssaoFboUnsupported,
                 wantSsr = wantSsr && !ssrFboUnsupported,
+                wantParticleDepthSnapshot = wantParticleDepthSnapshot && !refractFboUnsupported,
             )
         if (!plan.allocateSceneFbo || quadVbo == 0) {
             destroyFbos()
@@ -776,6 +778,44 @@ class GlesPostBloomPass(
                 GLES20.GL_NEAREST,
             )
         }
+        glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
+        glViewport(
+            restoreViewportX,
+            restoreViewportY,
+            restoreWidth.coerceAtLeast(1),
+            restoreHeight.coerceAtLeast(1),
+        )
+        return true
+    }
+
+    /**
+     * Snapshot only the opaque scene depth from `sceneFbo` into the half-resolution `refractFbo`
+     * via `GLES30.glBlitFramebuffer`, then rebind `sceneFbo` and restore the active scene viewport.
+     * Used by ES 3.0 soft particles when water did not already capture a depth snapshot on the frame.
+     */
+    fun captureSceneDepthSnapshot(
+        restoreViewportX: Int,
+        restoreViewportY: Int,
+        restoreWidth: Int,
+        restoreHeight: Int,
+    ): Boolean {
+        if (!isEs3 || !isWaterRefractionReady || sceneFbo == 0 || sceneDepthTex == 0 || refractDepthTex == 0 || fboWidth <= 0 || fboHeight <= 0) {
+            return false
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, sceneFbo)
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, refractFbo)
+        GLES30.glBlitFramebuffer(
+            0,
+            0,
+            fboWidth,
+            fboHeight,
+            0,
+            0,
+            refractWidth,
+            refractHeight,
+            GLES20.GL_DEPTH_BUFFER_BIT,
+            GLES20.GL_NEAREST,
+        )
         glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
         glViewport(
             restoreViewportX,
@@ -2187,6 +2227,7 @@ class GlesPostBloomPass(
             wantWaterRefraction: Boolean = false,
             wantSsao: Boolean = false,
             wantSsr: Boolean = false,
+            wantParticleDepthSnapshot: Boolean = false,
         ): GlesOffscreenAllocationPlan {
             val canAllocate = isEs3 && !fboBroken && wantOffscreenScene && sceneWidth >= 16 && sceneHeight >= 16
             if (!canAllocate) {
@@ -2206,7 +2247,8 @@ class GlesPostBloomPass(
             val needDofDepth = wantDofDepth && !depthTexUnsupported
             val needSsaoDepth = wantSsao && !depthTexUnsupported
             val needSsrDepth = wantSsr && !depthTexUnsupported
-            val needDepthTex = (wantDofDepth || wantSsao || wantSsr || wantWaterRefraction) && !depthTexUnsupported
+            val needRefractTarget = wantWaterRefraction || (wantParticleDepthSnapshot && !depthTexUnsupported)
+            val needDepthTex = (wantDofDepth || wantSsao || wantSsr || needRefractTarget) && !depthTexUnsupported
             return GlesOffscreenAllocationPlan(
                 allocateSceneFbo = true,
                 allocateBloomFbos = wantBloom,
@@ -2215,7 +2257,7 @@ class GlesPostBloomPass(
                 sceneWidth = sceneWidth,
                 sceneHeight = sceneHeight,
                 preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDofDepth || needSsaoDepth || needSsrDepth,
-                allocateWaterRefractionFbo = wantWaterRefraction,
+                allocateWaterRefractionFbo = needRefractTarget,
                 allocateSsaoFbos = needSsaoDepth,
                 allocateSsrFbo = needSsrDepth,
             )

@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.BackgroundPowerProfile
@@ -32,6 +33,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainDecision
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaFilterRules
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.audio.SoundFetcher
@@ -389,6 +391,7 @@ import app.linkpoint.viewer.ui.VoiceActionCoordinator
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WorldHapticEngine
 import app.linkpoint.viewer.ui.formatStatusLocalized
+import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
@@ -2198,7 +2201,7 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2219,6 +2222,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -2618,6 +2630,20 @@ class ViewerHost(
     }
 
     val griefPanicShieldState: StateFlow<GriefPanicShieldState> = griefPanicShieldController.state
+
+    /** Strictly in-memory Safe Arrival override controller (never persisted to Prefs). */
+    private val safeArrivalOverrideController = SafeArrivalOverrideController(
+        onStateChanged = { state ->
+            val effectiveDraw = state.effectiveDrawDistanceMeters(drawDistanceMeters.value)
+            session.updateDrawDistance(effectiveDraw)
+            currentActiveWorldRenderEngine()?.let { engine ->
+                engine.setSafeArrivalOverrideActive(state.active)
+                engine.drawDistanceMeters = effectiveDraw
+            }
+        },
+    )
+
+    val safeArrivalOverrideState: StateFlow<SafeArrivalOverrideState> = safeArrivalOverrideController.state
 
     /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
     val spokenReadout = SpokenReadoutCoordinator(
@@ -3099,19 +3125,72 @@ class ViewerHost(
         normalizeGridScope = { raw -> prefs.resolveGridScope(raw) },
         launchTeleport = { stop ->
             val landmarkUuid = stop.landmarkAssetId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            if (landmarkUuid != null && session.state.value == ConnectionState.CONNECTED) {
-                session.teleportToLandmark(landmarkUuid, stop.title)
-            } else {
-                teleportToLocation(
+            preTeleportReadinessCoordinator.requestTeleport(
+                PreTeleportRequest(
+                    displayTitle = stop.title.takeIf { it.isNotBlank() } ?: stop.regionName,
                     regionName = stop.regionName,
-                    x = stop.x.toFloat(),
-                    y = stop.y.toFloat(),
-                    z = stop.z.toFloat(),
-                )
-            }
+                    x = stop.x,
+                    y = stop.y,
+                    z = stop.z,
+                    origin = PreTeleportOrigin.HOP_ITINERARY,
+                    hopStopId = stop.id,
+                    executeTeleport = {
+                        if (landmarkUuid != null && session.state.value == ConnectionState.CONNECTED) {
+                            session.teleportToLandmark(landmarkUuid, stop.title)
+                        } else {
+                            session.teleport(
+                                stop.regionName,
+                                stop.x.toFloat(),
+                                stop.y.toFloat(),
+                                stop.z.toFloat(),
+                            )
+                        }
+                    },
+                ),
+            )
         },
         cancelActiveTeleport = { session.cancelTeleportSession() },
     )
+
+    /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */
+    val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator = PreTeleportReadinessCoordinator(
+        scope = scope,
+        currentRegionProvider = { session.region.value },
+        deviceTierProvider = { deviceTier },
+        mapBlocksProvider = { session.mapBlocks.value },
+        mapBlocksFetchedAtMsProvider = { session.mapBlocksFetchedAtMs.value },
+        probeByGridCoords = { gridX, gridY, timeoutMs ->
+            if (session.state.value != ConnectionState.CONNECTED) {
+                null
+            } else {
+                session.requestMapBlocks(gridX, gridX, gridY, gridY)
+                withTimeoutOrNull(timeoutMs) {
+                    session.mapBlocks
+                        .drop(1)
+                        .mapNotNull { blocks -> blocks[gridX to gridY] }
+                        .first()
+                } ?: session.mapBlocks.value[gridX to gridY]
+            }
+        },
+        probeByRegionName = { regionName, timeoutMs ->
+            if (session.state.value != ConnectionState.CONNECTED) {
+                null
+            } else {
+                val results = session.searchRegionsByName(regionName, timeoutMs = timeoutMs)
+                results.firstOrNull { it.name.equals(regionName, ignoreCase = true) }
+                    ?: results.singleOrNull()
+            }
+        },
+        onArmSafeArrival = { regionName ->
+            setSafeArrivalOverrideActive(active = true, targetRegionName = regionName)
+        },
+        onDeferHopStop = { stopId ->
+            val _ = hopItineraryController.deferStopAndAdvance(stopId)
+        },
+    )
+
+    val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?> =
+        preTeleportReadinessCoordinator.pendingPrompt
     val outfitLookbookStore = OutfitLookbookStore(
         rootDir = File(app.filesDir, "outfit_lookbook"),
         prefs = prefs,
@@ -3561,6 +3640,9 @@ class ViewerHost(
     val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    val friendPresenceToast = MutableStateFlow(prefs.friendPresenceToast)
+    val friendPresenceLocalChat = MutableStateFlow(prefs.friendPresenceLocalChat)
+    val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
     val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
@@ -6241,6 +6323,8 @@ class ViewerHost(
                         )
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
+                        safeArrivalOverrideController.reset()
+                        preTeleportReadinessCoordinator.cancel()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
                         val _ = flushOutboundChatQueueOnConnect()
@@ -6258,6 +6342,8 @@ class ViewerHost(
                     }
                     if (st == ConnectionState.DISCONNECTED) {
                         clearConnectedOutboxUiState()
+                        safeArrivalOverrideController.reset()
+                        preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
                         chatHydrationJob?.cancel()
                         chatHydrationJob = null
@@ -6296,6 +6382,10 @@ class ViewerHost(
                             autoReconnectActive = willAutoReconnect,
                         )
                         val drainedQueuedIds = if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState && !userInitiatedLogout) {
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            }
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
@@ -6603,30 +6693,36 @@ class ViewerHost(
                 val muted = session.mutedIds.value
                 val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true &&
-                        prevOnline[f.id] != true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == true && prevOnline[f.id] != true
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false &&
-                        prevOnline[f.id] == true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == false && prevOnline[f.id] == true
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val toastEnabled = friendPresenceToast.value
+                val localChatEnabled = friendPresenceLocalChat.value
+                val soundEnabled = friendPresenceSound.value
+                val doNotDisturb = session.doNotDisturb.value
 
                 val now = System.currentTimeMillis()
                 val onlineBody = app.getString(R.string.friend_presence_online)
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
-                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                     val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-                    val displayName = alias
+                    return alias
                         ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
+                }
+
+                fun emitPresenceToast(
+                    friend: app.linkpoint.core.model.Friend,
+                    displayName: String,
+                    online: Boolean,
+                ) {
                     val statusTag = if (online) {
                         NotificationRecord.FRIEND_PRESENCE_ONLINE
                     } else {
@@ -6648,15 +6744,64 @@ class ViewerHost(
                     )
                 }
 
+                var firstSoundFriendId: UUID? = null
                 for (friend in newlyOnline) {
-                    emitPresenceToast(friend, online = true)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = true,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = true)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = true,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
+                    if (decision.playOnlineSound && firstSoundFriendId == null) {
+                        firstSoundFriendId = friend.id
+                    }
                 }
                 for (friend in newlyOffline) {
-                    emitPresenceToast(friend, online = false)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = false,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = false)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = false,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
-                val newlyOnlineFriend = newlyOnline.firstOrNull()
-                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
-                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
+                if (firstSoundFriendId != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
                 }
             }
         }
@@ -7529,6 +7674,32 @@ class ViewerHost(
                     snapshot = snapshot,
                     forceImmediate = forceImmediate,
                 )
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.offers,
+            ) { state, offers ->
+                WearCompanionSnapshotMapper.mapPendingOffers(
+                    connectionState = state,
+                    offers = offers,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.outfitsInventorySnapshot,
+            ) { state, outfits ->
+                WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = state,
+                    snapshot = outfits,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -8556,6 +8727,7 @@ class ViewerHost(
             aoRuntime.value = AoRuntimeState()
         }
         assetBlacklistStore.clearAll()
+        mediaDomainFilterStore.clearAll()
         lindenLedger.reset()
         landWatchdog.reset()
         parcelAudio.clearAccountScope()
@@ -9443,6 +9615,8 @@ class ViewerHost(
 
     fun logout() {
         val signedOutScope = activeAccountKey()
+        val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+        prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -10739,23 +10913,56 @@ class ViewerHost(
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
-    fun openGroupInspector(groupId: UUID) {
-        groupInspectorJob?.cancel()
-        groupInspectorState.value = UriGroupInspectorState.Loading(groupId)
-        groupInspectorJob = scope.launch {
-            val result = runCatching { session.requestGroupProfileAsync(groupId) }
+    internal fun <T, S> launchUriInspectorLoad(
+        priorJob: Job?,
+        stateFlow: MutableStateFlow<S?>,
+        loadingState: S,
+        @StringRes fallbackErrorResId: Int,
+        logTag: String,
+        load: suspend () -> T?,
+        onLoaded: (T) -> S,
+        onError: (String) -> S,
+    ): Job {
+        priorJob?.cancel()
+        stateFlow.value = loadingState
+        return scope.launch {
+            val result = runCatching { load() }
             val failure = result.exceptionOrNull()
             if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val profile = result.getOrNull()
-            groupInspectorState.value = if (profile != null) {
-                UriGroupInspectorState.Loaded(profile)
+            val loaded = result.getOrNull()
+            stateFlow.value = if (loaded != null) {
+                onLoaded(loaded)
             } else {
-                UriGroupInspectorState.Error(
-                    groupId = groupId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                val localizedContext = resolveLocalizedContext(
+                    languageTag = appLanguageTag.value,
+                    forceTarget = false,
                 )
+                val message = failure?.toUserFacingError(
+                    context = localizedContext,
+                    fallbackResId = fallbackErrorResId,
+                    logTag = logTag,
+                ) ?: localizedContext.getString(fallbackErrorResId)
+                onError(message)
             }
         }
+    }
+
+    fun openGroupInspector(groupId: UUID) {
+        groupInspectorJob = launchUriInspectorLoad(
+            priorJob = groupInspectorJob,
+            stateFlow = groupInspectorState,
+            loadingState = UriGroupInspectorState.Loading(groupId),
+            fallbackErrorResId = R.string.uri_group_inspector_unavailable,
+            logTag = "UriGroupInspector",
+            load = { session.requestGroupProfileAsync(groupId) },
+            onLoaded = { profile -> UriGroupInspectorState.Loaded(profile) },
+            onError = { message ->
+                UriGroupInspectorState.Error(
+                    groupId = groupId,
+                    message = message,
+                )
+            },
+        )
     }
 
     fun dismissGroupInspector() {
@@ -10764,22 +10971,21 @@ class ViewerHost(
     }
 
     fun openParcelInspector(parcelId: UUID) {
-        parcelInspectorJob?.cancel()
-        parcelInspectorState.value = UriParcelInspectorState.Loading(parcelId)
-        parcelInspectorJob = scope.launch {
-            val result = runCatching { session.requestParcelInfo(parcelId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            parcelInspectorState.value = if (info != null) {
-                UriParcelInspectorState.Loaded(info)
-            } else {
+        parcelInspectorJob = launchUriInspectorLoad(
+            priorJob = parcelInspectorJob,
+            stateFlow = parcelInspectorState,
+            loadingState = UriParcelInspectorState.Loading(parcelId),
+            fallbackErrorResId = R.string.uri_parcel_inspector_unavailable,
+            logTag = "UriParcelInspector",
+            load = { session.requestParcelInfo(parcelId) },
+            onLoaded = { info -> UriParcelInspectorState.Loaded(info) },
+            onError = { message ->
                 UriParcelInspectorState.Error(
                     parcelId = parcelId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissParcelInspector() {
@@ -10852,22 +11058,21 @@ class ViewerHost(
     }
 
     fun openExperienceInspector(experienceId: UUID) {
-        experienceInspectorJob?.cancel()
-        experienceInspectorState.value = UriExperienceInspectorState.Loading(experienceId)
-        experienceInspectorJob = scope.launch {
-            val result = runCatching { session.requestExperienceSummary(experienceId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val summary = result.getOrNull()
-            experienceInspectorState.value = if (summary != null) {
-                UriExperienceInspectorState.Loaded(summary)
-            } else {
+        experienceInspectorJob = launchUriInspectorLoad(
+            priorJob = experienceInspectorJob,
+            stateFlow = experienceInspectorState,
+            loadingState = UriExperienceInspectorState.Loading(experienceId),
+            fallbackErrorResId = R.string.uri_experience_inspector_unavailable,
+            logTag = "UriExperienceInspector",
+            load = { session.requestExperienceSummary(experienceId) },
+            onLoaded = { summary -> UriExperienceInspectorState.Loaded(summary) },
+            onError = { message ->
                 UriExperienceInspectorState.Error(
                     experienceId = experienceId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissExperienceInspector() {
@@ -10876,22 +11081,21 @@ class ViewerHost(
     }
 
     fun openClassifiedInspector(classifiedId: UUID) {
-        classifiedInspectorJob?.cancel()
-        classifiedInspectorState.value = UriClassifiedInspectorState.Loading(classifiedId)
-        classifiedInspectorJob = scope.launch {
-            val result = runCatching { session.requestClassifiedDetail(classifiedId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val detail = result.getOrNull()
-            classifiedInspectorState.value = if (detail != null) {
-                UriClassifiedInspectorState.Loaded(detail)
-            } else {
+        classifiedInspectorJob = launchUriInspectorLoad(
+            priorJob = classifiedInspectorJob,
+            stateFlow = classifiedInspectorState,
+            loadingState = UriClassifiedInspectorState.Loading(classifiedId),
+            fallbackErrorResId = R.string.uri_classified_inspector_unavailable,
+            logTag = "UriClassifiedInspector",
+            load = { session.requestClassifiedDetail(classifiedId) },
+            onLoaded = { detail -> UriClassifiedInspectorState.Loaded(detail) },
+            onError = { message ->
                 UriClassifiedInspectorState.Error(
                     classifiedId = classifiedId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissClassifiedInspector() {
@@ -10900,22 +11104,21 @@ class ViewerHost(
     }
 
     fun openEventInspector(eventId: Long) {
-        eventInspectorJob?.cancel()
-        eventInspectorState.value = UriEventInspectorState.Loading(eventId)
-        eventInspectorJob = scope.launch {
-            val result = runCatching { session.requestEventInfo(eventId) }
-            val failure = result.exceptionOrNull()
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            val info = result.getOrNull()
-            eventInspectorState.value = if (info != null) {
-                UriEventInspectorState.Loaded(info)
-            } else {
+        eventInspectorJob = launchUriInspectorLoad(
+            priorJob = eventInspectorJob,
+            stateFlow = eventInspectorState,
+            loadingState = UriEventInspectorState.Loading(eventId),
+            fallbackErrorResId = R.string.uri_event_inspector_unavailable,
+            logTag = "UriEventInspector",
+            load = { session.requestEventInfo(eventId) },
+            onLoaded = { info -> UriEventInspectorState.Loaded(info) },
+            onError = { message ->
                 UriEventInspectorState.Error(
                     eventId = eventId,
-                    message = failure?.message?.takeIf { it.isNotBlank() } ?: "",
+                    message = message,
                 )
-            }
-        }
+            },
+        )
     }
 
     fun dismissEventInspector() {
@@ -10973,11 +11176,19 @@ class ViewerHost(
         if (session.state.value != ConnectionState.CONNECTED) return
         if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
         pendingTeleportPrompt.value = null
-        scope.launch {
-            val _ = runCatching {
-                session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
-            }
-        }
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = dest.region,
+                regionName = dest.region,
+                x = dest.x,
+                y = dest.y,
+                z = dest.z,
+                origin = PreTeleportOrigin.EXTERNAL_CONFIRM,
+                executeTeleport = {
+                    session.teleport(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+                },
+            ),
+        )
     }
 
     fun toggleMasterMute() {
@@ -11721,6 +11932,152 @@ class ViewerHost(
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     fun toggleGriefPanicShield(): Boolean = griefPanicShieldController.toggle()
 
+    /** Arm or clear the strictly in-memory Safe Arrival render override without mutating Prefs. */
+    fun setSafeArrivalOverrideActive(active: Boolean, targetRegionName: String? = null) {
+        if (active) {
+            safeArrivalOverrideController.activate(targetRegionName)
+        } else {
+            safeArrivalOverrideController.deactivate()
+        }
+    }
+
+    /** Restore exact saved render settings after arriving in Safe Arrival mode. */
+    fun restoreNormalVisualsFromSafeArrival() {
+        safeArrivalOverrideController.deactivate()
+    }
+
+    /** Route a location/SLURL teleport through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportLocation(
+        regionName: String,
+        x: Float = 128f,
+        y: Float = 128f,
+        z: Float = 25f,
+        displayTitle: String = regionName,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        val target = regionName.trim()
+        if (target.isEmpty() || session.state.value != ConnectionState.CONNECTED) return
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = displayTitle.trim().takeIf { it.isNotEmpty() } ?: target,
+                regionName = target,
+                x = x.toInt(),
+                y = y.toInt(),
+                z = z.toInt(),
+                origin = origin,
+                executeTeleport = {
+                    session.teleport(target, x, y, z)
+                },
+            ),
+        )
+    }
+
+    /** Route a landmark teleport through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportLandmark(
+        assetId: UUID,
+        landmarkName: String,
+        regionName: String? = null,
+        x: Int? = null,
+        y: Int? = null,
+        z: Int? = null,
+        gridX: Int? = null,
+        gridY: Int? = null,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        val cachedResolved = session.resolvedLandmarks.value.values.firstOrNull { it.assetId == assetId }
+        val resolvedRegionName = regionName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: cachedResolved?.regionName?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedGridX = gridX ?: cachedResolved?.gridX
+        val resolvedGridY = gridY ?: cachedResolved?.gridY
+        val resolvedX = x ?: cachedResolved?.localX?.toInt()
+        val resolvedY = y ?: cachedResolved?.localY?.toInt()
+        val resolvedZ = z ?: cachedResolved?.localZ?.toInt()
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = landmarkName.trim().takeIf { it.isNotEmpty() } ?: (resolvedRegionName ?: "Landmark"),
+                regionName = resolvedRegionName,
+                x = resolvedX,
+                y = resolvedY,
+                z = resolvedZ,
+                gridX = resolvedGridX,
+                gridY = resolvedGridY,
+                origin = origin,
+                resolveTargetMetadata = if (resolvedRegionName == null && (resolvedGridX == null || resolvedGridY == null)) {
+                    {
+                        val parsed = session.fetchLandmarkAsset(assetId)
+                        if (parsed != null) {
+                            val gx = parsed.gridX.takeIf { parsed.regionHandle != 0L }
+                            val gy = parsed.gridY.takeIf { parsed.regionHandle != 0L }
+                            PreTeleportResolvedTarget(
+                                regionName = if (gx != null && gy != null) {
+                                    session.mapBlocks.value[gx to gy]?.name?.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                },
+                                x = parsed.localX.toInt(),
+                                y = parsed.localY.toInt(),
+                                z = parsed.localZ.toInt(),
+                                gridX = gx,
+                                gridY = gy,
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                } else {
+                    null
+                },
+                executeTeleport = {
+                    session.teleportToLandmark(assetId, landmarkName)
+                },
+            ),
+        )
+    }
+
+    /** Route a teleport-history entry through the shared pre-teleport crowd readiness coordinator. */
+    fun requestPreTeleportHistory(
+        entry: TeleportHistoryEntry,
+        origin: PreTeleportOrigin = PreTeleportOrigin.TELEPORT_SCREEN,
+    ) {
+        if (session.state.value != ConnectionState.CONNECTED) return
+        val gx = entry.gridX.takeIf { entry.regionHandle != 0L }
+        val gy = entry.gridY.takeIf { entry.regionHandle != 0L }
+        preTeleportReadinessCoordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = entry.regionName,
+                regionName = entry.regionName,
+                x = entry.x.toInt(),
+                y = entry.y.toInt(),
+                z = entry.z.toInt(),
+                gridX = gx,
+                gridY = gy,
+                origin = origin,
+                executeTeleport = {
+                    if (!session.teleportToHistoryEntry(entry)) {
+                        session.teleport(entry.regionName, entry.x, entry.y, entry.z)
+                    }
+                },
+            ),
+        )
+    }
+
+    fun confirmPreTeleportSafeArrival() {
+        preTeleportReadinessCoordinator.confirmSafeArrival()
+    }
+
+    fun confirmPreTeleportNormal() {
+        preTeleportReadinessCoordinator.confirmNormalTeleport()
+    }
+
+    fun skipAndRetryLaterPreTeleport() {
+        preTeleportReadinessCoordinator.skipAndRetryLater()
+    }
+
+    fun cancelPreTeleportReadiness() {
+        preTeleportReadinessCoordinator.cancel()
+    }
+
     /**
      * Restore a GriefGuard-quarantined UUID immediately and exempt it for the remainder of this
      * session so legitimate emitters or sound systems are not re-quarantined.
@@ -12117,6 +12474,18 @@ class ViewerHost(
     fun setRadarAlertSound(on: Boolean) {
         prefs.radarAlertSound = on
         radarAlertSound.value = on
+    }
+    fun setFriendPresenceToast(on: Boolean) {
+        prefs.friendPresenceToast = on
+        friendPresenceToast.value = on
+    }
+    fun setFriendPresenceLocalChat(on: Boolean) {
+        prefs.friendPresenceLocalChat = on
+        friendPresenceLocalChat.value = on
+    }
+    fun setFriendPresenceSound(on: Boolean) {
+        prefs.friendPresenceSound = on
+        friendPresenceSound.value = on
     }
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
@@ -14771,6 +15140,10 @@ class ViewerHost(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         _meshScanTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
@@ -16638,6 +17011,10 @@ class ViewerHost(
                 entries = emptyList(),
                 clearTemporary = false,
                 selfAvatarId = session.selfId,
+            )
+            mediaDomainFilterStore.loadPermanent(
+                rules = MediaFilterRules.EMPTY,
+                clearSession = false,
             )
         }
     }

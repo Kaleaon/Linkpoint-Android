@@ -203,7 +203,8 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             suite = "ChatScreenIncrementalIngestBenchmarkTest",
             metric = "group_chat_ingest_4000_incremental",
             samplesNanos = incrementalNanos,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
 
         assertTrue(
@@ -260,8 +261,17 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 timestampMs = (1_001L + step) * 1_000L,
             )
         }
+        var rollingChat = initial1000
+        val burstSnapshots = incomingLocals.map { entry ->
+            rollingChat = rollingChat + entry
+            rollingChat
+        }
 
-        fun runLegacyUnscopedBurst(): Pair<Long, Int> {
+        fun measureLegacyUnscopedPhase(
+            warmupRuns: Int,
+            timedRuns: Int,
+            blackhole: BenchmarkBlackhole,
+        ): Pair<LongArray, Int> {
             val flow = MutableStateFlow(initial1000)
             val frameContext = dispatcher + ImmediateFrameClock
             val recomposer = Recomposer(frameContext)
@@ -286,15 +296,36 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 }
                 flushCompose()
 
-                val startNs = System.nanoTime()
-                for (entry in incomingLocals) {
-                    flow.value = flow.value + entry
+                fun runSingleBurst(): Pair<Long, Int> {
+                    flow.value = initial1000
                     flushCompose()
+                    val rootBefore = rootCompositions
+                    val imBefore = imTabCompositions
+                    val groupBefore = groupTabCompositions
+
+                    val startNs = System.nanoTime()
+                    for (snapshot in burstSnapshots) {
+                        flow.value = snapshot
+                        flushCompose()
+                    }
+                    val elapsedNs = System.nanoTime() - startNs
+                    assertEquals(burstCount, rootCompositions - rootBefore)
+                    assertEquals(burstCount, groupTabCompositions - groupBefore)
+                    return elapsedNs to (imTabCompositions - imBefore)
                 }
-                val elapsedNs = System.nanoTime() - startNs
-                assertEquals(1 + burstCount, rootCompositions)
-                assertEquals(1 + burstCount, groupTabCompositions)
-                return elapsedNs to (imTabCompositions - 1)
+
+                repeat(warmupRuns) {
+                    val _ = runSingleBurst()
+                }
+                val nanos = LongArray(timedRuns)
+                var lastRecompositions = 0
+                for (r in 0 until timedRuns) {
+                    val (elapsedNs, recomp) = runSingleBurst()
+                    nanos[r] = elapsedNs
+                    lastRecompositions = recomp
+                    blackhole.consume(recomp)
+                }
+                return nanos to lastRecompositions
             } finally {
                 composition.dispose()
                 recomposer.cancel()
@@ -302,7 +333,11 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             }
         }
 
-        fun runScopedBurst(): Pair<Long, Int> {
+        fun measureScopedPhase(
+            warmupRuns: Int,
+            timedRuns: Int,
+            blackhole: BenchmarkBlackhole,
+        ): Pair<LongArray, Int> {
             val flow = MutableStateFlow(initial1000)
             val frameContext = dispatcher + ImmediateFrameClock
             val recomposer = Recomposer(frameContext)
@@ -330,15 +365,34 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 }
                 flushCompose()
 
-                val startNs = System.nanoTime()
-                for (entry in incomingLocals) {
-                    flow.value = flow.value + entry
+                fun runSingleBurst(): Pair<Long, Int> {
+                    flow.value = initial1000
                     flushCompose()
+                    val imBefore = imTabCompositions
+
+                    val startNs = System.nanoTime()
+                    for (snapshot in burstSnapshots) {
+                        flow.value = snapshot
+                        flushCompose()
+                    }
+                    val elapsedNs = System.nanoTime() - startNs
+                    assertEquals(1, rootCompositions)
+                    assertEquals(1, groupTabCompositions)
+                    return elapsedNs to (imTabCompositions - imBefore)
                 }
-                val elapsedNs = System.nanoTime() - startNs
-                assertEquals(1, rootCompositions)
-                assertEquals(1, groupTabCompositions)
-                return elapsedNs to (imTabCompositions - 1)
+
+                repeat(warmupRuns) {
+                    val _ = runSingleBurst()
+                }
+                val nanos = LongArray(timedRuns)
+                var lastRecompositions = 0
+                for (r in 0 until timedRuns) {
+                    val (elapsedNs, recomp) = runSingleBurst()
+                    nanos[r] = elapsedNs
+                    lastRecompositions = recomp
+                    blackhole.consume(recomp)
+                }
+                return nanos to lastRecompositions
             } finally {
                 composition.dispose()
                 recomposer.cancel()
@@ -347,37 +401,27 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         }
 
         try {
-            val runs = 40
-            val legacyNanos = LongArray(runs)
-            val scopedNanos = LongArray(runs)
-            var legacyRecompositions = 0
-            var scopedRecompositions = 0
+            val scopedWarmupRuns = 20
+            val legacyWarmupRuns = 15
+            val runs = 45
             val blackhole = BenchmarkBlackhole()
             val initialBlackholeState = blackhole.flush()
 
-            // Warmup and time legacy unscoped path in isolation so its allocations do not trigger
-            // GC pauses inside the scoped measurement loop.
-            repeat(10) {
-                val _ = runLegacyUnscopedBurst()
-            }
-            for (r in 0 until runs) {
-                val (legNs, legRecomp) = runLegacyUnscopedBurst()
-                legacyNanos[r] = legNs
-                legacyRecompositions = legRecomp
-                blackhole.consume(legRecomp)
-            }
+            // Phase 1: Warmup and time scoped distinct collection in isolation before legacy
+            // bursts so C2 compilation settles and legacy recomposition allocations do not
+            // trigger GC pauses during scoped tail-latency sampling.
+            val (scopedNanos, scopedRecompositions) = measureScopedPhase(
+                warmupRuns = scopedWarmupRuns,
+                timedRuns = runs,
+                blackhole = blackhole,
+            )
 
-            // Warmup and time scoped distinct path in isolation so C2 compilation settles and
-            // a single GC pause cannot push p95 above 4.0x median.
-            repeat(20) {
-                val _ = runScopedBurst()
-            }
-            for (r in 0 until runs) {
-                val (scpNs, scpRecomp) = runScopedBurst()
-                scopedNanos[r] = scpNs
-                scopedRecompositions = scpRecomp
-                blackhole.consume(scpRecomp)
-            }
+            // Phase 2: Legacy unscoped root collection (warmup + timed runs on a single Recomposer)
+            val (legacyNanos, legacyRecompositions) = measureLegacyUnscopedPhase(
+                warmupRuns = legacyWarmupRuns,
+                timedRuns = runs,
+                blackhole = blackhole,
+            )
 
             val flushedBlackhole = blackhole.flush()
             assertTrue("Expected blackhole to consume scoped chat collector results", blackhole.consumedCount > 0L)

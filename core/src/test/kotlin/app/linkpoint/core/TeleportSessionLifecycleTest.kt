@@ -690,6 +690,130 @@ class TeleportSessionLifecycleTest {
     }
 
     @Test
+    fun incomingAvatarAppearanceWithOmittedHoverAndAttachmentsPreservesStateAndPendingOverride() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var fakeClockMs = 10_000L
+        val session = ViewerSession(DummyHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        session.hoverClockMs = { fakeClockMs }
+
+        fun buildPacket(
+            avatarId: UUID,
+            cofVersion: Int,
+            hoverZ: Float? = null,
+            attachments: List<Pair<UUID, Int>>? = null,
+        ): Outgoing {
+            val w = WireWriter()
+                .uuid(avatarId)
+                .u8(0) // IsTrial
+                .bin2(ByteArray(0)) // TextureEntry
+                .u8(0) // VisualParam count
+                .u8(1) // AppearanceData count
+                .u8(1) // AppearanceVersion
+                .s32(cofVersion) // CofVersion
+                .u32(0L) // Flags
+            if (hoverZ != null) {
+                w.u8(1).vec3(0f, 0f, hoverZ)
+                if (attachments != null) {
+                    w.u8(attachments.size)
+                    for ((id, pt) in attachments) {
+                        w.uuid(id).u8(pt)
+                    }
+                }
+            }
+            return Outgoing(Msg.AvatarAppearance, w.toByteArray(), reliable = false)
+        }
+
+        try {
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 45,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "",
+                    firstName = "Hover",
+                    lastName = "Preserve",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    inventorySkeleton = emptyList(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+
+            val selfAttachId = UUID.randomUUID()
+            val remoteId = UUID.randomUUID()
+            val remoteAttachId = UUID.randomUUID()
+
+            // Establish initial hover and attachments for self and remote avatars.
+            sim.inject(buildPacket(sim.agent, cofVersion = 1, hoverZ = 0.35f, attachments = listOf(selfAttachId to 5)))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self cofVersion >= 1") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 1 }
+            }
+            val initialAuthHover = session.authoritativeSelfHoverHeight.awaitStateValue(timeoutMs = 5_000L, what = "initial authoritative hover") { it }
+            assertEquals(0.35f, initialAuthHover.second, 1e-4f)
+            assertEquals(listOf(selfAttachId to 5), session.scene.avatarAppearance(sim.agent)!!.attachments)
+
+            sim.inject(buildPacket(remoteId, cofVersion = 1, hoverZ = -0.25f, attachments = listOf(remoteAttachId to 8)))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "remote cofVersion >= 1") { s ->
+                s.avatarAppearance(remoteId)?.takeIf { it.cofVersion >= 1 }
+            }
+            assertEquals(-0.25f, session.scene.avatarAppearance(remoteId)!!.hoverHeight.z, 1e-4f)
+            assertEquals(listOf(remoteAttachId to 8), session.scene.avatarAppearance(remoteId)!!.attachments)
+
+            // Omitted AppearanceHover and AttachmentBlock must preserve hover, attachments, and not republish authoritativeSelfHoverHeight.
+            sim.inject(buildPacket(sim.agent, cofVersion = 2, hoverZ = null, attachments = null))
+            val selfAfterOmitted = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self cofVersion >= 2") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 2 }
+            }
+            assertEquals(0.35f, selfAfterOmitted.hoverHeight.z, 1e-4f)
+            assertEquals(listOf(selfAttachId to 5), selfAfterOmitted.attachments)
+            assertEquals(
+                "Omitted AppearanceHover must not republish authoritativeSelfHoverHeight",
+                initialAuthHover.first,
+                session.authoritativeSelfHoverHeight.value?.first,
+            )
+
+            sim.inject(buildPacket(remoteId, cofVersion = 2, hoverZ = null, attachments = null))
+            val remoteAfterOmitted = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "remote cofVersion >= 2") { s ->
+                s.avatarAppearance(remoteId)?.takeIf { it.cofVersion >= 2 }
+            }
+            assertEquals(-0.25f, remoteAfterOmitted.hoverHeight.z, 1e-4f)
+            assertEquals(listOf(remoteAttachId to 8), remoteAfterOmitted.attachments)
+
+            // A pending hover override must remain active when AppearanceHover is omitted, even past the grace window.
+            session.setLocalHoverHeight(0.75f, syncToGrid = false)
+            assertTrue(session.hasPendingHoverHeightOverride)
+            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 500L
+            sim.inject(buildPacket(sim.agent, cofVersion = 3, hoverZ = null, attachments = null))
+            val selfAfterOverrideOmitted = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "self cofVersion >= 3") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
+            }
+            assertTrue(
+                "Pending hover override must not be evaluated or expired when AppearanceHover is omitted",
+                session.hasPendingHoverHeightOverride,
+            )
+            assertEquals(0.75f, selfAfterOverrideOmitted.hoverHeight.z, 1e-4f)
+            assertEquals(listOf(selfAttachId to 5), selfAfterOverrideOmitted.attachments)
+            assertEquals(
+                "Omitted AppearanceHover must not publish authoritativeSelfHoverHeight while override is pending",
+                initialAuthHover.first,
+                session.authoritativeSelfHoverHeight.value?.first,
+            )
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun recentTeleportFilterMatchesRegionCoordsAndDeduplicatesNearbySpots() {
         val ahernPlaza = TeleportHistoryEntry("Ahern", 100L, 128f, 128f, 30f, 1_000L)
         val ahernNearbyDup = TeleportHistoryEntry("Ahern", 100L, 128.5f, 128.4f, 30f, 2_000L)
