@@ -55,6 +55,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -194,10 +196,9 @@ internal fun chromeElevationFor(
     elevatedShadow: Dp,
     bevelShadow: Dp,
     isTransparentSurface: Boolean = false,
-    cardStyle: CardStyle? = null,
-    resolvedCardElevation: Dp? = null,
+    flatOverlayChrome: Boolean = false,
 ): ChromeElevation {
-    if (cardStyle == CardStyle.BOX && resolvedCardElevation == 0.dp) {
+    if (flatOverlayChrome) {
         return ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     }
     val base = when (shadowPolicy) {
@@ -218,6 +219,7 @@ internal data class PanelChromeStyle(
     val border: BorderStroke?,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
+    val flatOverlayChrome: Boolean = false,
     val outerPadding: Dp = 0.dp,
     val topStripHeight: Dp = 0.dp,
     val spine: PanelSpineStyle = PanelSpineStyle.NONE,
@@ -232,6 +234,7 @@ internal data class PanelChromeStyle(
     val subtitlePlacement: PanelSubtitlePlacement = PanelSubtitlePlacement.IN_HEADER,
     val subtitleStyle: TextStyle,
     val subtitleColor: Color,
+    val headerSubtitleColor: Color = subtitleColor,
     val formatSubtitle: (String) -> String = { it },
     val subtitleSingleLine: Boolean = false,
     val subtitleBelowPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -429,6 +432,16 @@ internal fun panelChromeStyle(
         pack.uppercaseHeaders -> { s -> s.uppercase() }
         else -> { s -> s }
     }
+    val effectivePanelSurface = if (containerColor.alpha < 1f) {
+        ColorContrast.compositeOver(containerColor, resolved.panelSurface)
+    } else {
+        containerColor
+    }
+    val effectiveHeaderBackground = when {
+        headerBackground == Color.Transparent -> effectivePanelSurface
+        headerBackground.alpha < 1f -> ColorContrast.compositeOver(headerBackground, effectivePanelSurface)
+        else -> headerBackground
+    }
     val subtitleColor = when {
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> ColorContrast.ensureMinContrastAgainstBoth(
             colorScheme.secondary,
@@ -437,7 +450,11 @@ internal fun panelChromeStyle(
             ColorContrast.WCAG_AA_TEXT,
         )
 
-        look.card == CardStyle.CAP -> colorScheme.secondary
+        look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
+            colorScheme.secondary,
+            effectivePanelSurface,
+            ColorContrast.WCAG_AA_TEXT,
+        )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
             accentColor,
@@ -453,6 +470,21 @@ internal fun panelChromeStyle(
         }
 
         else -> colorScheme.onSurfaceVariant
+    }
+    val headerSubtitleColor = when {
+        look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
+            headerFg,
+            effectiveHeaderBackground,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> ColorContrast.ensureMinContrast(
+            subtitleColor,
+            effectiveHeaderBackground,
+            ColorContrast.WCAG_AA_TEXT,
+        )
+
+        else -> subtitleColor
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
@@ -486,6 +518,7 @@ internal fun panelChromeStyle(
         border = border,
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
+        flatOverlayChrome = resolved.flatOverlayChrome,
         outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
         topStripHeight = topStripHeight,
         spine = spine,
@@ -523,6 +556,7 @@ internal fun panelChromeStyle(
             else -> typography.labelSmall
         },
         subtitleColor = subtitleColor,
+        headerSubtitleColor = headerSubtitleColor,
         formatSubtitle = formatSubtitle,
         subtitleSingleLine = pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.MAC_AQUA,
         subtitleBelowPadding = PaddingValues(horizontal = bodyPad, vertical = 4.dp),
@@ -977,6 +1011,40 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     )
 }
 
+internal data class StargateChevronSegmentLayout(
+    val logicalIndex: Int,
+    val left: Float,
+    val width: Float,
+) {
+    val right: Float
+        get() = left + width
+}
+
+internal fun resolveStargateChevronSegments(
+    totalWidth: Float,
+    count: Int,
+    preferredGapPx: Float,
+    isRtl: Boolean,
+): List<StargateChevronSegmentLayout> {
+    if (count <= 0 || totalWidth <= 0f) return emptyList()
+    val safePreferredGap = preferredGapPx.coerceAtLeast(0f)
+    val gap = if (count > 1) {
+        minOf(safePreferredGap, (totalWidth * 0.4f) / (count - 1))
+    } else {
+        0f
+    }
+    val segWidth = ((totalWidth - gap * (count - 1)) / count).coerceAtLeast(0f)
+    if (segWidth <= 0f) return emptyList()
+    return List(count) { logicalIndex ->
+        val visualIndex = if (isRtl) (count - 1 - logicalIndex) else logicalIndex
+        StargateChevronSegmentLayout(
+            logicalIndex = logicalIndex,
+            left = visualIndex * (segWidth + gap),
+            width = segWidth,
+        )
+    }
+}
+
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
  * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
@@ -995,13 +1063,20 @@ fun StargateChevronTelemetryAccent(
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
     )
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.clipToBounds()) {
         if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val gap = 4.dp.toPx()
-        val segWidth = ((size.width - gap * (chevronCount - 1)) / chevronCount).coerceAtLeast(4f)
+        val segments = resolveStargateChevronSegments(
+            totalWidth = size.width,
+            count = chevronCount,
+            preferredGapPx = 4.dp.toPx(),
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
         val clampedActive = ((activeIndex % chevronCount) + chevronCount) % chevronCount
-        for (i in 0 until chevronCount) {
-            val left = i * (segWidth + gap)
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val left = segment.left
+            val segWidth = segment.width
             val color = when {
                 i == clampedActive -> tactical.chevronActive
                 i < clampedActive -> tactical.chevronIdle
@@ -1408,8 +1483,7 @@ fun ThemedHudSurface(
         elevatedShadow = 8.dp,
         bevelShadow = 2.dp,
         isTransparentSurface = effectiveContainerColor == Color.Transparent,
-        cardStyle = pack.look.card,
-        resolvedCardElevation = resolvedLook.cardElevation,
+        flatOverlayChrome = style.flatOverlayChrome,
     )
 
     ThemedSurface(
@@ -1686,8 +1760,7 @@ fun ThemedToolPanel(
             elevatedShadow = 8.dp,
             bevelShadow = 2.dp,
             isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            cardStyle = pack.look.card,
-            resolvedCardElevation = resolvedLook.cardElevation,
+            flatOverlayChrome = style.flatOverlayChrome,
         )
         ThemedSurface(
             modifier = surfaceModifier,
@@ -1830,7 +1903,7 @@ internal fun PanelChromeHeader(
                 Text(
                     text = style.formatSubtitle(subtitle.orEmpty()),
                     style = style.subtitleStyle,
-                    color = style.subtitleColor,
+                    color = style.headerSubtitleColor,
                     maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
                     overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
