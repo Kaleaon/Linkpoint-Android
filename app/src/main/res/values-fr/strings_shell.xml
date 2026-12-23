@@ -35,6 +35,10 @@
     <string name="calendar_tab_land_watchdog">Veille foncière</string>
     <string name="calendar_tab_land_watchdog_short">Veille</string>
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
+    <string name="custom_grid_allow_cleartext_title">Autoriser http:// en clair pour cette grille</string>
+    <string name="custom_grid_allow_cleartext_detail">Les grilles OpenSim servent souvent les URL de connexion et de capacités en http:// simple. À activer uniquement pour une grille de confiance ; Second Life reste toujours en HTTPS.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Autoriser TLS non vérifié pour cette grille</string>
+    <string name="custom_grid_allow_insecure_tls_detail">Pour les serveurs OpenSim https:// auto-signés : ignorer la vérification du certificat et du nom d'hôte pour cette grille uniquement.</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
     <string name="custom_grid_nearby_scanning">Recherche sur votre réseau Wi-Fi…</string>
     <string name="desktop_floater_close_cd">Fermer %1$s</string>

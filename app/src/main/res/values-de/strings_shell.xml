@@ -33,6 +33,10 @@
     <string name="calendar_tab_land_watchdog">Land-Watchdog</string>
     <string name="calendar_tab_land_watchdog_short">Wächter</string>
     <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
+    <string name="custom_grid_allow_cleartext_title">Klartext-http:// für dieses Grid erlauben</string>
+    <string name="custom_grid_allow_cleartext_detail">OpenSim-Grids liefern Login- und Capability-URLs oft über einfaches http://. Nur für ein Grid aktivieren, dem du vertraust; Second Life bleibt immer HTTPS.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Unverifiziertes TLS für dieses Grid erlauben</string>
+    <string name="custom_grid_allow_insecure_tls_detail">Für selbstsignierte https://-OpenSim-Server: Zertifikats- und Hostname-Prüfung nur für dieses Grid überspringen.</string>
     <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
     <string name="custom_grid_nearby_scanning">WLAN wird durchsucht…</string>
     <string name="desktop_floater_close_cd">%1$s schließen</string>

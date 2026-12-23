@@ -57,7 +57,7 @@ object GridInfoClient {
     suspend fun fetchLiveInfo(http: Http, grid: Grid): GridLiveInfo {
         if (grid.gridInfoUrl.isNotBlank()) {
             return runCatching {
-                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.gridInfoUrl).toASCIIString()
+                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.gridInfoUrl, allowCleartext = grid.allowCleartextCaps).toASCIIString()
                 val r = http.get(
                     validatedUrl,
                     mapOf("Accept" to "application/xml, text/xml"),
@@ -83,7 +83,7 @@ object GridInfoClient {
         }
         if (grid.statusApiUrl.isNotBlank()) {
             return runCatching {
-                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.statusApiUrl).toASCIIString()
+                val validatedUrl = EndpointPolicy.requireHttpsOrLoopback(grid.statusApiUrl, allowCleartext = grid.allowCleartextCaps).toASCIIString()
                 val r = http.get(
                     validatedUrl,
                     mapOf("Accept" to "application/json"),

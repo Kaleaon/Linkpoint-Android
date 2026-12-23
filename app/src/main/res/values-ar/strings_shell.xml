@@ -41,6 +41,10 @@
     <string name="calendar_tab_land_watchdog">مراقب الأراضي</string>
     <string name="calendar_tab_land_watchdog_short">المراقب</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
+    <string name="custom_grid_allow_cleartext_title">السماح بـ http:// غير المشفر لهذه الشبكة</string>
+    <string name="custom_grid_allow_cleartext_detail">غالبًا ما تقدّم شبكات OpenSim عناوين تسجيل الدخول والقدرات عبر http:// عادي. فعّل هذا فقط لشبكة تثق بها؛ تبقى Second Life دائمًا على HTTPS.</string>
+    <string name="custom_grid_allow_insecure_tls_title">السماح بـ TLS غير موثّق لهذه الشبكة</string>
+    <string name="custom_grid_allow_insecure_tls_detail">لخوادم OpenSim ذات https:// الموقعة ذاتيًا: تخطَّ التحقق من الشهادة واسم المضيف لهذه الشبكة فقط.</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
     <string name="desktop_floater_close_cd">إغلاق %1$s</string>
