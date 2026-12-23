@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -37,8 +36,6 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -104,7 +101,6 @@ import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -128,7 +124,6 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
-import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -155,7 +150,6 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
