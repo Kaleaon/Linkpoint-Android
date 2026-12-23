@@ -2662,6 +2662,139 @@ class AvatarSitHandshakeTest {
         }
     }
 
+    @Test
+    fun concurrentSetMovementCancellationAgainstWalkToSitResponseLeavesConsistentState() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Race Cancel", "pw", deviceId = "sit-race-cancel"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.scene.awaitObject(1L)
+                val _ = session.agentPosition.awaitStateValue(what = "agent position initialized") { it }
+
+                val benchId = UUID(0x1234, 1L)
+                val localOffset = Vec3(0.25f, -0.5f, 0.55f)
+                // Suppress automatic UDP replies so each round deterministically races onAvatarSitResponse against setMovement.
+                grid.sitResponseProvider = { _, _ -> null }
+                val walkResponse = Incoming.AvatarSitResponse(
+                    targetId = benchId,
+                    autoPilot = true,
+                    sitPosition = localOffset,
+                    sitRotation = Quat.IDENTITY,
+                    cameraEyeOffset = Vec3.ZERO,
+                    cameraAtOffset = Vec3.ZERO,
+                    forceMouselook = false,
+                )
+
+                repeat(30) {
+                    assertTrue(session.sitOn(benchId))
+                    val barrier = java.util.concurrent.CyclicBarrier(2)
+                    val responseFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.onAvatarSitResponseForTest(walkResponse)
+                    }
+                    val moveFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.setMovement(forward = 1, strafe = 0)
+                        session.setMovement(forward = 0, strafe = 0)
+                    }
+                    val _ = responseFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = moveFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+
+                    // State must be mutually consistent: either both walk-to-sit AutoPilot and pendingSitRequest
+                    // are active (if onAvatarSitResponse won) or both are cleared (if setMovement won).
+                    val walking = session.autoPilot.value is AutoPilotState.WalkingTo
+                    val hasPending = session.hasPendingSitRequestForTest()
+                    assertEquals(
+                        "AutoPilot walking state and pendingSitRequest must stay synchronized under concurrent cancellation",
+                        walking,
+                        hasPending,
+                    )
+
+                    // Final directional cancel after the concurrent round must clear both AutoPilot and pendingSitRequest.
+                    session.setMovement(forward = 1, strafe = 0)
+                    session.setMovement(forward = 0, strafe = 0)
+                    assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                    assertFalse(session.hasPendingSitRequestForTest())
+                }
+
+                assertEquals("Cancelled walk-to-sit races must not send AgentSit", 0, grid.agentSitCount.get())
+                session.logout()
+            } finally {
+                val _ = executor.shutdownNow()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentFollowOwnAvatarTimeoutDoesNotClearFreshSitOnRequest() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(10_000L)
+            val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Race Timeout", "pw", deviceId = "sit-race-timeout"),
+                )
+                val session = createTestViewerSession(
+                    http = http,
+                    scope = scope,
+                    monotonicClock = monoClock::get,
+                    silenceTimeoutMs = 3_600_000L,
+                    pingIntervalMs = 3_600_000L,
+                    pingTimeoutMs = 3_600_000L,
+                )
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                // Suppress AvatarSitResponse so sitOn() leaves pendingSitRequest active.
+                grid.sitResponseProvider = { _, _ -> null }
+
+                repeat(30) {
+                    assertTrue(session.sitOn(benchId))
+                    assertTrue(session.hasPendingSitRequestForTest())
+                    // Advance monotonic clock past SIT_REQUEST_TIMEOUT_MS so the previous request is expired.
+                    val _ = monoClock.addAndGet(15_000L)
+
+                    val barrier = java.util.concurrent.CyclicBarrier(2)
+                    val followFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        session.followOwnAvatar()
+                    }
+                    val freshSitFuture = executor.submit {
+                        val _ = barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        assertTrue(session.sitOn(benchId))
+                    }
+                    val _ = followFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                    val _ = freshSitFuture.get(10, java.util.concurrent.TimeUnit.SECONDS)
+
+                    // Regardless of which thread acquired sitStateLock first, the fresh sitOn() request
+                    // must remain intact and never be wiped by a stale timeout check.
+                    assertTrue(
+                        "Stale followOwnAvatar timeout must not clear a fresh sitOn request",
+                        session.hasPendingSitRequestForTest(),
+                    )
+                }
+
+                session.logout()
+            } finally {
+                val _ = executor.shutdownNow()
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
      * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which

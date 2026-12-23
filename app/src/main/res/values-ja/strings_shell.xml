@@ -745,6 +745,7 @@
     <string name="parcel_prim_usage_label">プライム %1$s/%2$s</string>
     <string name="parcel_prim_usage_meter_cd">パーセルのプリム使用量</string>
     <string name="parcel_shared_media_title">共有メディア</string>
+    <string name="persistent_map_mini_footer">北上表示 · 描画距離 %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">プライバシー保護の有効中は非表示です</string>
     <string name="privacy_shield_redacted_notification_title">非公開の通知</string>
     <string name="privacy_shield_redacted_spoken_group_chat">新しいグループメッセージ</string>
@@ -1269,7 +1270,8 @@
     <string name="shell_desktop_shortcut_build_move">移動</string>
     <string name="shell_desktop_shortcut_build_rotate">回転</string>
     <string name="shell_desktop_shortcut_build_stretch">引き伸ばす</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">サイドペインの切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">ウィンドウとペインを切り替え</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">ウィンドウとペインを逆順に切り替え</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">診断と統計</string>
     <string name="shell_desktop_shortcut_friends">フレンド</string>
     <string name="shell_desktop_shortcut_group_build_mode">構築モード</string>
@@ -1929,6 +1931,7 @@
     <string name="split_detail_label_distance">距離</string>
     <string name="split_detail_label_flags">フラグ</string>
     <string name="split_detail_label_folders">フォルダ</string>
+    <string name="split_detail_label_heading">方位</string>
     <string name="split_detail_label_items">アイテム</string>
     <string name="split_detail_label_nearby_objects">近くのオブジェクト</string>
     <string name="split_detail_label_position">位置</string>

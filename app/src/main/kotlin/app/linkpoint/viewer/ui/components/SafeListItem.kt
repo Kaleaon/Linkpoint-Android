@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -186,9 +185,9 @@ fun SafeListItem(
         )
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier.fillMaxWidth(),
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -206,7 +205,7 @@ fun SafeListItem(
                     }
                     Column(
                         modifier = Modifier.layoutId(SAFE_LIST_SLOT_CONTENT),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
                             headlineContent()

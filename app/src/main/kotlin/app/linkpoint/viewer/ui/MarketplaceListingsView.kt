@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -804,7 +803,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(CircleShape)
+                    .clip(LocalLinkpointLook.current.statusDotShape)
                     .background(fgColor),
             )
             Text(
@@ -851,6 +850,7 @@ private fun MarketplaceConfirmStatusDialog(
                 onClick = onConfirm,
                 enabled = !busy,
                 variant = if (activate) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                stateDescription = stringResource(actionRes),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("marketplace_confirm_status_action"),
