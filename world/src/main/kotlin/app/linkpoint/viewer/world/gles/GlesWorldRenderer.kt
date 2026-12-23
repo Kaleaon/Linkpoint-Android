@@ -4626,6 +4626,9 @@ class GlesWorldRenderer(
             isFilamentBackend = false,
             capturingPanorama = activeFrameCubemapToken.pose != null,
             isGles3PostProcessSupported = useEs3Pipeline && post?.isFboBroken != true,
+            deviceTier = deviceTier,
+            gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
         )
         val resolvedGrade = resolveEffectiveGlesCinematicGrade(
             look = lookSnap,
