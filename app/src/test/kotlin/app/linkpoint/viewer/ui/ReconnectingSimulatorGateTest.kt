@@ -526,7 +526,7 @@ class ReconnectingSimulatorGateTest {
 
         assertTrue(
             "GridSearchScreen must collect host.session.state",
-            gridSearch.contains("val sessionState by host.session.state.collectAsState()"),
+            gridSearch.contains("val sessionState by host.session.state.collectAsStateWithLifecycle()"),
         )
         assertTrue(
             "GridSearchScreen must derive isConnected",

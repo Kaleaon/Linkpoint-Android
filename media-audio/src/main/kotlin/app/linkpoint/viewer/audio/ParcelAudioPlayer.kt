@@ -178,6 +178,10 @@ data class ParcelAudioBrowseSnapshot(
     val isMusicPlaying: Boolean,
     val isMediaPlaying: Boolean,
     val bookmarks: List<StreamBookmark> = emptyList(),
+    val briefingDigestCount: Int = 0,
+    val briefingPlaying: Boolean = false,
+    val briefingActiveSubtitle: String? = null,
+    val privacyShieldActive: Boolean = false,
 )
 
 /**

@@ -603,6 +603,12 @@ class MeshFetcher(
                 val _ = decodeFailures.record(key, err)
             }
         }
+        // Bytes that fail mesh decode must not stay in the RAM/disk raw cache
+        // to poison every later request; the tombstone cooldown above keeps
+        // the refetch from looping. (Other LODs re-download on demand.)
+        if (generation.get() == reqGen) {
+            downloads.evict(key.first)
+        }
     }
 
     private fun pruneInactiveMetadataLocked() {

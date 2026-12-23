@@ -25,6 +25,8 @@
 // - Viewport is in dp; width/height < 1 clamp to 1 (same as the PC model).
 package app.linkpoint.viewer.layout
 
+import androidx.annotation.StringRes
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.Palettes
 
 /** Dock slots (O1 spec §3.1). BASE is the 3D world only; HIDDEN is a real slot. */
@@ -56,6 +58,7 @@ data class LpPanelDef(
     val id: String,
     val code: String?,
     val title: String,
+    @param:StringRes val titleRes: Int,
     val defaultSlot: LpDockSlot,
     val allowedSlots: Set<LpDockSlot>,
     val defaultOpen: Boolean,
@@ -157,6 +160,7 @@ object LpLayoutModel {
         id: String,
         code: String,
         title: String,
+        @StringRes titleRes: Int,
         defaultSlot: LpDockSlot,
         defaultOpen: Boolean,
         allowed: Set<LpDockSlot> = setOf(
@@ -166,14 +170,18 @@ object LpLayoutModel {
             LpDockSlot.HIDDEN,
         ),
     ) = LpPanelDef(
-        id = id, code = code, title = title, defaultSlot = defaultSlot,
+        id = id, code = code, title = title, titleRes = titleRes, defaultSlot = defaultSlot,
         allowedSlots = allowed, defaultOpen = defaultOpen,
         minWidthDp = 0, minHeightDp = 0, canFloat = true, canClose = true,
         canMinimise = true, bridgeExtra = false,
     )
 
-    private fun extraDef(id: String, title: String) = LpPanelDef(
-        id = id, code = null, title = title, defaultSlot = LpDockSlot.FLOATING,
+    private fun extraDef(
+        id: String,
+        title: String,
+        @StringRes titleRes: Int,
+    ) = LpPanelDef(
+        id = id, code = null, title = title, titleRes = titleRes, defaultSlot = LpDockSlot.FLOATING,
         allowedSlots = setOf(
             LpDockSlot.LEFT,
             LpDockSlot.RIGHT,
@@ -191,19 +199,19 @@ object LpLayoutModel {
      *  entries on every platform (A-O1-10). */
     val REGISTRY: List<LpPanelDef> = listOf(
         LpPanelDef(
-            id = "world_3d", code = "1010", title = "3D VIEW",
+            id = "world_3d", code = "1010", title = "3D VIEW", titleRes = R.string.tab_world_rail,
             defaultSlot = LpDockSlot.BASE, allowedSlots = setOf(LpDockSlot.BASE),
             defaultOpen = true, minWidthDp = 0, minHeightDp = 0,
             canFloat = false, canClose = false, canMinimise = false,
             bridgeExtra = false,
         ),
-        sideDef("radar", "1020", "RADAR", LpDockSlot.RIGHT, true),
-        sideDef("map", "1030", "MAP", LpDockSlot.RIGHT, false),
-        sideDef("teleport", "1040", "TELEPORT", LpDockSlot.FLOATING, false),
-        sideDef("parcel", "1050", "PARCEL", LpDockSlot.FLOATING, false),
-        sideDef("objects", "1060", "OBJECTS", LpDockSlot.RIGHT, false),
+        sideDef("radar", "1020", "RADAR", R.string.tab_radar, LpDockSlot.RIGHT, true),
+        sideDef("map", "1030", "MAP", R.string.tab_map, LpDockSlot.RIGHT, false),
+        sideDef("teleport", "1040", "TELEPORT", R.string.more_teleport_label, LpDockSlot.FLOATING, false),
+        sideDef("parcel", "1050", "PARCEL", R.string.tab_parcel, LpDockSlot.FLOATING, false),
+        sideDef("objects", "1060", "OBJECTS", R.string.tab_objects, LpDockSlot.RIGHT, false),
         LpPanelDef(
-            id = "chat", code = "2010", title = "CHAT",
+            id = "chat", code = "2010", title = "CHAT", titleRes = R.string.tab_chat,
             defaultSlot = LpDockSlot.BOTTOM,
             allowedSlots = setOf(
                 LpDockSlot.BOTTOM,
@@ -216,32 +224,32 @@ object LpLayoutModel {
             canFloat = true, canClose = false, canMinimise = true,
             bridgeExtra = false,
         ),
-        sideDef("friends", "2020", "FRIENDS", LpDockSlot.LEFT, true),
-        sideDef("groups", "2030", "GROUPS", LpDockSlot.LEFT, false),
-        sideDef("notices", "2040", "NOTICES", LpDockSlot.LEFT, false),
-        sideDef("mute_list", "2050", "MUTE LIST", LpDockSlot.HIDDEN, false),
-        sideDef("inventory", "3010", "INVENTORY", LpDockSlot.RIGHT, false),
-        sideDef("outfits", "3020", "OUTFITS", LpDockSlot.RIGHT, false),
-        sideDef("profile", "3030", "PROFILE", LpDockSlot.FLOATING, false),
-        sideDef("transactions", "3040", "TRANSACTIONS", LpDockSlot.FLOATING, false),
-        sideDef("search", "4020", "SEARCH", LpDockSlot.FLOATING, false),
-        sideDef("settings", "4030", "SETTINGS", LpDockSlot.FLOATING, false),
-        sideDef("cache", "5010", "CACHE", LpDockSlot.HIDDEN, false),
-        sideDef("diagnostics", "5020", "DIAGNOSTICS", LpDockSlot.HIDDEN, false),
-        sideDef("offline_grid", "5030", "OFFLINE GRID", LpDockSlot.HIDDEN, false),
-        sideDef("grid_console", "5040", "GRID CONSOLE", LpDockSlot.HIDDEN, false),
+        sideDef("friends", "2020", "FRIENDS", R.string.tab_friends, LpDockSlot.LEFT, true),
+        sideDef("groups", "2030", "GROUPS", R.string.more_groups_label, LpDockSlot.LEFT, false),
+        sideDef("notices", "2040", "NOTICES", R.string.more_notices_label, LpDockSlot.LEFT, false),
+        sideDef("mute_list", "2050", "MUTE LIST", R.string.tab_mute_list, LpDockSlot.HIDDEN, false),
+        sideDef("inventory", "3010", "INVENTORY", R.string.tab_inventory, LpDockSlot.RIGHT, false),
+        sideDef("outfits", "3020", "OUTFITS", R.string.tab_outfits, LpDockSlot.RIGHT, false),
+        sideDef("profile", "3030", "PROFILE", R.string.shell_desktop_panel_profile, LpDockSlot.FLOATING, false),
+        sideDef("transactions", "3040", "TRANSACTIONS", R.string.tab_transactions, LpDockSlot.FLOATING, false),
+        sideDef("search", "4020", "SEARCH", R.string.shell_split_cockpit_pane_search, LpDockSlot.FLOATING, false),
+        sideDef("settings", "4030", "SETTINGS", R.string.shell_login_settings, LpDockSlot.FLOATING, false),
+        sideDef("cache", "5010", "CACHE", R.string.shell_subview_cache, LpDockSlot.HIDDEN, false),
+        sideDef("diagnostics", "5020", "DIAGNOSTICS", R.string.shell_desktop_panel_diagnostics, LpDockSlot.HIDDEN, false),
+        sideDef("offline_grid", "5030", "OFFLINE GRID", R.string.shell_desktop_panel_offline_grid, LpDockSlot.HIDDEN, false),
+        sideDef("grid_console", "5040", "GRID CONSOLE", R.string.dest_grid_console_title, LpDockSlot.HIDDEN, false),
         // Bridge extras (O1 spec §4.3): no design screen, code stays null.
-        extraDef("area_search", "AREA SEARCH"),
-        extraDef("blacklist", "BLACKLIST"),
-        extraDef("animation_override", "ANIMATION OVERRIDE"),
-        extraDef("poser", "POSER"),
-        extraDef("photo_tools", "PHOTO TOOLS"),
-        extraDef("material_editor", "MATERIAL EDITOR"),
-        extraDef("automation", "AUTOMATION"),
-        extraDef("text_mode", "TEXT MODE"),
-        extraDef("camera", "CAMERA"),
-        extraDef("voice", "VOICE"),
-        extraDef("offers", "OFFERS"),
+        extraDef("area_search", "AREA SEARCH", R.string.shell_desktop_panel_area_search),
+        extraDef("blacklist", "BLACKLIST", R.string.shell_desktop_panel_blacklist),
+        extraDef("animation_override", "ANIMATION OVERRIDE", R.string.shell_desktop_panel_animation_override),
+        extraDef("poser", "POSER", R.string.shell_desktop_panel_poser),
+        extraDef("photo_tools", "PHOTO TOOLS", R.string.shell_desktop_panel_photo_tools),
+        extraDef("material_editor", "MATERIAL EDITOR", R.string.shell_desktop_panel_material_editor),
+        extraDef("automation", "AUTOMATION", R.string.shell_desktop_panel_automation),
+        extraDef("text_mode", "TEXT MODE", R.string.shell_desktop_panel_text_mode),
+        extraDef("camera", "CAMERA", R.string.shell_desktop_panel_camera),
+        extraDef("voice", "VOICE", R.string.shell_split_cockpit_pane_voice),
+        extraDef("offers", "OFFERS", R.string.shell_desktop_panel_offers),
     )
 
     /** Registry lookup by id. */

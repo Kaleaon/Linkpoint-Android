@@ -171,7 +171,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
+internal enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
 private enum class LoginCredentialFocusField { NAME, PASSWORD }
 
@@ -725,6 +725,20 @@ fun LoginScreen(host: ViewerHost) {
         },
         onAddGrid = { rawUri, nickname ->
             val added = host.addCustomGrid(rawUri, nickname)
+            gridKey = added.key
+            selectedDest = null
+            if (start.startsWith("uri:")) start = "last"
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+        },
+        onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val added = host.addCustomGrid(
+                rawUri,
+                nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
             gridKey = added.key
             selectedDest = null
             if (start.startsWith("uri:")) start = "last"
@@ -2501,11 +2515,16 @@ private fun ColumnScope.LoginStartLocationSection(
                 }
 
                 is PairingPayload.HopTour -> {
-                    val imported = host.hopItineraryController.importTour(payload.tour)
+                    val result = host.hopItineraryController.importTourWithResult(payload.tour)
+                    val noticeRes = if (result.stagedForNextLogin) {
+                        R.string.hop_itinerary_queued_for_login_status
+                    } else {
+                        R.string.hop_itinerary_imported_status
+                    }
                     qrScanNotice = qrContext.getString(
-                        R.string.hop_itinerary_imported_status,
-                        imported.name,
-                        imported.stops.size,
+                        noticeRes,
+                        result.itinerary.name,
+                        result.itinerary.stops.size,
                     )
                 }
 
@@ -2996,104 +3015,6 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         color = cs.onSurfaceVariant,
         modifier = Modifier.testTag("login_linden_disclosure"),
     )
-}
-
-@Composable
-private fun LoginModalDialogs(
-    host: ViewerHost,
-    pendingCrash: BugReport?,
-    working: Boolean,
-    startupOverlay: StartupOverlay,
-    showAppearance: Boolean,
-    onDismissAppearance: () -> Unit,
-    showLanguagePicker: Boolean,
-    onDismissLanguagePicker: () -> Unit,
-    showAddGridDialog: Boolean,
-    scannedCustomGridUri: String,
-    scannedCustomGridLabel: String,
-    onApplyScannedInviteCode: (String) -> Unit,
-    onDismissAddGrid: () -> Unit,
-    onAddGrid: suspend (String, String) -> Unit,
-    pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
-    onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
-    onDismissRemoveAccount: () -> Unit,
-    pendingDeleteGrid: Grid?,
-    customGrids: List<Grid>,
-    savedAccounts: List<SavedAccountProfile>,
-    onConfirmDeleteCustomGrid: (String) -> Unit,
-    onDismissDeleteCustomGrid: () -> Unit,
-) {
-    if (
-        LoginCrashPromptLogic.shouldShowPostCrashPopup(
-            pendingCrash = pendingCrash,
-            isLoginWorking = working,
-            isOverlayOpen = startupOverlay != StartupOverlay.NONE,
-        )
-    ) {
-        CrashDetectedDialog(host = host, reportOverride = pendingCrash)
-    }
-
-    if (showAppearance) {
-        AppearanceBottomSheet(host = host, onDismiss = onDismissAppearance)
-    }
-
-    if (showLanguagePicker) {
-        LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
-    }
-
-    if (showAddGridDialog) {
-        AddCustomGridDialog(
-            initialUri = scannedCustomGridUri,
-            initialLabel = scannedCustomGridLabel,
-            onApplyScannedInviteCode = onApplyScannedInviteCode,
-            onDismiss = onDismissAddGrid,
-            onAddGrid = onAddGrid,
-        )
-    }
-
-    pendingRemoveAccount?.let { (profile, gridLabel) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.social_confirm_remove_account_title),
-            message = stringResource(
-                R.string.social_confirm_remove_account_message,
-                profile.residentName,
-                gridLabel,
-            ),
-            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
-            onConfirm = { onConfirmRemoveAccount(profile) },
-            onDismiss = onDismissRemoveAccount,
-            confirmTestTag = "login_remove_account_confirm",
-            dismissTestTag = "login_remove_account_dismiss",
-        )
-    }
-
-    pendingDeleteGrid?.let { targetGrid ->
-        val affectedAccountCount = remember(targetGrid, customGrids, savedAccounts) {
-            countAffectedSavedAccountsForCustomGrid(targetGrid, customGrids, savedAccounts)
-        }
-        val message = if (affectedAccountCount > 0) {
-            pluralStringResource(
-                R.plurals.shell_login_confirm_delete_grid_message_with_accounts,
-                affectedAccountCount,
-                targetGrid.label,
-                affectedAccountCount,
-            )
-        } else {
-            stringResource(
-                R.string.shell_login_confirm_delete_grid_message_no_accounts,
-                targetGrid.label,
-            )
-        }
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.shell_login_confirm_delete_grid_title),
-            message = message,
-            confirmLabel = stringResource(R.string.shell_login_confirm_delete_grid_action),
-            onConfirm = { onConfirmDeleteCustomGrid(targetGrid.key) },
-            onDismiss = onDismissDeleteCustomGrid,
-            confirmTestTag = "login_delete_grid_confirm",
-            dismissTestTag = "login_delete_grid_dismiss",
-        )
-    }
 }
 
 internal fun countAffectedSavedAccountsForCustomGrid(
@@ -4436,117 +4357,6 @@ private fun LoginHandoffBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = handoffColors.content,
             )
-        }
-    }
-}
-
-@Composable
-private fun LoginFailedErrorCard(
-    failed: LoginUi.Failed,
-    grid: Grid,
-    host: ViewerHost,
-    passwordUrl: String?,
-    helpUrl: String?,
-    working: Boolean,
-    canSubmit: Boolean,
-    onRetry: () -> Unit,
-    onOpenUri: (String) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val pendingHandoff by host.pendingHandoffSession.collectAsStateWithLifecycle()
-    val showResetInError = LoginRecoveryUiLogic.shouldShowResetPassword(failed, grid)
-    val showHelpInError = LoginRecoveryUiLogic.shouldShowHelpInError(failed, grid)
-    val showAlreadyLoggedInRetry = LoginRecoveryUiLogic.shouldShowAlreadyLoggedInRetry(failed)
-    val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.cardShape,
-        containerColor = errorColors.container,
-        contentColor = errorColors.content,
-        borderColor = cs.error.copy(alpha = 0.4f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointAssertiveAlert()
-            .testTag("login_error_alert"),
-    ) {
-        Column(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Warning,
-                    contentDescription = null,
-                    tint = errorColors.content,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(20.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = failed.typedReason?.formatLocalized() ?: failed.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = errorColors.content,
-                    )
-                    if (showAlreadyLoggedInRetry && pendingHandoff?.guidedFallbackActive == true) {
-                        Text(
-                            text = stringResource(R.string.shell_login_already_logged_in_handoff_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
-                        )
-                    }
-                }
-            }
-            if (showAlreadyLoggedInRetry || showResetInError || showHelpInError) {
-                FlowRow(
-                    modifier = Modifier.padding(start = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (showAlreadyLoggedInRetry) {
-                        ThemedButton(
-                            onClick = { if (canSubmit) onRetry() },
-                            enabled = !working && canSubmit,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_already_logged_in_retry_button"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Text(stringResource(R.string.shell_login_already_logged_in_retry))
-                        }
-                    }
-                    if (showResetInError && passwordUrl != null) {
-                        ThemedButton(
-                            onClick = { onOpenUri(passwordUrl) },
-                            enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_reset_password_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_reset_password))
-                        }
-                    }
-                    if (showHelpInError && helpUrl != null) {
-                        ThemedButton(
-                            onClick = { onOpenUri(helpUrl) },
-                            enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("login_error_help_button"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.shell_login_need_help_logging_in))
-                        }
-                    }
-                }
-            }
         }
     }
 }
