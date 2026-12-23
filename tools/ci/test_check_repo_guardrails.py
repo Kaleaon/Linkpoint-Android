@@ -133,6 +133,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
+            raw_icons_allowlist_path.write_text(
+                "# Stub raw Material icons allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             _set_tree_writable(root, writable=False)
             cls._snapshot_root = root
         except Exception:
