@@ -387,16 +387,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
                 config_save_if = str(config_saves[0].get("if") or "")
                 self.assertIn(
-                    "success()",
-                    config_save_if,
-                    f"{job_id}: config cache save must be gated on success()",
-                )
-                self.assertNotIn(
-                    "always()",
-                    config_save_if,
-                    f"{job_id}: config cache save must not use always()",
-                )
-                self.assertIn(
                     "github.event_name != 'pull_request'",
                     config_save_if,
                     f"{job_id}: config cache save must skip pull_request events",
@@ -405,23 +395,90 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 if job_id == "app-build":
                     self.assertIn(
+                        "success()",
+                        config_save_if,
+                        "app-build: self-repairing v3 config cache save must remain gated on success()",
+                    )
+                    self.assertNotIn(
+                        "always()",
+                        config_save_if,
+                        "app-build: self-repairing v3 config cache save must not use always()",
+                    )
+                    self.assertIn(
                         f"gradle-config-cache-v3-${{{{ runner.os }}}}-app-build-${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}-",
                         str(config_restores[0]["with"].get("restore-keys") or ""),
                     )
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
+                else:
+                    self.assertIn(
+                        "always()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must use always() to survive downstream test/lint failures",
+                    )
+                    self.assertIn(
+                        "!cancelled()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must skip cancelled runs",
+                    )
+                    self.assertNotIn(
+                        "success()",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must not require full job success()",
+                    )
+                    self.assertIn(
+                        "steps.check-config-cache.outputs.has_entries == 'true'",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must require local non-empty check",
+                    )
+
+                    check_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-config-cache"
+                    ]
+                    self.assertEqual(len(check_steps), 1, f"{job_id}: expected 1 check-config-cache step")
+                    check_idx, check_step = check_steps[0]
+                    save_idx = next(
+                        idx for idx, s in enumerate(steps) if s is config_saves[0]
+                    )
+                    self.assertLess(
+                        check_idx,
+                        save_idx,
+                        f"{job_id}: check-config-cache must run before Save Gradle configuration cache",
+                    )
+                    check_if = str(check_step.get("if") or "")
+                    self.assertIn("always()", check_if)
+                    self.assertIn("!cancelled()", check_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_if)
+                    self.assertIn("steps.restore-config-cache.outcome == 'success'", check_if)
+                    self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_if)
+                    check_run = str(check_step.get("run") or "")
+                    self.assertIn("! -name '*.lock'", check_run)
+                    self.assertIn("! -name 'gc.properties'", check_run)
+                    self.assertIn("has_entries=true", check_run)
+                    self.assertIn("has_entries=false", check_run)
+                    if job_id == "import-build-compile":
+                        self.assertIn(
+                            "${RUNNER_TEMP}/import-build-verify/import-build/.gradle/configuration-cache",
+                            check_run,
+                        )
+                    else:
+                        self.assertIn(".gradle/configuration-cache", check_run)
+
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
+                    self.assertIn("needs.preflight.outputs.app == 'true'", check_if)
                 if job_id == "app-instrumentation":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-instrumentation-tests.outcome == 'success'",
                         config_save_if,
-                        "app-instrumentation: config cache save must require test step success",
+                        "app-instrumentation: config cache save must not require test step success",
                     )
                 if job_id == "app-macrobenchmark":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-macrobenchmark-tests.outcome == 'success'",
                         config_save_if,
-                        "app-macrobenchmark: config cache save must require test step success",
+                        "app-macrobenchmark: config cache save must not require test step success",
                     )
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
@@ -1415,16 +1472,48 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
                 save_if = str(save_step.get("if") or "")
-                self.assertIn("success()", save_if)
-                self.assertNotIn("always()", save_if)
-                if required_test_step_id is not None:
-                    self.assertIn(
-                        f"steps.{required_test_step_id}.outcome == 'success'",
-                        save_if,
-                    )
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
+                if job_id == "app-macrobenchmark":
+                    self.assertIn("always()", save_if)
+                    self.assertIn("!cancelled()", save_if)
+                    self.assertNotIn("success()", save_if)
+                    self.assertIn("steps.app-macrobenchmark-check.outcome == 'success'", save_if)
+                    self.assertNotIn("steps.app-macrobenchmark-tests.outcome == 'success'", save_if)
+                elif job_id == "app-instrumentation":
+                    self.assertIn("always()", save_if)
+                    self.assertIn("!cancelled()", save_if)
+                    self.assertNotIn("success()", save_if)
+                    self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                    self.assertNotIn("steps.app-instrumentation-tests.outcome == 'success'", save_if)
+                    check_ccache_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-ccache"
+                    ]
+                    self.assertEqual(len(check_ccache_steps), 1)
+                    check_ccache_idx, check_ccache_step = check_ccache_steps[0]
+                    self.assertLess(check_ccache_idx, save_idx)
+                    check_ccache_if = str(check_ccache_step.get("if") or "")
+                    self.assertIn("always()", check_ccache_if)
+                    self.assertIn("!cancelled()", check_ccache_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
+                    self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                    check_ccache_run = str(check_ccache_step.get("run") or "")
+                    self.assertIn(".cache/ccache", check_ccache_run)
+                    self.assertIn("has_entries=true", check_ccache_run)
+                    self.assertIn("has_entries=false", check_ccache_run)
+                else:
+                    self.assertIn("success()", save_if)
+                    self.assertNotIn("always()", save_if)
+                    if required_test_step_id is not None:
+                        self.assertIn(
+                            f"steps.{required_test_step_id}.outcome == 'success'",
+                            save_if,
+                        )
 
                 gradle_steps = [
                     (idx, s)
