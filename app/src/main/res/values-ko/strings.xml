@@ -2762,10 +2762,15 @@
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d 항목</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">폴더 · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">라이브러리(읽기 전용) · %1$s</string>
+    <string name="inventory_folder_meta_system">시스템 폴더 · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 항목 인덱스</item>
     </plurals>
     <string name="inventory_indexing_progress">색인 폴더 (%1$d/%2$d) …</string>
+    <string name="inventory_item_subtitle_attached">부착됨 · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">착용 중 · %1$s 레이어</string>
     <string name="inventory_landmark_about_title">랜드마크 정보</string>
     <string name="inventory_landmark_coordinates_label">좌표</string>
     <string name="inventory_landmark_pinned_notice">\"%1$s\"을(를) 즐겨찾기에 고정했습니다.</string>
@@ -4528,6 +4533,11 @@
     <string name="region_restart_teleport_home">오시는 길</string>
     <string name="region_restart_teleport_landmark">랜드마크로 텔레포트</string>
     <string name="region_restart_title_region">%1$s이(가) 재시작 중입니다</string>
+    <string name="relative_age_days_ago">%1$s일 전</string>
+    <string name="relative_age_hours_ago">%1$s시간 전</string>
+    <string name="relative_age_just_now">방금</string>
+    <string name="relative_age_minutes_ago">%1$s분 전</string>
+    <string name="relative_age_months_ago">%1$s개월 전</string>
     <string name="render_auto_reason_driver_denylisted">이 GPU 드라이버(%1$s)가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">이 기기의 GPU 드라이버가 Vulkan 안정성 제외 목록에 있어 자동 모드가 OpenGL ES를 선택했습니다.</string>
     <string name="render_auto_reason_gpu_unverified">GPU 드라이버 이름을 아직 확인할 수 없어 자동 모드가 OpenGL ES를 선택했습니다.</string>

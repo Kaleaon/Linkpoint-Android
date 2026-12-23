@@ -2851,11 +2851,16 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Folder · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Library (read-only) · %1$s</string>
+    <string name="inventory_folder_meta_system">System folder · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d item indexed</item>
         <item quantity="other">%1$d items indexed</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexing folders (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Attached · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Worn · %1$s layer</string>
     <string name="inventory_landmark_about_title">About Landmark</string>
     <string name="inventory_landmark_coordinates_label">Coordinates</string>
     <string name="inventory_landmark_pinned_notice">Pinned \"%1$s\" to Favorites.</string>
@@ -4687,6 +4692,11 @@
     <string name="region_restart_teleport_home">Teleport Home</string>
     <string name="region_restart_teleport_landmark">Teleport to Landmark</string>
     <string name="region_restart_title_region">%1$s is restarting</string>
+    <string name="relative_age_days_ago">%1$sd ago</string>
+    <string name="relative_age_hours_ago">%1$sh ago</string>
+    <string name="relative_age_just_now">Just now</string>
+    <string name="relative_age_minutes_ago">%1$sm ago</string>
+    <string name="relative_age_months_ago">%1$smo ago</string>
     <string name="render_auto_reason_driver_denylisted">Auto mode selected OpenGL ES because this GPU driver (%1$s) is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Auto mode selected OpenGL ES because this device\'s GPU driver is on the Vulkan stability denylist.</string>
     <string name="render_auto_reason_gpu_unverified">Auto mode selected OpenGL ES because the GPU driver name could not be verified yet.</string>

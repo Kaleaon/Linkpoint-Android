@@ -2762,10 +2762,15 @@
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d アイテム</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">フォルダ · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">ライブラリ（読み取り専用） · %1$s</string>
+    <string name="inventory_folder_meta_system">システムフォルダ · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d アイテムのインデックス</item>
     </plurals>
     <string name="inventory_indexing_progress">インデックスフォルダ(%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">装着中 · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">着用中 · %1$sレイヤー</string>
     <string name="inventory_landmark_about_title">ランドマークについて</string>
     <string name="inventory_landmark_coordinates_label">座標</string>
     <string name="inventory_landmark_pinned_notice">「%1$s」をお気に入りに固定しました。</string>
@@ -4528,6 +4533,11 @@
     <string name="region_restart_teleport_home">交通アクセス</string>
     <string name="region_restart_teleport_landmark">ランドマークへテレポート</string>
     <string name="region_restart_title_region">%1$s は再起動中です</string>
+    <string name="relative_age_days_ago">%1$s日前</string>
+    <string name="relative_age_hours_ago">%1$s時間前</string>
+    <string name="relative_age_just_now">たった今</string>
+    <string name="relative_age_minutes_ago">%1$s分前</string>
+    <string name="relative_age_months_ago">%1$sか月前</string>
     <string name="render_auto_reason_driver_denylisted">この GPU ドライバー（%1$s）が Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_driver_denylisted_unknown">この端末の GPU ドライバーが Vulkan 安定性除外リストに含まれているため、自動モードは OpenGL ES を選択しました。</string>
     <string name="render_auto_reason_gpu_unverified">GPU ドライバー名をまだ確認できなかったため、自動モードは OpenGL ES を選択しました。</string>

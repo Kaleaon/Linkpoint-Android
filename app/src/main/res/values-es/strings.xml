@@ -2916,12 +2916,17 @@
         <item quantity="many">%1$d elementos</item>
         <item quantity="other">%1$d elementos</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Carpeta · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Biblioteca (solo lectura) · %1$s</string>
+    <string name="inventory_folder_meta_system">Carpeta del sistema · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d elemento indexado</item>
         <item quantity="many">%1$d ítems indexados</item>
         <item quantity="other">%1$d ítems indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Carpetas de indexación (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Acoplado · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Puesto · capa %1$s</string>
     <string name="inventory_landmark_about_title">Acerca del hito</string>
     <string name="inventory_landmark_coordinates_label">Coordenadas</string>
     <string name="inventory_landmark_pinned_notice">Se fijó \"%1$s\" en Favoritos.</string>
@@ -4802,6 +4807,11 @@
     <string name="region_restart_teleport_home">TELETRANSPORTAR A CASA</string>
     <string name="region_restart_teleport_landmark">Teletransportar al punto de referencia</string>
     <string name="region_restart_title_region">%1$s se está reiniciando</string>
+    <string name="relative_age_days_ago">hace %1$s d</string>
+    <string name="relative_age_hours_ago">hace %1$s h</string>
+    <string name="relative_age_just_now">Ahora mismo</string>
+    <string name="relative_age_minutes_ago">hace %1$s min</string>
+    <string name="relative_age_months_ago">hace %1$s mes.</string>
     <string name="render_auto_reason_driver_denylisted">El modo automático eligió OpenGL ES porque este controlador de GPU (%1$s) está en la lista de exclusión de estabilidad de Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">El modo automático eligió OpenGL ES porque el controlador de GPU de este dispositivo está en la lista de exclusión de estabilidad de Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">El modo automático eligió OpenGL ES porque aún no se pudo verificar el nombre del controlador de GPU.</string>

@@ -169,6 +169,7 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1280,6 +1281,7 @@ internal fun Main(
         }
 
         var shellTopOverlayInsetDp by remember { mutableStateOf(0.dp) }
+        var moreSubscreenHeader by remember { mutableStateOf<ShellSubscreenHeader?>(null) }
 
         Box(Modifier.fillMaxSize()) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
@@ -1393,6 +1395,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
+                    val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1413,14 +1417,21 @@ internal fun Main(
                         isSeatedNow,
                         isGroundSittingNow,
                         aoProfileNow.enabled,
+                        miniMapStateNow.visible,
+                        desktopModeEnabled,
+                        desktopFloaters,
                         destination,
                     ) {
-                        val activeIds = buildSet {
-                            if (isFlyingNow) add(DesktopDockButtonId.FLY)
-                            if (isSeatedNow || isGroundSittingNow) add(DesktopDockButtonId.SIT)
-                            if (aoProfileNow.enabled) add(DesktopDockButtonId.AO)
-                            if (destination == NavDestination.INVENTORY) add(DesktopDockButtonId.INV)
-                        }
+                        val activeIds = resolveDesktopDockActiveIds(
+                            isFlying = isFlyingNow,
+                            isSeated = isSeatedNow,
+                            isGroundSitting = isGroundSittingNow,
+                            aoEnabled = aoProfileNow.enabled,
+                            miniMapVisible = miniMapStateNow.visible,
+                            desktopModeEnabled = desktopModeEnabled,
+                            desktopFloaters = desktopFloaters,
+                            destination = destination,
+                        )
                         defaultDesktopDockButtons(activeIds = activeIds)
                     }
                     val desktopChrome = DesktopChromeState(
@@ -1428,6 +1439,8 @@ internal fun Main(
                         floaters = desktopFloaters,
                         dockButtons = desktopDockButtons,
                         camHudActive = desktopCamHudActive,
+                        canUndoBuild = buildUndoRedoNow.canUndo,
+                        canRedoBuild = buildUndoRedoNow.canRedo,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,
@@ -1446,23 +1459,19 @@ internal fun Main(
                             }
                         },
                         onDockButtonClick = { buttonId ->
-                            val action = when (buttonId) {
-                                DesktopDockButtonId.FLY -> DesktopMenuAction.ToggleFly
-                                DesktopDockButtonId.SIT -> DesktopMenuAction.ToggleSit
-                                DesktopDockButtonId.SNAP -> DesktopMenuAction.TakeSnapshot
-                                DesktopDockButtonId.MINI -> DesktopMenuAction.ToggleMiniMap
-                                DesktopDockButtonId.INV -> DesktopMenuAction.ToggleFloater("inventory")
-                                DesktopDockButtonId.HOME -> DesktopMenuAction.TeleportHome
-                                DesktopDockButtonId.AO -> DesktopMenuAction.OpenAo
-                                DesktopDockButtonId.SUN -> DesktopMenuAction.OpenEnvironment
-                                DesktopDockButtonId.BUILD -> DesktopMenuAction.ToggleBuildTools
-                                DesktopDockButtonId.MAP -> DesktopMenuAction.ToggleWorldMap
-                                DesktopDockButtonId.RADAR -> DesktopMenuAction.ToggleFloater("radar")
-                                DesktopDockButtonId.VOICE -> DesktopMenuAction.OpenPreferences
-                            }
-                            dispatchDesktopMenuAction(action)
+                            dispatchDesktopMenuAction(resolveDesktopDockAction(buttonId))
                         },
                     )
+                    val effectiveNavChrome = resolveEffectiveNavChrome(
+                        requested = layout.navChrome,
+                        keypadActive = keypadActive,
+                    )
+                    val isDesktopShellActive = isWide &&
+                        shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
+                        desktopChrome.enabled
+                    val hostMoreHeaderInShell = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
+                        !isDesktopShellActive &&
+                        !zenMode
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -1494,6 +1503,11 @@ internal fun Main(
                                 isDesktopHudViewport(maxWidth, shellHeight)
                             ) {
                                 host::toggleDesktopCameraHudVisible
+                            } else {
+                                null
+                            },
+                            subscreenHeader = if (hostMoreHeaderInShell && destination == NavDestination.MORE) {
+                                moreSubscreenHeader
                             } else {
                                 null
                             },
@@ -1535,6 +1549,11 @@ internal fun Main(
                     )
                     CompositionLocalProvider(
                         LocalShellTopOverlayInsetReporter provides { shellTopOverlayInsetDp = it },
+                        LocalMoreSubscreenHeaderHost provides if (hostMoreHeaderInShell) {
+                            { header -> moreSubscreenHeader = header }
+                        } else {
+                            null
+                        },
                     ) {
                         LinkpointNavChromeShell(
                             navChrome = layout.navChrome,
@@ -2065,7 +2084,7 @@ internal fun RootDestinationBody(
 
             NavDestination.OBJECTS -> {
                 ResponsiveScreenContainer(
-                    contentPadding = PaddingValues(12.dp).withAddedBottom(
+                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withAddedBottom(
                         LocalShellOverlayInsets.current.calculateBottomPadding(),
                     ),
                 ) {
@@ -3529,12 +3548,49 @@ private fun PolishedGlassShell(
                     applySurfaceTreatment = true,
                     containerColor = cs.surfaceContainer,
                 ) {
+                    val subscreenHeader = state.subscreenHeader
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
                             state = state,
+                            titleText = subscreenHeader?.title ?: state.title,
+                            subtitleText = if (subscreenHeader != null) "" else state.subtitle,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+                            leadingContent = if (subscreenHeader != null) {
+                                {
+                                    ThemedIconButton(
+                                        onClick = subscreenHeader.onBack,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_back_button"),
+                                    ) {
+                                        Icon(
+                                            LinkpointIcons.Nav.Back,
+                                            stringResource(R.string.shell_more_back_cd),
+                                        )
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                            trailingActions = {
+                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                    ThemedChip(
+                                        onClick = subscreenHeader.onReturnToTab,
+                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        respectLookChips = true,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_return_tab_chip"),
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
+                            modifier = Modifier.padding(
+                                start = if (subscreenHeader != null) 4.dp else 12.dp,
+                                end = 4.dp,
+                            ),
                         )
                     } else {
                         TopAppBar(
@@ -3544,15 +3600,31 @@ private fun PolishedGlassShell(
                             TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent,
                                 titleContentColor = cs.onSurface,
+                                navigationIconContentColor = cs.onSurface,
                                 actionIconContentColor = cs.onSurface,
                             ),
+                            navigationIcon = {
+                                if (subscreenHeader != null) {
+                                    ThemedIconButton(
+                                        onClick = subscreenHeader.onBack,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_back_button"),
+                                    ) {
+                                        Icon(
+                                            LinkpointIcons.Nav.Back,
+                                            stringResource(R.string.shell_more_back_cd),
+                                        )
+                                    }
+                                }
+                            },
                             title = {
                                 Column {
                                     ShellTitleHeading(
-                                        text = state.title,
+                                        text = subscreenHeader?.title ?: state.title,
                                         style = MaterialTheme.typography.titleMedium,
                                     )
-                                    if (state.subtitle.isNotBlank()) {
+                                    if (subscreenHeader == null && state.subtitle.isNotBlank()) {
                                         Text(
                                             state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
@@ -3563,7 +3635,20 @@ private fun PolishedGlassShell(
                                     }
                                 }
                             },
-                            actions = { HeaderActionIcons(state) },
+                            actions = {
+                                if (subscreenHeader?.returnToTabLabel != null && subscreenHeader.onReturnToTab != null) {
+                                    ThemedChip(
+                                        onClick = subscreenHeader.onReturnToTab,
+                                        label = { Text(subscreenHeader.returnToTabLabel) },
+                                        respectLookChips = true,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("more_return_tab_chip"),
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
                         )
                     }
                 }

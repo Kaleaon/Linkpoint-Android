@@ -2839,11 +2839,16 @@
         <item quantity="one">%1$d-Position</item>
         <item quantity="other">%1$d-Positionen</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Ordner · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Bibliothek (schreibgeschützt) · %1$s</string>
+    <string name="inventory_folder_meta_system">Systemordner · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d-Position indexiert</item>
         <item quantity="other">%1$d-Positionen indexiert</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexierungsordner (%1$d/%2$d)</string>
+    <string name="inventory_item_subtitle_attached">Angehängt · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Getragen · Ebene %1$s</string>
     <string name="inventory_landmark_about_title">Über Landmarke</string>
     <string name="inventory_landmark_coordinates_label">Koordinaten</string>
     <string name="inventory_landmark_pinned_notice">\"%1$s\" an Favoriten angeheftet.</string>
@@ -4665,6 +4670,11 @@
     <string name="region_restart_teleport_home">FERNSCHAFTSZEICHEN</string>
     <string name="region_restart_teleport_landmark">Zur Landmarke teleportieren</string>
     <string name="region_restart_title_region">%1$s wird neu gestartet</string>
+    <string name="relative_age_days_ago">vor %1$s Tg.</string>
+    <string name="relative_age_hours_ago">vor %1$s Std.</string>
+    <string name="relative_age_just_now">Gerade eben</string>
+    <string name="relative_age_minutes_ago">vor %1$s Min.</string>
+    <string name="relative_age_months_ago">vor %1$s Mon.</string>
     <string name="render_auto_reason_driver_denylisted">Der Automatikmodus hat OpenGL ES gewählt, da dieser GPU-Treiber (%1$s) auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treiber dieses Geräts auf der Vulkan-Stabilitäts-Sperrliste steht.</string>
     <string name="render_auto_reason_gpu_unverified">Der Automatikmodus hat OpenGL ES gewählt, da der GPU-Treibername noch nicht überprüft werden konnte.</string>

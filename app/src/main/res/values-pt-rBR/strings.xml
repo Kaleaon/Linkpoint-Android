@@ -2916,12 +2916,17 @@
         <item quantity="many">Itens %1$d</item>
         <item quantity="other">Itens %1$d</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Pasta · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Biblioteca (somente leitura) · %1$s</string>
+    <string name="inventory_folder_meta_system">Pasta do sistema · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">O item %1$d indexado.</item>
         <item quantity="many">Itens %1$d indexados</item>
         <item quantity="other">Itens %1$d indexados</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexando pastas (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Anexado · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Usado · camada %1$s</string>
     <string name="inventory_landmark_about_title">Sobre o marco</string>
     <string name="inventory_landmark_coordinates_label">Coordenadas</string>
     <string name="inventory_landmark_pinned_notice">\"%1$s\" fixado nos Favoritos.</string>
@@ -4802,6 +4807,11 @@
     <string name="region_restart_teleport_home">TELEPORTO PARA CASA</string>
     <string name="region_restart_teleport_landmark">Teletransportar para o marco</string>
     <string name="region_restart_title_region">%1$s está reiniciando</string>
+    <string name="relative_age_days_ago">há %1$s d</string>
+    <string name="relative_age_hours_ago">há %1$s h</string>
+    <string name="relative_age_just_now">Agora mesmo</string>
+    <string name="relative_age_minutes_ago">há %1$s min</string>
+    <string name="relative_age_months_ago">há %1$s meses</string>
     <string name="render_auto_reason_driver_denylisted">O modo automático escolheu OpenGL ES porque este driver de GPU (%1$s) está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">O modo automático escolheu OpenGL ES porque o driver de GPU deste dispositivo está na lista de bloqueio de estabilidade do Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">O modo automático escolheu OpenGL ES porque o nome do driver de GPU ainda não pôde ser verificado.</string>

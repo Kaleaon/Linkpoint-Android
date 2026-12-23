@@ -2993,6 +2993,9 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Папка · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Библиотека (только чтение) · %1$s</string>
+    <string name="inventory_folder_meta_system">Системная папка · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">Проиндексирован %1$d предмет</item>
         <item quantity="few">Проиндексировано %1$d предмета</item>
@@ -3000,6 +3003,8 @@
         <item quantity="other">Проиндексировано %1$d предмета</item>
     </plurals>
     <string name="inventory_indexing_progress">Индексация папок (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Прикреплено · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Надето · слой %1$s</string>
     <string name="inventory_landmark_about_title">О закладке</string>
     <string name="inventory_landmark_coordinates_label">Координаты</string>
     <string name="inventory_landmark_pinned_notice">Закладка «%1$s» закреплена в Избранном.</string>
@@ -4939,6 +4944,11 @@
     <string name="region_restart_teleport_home">ТЕЛЕПОРТ ДОМОЙ</string>
     <string name="region_restart_teleport_landmark">Телепортироваться к закладке</string>
     <string name="region_restart_title_region">Регион %1$s перезапускается</string>
+    <string name="relative_age_days_ago">%1$s дн. назад</string>
+    <string name="relative_age_hours_ago">%1$s ч. назад</string>
+    <string name="relative_age_just_now">Только что</string>
+    <string name="relative_age_minutes_ago">%1$s мин. назад</string>
+    <string name="relative_age_months_ago">%1$s мес. назад</string>
     <string name="render_auto_reason_driver_denylisted">Авторежим выбрал OpenGL ES, так как этот драйвер GPU (%1$s) находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Авторежим выбрал OpenGL ES, так как драйвер GPU этого устройства находится в списке ограничений стабильности Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Авторежим выбрал OpenGL ES, так как имя драйвера GPU пока не удалось проверить.</string>

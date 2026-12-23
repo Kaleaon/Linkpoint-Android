@@ -2916,12 +2916,17 @@
         <item quantity="many">Éléments %1$d</item>
         <item quantity="other">Éléments %1$d</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Dossier · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Bibliothèque (lecture seule) · %1$s</string>
+    <string name="inventory_folder_meta_system">Dossier système · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d élément indexé</item>
         <item quantity="many">Éléments %1$d indexés</item>
         <item quantity="other">Éléments %1$d indexés</item>
     </plurals>
     <string name="inventory_indexing_progress">Dossiers d\'indexation (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Attaché · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Porté · couche %1$s</string>
     <string name="inventory_landmark_about_title">À propos du repère</string>
     <string name="inventory_landmark_coordinates_label">Coordonnées</string>
     <string name="inventory_landmark_pinned_notice">\"%1$s\" épinglé aux favoris.</string>
@@ -4802,6 +4807,11 @@
     <string name="region_restart_teleport_home">ACCUEIL TÉLÉPORT</string>
     <string name="region_restart_teleport_landmark">Téléporter vers le repère</string>
     <string name="region_restart_title_region">%1$s redémarre</string>
+    <string name="relative_age_days_ago">il y a %1$s j</string>
+    <string name="relative_age_hours_ago">il y a %1$s h</string>
+    <string name="relative_age_just_now">À l\'instant</string>
+    <string name="relative_age_minutes_ago">il y a %1$s min</string>
+    <string name="relative_age_months_ago">il y a %1$s mois</string>
     <string name="render_auto_reason_driver_denylisted">Le mode automatique a choisi OpenGL ES car ce pilote GPU (%1$s) figure sur la liste d\'exclusion de stabilité Vulkan.</string>
     <string name="render_auto_reason_driver_denylisted_unknown">Le mode automatique a choisi OpenGL ES car le pilote GPU de cet appareil figure sur la liste d\'exclusion de stabilité Vulkan.</string>
     <string name="render_auto_reason_gpu_unverified">Le mode automatique a choisi OpenGL ES car le nom du pilote GPU n\'a pas encore pu être vérifié.</string>
