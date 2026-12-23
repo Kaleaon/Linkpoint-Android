@@ -109,7 +109,7 @@ internal fun EstateCovenantTabContent(
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             modifier = Modifier.padding(densityTokens.cardPadding),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4)) {
                 Text(
                     text = stringResource(R.string.settings_estate_tools_estate, estateName),
                     style = MaterialTheme.typography.titleMedium,
