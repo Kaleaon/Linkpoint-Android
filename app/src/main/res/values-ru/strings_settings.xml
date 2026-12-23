@@ -539,6 +539,12 @@
     <string name="settings_background_battery_opt_title">Оптимизация батареи Android</string>
     <string name="settings_background_battery_opt_unavailable">Не удалось автоматически открыть настройки батареи системы. Откройте настройки Android, перейдите в «Приложения», выберите Linkpoint и откройте «Батарея».</string>
     <string name="settings_background_battery_opt_unrestricted">Без ограничений — Android не приостановит Linkpoint в фоне. Нажмите для перехода в настройки системы.</string>
+    <string name="settings_background_exact_alarm_allowed">Разрешено — Linkpoint может планировать точные 25-секундные фоновые сигналы поддержания связи в режиме Doze. Нажмите, чтобы открыть системные настройки.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Разрешено</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Ограничено</string>
+    <string name="settings_background_exact_alarm_restricted">Ограничено — Android может задерживать 25-секундные фоновые сигналы поддержания связи в режиме Doze и разрывать неактивные сессии. Нажмите, чтобы разрешить Будильники и напоминания.</string>
+    <string name="settings_background_exact_alarm_title">Будильники и напоминания</string>
+    <string name="settings_background_exact_alarm_unavailable">Не удалось автоматически открыть настройки «Будильники и напоминания». Откройте настройки Android, перейдите в «Приложения», выберите Linkpoint и разрешите «Будильники и напоминания».</string>
     <string name="settings_background_keep_wifi_on_summary_off">Выкл. — позволяет Android переводить Wi-Fi в спящий режим для экономии батареи</string>
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
@@ -824,6 +830,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Батарея оптимизирована</string>
     <string name="settings_connection_subtitle_battery_restricted">Батарея ограничена</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Батарея без ограничений</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Будильники разрешены</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Будильники ограничены</string>
     <string name="settings_connection_subtitle_reconnect_off">Автопереподключение выкл.</string>
     <string name="settings_connection_subtitle_reconnect_on">Автопереподключение вкл.</string>
     <string name="settings_controller_action_short_crouch_fly_down">Присесть / Вниз</string>

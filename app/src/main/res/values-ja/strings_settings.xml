@@ -515,6 +515,12 @@
     <string name="settings_background_battery_opt_title">アンドロイドバッテリーの最適化</string>
     <string name="settings_background_battery_opt_unavailable">システムのバッテリー設定を自動で開けませんでした。Android の設定からアプリ、Linkpoint、バッテリーの順に開いてください。</string>
     <string name="settings_background_battery_opt_unrestricted">制限なし — Android はバックグラウンドで Linkpoint を一時停止しません。 タップしてシステムの設定を確認します。</string>
+    <string name="settings_background_exact_alarm_allowed">許可済み — Doze 中も 25 秒間隔の正確なバックグラウンド接続維持アラームを予約できます。タップしてシステム設定を確認します。</string>
+    <string name="settings_background_exact_alarm_badge_allowed">許可済み</string>
+    <string name="settings_background_exact_alarm_badge_restricted">制限中</string>
+    <string name="settings_background_exact_alarm_restricted">制限中 — Doze 中に 25 秒間隔のバックグラウンド接続維持アラームが遅延し、待機中のセッションが切断される場合があります。タップしてアラームとリマインダーを許可してください。</string>
+    <string name="settings_background_exact_alarm_title">アラームとリマインダー</string>
+    <string name="settings_background_exact_alarm_unavailable">アラームとリマインダーの設定を自動で開けませんでした。Android の設定からアプリを開き、Linkpoint を選んでアラームとリマインダーを許可してください。</string>
     <string name="settings_background_keep_wifi_on_summary_off">オフ — バッテリーを節約するためにアイドル時に Android 睡眠 Wi-Fi を許可します</string>
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
@@ -761,6 +767,8 @@
     <string name="settings_connection_subtitle_battery_optimized">バッテリーの最適化</string>
     <string name="settings_connection_subtitle_battery_restricted">バッテリー制限あり</string>
     <string name="settings_connection_subtitle_battery_unrestricted">電池 無制限</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">アラーム許可済み</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">アラーム制限中</string>
     <string name="settings_connection_subtitle_reconnect_off">自動再接続オフ</string>
     <string name="settings_connection_subtitle_reconnect_on">自動再接続</string>
     <string name="settings_controller_action_short_crouch_fly_down">しゃがむ / 下降</string>

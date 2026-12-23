@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.app.AlarmManager
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -3819,8 +3820,16 @@ class ViewerHost(
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
+    /** Live exact-alarm capability and armed scheduling mode for background keepalives. */
+    val backgroundKeepaliveExactAlarmState: StateFlow<BackgroundKeepaliveExactAlarmState>
+        get() = backgroundKeepaliveScheduler.exactAlarmState
+
     internal fun onBackgroundKeepaliveAlarmTriggered(onComplete: () -> Unit = {}) {
         backgroundKeepaliveScheduler.onAlarmTriggered(onComplete)
+    }
+
+    internal fun syncBackgroundKeepalive() {
+        backgroundKeepaliveScheduler.sync()
     }
 
     internal fun cancelBackgroundKeepalive() {
@@ -5330,6 +5339,8 @@ class ViewerHost(
     private val spokenReadoutOutputListenerLock = Any()
     private var spokenReadoutNoisyReceiver: BroadcastReceiver? = null
     private var spokenReadoutAudioDeviceCallback: AudioDeviceCallback? = null
+    private val exactAlarmPermissionReceiverLock = Any()
+    private var exactAlarmPermissionReceiver: BroadcastReceiver? = null
 
     private fun onUiAudioSurfaceChanged(active: Boolean) {
         if (active) {
@@ -5418,8 +5429,43 @@ class ViewerHost(
         }
     }
 
+    private fun registerExactAlarmPermissionReceiver() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        synchronized(exactAlarmPermissionReceiverLock) {
+            if (resourcesReleased.get() || exactAlarmPermissionReceiver != null) return
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+                        backgroundKeepaliveScheduler.sync()
+                    }
+                }
+            }
+            val registered = runCatching {
+                val _ = ContextCompat.registerReceiver(
+                    app,
+                    receiver,
+                    IntentFilter(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }.isSuccess
+            if (registered) {
+                exactAlarmPermissionReceiver = receiver
+            }
+        }
+    }
+
+    private fun unregisterExactAlarmPermissionReceiver() {
+        val receiver = synchronized(exactAlarmPermissionReceiverLock) {
+            exactAlarmPermissionReceiver.also { exactAlarmPermissionReceiver = null }
+        }
+        if (receiver != null) {
+            val _ = runCatching { app.unregisterReceiver(receiver) }
+        }
+    }
+
     private fun releaseResources() {
         if (!resourcesReleased.compareAndSet(false, true)) return
+        val _ = runCatching { unregisterExactAlarmPermissionReceiver() }
         val _ = runCatching { backgroundKeepaliveScheduler.stop() }
         val _ = runCatching { unregisterSpokenReadoutOutputListeners() }
         val _ = runCatching { bluetoothAudioMonitor.stop() }
@@ -5663,6 +5709,7 @@ class ViewerHost(
             },
         )
         connectivityObserver?.onDozeExit = { dozeExitCoordinator.onDozeExited() }
+        registerExactAlarmPermissionReceiver()
         val _ = scope.launch {
             kotlinx.coroutines.flow.combine(
                 session.state,

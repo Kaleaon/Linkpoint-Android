@@ -531,6 +531,12 @@
     <string name="settings_background_battery_opt_title">Optimisation de la batterie Android</string>
     <string name="settings_background_battery_opt_unavailable">Impossible d’ouvrir automatiquement les paramètres de batterie du système. Ouvrez les Paramètres Android, allez dans Applications, sélectionnez Linkpoint puis Batterie.</string>
     <string name="settings_background_battery_opt_unrestricted">Sans restriction — Android ne fera pas pause Linkpoint en arrière-plan. Appuyez sur pour revoir les paramètres du système.</string>
+    <string name="settings_background_exact_alarm_allowed">Autorisé — Linkpoint peut planifier des alarmes exactes de maintien en arrière-plan toutes les 25 secondes pendant Doze. Appuyez pour vérifier les paramètres système.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Autorisé</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Restreint</string>
+    <string name="settings_background_exact_alarm_restricted">Restreint — Android peut retarder les alarmes de maintien en arrière-plan de 25 secondes en mode Doze et interrompre les sessions inactives. Appuyez pour autoriser Alarmes et rappels.</string>
+    <string name="settings_background_exact_alarm_title">Alarmes et rappels</string>
+    <string name="settings_background_exact_alarm_unavailable">Impossible d\'ouvrir automatiquement les paramètres Alarmes et rappels. Ouvrez les Paramètres Android, allez dans Applications, sélectionnez Linkpoint et autorisez Alarmes et rappels.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Désactivé — laisse Android mettre le Wi-Fi en veille en cas d\'inactivité pour économiser la batterie</string>
     <string name="settings_background_keep_wifi_on_summary_on">Actif — maintient un verrouillage Wi-Fi à faible latence lorsque vous êtes actif, en appel vocal ou en reconnexion, et le libère en veille en arrière-plan</string>
     <string name="settings_background_keep_wifi_on_title">Gardez le Wi-Fi Réveillez-vous pendant votre connexion</string>
@@ -803,6 +809,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimisée</string>
     <string name="settings_connection_subtitle_battery_restricted">Batterie restreinte</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie non limitée</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Alarmes autorisées</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Alarmes restreintes</string>
     <string name="settings_connection_subtitle_reconnect_off">Reconnecter automatiquement</string>
     <string name="settings_connection_subtitle_reconnect_on">Reconnecter automatiquement</string>
     <string name="settings_controller_action_short_crouch_fly_down">S\'accroupir / Descendre</string>

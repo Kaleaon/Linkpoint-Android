@@ -531,6 +531,12 @@
     <string name="settings_background_battery_opt_title">Optimización de la batería de Android</string>
     <string name="settings_background_battery_opt_unavailable">No se pudieron abrir los ajustes de batería del sistema automáticamente. Abre Ajustes de Android, ve a Aplicaciones, selecciona Linkpoint y elige Batería.</string>
     <string name="settings_background_battery_opt_unrestricted">Sin restricciones — Android no pausará Linkpoint en el fondo. Pulse para revisar la configuración del sistema.</string>
+    <string name="settings_background_exact_alarm_allowed">Permitido — Linkpoint puede programar alarmas exactas de mantenimiento en segundo plano cada 25 segundos durante Doze. Toca para revisar los ajustes del sistema.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Permitido</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Restringido</string>
+    <string name="settings_background_exact_alarm_restricted">Restringido — Android puede retrasar las alarmas de mantenimiento en segundo plano de 25 segundos en Doze y desconectar sesiones inactivas. Toca para permitir Alarmas y recordatorios.</string>
+    <string name="settings_background_exact_alarm_title">Alarmas y recordatorios</string>
+    <string name="settings_background_exact_alarm_unavailable">No se pudieron abrir automáticamente los ajustes de Alarmas y recordatorios. Abre los Ajustes de Android, ve a Aplicaciones, selecciona Linkpoint y permite Alarmas y recordatorios.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Desactivado — permite que Android ponga el Wi-Fi en reposo cuando está inactivo para ahorrar batería</string>
     <string name="settings_background_keep_wifi_on_summary_on">Activo — mantiene un bloqueo Wi-Fi de baja latencia mientras estás activo, en llamadas de voz o reconectando, y lo libera al estar inactivo en segundo plano</string>
     <string name="settings_background_keep_wifi_on_title">Mantenga la conexión Wi-Fi mientras se conecta</string>
@@ -803,6 +809,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batería optimizada</string>
     <string name="settings_connection_subtitle_battery_restricted">Batería restringida</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batería sin restricciones</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Alarmas permitidas</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Alarmas restringidas</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconexión apagado</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconexión en</string>
     <string name="settings_controller_action_short_crouch_fly_down">Agacharse / Bajar</string>
