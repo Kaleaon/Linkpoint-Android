@@ -602,9 +602,7 @@ private fun OfflineChatLogsTab(
                             .ifBlank { "linkpoint" }
                         val shareResult = withContext(Dispatchers.IO) {
                             runCatching {
-                                val sharedDir = File(context.cacheDir, "shared").apply {
-                                    val _ = mkdirs()
-                                }
+                                val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                 val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                 val exportedCount = FileOutputStream(shareFile).use { out ->
                                     host.chatLogStore.exportPlainText(

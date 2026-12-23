@@ -298,7 +298,12 @@ fun AdaptiveSplitCockpitPane(
                     shape = look.chipShape,
                     containerColor = headerContentTint.copy(alpha = 0.12f),
                     contentColor = headerContentTint,
-                    border = LocalLinkpointLook.current.borderStroke(color = headerContentTint.copy(alpha = 0.45f)),
+                    border = look.borderStroke(
+                        color = headerContentTint.copy(alpha = 0.45f),
+                        width = look.controlBorderWidth,
+                    ),
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()

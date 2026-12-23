@@ -49,6 +49,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -1016,6 +1021,7 @@ internal data class StargateTacticalColors(
     val border: Color,
     val chevronActive: Color,
     val chevronIdle: Color,
+    val chevronUnengaged: Color,
     val divider: Color,
     val labelColor: Color,
 )
@@ -1046,6 +1052,11 @@ internal fun stargateTacticalColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val chevronUnengaged = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
@@ -1061,6 +1072,7 @@ internal fun stargateTacticalColors(
         border = border,
         chevronActive = chevronActive,
         chevronIdle = chevronIdle,
+        chevronUnengaged = chevronUnengaged,
         divider = divider,
         labelColor = labelColor,
     )
@@ -1540,7 +1552,7 @@ internal class StargateChevronSegmentCache {
 
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
- * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
+ * Uses [stargateTacticalColors] so active, engaged, and unengaged chevrons satisfy WCAG 2.2 AA contrast.
  */
 @Composable
 fun StargateChevronTelemetryAccent(
@@ -1575,7 +1587,7 @@ fun StargateChevronTelemetryAccent(
             val color = when {
                 i == clampedActive -> tactical.chevronActive
                 i < clampedActive -> tactical.chevronIdle
-                else -> tactical.chevronIdle.copy(alpha = 0.55f)
+                else -> tactical.chevronUnengaged
             }
             val tip = 2.5.dp.toPx().coerceAtMost(segWidth * 0.25f)
             chevronPath.rewind()
@@ -2196,6 +2208,8 @@ fun ThemedHudSurface(
     shapeOverride: Shape? = null,
     shadowElevationOverride: Dp? = null,
     showTopStrip: Boolean = false,
+    paneTitle: String? = null,
+    onDismissRequest: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -2259,17 +2273,49 @@ fun ThemedHudSurface(
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
-    val surfaceModifier = modifier.themedChromeSurfaceDecoration(
-        pack = pack,
-        accentColor = accentColor,
-        colorScheme = cs,
-        glassAlpha = 0.82f,
-        containerColorOverride = containerColorOverride,
-        rimBorderColor = borderPolicy.rimBorderColor,
-        rimBorderWidth = borderPolicy.rimBorderWidth,
-        drawRim = borderPolicy.surfaceBorder == null,
-        glassEnabled = glassEnabled,
-    )
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val overlayAccessibilityModifier = Modifier
+        .then(
+            if (!paneTitle.isNullOrBlank()) {
+                Modifier.accessibleOverlayPane(paneTitle)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (onDismissRequest != null) {
+                Modifier.onPreviewKeyEvent { keyEvent ->
+                    if (
+                        keyEvent.key == Key.Escape &&
+                        shouldDismissOverlayOnKeyEvent(
+                            key = keyEvent.key,
+                            type = keyEvent.type,
+                            canDismiss = true,
+                        )
+                    ) {
+                        currentOnDismissRequest?.invoke()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            } else {
+                Modifier
+            },
+        )
+    val surfaceModifier = modifier
+        .then(overlayAccessibilityModifier)
+        .themedChromeSurfaceDecoration(
+            pack = pack,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.82f,
+            containerColorOverride = containerColorOverride,
+            rimBorderColor = borderPolicy.rimBorderColor,
+            rimBorderWidth = borderPolicy.rimBorderWidth,
+            drawRim = borderPolicy.surfaceBorder == null,
+            glassEnabled = glassEnabled,
+        )
 
     val elevation = chromeElevationFor(
         shadowPolicy = style.shadowPolicy,

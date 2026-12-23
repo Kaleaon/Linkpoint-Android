@@ -653,6 +653,8 @@ private fun RecentPersonRow(
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         containerColor = rowBg,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)

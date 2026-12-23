@@ -422,6 +422,7 @@ internal fun InviteResidentToGroupDialog(
                             shape = MaterialTheme.shapes.small,
                             containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)),
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

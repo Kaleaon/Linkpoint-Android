@@ -176,6 +176,8 @@ internal fun WorldLagMeterOverlay(
             .testTag("world_lag_meter_overlay"),
         accentColor = accentColor,
         showTopStrip = true,
+        paneTitle = stringResource(R.string.world_tools_lag_meter),
+        onDismissRequest = onDisableOverlay,
     ) {
         Column {
             if (isStargate) {

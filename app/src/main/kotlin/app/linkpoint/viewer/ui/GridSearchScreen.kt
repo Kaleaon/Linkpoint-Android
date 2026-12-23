@@ -86,7 +86,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
-import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -2427,21 +2426,21 @@ internal fun SearchResultCard(
     secondaryEnabled: Boolean = true,
     secondaryActionTestTag: String? = null,
 ) {
+    val rowEnabled = actionLabel == null || (!isLoading && !secondaryIsLoading)
     ThemedSurface(
         shape = MaterialTheme.shapes.small,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+        useDefaultBorder = false,
+        enabled = rowEnabled,
         modifier = Modifier
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
-                    val rowEnabled = !isLoading && !secondaryIsLoading
-                    Modifier
-                        .themedEnabledState(rowEnabled)
-                        .audioClickable(
-                            enabled = rowEnabled,
-                            role = Role.Button,
-                            onClick = onAction,
-                        )
+                    Modifier.audioClickable(
+                        enabled = rowEnabled,
+                        role = Role.Button,
+                        onClick = onAction,
+                    )
                 } else {
                     Modifier
                 },
