@@ -5,7 +5,9 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
-import app.linkpoint.core.sim.LocalScenePrimMapper
+import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.toLocalScenePrim
+import app.linkpoint.core.scene.toSimObject
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
 import app.linkpoint.core.sim.PfsManifest
@@ -14,8 +16,6 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
-import app.linkpoint.core.sim.toLocalScenePrim
-import app.linkpoint.core.sim.toSimObject
 import app.linkpoint.viewer.ui.OfflineBuildStudioState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher

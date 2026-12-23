@@ -309,10 +309,13 @@ internal fun OfflineCompanionHubScreen(
                     .weight(1f),
             ) {
                 if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
+                    val buildStudioGridKey = selectedAccount?.gridCacheKey
+                        ?: host.prefs.canonicalGridCacheKey(currentGridKey, customGrids)
                     OfflineBuildStudioScreen(
                         controller = host.offlineBuildStudio,
                         textureStore = host.studioLocalAssetStore,
                         host = host,
+                        gridKey = buildStudioGridKey,
                     )
                 } else if (accountOptions.isEmpty() || selectedAccount == null) {
                     Box(

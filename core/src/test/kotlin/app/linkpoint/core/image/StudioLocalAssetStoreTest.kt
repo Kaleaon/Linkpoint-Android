@@ -338,6 +338,239 @@ class StudioLocalAssetStoreTest {
     }
 
     @Test
+    fun `enforces disk entry and byte quotas with LRU eviction while protecting newly registered entry`() {
+        val projectDir = tempFolder.newFolder("disk_quota_lru")
+        var nowMs = 1_000L
+        val store = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 2,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 3,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        assertEquals(3, store.maxDiskEntries)
+
+        val (first, _) = store.register("First", 32, 32, patternedRgba(32, 32), false)
+        val (second, _) = store.register("Second", 32, 32, patternedRgba(32, 32), false)
+        val (third, _) = store.register("Third", 32, 32, patternedRgba(32, 32), false)
+
+        // Touch First via resolveTextureData so Second becomes the least-recently-used on disk.
+        assertNotNull(store.resolveTextureData(first.id))
+
+        // Registering Fourth exceeds maxDiskEntries = 3 -> Second must be evicted from disk, First/Third/Fourth retained.
+        val (fourth, evicted) = store.register("Fourth", 32, 32, patternedRgba(32, 32), false)
+        assertTrue("Evicted IDs should include disk-evicted Second", evicted.contains(second.id))
+        assertEquals(3, store.size)
+        assertFalse("Second PNG must be deleted from disk", store.pngFileFor(second.id).exists())
+        assertTrue(store.pngFileFor(first.id).isFile)
+        assertTrue(store.pngFileFor(third.id).isFile)
+        assertTrue(store.pngFileFor(fourth.id).isFile)
+
+        // Byte-quota enforcement: compute single PNG size and set maxDiskBytes to hold ~1.5x one PNG.
+        val singlePngSize = store.pngFileFor(fourth.id).length()
+        assertTrue(singlePngSize > 0L)
+        val byteBoundedDir = tempFolder.newFolder("disk_byte_quota")
+        val byteStore = StudioLocalAssetStore(
+            projectDir = byteBoundedDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 16,
+            maxDiskBytes = singlePngSize + (singlePngSize / 2L),
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        val (b1, _) = byteStore.register("B1", 32, 32, patternedRgba(32, 32), false)
+        val (b2, _) = byteStore.register("B2", 32, 32, patternedRgba(32, 32), false)
+        assertEquals(1, byteStore.size)
+        assertFalse("Older B1 must be evicted to stay within maxDiskBytes", byteStore.pngFileFor(b1.id).exists())
+        assertTrue("Newly registered B2 must be protected and kept on disk", byteStore.pngFileFor(b2.id).isFile)
+        assertTrue(byteStore.pngFileFor(b2.id).length() <= byteStore.maxDiskBytes)
+    }
+
+    @Test
+    fun `updateBudget tightening disk caps evicts oldest persisted PNGs and updates manifest`() {
+        val projectDir = tempFolder.newFolder("update_budget_disk")
+        var nowMs = 5_000L
+        val store = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            clockMs = {
+                nowMs += 50L
+                nowMs
+            },
+        )
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_DISK_ENTRIES, store.maxDiskEntries)
+        assertEquals(LocalTextureRegistry.DEFAULT_MAX_DISK_BYTES, store.maxDiskBytes)
+
+        val (a, _) = store.register("A", 16, 16, patternedRgba(16, 16), false)
+        val (b, _) = store.register("B", 16, 16, patternedRgba(16, 16), false)
+        val (c, _) = store.register("C", 16, 16, patternedRgba(16, 16), false)
+        // Touch A via readPngBytes so B is now the oldest.
+        assertNotNull(store.readPngBytes(a.id))
+
+        val trim = store.updateBudget(
+            maxDimension = 256,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDiskEntries = 2,
+            maxDiskBytes = 32L * 1024L * 1024L,
+        )
+        assertTrue(trim.evictedTextureIds.contains(b.id))
+        assertEquals(2, store.size)
+        assertFalse(store.pngFileFor(b.id).exists())
+        assertTrue(store.pngFileFor(a.id).isFile)
+        assertTrue(store.pngFileFor(c.id).isFile)
+
+        // Reloading into a fresh store confirms manifest.json reflects the eviction.
+        val reloaded = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(2, reloaded.size)
+        assertFalse(reloaded.contains(b.id))
+        assertTrue(reloaded.contains(a.id))
+        assertTrue(reloaded.contains(c.id))
+    }
+
+    @Test
+    fun `loadFromDisk reconciles orphan png and tmp files and resets corrupt or oversized manifests`() {
+        val validDir = tempFolder.newFolder("orphan_valid")
+        val store = StudioLocalAssetStore.forDeviceTier(validDir, DeviceTier.STANDARD)
+        val (kept, _) = store.register("Kept", 16, 16, patternedRgba(16, 16), false)
+        val strayPng = File(store.assetsDir, "stray_orphan.png").apply { writeBytes(ByteArray(128) { 0x11 }) }
+        val strayTmp = File(store.assetsDir, "manifest.json.tmp").apply { writeBytes(ByteArray(64) { 0x22 }) }
+
+        val reloaded = StudioLocalAssetStore.forDeviceTier(validDir, DeviceTier.STANDARD)
+        assertEquals(1, reloaded.size)
+        assertTrue(reloaded.pngFileFor(kept.id).isFile)
+        assertFalse("Unreferenced .png orphan must be deleted on loadFromDisk", strayPng.exists())
+        assertFalse("Leftover .tmp file must be deleted on loadFromDisk", strayTmp.exists())
+
+        // Corrupt manifest deletes all orphaned .png and .tmp files and resets manifest cleanly.
+        val corruptDir = tempFolder.newFolder("orphan_corrupt")
+        val corruptAssets = File(corruptDir, StudioLocalAssetStore.ASSETS_SUBDIR).apply { val _ = mkdirs() }
+        val corruptManifest = File(corruptAssets, StudioLocalAssetStore.MANIFEST_FILE_NAME).apply {
+            writeText("{not valid json")
+        }
+        val corruptPng = File(corruptAssets, "dead.png").apply { writeBytes(ByteArray(256) { 0x33 }) }
+        val corruptTmp = File(corruptAssets, "dead.png.tmp").apply { writeBytes(ByteArray(64) { 0x44 }) }
+        val corruptStore = StudioLocalAssetStore.forDeviceTier(corruptDir, DeviceTier.CONSTRAINED)
+        assertEquals(0, corruptStore.size)
+        assertFalse(corruptPng.exists())
+        assertFalse(corruptTmp.exists())
+        assertTrue(corruptManifest.isFile)
+        assertTrue("Corrupt manifest must be reset cleanly", corruptManifest.length() < 128L)
+
+        // Oversized (> 2 MiB) manifest deletes all orphaned .png and .tmp files and resets manifest cleanly.
+        val hugeDir = tempFolder.newFolder("orphan_oversized")
+        val hugeAssets = File(hugeDir, StudioLocalAssetStore.ASSETS_SUBDIR).apply { val _ = mkdirs() }
+        val hugeManifest = File(hugeAssets, StudioLocalAssetStore.MANIFEST_FILE_NAME)
+        RandomAccessFile(hugeManifest, "rw").use { raf ->
+            raf.setLength(2L * 1024L * 1024L + 4096L)
+        }
+        val hugePng = File(hugeAssets, "stranded.png").apply { writeBytes(ByteArray(512) { 0x55 }) }
+        val hugeTmp = File(hugeAssets, "partial.tmp").apply { writeBytes(ByteArray(128) { 0x66 }) }
+        val hugeStore = StudioLocalAssetStore.forDeviceTier(hugeDir, DeviceTier.CONSTRAINED)
+        assertEquals(0, hugeStore.size)
+        assertFalse(hugePng.exists())
+        assertFalse(hugeTmp.exists())
+        assertTrue(hugeManifest.length() < 128L)
+    }
+
+    @Test
+    fun `loads legacy v1 manifest without fileSizeBytes or lastAccessedAtMs`() {
+        val projectDir = tempFolder.newFolder("legacy_v1_manifest")
+        val assetsDir = File(projectDir, StudioLocalAssetStore.ASSETS_SUBDIR).apply { val _ = mkdirs() }
+        val id = LocalTextureRegistry.generateSyntheticUuid(42L, 10_000L)
+        val pngBytes = MinimalRgbaPngCodec.encodePng(patternedRgba(16, 16), 16, 16)
+        File(assetsDir, "$id.png").writeBytes(pngBytes)
+        File(assetsDir, StudioLocalAssetStore.MANIFEST_FILE_NAME).writeText(
+            """{"version":1,"entries":[{"id":"$id","displayName":"Legacy V1","width":16,"height":16,"hasAlpha":false,"createdAtMs":10000,"pngFileName":"$id.png"}]}""",
+        )
+
+        val store = StudioLocalAssetStore.forDeviceTier(projectDir, DeviceTier.STANDARD)
+        assertEquals(1, store.size)
+        val entry = store.get(id)
+        assertNotNull(entry)
+        assertEquals("Legacy V1", entry!!.displayName)
+        assertEquals(10_000L, entry.createdAtMs)
+        assertNotNull(store.resolveTextureData(id))
+    }
+
+    @Test
+    fun `totalBytesOnDisk avoids lazy load and reclaimBytes frees tmp then orphans then LRU PNGs`() = runTest {
+        val projectDir = tempFolder.newFolder("reclaim_and_lazy")
+        var nowMs = 2_000L
+        val writerStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        val (e1, _) = writerStore.register("Oldest", 32, 32, patternedRgba(32, 32), false)
+        val (e2, _) = writerStore.register("Newest", 32, 32, patternedRgba(32, 32), false)
+        val tmpFile = File(writerStore.assetsDir, "uncommitted.tmp").apply { writeBytes(ByteArray(300) { 0x01 }) }
+        val orphanPng = File(writerStore.assetsDir, "orphan.png").apply { writeBytes(ByteArray(400) { 0x02 }) }
+
+        // Fresh store with autoLoad = false: totalBytesOnDisk() must NOT load manifest.json.
+        val lazyStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            autoLoad = false,
+        )
+        assertFalse(lazyStore.isLoaded)
+        assertEquals(0, lazyStore.size)
+        val diskBytesBefore = lazyStore.totalBytesOnDisk()
+        assertTrue(diskBytesBefore >= 700L + writerStore.pngFileFor(e1.id).length() + writerStore.pngFileFor(e2.id).length())
+        assertFalse("totalBytesOnDisk() must not trigger manifest load", lazyStore.isLoaded)
+
+        // Step 1: reclaimBytes(200) reclaims .tmp first without touching orphans or valid PNGs.
+        val r1 = lazyStore.reclaimBytes(200L)
+        assertEquals(1, r1.filesRemoved)
+        assertEquals(300L, r1.bytesFreed)
+        assertFalse(tmpFile.exists())
+        assertTrue(orphanPng.isFile)
+        assertEquals(2, lazyStore.size)
+
+        // Step 2: reclaimBytes(300) reclaims orphan .png next without touching valid PNGs.
+        val r2 = lazyStore.reclaimBytes(300L)
+        assertEquals(1, r2.filesRemoved)
+        assertEquals(400L, r2.bytesFreed)
+        assertFalse(orphanPng.exists())
+        assertEquals(2, lazyStore.size)
+
+        // Step 3: reclaimBytes(1) reclaims least-recently-used persisted PNG (e1) and updates activeEntries + manifest.
+        val e1Size = lazyStore.pngFileFor(e1.id).length()
+        val r3 = lazyStore.reclaimBytes(1L)
+        assertEquals(1, r3.filesRemoved)
+        assertEquals(e1Size, r3.bytesFreed)
+        assertFalse(lazyStore.pngFileFor(e1.id).exists())
+        assertTrue(lazyStore.pngFileFor(e2.id).isFile)
+        assertEquals(1, lazyStore.size)
+        assertEquals(listOf(e2.id), lazyStore.activeEntries.value.map { it.id })
+
+        // Verify ensureLoadedAsync is idempotent and switchProject(..., loadImmediately = false) resets loaded state.
+        lazyStore.ensureLoadedAsync()
+        assertTrue(lazyStore.isLoaded)
+        val secondProject = tempFolder.newFolder("second_project")
+        lazyStore.switchProject(secondProject, loadImmediately = false)
+        assertFalse(lazyStore.isLoaded)
+        assertEquals(0, lazyStore.size)
+        lazyStore.ensureLoaded()
+        assertTrue(lazyStore.isLoaded)
+    }
+
+    @Test
     fun `totalBytesOnDisk reports persisted PNG and manifest bytes and reclaimOrphanTempBytes removes only tmp files`() {
         val projectDir = tempFolder.newFolder("disk_accounting_project")
         val store = StudioLocalAssetStore.forDeviceTier(

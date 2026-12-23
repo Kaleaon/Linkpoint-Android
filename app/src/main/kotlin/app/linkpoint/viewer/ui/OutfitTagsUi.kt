@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +28,7 @@ import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -89,10 +85,10 @@ internal fun OutfitTagFilterChipsRow(
             ThemedChip(
                 selected = false,
                 onClick = { onSelectTag(null) },
-                label = { Text(stringResource(R.string.outfits_tag_filter_all), maxLines = 1) },
+                label = { Text(stringResource(R.string.outfits_tag_filter_all), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -118,7 +114,7 @@ internal fun OutfitTagFilterChipsRow(
                 leadingIcon = if (isSelected) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -126,7 +122,7 @@ internal fun OutfitTagFilterChipsRow(
                 } else {
                     {
                         Icon(
-                            imageVector = Icons.Filled.LocalOffer,
+                            imageVector = LinkpointIcons.Inventory.Tag,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                         )
@@ -189,6 +185,7 @@ internal fun OutfitTagBadgesRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -264,7 +261,7 @@ internal fun OutfitTagEditorDialog(
                     ThemedChip(
                         selected = selected,
                         onClick = { selectedFacet = facet },
-                        label = { Text(stringResource(outfitTagFacetLabelRes(facet)), maxLines = 1) },
+                        label = { Text(stringResource(outfitTagFacetLabelRes(facet)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("outfit_tag_facet_${facet.key}"),
@@ -303,7 +300,7 @@ internal fun OutfitTagEditorDialog(
                         .testTag("outfit_tag_editor_add"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = stringResource(R.string.outfits_tag_editor_add_cd),
                     )
                 }
@@ -336,10 +333,10 @@ internal fun OutfitTagEditorDialog(
                             onClick = {
                                 workingTags = workingTags.filterNot { it.matchesTag(tag) }
                             },
-                            label = { Text("$facetLabel: ${tag.value}", maxLines = 1) },
+                            label = { Text("$facetLabel: ${tag.value}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.outfits_tag_editor_remove_cd, tag.value),
                                     modifier = Modifier.size(16.dp),
                                 )

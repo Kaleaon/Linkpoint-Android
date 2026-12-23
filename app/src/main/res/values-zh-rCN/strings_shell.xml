@@ -1252,6 +1252,8 @@
     <string name="shell_dev_keypad_mode_active_subtitle">强制使用紧凑底部标签导航和 SoftKeyBar</string>
     <string name="shell_dev_keypad_mode_disabled_summary">已禁用 — 自动遵循硬件触摸屏、方向键和 12 键键盘配置。</string>
     <string name="shell_dev_keypad_mode_enabled_summary">已启用 — 模拟无触摸屏翻盖手机，强制显示紧凑底部标签和底部软键提示。</string>
+    <string name="shell_dev_keypad_mode_hardware_subtitle">检测到硬件按键 — 紧凑底部标签导航和 SoftKeyBar 已启用</string>
+    <string name="shell_dev_keypad_mode_hardware_summary">硬件按键已激活 — 即使关闭强制预览，紧凑底部标签和底部软键提示仍保持启用。</string>
     <string name="shell_dev_keypad_mode_inactive_subtitle">自动硬件检测</string>
     <string name="shell_dev_keypad_mode_switch_title">强制按键 / 翻盖手机模式</string>
     <string name="shell_dev_keypad_mode_title">按键 / 翻盖手机预览</string>

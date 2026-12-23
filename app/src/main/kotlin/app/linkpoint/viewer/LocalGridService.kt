@@ -202,18 +202,20 @@ object LocalGridRuntime {
         }
     }
 
+    private val autosaveLock = Any()
+
     fun autosaveProject(
         filesDir: File,
         projectName: String = LocalGridServer.REGION_NAME,
         tierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
-    ): PfsExportResult {
+    ): PfsExportResult = synchronized(autosaveLock) {
         val store = studioProjectStore(filesDir, tierDefaults)
         val project = PrimforgeProject(
             manifest = PfsManifest(projectName = projectName),
             regionName = LocalGridServer.REGION_NAME,
             prims = sceneObjects(),
         )
-        return store.saveAtomic(project, clearJournal = true)
+        store.saveAtomic(project, clearJournal = true)
     }
 
     fun inspectProjectRecovery(
@@ -457,26 +459,35 @@ open class LocalGridService : Service() {
     }
 
     private fun startIdleWatchdog() {
-        cancelIdleWatchdog()
-        val executor = Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "linkpoint-local-grid-idle-watchdog").apply { isDaemon = true }
+        synchronized(serverLock) {
+            cancelIdleWatchdogLocked()
+            if (isDestroyed || server == null) return
+            val executor = Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "linkpoint-local-grid-idle-watchdog").apply { isDaemon = true }
+            }
+            idleWatchdogExecutor = executor
+            idleWatchdogFuture = executor.scheduleWithFixedDelay(
+                { val _ = runCatching { evaluateIdleWatchdogNow() } },
+                IDLE_WATCHDOG_CHECK_INTERVAL_MS,
+                IDLE_WATCHDOG_CHECK_INTERVAL_MS,
+                TimeUnit.MILLISECONDS,
+            )
+            periodicAutosaveFuture = executor.scheduleWithFixedDelay(
+                { val _ = runCatching { autosaveActiveProjectNow() } },
+                PERIODIC_AUTOSAVE_INTERVAL_MS,
+                PERIODIC_AUTOSAVE_INTERVAL_MS,
+                TimeUnit.MILLISECONDS,
+            )
         }
-        idleWatchdogExecutor = executor
-        idleWatchdogFuture = executor.scheduleWithFixedDelay(
-            { val _ = runCatching { evaluateIdleWatchdogNow() } },
-            IDLE_WATCHDOG_CHECK_INTERVAL_MS,
-            IDLE_WATCHDOG_CHECK_INTERVAL_MS,
-            TimeUnit.MILLISECONDS,
-        )
-        periodicAutosaveFuture = executor.scheduleWithFixedDelay(
-            { val _ = runCatching { autosaveActiveProjectNow() } },
-            PERIODIC_AUTOSAVE_INTERVAL_MS,
-            PERIODIC_AUTOSAVE_INTERVAL_MS,
-            TimeUnit.MILLISECONDS,
-        )
     }
 
     private fun cancelIdleWatchdog() {
+        synchronized(serverLock) {
+            cancelIdleWatchdogLocked()
+        }
+    }
+
+    private fun cancelIdleWatchdogLocked() {
         val _ = runCatching { idleWatchdogFuture?.cancel(false) }
         idleWatchdogFuture = null
         val _ = runCatching { periodicAutosaveFuture?.cancel(false) }

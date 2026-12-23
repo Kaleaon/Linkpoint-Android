@@ -1,0 +1,22 @@
+// Transparent shadow-catcher ground plane for ARCore surface-anchored avatars.
+// Uses Filament's shadowMultiplier so lit regions remain fully transparent over
+// the real camera background while directional light casts soft contact shadows.
+material {
+    name : ar_shadow_catcher,
+    shadingModel : unlit,
+    blending : transparent,
+    shadowMultiplier : true,
+    depthWrite : false,
+    culling : none,
+    variantFilter : [ skinning, stereo, motionVectors ],
+    parameters : [
+        { type : float, name : uShadowOpacity }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(0.0, 0.0, 0.0, materialParams.uShadowOpacity);
+    }
+}

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,12 +8,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -42,32 +47,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.sim.LocalScenePrimMapper
+import app.linkpoint.core.scene.toLocalScenePrim
+import app.linkpoint.core.scene.toSimObject
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
-import app.linkpoint.core.sim.toLocalScenePrim
-import app.linkpoint.core.sim.toSimObject
 import app.linkpoint.viewer.LocalGridRuntime
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.OfflineBuildStudioController
 import app.linkpoint.viewer.OfflineBuildStudioPersistenceState
 import app.linkpoint.viewer.R
@@ -98,8 +111,22 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.world.BuildStudioCameraState
+import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
+import app.linkpoint.viewer.world.BuildStudioViewportRenderer
+import app.linkpoint.viewer.world.DressingRoomLightingPreset
+import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.OfflineBuildStudioSession
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
+import app.linkpoint.viewer.world.shared.GizmoCoordFrame
+import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
+import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -216,9 +243,14 @@ internal fun OfflineBuildStudioScreen(
     state: OfflineBuildStudioState = controller?.state ?: remember { OfflineBuildStudioState() },
     textureStore: LocalTextureStore? = null,
     host: ViewerHost? = null,
+    gridKey: String = GridCacheKey.DEFAULT,
+    preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
+    rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val uiDensity = LocalDensity.current.density
     val ctx = LocalContext.current
     val resources = ctx.resources
     val hostSnack = LocalSnackbarHostState.current
@@ -240,6 +272,32 @@ internal fun OfflineBuildStudioScreen(
         onDispose {
             controller?.flushPendingAutosave()
         }
+    }
+
+    val fallbackDeviceTierFlow = remember { MutableStateFlow(DeviceTier.STANDARD) }
+    val fallbackBackendFlow = remember { MutableStateFlow(RenderEngineBackend.FILAMENT) }
+    val fallbackApiFlow = remember { MutableStateFlow(FilamentGraphicsApi.AUTO) }
+    val deviceTier by (host?.deviceTierState ?: fallbackDeviceTierFlow).collectAsStateWithLifecycle()
+    val requestedBackend by (host?.renderEngineBackend ?: fallbackBackendFlow).collectAsStateWithLifecycle()
+    val filamentApiPreference by (host?.filamentGraphicsApi ?: fallbackApiFlow).collectAsStateWithLifecycle()
+    val fallbackMemoryBudget = remember {
+        MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+    }
+    val memoryBudgetProfile = host?.memoryBudgetProfile ?: fallbackMemoryBudget
+    val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
+        host?.let { h -> { engine -> h.registerActiveRenderEngine(engine) } }
+    }
+    val unregisterAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
+        host?.let { h -> { engine -> h.unregisterActiveRenderEngine(engine) } }
+    }
+
+    val studioSession = remember(state) {
+        OfflineBuildStudioSession(scene = state.scene)
     }
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
@@ -374,6 +432,15 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
+    var gizmoMode by rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
+    var lightingPreset by rememberSaveable { mutableStateOf(DressingRoomLightingPreset.SOFT_STUDIO) }
+    var force2DFallback by rememberSaveable { mutableStateOf(false) }
+    var cameraState by remember(state) {
+        val (initialCenter, initialRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+        mutableStateOf(
+            BuildStudioCameraState.reset().focusOn(initialCenter, initialRadius),
+        )
+    }
     val setStatus: (String, Boolean) -> Unit = { msg, isError ->
         statusBanner = BuildStudioStatus(message = msg, isError = isError)
     }
@@ -387,6 +454,41 @@ internal fun OfflineBuildStudioScreen(
         nextUndoEntry = state.nextUndoEntry,
         nextRedoEntry = state.nextRedoEntry,
     )
+
+    val gizmoConfig = remember(
+        state.selectedLocalIds,
+        state.gridSettings,
+        gizmoMode,
+        uiDensity,
+    ) {
+        ViewportGizmoConfig(
+            kind = ViewportGizmoKind.BUILD_STUDIO,
+            mode = gizmoMode,
+            coordFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
+                GizmoCoordFrame.LOCAL
+            } else {
+                GizmoCoordFrame.WORLD
+            },
+            snapEnabled = state.gridSettings.snapEnabled,
+            gridSnapMeters = state.gridSettings.effectiveLinearStepMeters,
+            angleSnapDegrees = state.gridSettings.rotationStepDegrees,
+            scaleSnapMeters = state.gridSettings.effectiveLinearStepMeters,
+            selectedLocalIds = state.selectedLocalIds,
+            density = uiDensity,
+        )
+    }
+
+    val gizmoCallbacks = remember(state) {
+        ViewportGizmoCallbacks(
+            onBuildTransformApply = { updates, isFinal, beforePositions ->
+                state.applyGizmoTransformUpdates(
+                    updates = updates,
+                    isFinal = isFinal,
+                    beforePositions = beforePositions,
+                )
+            },
+        )
+    }
 
     fun launchColladaWrite(uri: Uri) {
         val targetPrims = pendingExportPrims
@@ -494,15 +596,94 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("offline_build_studio_screen"),
-    ) {
+    val viewportContentDescription = stringResource(R.string.offline_build_studio_viewport_cd)
+    val inspectorScrollState = rememberScrollState()
+
+    val viewportPane: @Composable (Modifier, Boolean) -> Unit = { paneModifier, fillViewportHeight ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+            modifier = paneModifier,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val viewportModifier = if (fillViewportHeight) {
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (force2DFallback) 96.dp else 188.dp)
+            }
+            OfflineBuildStudioViewport(
+                session = studioSession,
+                deviceTier = deviceTier,
+                memoryBudgetProfile = memoryBudgetProfile,
+                cameraState = cameraState,
+                onCameraChange = { cameraState = it },
+                gizmoConfig = gizmoConfig,
+                gizmoCallbacks = gizmoCallbacks,
+                onGizmoModeChange = { gizmoMode = it },
+                onGizmoCoordFrameToggle = {
+                    val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
+                        BuildCoordinateFrame.WORLD
+                    } else {
+                        BuildCoordinateFrame.LOCAL
+                    }
+                    state.selectCoordinateFrame(nextFrame)
+                },
+                onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
+                onPickHit = { hit ->
+                    if (hit == null) {
+                        state.clearSelection()
+                    } else {
+                        state.selectPrim(hit.obj.localId)
+                    }
+                },
+                viewportContentDescription = viewportContentDescription,
+                modifier = viewportModifier.clip(look.cardShape),
+                assetCacheManager = host?.caches,
+                gridKey = gridKey,
+                lightingPreset = lightingPreset,
+                sceneGeometryVersion = state.sceneGeometryVersion,
+                sceneTransformVersion = state.sceneTransformVersion,
+                forceFallback = force2DFallback,
+                requestedBackend = requestedBackend,
+                filamentApiPreference = filamentApiPreference,
+                trimEventFlow = host?.buildStudioTrimEvent,
+                registerAsActiveEngine = registerAsActiveEngine,
+                unregisterAsActiveEngine = unregisterAsActiveEngine,
+                preFlightEvaluator = preFlightEvaluator,
+                rendererFactory = rendererFactory,
+                fallbackContent = {
+                    OfflineBuildViewportFallbackCard(
+                        primCount = prims.size,
+                        selectedCount = state.selectedLocalIds.size,
+                    )
+                },
+            )
+
+            OfflineBuildViewportControlBar(
+                hasSelection = state.selectedLocalIds.isNotEmpty(),
+                lightingPreset = lightingPreset,
+                is2DMode = force2DFallback,
+                onResetCamera = {
+                    val (targetCenter, targetRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = false)
+                    cameraState = BuildStudioCameraState.reset().focusOn(targetCenter, targetRadius)
+                },
+                onFocusSelection = {
+                    val (focusCenter, focusRadius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+                    cameraState = cameraState.focusOn(focusCenter, focusRadius)
+                },
+                onSelectLightingPreset = { lightingPreset = it },
+                onToggle2DMode = { force2DFallback = !force2DFallback },
+            )
+        }
+    }
+
+    val inspectorPane: @Composable (Modifier) -> Unit = { paneModifier ->
+        Column(
+            modifier = paneModifier
+                .verticalScroll(inspectorScrollState)
+                .testTag("offline_build_inspector_pane"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             // Header card with summary and unified scene Undo/Redo actions
@@ -614,7 +795,11 @@ internal fun OfflineBuildStudioScreen(
                     ) {
                         ThemedButton(
                             onClick = {
-                                val _ = state.createPrim(preset = createPreset)
+                                val created = state.createPrim(preset = createPreset)
+                                cameraState = cameraState.focusOn(
+                                    center = created.position,
+                                    radiusMeters = OfflineBuildStudioState.computePrimFocusRadius(created),
+                                )
                                 statusBanner = null
                             },
                             modifier = Modifier
@@ -1071,12 +1256,209 @@ internal fun OfflineBuildStudioScreen(
                 )
             }
         }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("offline_build_studio_screen"),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useExpandedSplit = maxWidth >= EXPANDED_SPLIT_BREAKPOINT_DP.dp
+            if (useExpandedSplit) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_build_split_expanded"),
+                    horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                ) {
+                    viewportPane(
+                        Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight(),
+                        true,
+                    )
+                    inspectorPane(
+                        Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_build_split_compact"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    viewportPane(Modifier.fillMaxWidth(), false)
+                    inspectorPane(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
+            }
+        }
         if (hostSnack == null) {
             LinkpointSnackbarHost(
                 hostState = fallbackSnack,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
+
+private const val EXPANDED_SPLIT_BREAKPOINT_DP = 600
+
+private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
+    DressingRoomLightingPreset.SOFT_STUDIO -> R.string.offline_dressing_room_light_soft_studio
+    DressingRoomLightingPreset.WARM_PORTRAIT -> R.string.offline_dressing_room_light_warm_portrait
+    DressingRoomLightingPreset.RIM_DRAMA -> R.string.offline_dressing_room_light_rim_drama
+    DressingRoomLightingPreset.NEUTRAL_DAYLIGHT -> R.string.offline_dressing_room_light_neutral_daylight
+}
+
+@Composable
+private fun OfflineBuildViewportFallbackCard(
+    primCount: Int,
+    selectedCount: Int,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("offline_build_viewport_fallback_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.offline_build_studio_viewport_fallback_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.offline_build_studio_viewport_fallback_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pluralStringResource(
+                    R.plurals.offline_build_studio_prim_count,
+                    primCount,
+                    primCount,
+                    selectedCount,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineBuildViewportControlBar(
+    hasSelection: Boolean,
+    lightingPreset: DressingRoomLightingPreset,
+    is2DMode: Boolean,
+    onResetCamera: () -> Unit,
+    onFocusSelection: () -> Unit,
+    onSelectLightingPreset: (DressingRoomLightingPreset) -> Unit,
+    onToggle2DMode: () -> Unit,
+) {
+    var lightingMenuExpanded by remember { mutableStateOf(false) }
+    val resetCd = stringResource(R.string.offline_build_studio_viewport_reset_cd)
+    val focusCd = stringResource(R.string.offline_build_studio_viewport_focus_cd)
+    val lightingCd = stringResource(R.string.offline_build_studio_viewport_lighting_cd)
+    val toggleModeCd = stringResource(
+        if (is2DMode) {
+            R.string.offline_build_studio_viewport_mode_3d_cd
+        } else {
+            R.string.offline_build_studio_viewport_mode_2d_cd
+        },
+    )
+
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_build_viewport_controls"),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.offline_build_studio_viewport_reset),
+            icon = LinkpointIcons.Action.Refresh,
+            selected = false,
+            onClick = onResetCamera,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = resetCd }
+                .testTag("offline_build_viewport_reset_camera"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.offline_build_studio_viewport_focus),
+            icon = LinkpointIcons.World.TargetCrosshair,
+            selected = false,
+            enabled = hasSelection,
+            onClick = onFocusSelection,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = focusCd }
+                .testTag("offline_build_viewport_focus_selection"),
+        )
+        Box {
+            ThemedHudChip(
+                label = stringResource(buildStudioLightingPresetLabelRes(lightingPreset)),
+                icon = LinkpointIcons.World.EnvironmentSun,
+                selected = lightingMenuExpanded,
+                onClick = { lightingMenuExpanded = true },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = lightingCd }
+                    .testTag("offline_build_viewport_lighting_preset"),
+            )
+            ThemedDropdownMenu(
+                expanded = lightingMenuExpanded,
+                onDismissRequest = { lightingMenuExpanded = false },
+            ) {
+                DressingRoomLightingPreset.entries.forEach { preset ->
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(buildStudioLightingPresetLabelRes(preset))) },
+                        onClick = {
+                            onSelectLightingPreset(preset)
+                            lightingMenuExpanded = false
+                        },
+                        modifier = Modifier.testTag("offline_build_viewport_lighting_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+        ThemedHudChip(
+            label = stringResource(
+                if (is2DMode) {
+                    R.string.offline_build_studio_viewport_mode_2d
+                } else {
+                    R.string.offline_build_studio_viewport_mode_3d
+                },
+            ),
+            icon = LinkpointIcons.Layout.Layers,
+            selected = !is2DMode,
+            onClick = onToggle2DMode,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = toggleModeCd }
+                .testTag("offline_build_viewport_toggle_mode"),
+        )
     }
 }
 

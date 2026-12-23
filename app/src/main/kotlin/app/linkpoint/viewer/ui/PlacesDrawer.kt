@@ -746,6 +746,7 @@ fun FavoritesBar(
                             style = MaterialTheme.typography.labelMedium,
                             color = cs.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2002,6 +2003,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
                             },
                         ),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -2238,6 +2240,7 @@ private fun ColumnScope.PlacesLandmarksTabContent(
                 Text(
                     text = stringResource(R.string.world_places_create_folder_button),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             ThemedHudChip(
@@ -3006,6 +3009,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                     Text(
                         text = stringResource(R.string.world_places_destinations_reload),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -3853,6 +3857,7 @@ internal fun PlacesHomeActionsBar(
                 Text(
                     text = stringResource(R.string.world_map_teleport_home),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             ThemedButton(
@@ -3873,6 +3878,7 @@ internal fun PlacesHomeActionsBar(
                 Text(
                     text = stringResource(R.string.world_map_set_home),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -4227,6 +4233,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_map_landmarks_teleport),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -4246,6 +4253,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_places_action_show_on_map),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         ThemedButton(
@@ -4265,6 +4273,7 @@ private fun PlacesLandmarkActionFooter(
             Text(
                 text = stringResource(R.string.world_places_action_copy_slurl),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

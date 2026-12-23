@@ -390,7 +390,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">카메라 위로 회전</string>
     <string name="desktop_camera_hud_reset_cd">카메라를 기본 시점으로 재설정</string>
     <string name="desktop_camera_hud_title">카메라 컨트롤</string>
-    <string name="desktop_floater_resize_handle_cd">플로팅 창 크기 조절</string>
     <string name="desktop_taskbar_cam_hud">카메라</string>
     <string name="desktop_taskbar_cam_hud_cd">플로팅 카메라 컨트롤 HUD 전환</string>
     <string name="diagnostics_active_agents_label">활성 에이전트</string>
@@ -1535,8 +1534,16 @@
     <string name="phototools_backend_thermal_limit">%1$s · 발열 제한</string>
     <string name="phototools_camera_rail_clear">지우기</string>
     <string name="phototools_camera_rail_delete">카메라 레일 삭제</string>
+    <string name="phototools_camera_rail_direction_ccw">반시계</string>
+    <string name="phototools_camera_rail_direction_cw">시계</string>
     <string name="phototools_camera_rail_duration">레일 재생 시간</string>
     <string name="phototools_camera_rail_hint">저장된 프리셋 2~8개를 선택해 부드러운 카메라 이동 구성</string>
+    <string name="phototools_camera_rail_preset_arc_180">180° 아크</string>
+    <string name="phototools_camera_rail_preset_dolly_push_in">돌리 푸시인</string>
+    <string name="phototools_camera_rail_preset_orbit_360">360° 오르빗</string>
+    <string name="phototools_camera_rail_preset_pedestal_rise">수직 상승</string>
+    <string name="phototools_camera_rail_preset_selected">%1$s · %2$s</string>
+    <string name="phototools_camera_rail_presets_label">빠른 모션 프리셋</string>
     <string name="phototools_camera_rail_preview">미리보기</string>
     <string name="phototools_camera_rail_record">레일 녹화</string>
     <string name="phototools_camera_rail_save">레일 저장</string>
