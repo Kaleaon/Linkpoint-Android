@@ -212,8 +212,8 @@ fun ThemedSegmentedSubViewBar(
     if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
 
     val segStyle = look.look.seg
