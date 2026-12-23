@@ -1970,8 +1970,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">إخفاء القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s، قوة الإشارة %3$d من %4$d</string>
+    <string name="shell_pipboy_telemetry_show">إظهار القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
+    <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
+    <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
