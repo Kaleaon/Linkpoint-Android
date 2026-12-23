@@ -17,12 +17,15 @@ import java.util.concurrent.TimeUnit
  * Runs the repository's Gradle wrapper against isolated temporary project directories containing
  * a copy of root `settings.gradle.kts` to verify:
  *  - slim checkouts without `mockgrid/` configure cleanly with `:core` only in JVM-only mode,
- *  - a regular file named `mockgrid` or `world/src/test` does not trigger inclusion or a Gradle failure,
- *  - full checkouts include `:core`, `:mockgrid`, `:world`, `:app`, `:wear`, and `:macrobenchmark`,
- *  - a `world/src/test` directory disables import mode even without `mockgrid/`,
+ *  - a regular file named `mockgrid`, `world/src/test`, `viewer-data/src/test`, or `media-audio/src/test`
+ *    does not trigger inclusion or a Gradle failure,
+ *  - full checkouts include `:core`, `:mockgrid`, `:world`, `:viewer-data`, `:media-audio`, `:app`, `:wear`,
+ *    and `:macrobenchmark`,
+ *  - a `world/src/test`, `viewer-data/src/test`, or `media-audio/src/test` directory disables import mode
+ *    even without `mockgrid/`,
  *  - `-Plinkpoint.importBuild=true` overrides local test suites and excludes `:mockgrid`, `:wear`, and `:macrobenchmark`,
  *  - Gradle configuration cache invalidates when `mockgrid/` is added or removed between runs, and
- *  - all five Gradle scripts share the same four `hasLocalTestSuites` directory markers.
+ *  - all seven Gradle scripts share the same six `hasLocalTestSuites` directory markers.
  */
 class SettingsGradleInclusionTest {
 
@@ -134,6 +137,110 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
+    fun viewerDataTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeViewerDataTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-data/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when viewer-data/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when viewer-data/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedViewerDataTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val viewerDataSrcDir = projectDir.resolve("viewer-data/src")
+        assertTrue("Failed to create viewer-data/src directory", viewerDataSrcDir.mkdirs())
+        viewerDataSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when viewer-data/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun mediaAudioTestDirectoryDisablesImportModeInNonJvmLayout() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+                includeMediaAudioTestDir = true,
+            )
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when media-audio/src/test exists:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertTrue("Expected :wear to be included when media-audio/src/test disables import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertTrue("Expected :macrobenchmark to be included when media-audio/src/test disables import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to be excluded when mockgrid/ is absent:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
+    fun regularFileNamedMediaAudioTestDoesNotDisableImportMode() {
+        val projectDir =
+            createProjectLayout(
+                includeMockgridDir = false,
+                includeWorldDir = true,
+                includeAppDir = true,
+                includeWearDir = true,
+                includeMacrobenchmarkDir = true,
+            )
+        val mediaAudioSrcDir = projectDir.resolve("media-audio/src")
+        assertTrue("Failed to create media-audio/src directory", mediaAudioSrcDir.mkdirs())
+        mediaAudioSrcDir.resolve("test").writeText("not a directory\n")
+
+        val result = runGradleProjects(projectDir, jvmOnly = false)
+
+        assertEquals("Expected Gradle projects to succeed when media-audio/src/test is a regular file:\n${result.output}", 0, result.exitCode)
+        assertTrue("Expected :core to be included:\n${result.output}", result.output.contains("Project ':core'"))
+        assertTrue("Expected :world to be included:\n${result.output}", result.output.contains("Project ':world'"))
+        assertTrue("Expected :viewer-data to be included:\n${result.output}", result.output.contains("Project ':viewer-data'"))
+        assertTrue("Expected :media-audio to be included:\n${result.output}", result.output.contains("Project ':media-audio'"))
+        assertTrue("Expected :app to be included:\n${result.output}", result.output.contains("Project ':app'"))
+        assertFalse("Expected :wear to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':wear'"))
+        assertFalse("Expected :macrobenchmark to remain excluded in import mode:\n${result.output}", result.output.contains("Project ':macrobenchmark'"))
+        assertFalse("Expected :mockgrid to remain excluded:\n${result.output}", result.output.contains("Project ':mockgrid'"))
+    }
+
+    @Test
     fun explicitImportBuildOverridesLocalTestSuites() {
         val projectDir =
             createProjectLayout(
@@ -157,7 +264,7 @@ class SettingsGradleInclusionTest {
     }
 
     @Test
-    fun allFiveGradleScriptsCheckAllFourLocalTestSuiteMarkers() {
+    fun allSevenGradleScriptsCheckAllSixLocalTestSuiteMarkers() {
         val repoRoot = resolveRepoRoot()
         val expectedMarkersByScript =
             mapOf(
@@ -165,6 +272,8 @@ class SettingsGradleInclusionTest {
                     listOf(
                         """file("app/src/test").isDirectory""",
                         """file("world/src/test").isDirectory""",
+                        """file("viewer-data/src/test").isDirectory""",
+                        """file("media-audio/src/test").isDirectory""",
                         """file("core/src/test").isDirectory""",
                         """file("mockgrid").isDirectory""",
                     ),
@@ -172,6 +281,8 @@ class SettingsGradleInclusionTest {
                     listOf(
                         """dir("app/src/test").asFile.isDirectory""",
                         """dir("world/src/test").asFile.isDirectory""",
+                        """dir("viewer-data/src/test").asFile.isDirectory""",
+                        """dir("media-audio/src/test").asFile.isDirectory""",
                         """dir("core/src/test").asFile.isDirectory""",
                         """dir("mockgrid").asFile.isDirectory""",
                     ),
@@ -179,12 +290,34 @@ class SettingsGradleInclusionTest {
                     listOf(
                         """dir("app/src/test").asFile.isDirectory""",
                         """dir("world/src/test").asFile.isDirectory""",
+                        """dir("viewer-data/src/test").asFile.isDirectory""",
+                        """dir("media-audio/src/test").asFile.isDirectory""",
                         """dir("core/src/test").asFile.isDirectory""",
                         """dir("mockgrid").asFile.isDirectory""",
                     ),
                 "world/build.gradle.kts" to
                     listOf(
                         """dir("app/src/test").asFile.isDirectory""",
+                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
+                        """dir("viewer-data/src/test").asFile.isDirectory""",
+                        """dir("media-audio/src/test").asFile.isDirectory""",
+                        """dir("core/src/test").asFile.isDirectory""",
+                        """dir("mockgrid").asFile.isDirectory""",
+                    ),
+                "viewer-data/build.gradle.kts" to
+                    listOf(
+                        """dir("app/src/test").asFile.isDirectory""",
+                        """dir("world/src/test").asFile.isDirectory""",
+                        """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
+                        """dir("media-audio/src/test").asFile.isDirectory""",
+                        """dir("core/src/test").asFile.isDirectory""",
+                        """dir("mockgrid").asFile.isDirectory""",
+                    ),
+                "media-audio/build.gradle.kts" to
+                    listOf(
+                        """dir("app/src/test").asFile.isDirectory""",
+                        """dir("world/src/test").asFile.isDirectory""",
+                        """dir("viewer-data/src/test").asFile.isDirectory""",
                         """layout.projectDirectory.dir("src/test").asFile.isDirectory""",
                         """dir("core/src/test").asFile.isDirectory""",
                         """dir("mockgrid").asFile.isDirectory""",
@@ -193,6 +326,8 @@ class SettingsGradleInclusionTest {
                     listOf(
                         """dir("app/src/test").asFile.isDirectory""",
                         """dir("world/src/test").asFile.isDirectory""",
+                        """dir("viewer-data/src/test").asFile.isDirectory""",
+                        """dir("media-audio/src/test").asFile.isDirectory""",
                         """dir("core/src/test").asFile.isDirectory""",
                         """dir("mockgrid").asFile.isDirectory""",
                     ),
@@ -254,6 +389,8 @@ class SettingsGradleInclusionTest {
         includeWearDir: Boolean = false,
         includeMacrobenchmarkDir: Boolean = false,
         includeWorldTestDir: Boolean = false,
+        includeViewerDataTestDir: Boolean = false,
+        includeMediaAudioTestDir: Boolean = false,
     ): File {
         val repoRoot = resolveRepoRoot()
         val projectDir = tempFolder.newFolder()
@@ -284,6 +421,14 @@ class SettingsGradleInclusionTest {
         if (includeWorldTestDir) {
             val worldTestDir = projectDir.resolve("world/src/test")
             assertTrue("Failed to create world/src/test directory", worldTestDir.mkdirs())
+        }
+        if (includeViewerDataTestDir) {
+            val viewerDataTestDir = projectDir.resolve("viewer-data/src/test")
+            assertTrue("Failed to create viewer-data/src/test directory", viewerDataTestDir.mkdirs())
+        }
+        if (includeMediaAudioTestDir) {
+            val mediaAudioTestDir = projectDir.resolve("media-audio/src/test")
+            assertTrue("Failed to create media-audio/src/test directory", mediaAudioTestDir.mkdirs())
         }
         return projectDir
     }
