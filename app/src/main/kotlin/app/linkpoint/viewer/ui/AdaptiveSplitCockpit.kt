@@ -328,7 +328,7 @@ fun AdaptiveSplitCockpitPane(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = LinkpointIcons.System.SlidersHorizontal,
+                            imageVector = LinkpointIcons.System.Sliders,
                             contentDescription = null,
                             tint = headerContentTint,
                             modifier = Modifier.size(16.dp),

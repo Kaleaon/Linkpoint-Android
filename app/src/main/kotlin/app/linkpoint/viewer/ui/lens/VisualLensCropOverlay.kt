@@ -63,6 +63,8 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
+import app.linkpoint.viewer.ui.viewportOverlayTopSafeAreaPadding
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -377,6 +379,7 @@ fun VisualLensCropOverlay(
             color = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .viewportOverlayTopSafeAreaPadding()
                 .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {
@@ -406,6 +409,7 @@ fun VisualLensCropOverlay(
             color = cs.hudOverlaySurface(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .viewportOverlayBottomSafeAreaPadding()
                 .padding(density.screenPadding)
                 .fillMaxWidth(),
         ) {

@@ -1369,6 +1369,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Cette parcelle ne vous autorise pas à créer des objets ici.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnectez-vous à une région avant de rezzer un plan studio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Ce plan studio ne contient aucun prim à rezzer.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Le nombre de prims du linkset (%1$d) dépasse le maximum autorisé (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">En attente des informations de la parcelle active du simulateur.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La création d\'objets est actuellement restreinte par RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
@@ -2572,6 +2573,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · ombres</string>
     <string name="world_hud_status_drop_requested">Dépôt demandé pour %1$s.</string>
+    <string name="world_hud_targets_chip">Cibles</string>
+    <string name="world_hud_targets_chip_cd">Ouvrir le sélecteur de cible</string>
     <string name="world_hud_toggle_cd">Basculer la visibilité de %1$s</string>
     <string name="world_inline_cam_front">FACE</string>
     <string name="world_inline_cam_front_cd">Placer la caméra en vue de face</string>
@@ -4026,6 +4029,17 @@
     <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de la parcelle. Les sons de l\'interface restent indépendants.</string>
     <string name="world_sound_world_master_percent">Principal du monde %1$d%%</string>
     <string name="world_sound_world_master_volume">Volume principal du monde</string>
+    <string name="world_target_picker_close_cd">Fermer le sélecteur de cible</string>
+    <string name="world_target_picker_empty_all">Aucun avatar ni objet proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_empty_avatars">Aucun avatar proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_empty_objects">Aucun objet proche dans un rayon de %1$s.</string>
+    <string name="world_target_picker_meta_friend">Ami</string>
+    <string name="world_target_picker_meta_scripted">Scripté</string>
+    <string name="world_target_picker_open_area_search">Ouvrir la recherche complète dans la zone</string>
+    <string name="world_target_picker_subtitle">Touchez, asseyez-vous ou envoyez un MP à votre sélection</string>
+    <string name="world_target_picker_title">Choisir une cible</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Objet</string>
     <string name="world_teleport_destination_fallback">Destination</string>
     <string name="world_teleport_failed_destination">Échec de la téléportation · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Réduire la liste des lieux de téléportation récents</string>

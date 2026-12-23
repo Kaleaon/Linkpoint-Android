@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -95,7 +96,9 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -1989,14 +1992,15 @@ private fun UploadGridCapabilityPill(
     connected: Boolean,
     targetFolderName: String,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    Surface(
+    ThemedStatusCard(
+        tone = if (hasUploadCap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        color = if (hasUploadCap) lp.ok.copy(alpha = 0.14f) else cs.surfaceContainerHighest,
-        border = BorderStroke(1.dp, if (hasUploadCap) lp.ok.copy(alpha = 0.5f) else cs.outlineVariant),
-        modifier = Modifier.fillMaxWidth().testTag("upload_grid_capability_pill"),
-    ) {
+        blendFraction = if (hasUploadCap) 0.14f else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("upload_grid_capability_pill"),
+    ) { colors ->
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2005,7 +2009,7 @@ private fun UploadGridCapabilityPill(
             Icon(
                 imageVector = if (hasUploadCap) Icons.Filled.CheckCircle else LinkpointIcons.Status.CloudOffline,
                 contentDescription = null,
-                tint = if (hasUploadCap) lp.ok else cs.onSurfaceVariant,
+                tint = colors.iconTint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
@@ -2017,7 +2021,7 @@ private fun UploadGridCapabilityPill(
                     stringResource(R.string.upload_grid_offline)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurface,
+                color = colors.primaryTextColor,
             )
         }
     }

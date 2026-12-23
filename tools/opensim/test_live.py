@@ -1450,5 +1450,141 @@ class MultipartBigOarAndPreflightTests(unittest.TestCase):
             self.assertIn(live.BIG_OAR_FAILURE_REMEDIATION, msg)
 
 
+class WorkloadSamplesTests(unittest.TestCase):
+    def test_samples_cli_defaults_to_one_and_rejects_non_positive_values(self):
+        default_args = live.build_arg_parser().parse_args(["--profile", "sparse-baseline"])
+        self.assertEqual(default_args.samples, 1)
+
+        multi_args = live.build_arg_parser().parse_args(["--profile", "sparse-baseline", "--samples", "3"])
+        self.assertEqual(multi_args.samples, 3)
+
+        with self.assertRaises(SystemExit):
+            live.build_arg_parser().parse_args(["--profile", "sparse-baseline", "--samples", "abc"])
+
+        for bad in (0, -1, True):
+            with self.subTest(bad=bad):
+                bad_args = live.build_arg_parser().parse_args(["--profile", "sparse-baseline"])
+                bad_args.samples = bad
+                with self.assertRaises(SystemExit):
+                    live.run_workload_profile("sparse-baseline", bad_args)
+
+    def test_run_workload_profile_boots_opensim_once_and_writes_per_sample_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = os.path.join(tmp, "work")
+            report_dir = os.path.join(tmp, "reports")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "3",
+                "--report-dir", report_dir,
+            ])
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(work_dir, "opensim.log")
+            live_test_reports = []
+
+            def fake_gradle(*gargs, env=None):
+                if ":mockgrid:runOar" in gargs:
+                    return 0
+                if ":core:liveTest" in gargs:
+                    report_path = env["OPENSIM_WORKLOAD_REPORT"]
+                    live_test_reports.append(report_path)
+                    sample_idx = len(live_test_reports)
+                    with open(report_path, "w", encoding="utf-8") as fh:
+                        fh.write(
+                            f'{{"profile": "sparse-baseline", "heapDeltaMb": {1.0 + sample_idx}}}\n'
+                        )
+                    return 0
+                raise AssertionError(f"Unexpected gradle invocation: {gargs}")
+
+            with mock.patch.object(live, "OpenSim", return_value=fake_sim) as mock_opensim, \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle):
+                rc, report_path, reports_data = live.run_workload_profile(
+                    "sparse-baseline",
+                    args,
+                    work_dir=work_dir,
+                )
+
+            self.assertEqual(rc, 0)
+            mock_opensim.assert_called_once()
+            fake_sim.boot.assert_called_once()
+            fake_sim.stop.assert_called_once()
+            expected_dir = os.path.join(report_dir, "sparse-baseline")
+            expected_paths = [
+                os.path.join(expected_dir, f"sample-{idx}.json")
+                for idx in range(1, 4)
+            ]
+            self.assertEqual(live_test_reports, expected_paths)
+            self.assertEqual(report_path, expected_dir)
+            self.assertEqual([d["heapDeltaMb"] for d in reports_data], [2.0, 3.0, 4.0])
+            for path in expected_paths:
+                self.assertTrue(os.path.isfile(path))
+            self.assertFalse(os.path.exists(os.path.join(report_dir, "sparse-baseline.json")))
+
+    def test_run_workload_profile_single_sample_preserves_legacy_filename_and_stops_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = os.path.join(tmp, "work-single")
+            report_dir = os.path.join(tmp, "reports-single")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--report-dir", report_dir,
+            ])
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(work_dir, "opensim.log")
+            live_test_reports = []
+
+            def fake_gradle(*gargs, env=None):
+                if ":mockgrid:runOar" in gargs:
+                    return 0
+                report_path = env["OPENSIM_WORKLOAD_REPORT"]
+                live_test_reports.append(report_path)
+                with open(report_path, "w", encoding="utf-8") as fh:
+                    fh.write('{"profile": "sparse-baseline", "heapDeltaMb": 2.5}\n')
+                return 0
+
+            with mock.patch.object(live, "OpenSim", return_value=fake_sim), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle):
+                rc, report_path, report_data = live.run_workload_profile(
+                    "sparse-baseline",
+                    args,
+                    work_dir=work_dir,
+                )
+
+            expected_path = os.path.join(report_dir, "sparse-baseline.json")
+            self.assertEqual(rc, 0)
+            self.assertEqual(live_test_reports, [expected_path])
+            self.assertEqual(report_path, expected_path)
+            self.assertEqual(report_data, {"profile": "sparse-baseline", "heapDeltaMb": 2.5})
+
+        # Failure on sample 2 stops early without running sample 3.
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = os.path.join(tmp, "work-fail")
+            report_dir = os.path.join(tmp, "reports-fail")
+            args = live.build_arg_parser().parse_args([
+                "--profile", "sparse-baseline",
+                "--samples", "3",
+                "--report-dir", report_dir,
+            ])
+
+            fake_sim = mock.MagicMock()
+            fake_sim.logfile = os.path.join(work_dir, "opensim.log")
+            calls = []
+
+            def fake_gradle_fail(*gargs, env=None):
+                if ":mockgrid:runOar" in gargs:
+                    return 0
+                calls.append(env["OPENSIM_WORKLOAD_REPORT"])
+                return 0 if len(calls) == 1 else 2
+
+            with mock.patch.object(live, "OpenSim", return_value=fake_sim), \
+                 mock.patch.object(live, "gradle", side_effect=fake_gradle_fail):
+                rc, _, _ = live.run_workload_profile("sparse-baseline", args, work_dir=work_dir)
+
+            self.assertEqual(rc, 2)
+            self.assertEqual(len(calls), 2)
+            fake_sim.boot.assert_called_once()
+            fake_sim.stop.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

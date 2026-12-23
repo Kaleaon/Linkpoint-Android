@@ -1310,6 +1310,10 @@
     <plurals name="shell_dest_oar_imported">
         <item quantity="other">%3$s에서 프림 %1$d개(아카이브 항목 %2$d개)를 가져왔습니다.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">아카이브가 이 기기의 항목 제한(%1$s개)을 초과했습니다.</string>
+    <string name="shell_dest_oar_limit_entry_size">아카이브 항목이 이 기기의 파일 크기 제한(%1$s)을 초과했습니다.</string>
+    <string name="shell_dest_oar_limit_prims">아카이브가 이 기기의 프림 제한(%1$s개)을 초과했습니다.</string>
+    <string name="shell_dest_oar_limit_total_size">아카이브가 이 기기의 압축 해제 크기 제한(%1$s)을 초과했습니다.</string>
     <string name="shell_dest_oar_open_failed">대상 OAR 파일을 열 수 없습니다</string>
     <string name="shell_dest_password_reset_failed">비밀번호 재설정 실패: %1$s</string>
     <string name="shell_dest_password_updated">%1$s의 비밀번호가 업데이트되었습니다.</string>
