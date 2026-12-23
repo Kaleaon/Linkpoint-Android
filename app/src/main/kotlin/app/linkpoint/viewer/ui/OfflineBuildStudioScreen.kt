@@ -35,6 +35,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,16 +60,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.toLocalScenePrim
+import app.linkpoint.core.scene.toSimObject
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.OfflineBuildStudioController
+import app.linkpoint.viewer.OfflineBuildStudioPersistenceState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
@@ -105,6 +119,7 @@ import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -220,7 +235,9 @@ internal fun formatOfflineColladaExportError(
 @Composable
 internal fun OfflineBuildStudioScreen(
     modifier: Modifier = Modifier,
-    state: OfflineBuildStudioState = remember { OfflineBuildStudioState() },
+    controller: OfflineBuildStudioController? = null,
+    state: OfflineBuildStudioState = controller?.state ?: remember { OfflineBuildStudioState() },
+    textureStore: LocalTextureStore? = null,
     host: ViewerHost? = null,
     gridKey: String = GridCacheKey.DEFAULT,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
@@ -236,6 +253,22 @@ internal fun OfflineBuildStudioScreen(
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
+    val effectiveTextureStore = textureStore ?: host?.studioLocalAssetStore
+    val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
+    val persistenceState by if (controller != null) {
+        controller.persistenceState.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(OfflineBuildStudioPersistenceState(isInitialized = true)) }
+    }
+
+    LaunchedEffect(controller) {
+        controller?.ensureLoaded()
+    }
+    DisposableEffect(controller) {
+        onDispose {
+            controller?.flushPendingAutosave()
+        }
+    }
 
     val fallbackDeviceTierFlow = remember { MutableStateFlow(DeviceTier.STANDARD) }
     val fallbackBackendFlow = remember { MutableStateFlow(RenderEngineBackend.FILAMENT) }
@@ -276,6 +309,128 @@ internal fun OfflineBuildStudioScreen(
     var pendingExportPolicy by remember { mutableStateOf(PrimToColladaExporter.FaceLimitPolicy.FAIL) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var pfsWorking by remember { mutableStateOf(false) }
+
+    val openPfsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pfsWorking = true
+        statusBanner = null
+        val _ = scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val fileName = resolveDocumentDisplayName(ctx, uri)
+                    val imported = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        if (controller != null) {
+                            controller.importPfs(input)
+                        } else {
+                            val parsed = PrimforgeProjectCodec.read(
+                                input = input,
+                                limits = tierDefaults.pfsReadLimits,
+                            )
+                            val restored = parsed.project.prims.map { it.toSimObject() }
+                            withContext(Dispatchers.Main.immediate) {
+                                state.replaceSceneObjects(restored, clearHistory = true, notifyMutation = false)
+                            }
+                            parsed
+                        }
+                    } ?: error(ctx.getString(R.string.shell_dest_oar_import_open_failed))
+                    Result.success(fileName to imported)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            pfsWorking = false
+            result.fold(
+                onSuccess = { (fileName, imported) ->
+                    val label = fileName ?: imported.project.manifest.projectName
+                    statusBanner = BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.shell_dest_pfs_opened,
+                            label,
+                            imported.project.prims.size,
+                            imported.project.assets.size,
+                        ),
+                        isError = false,
+                    )
+                },
+                onFailure = { err ->
+                    statusBanner = BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.shell_dest_pfs_failed,
+                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        ),
+                        isError = true,
+                    )
+                },
+            )
+        }
+    }
+
+    val savePfsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pfsWorking = true
+        statusBanner = null
+        val _ = scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                SafDocumentWriter.writeStream(
+                    context = ctx,
+                    uri = uri,
+                    openErrorMessage = ctx.getString(R.string.shell_dest_oar_open_failed),
+                ) { output ->
+                    if (controller != null) {
+                        controller.exportPfs(output)
+                    } else {
+                        val prims = state.scene.snapshot()
+                            .sortedBy { it.localId }
+                            .map { it.toLocalScenePrim() }
+                        val assets = if (effectiveTextureStore != null) {
+                            LocalScenePrimMapper.collectReferencedLocalTextureAssets(prims, effectiveTextureStore)
+                        } else {
+                            emptyMap()
+                        }
+                        PrimforgeProjectCodec.write(
+                            project = PrimforgeProject(
+                                manifest = PfsManifest(projectName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME),
+                                regionName = OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
+                                prims = prims,
+                                assets = assets,
+                            ),
+                            output = output,
+                        )
+                    }
+                }
+            }
+            pfsWorking = false
+            result.fold(
+                onSuccess = { exported ->
+                    statusBanner = BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.shell_dest_pfs_saved,
+                            exported.primCount,
+                            AssetCacheManager.formatBytes(exported.bytesWritten),
+                        ),
+                        isError = false,
+                    )
+                },
+                onFailure = { err ->
+                    statusBanner = BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.shell_dest_pfs_failed,
+                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                        ),
+                        isError = true,
+                    )
+                },
+            )
+        }
+    }
+
     var gizmoMode by rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     var lightingPreset by rememberSaveable { mutableStateOf(DressingRoomLightingPreset.SOFT_STUDIO) }
     var force2DFallback by rememberSaveable { mutableStateOf(false) }
@@ -941,6 +1096,127 @@ internal fun OfflineBuildStudioScreen(
 
                     ThemedHorizontalDivider()
 
+                    // Project .pfs persistence toolbar (Open / Save / Recover)
+                    val isProjectBusy = pfsWorking || persistenceState.isWorking
+                    val showRecoverAction = controller != null && (
+                        persistenceState.showRecoveryBanner ||
+                            persistenceState.recoveryStatus.hasRecoveryData
+                        )
+                    if (showRecoverAction) {
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.offline_grid_pfs_recovery_available),
+                            tone = StatusBadgeTone.WARNING,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("offline_build_pfs_recovery_banner"),
+                        )
+                    }
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                    ) {
+                        ThemedButton(
+                            enabled = !isProjectBusy,
+                            onClick = {
+                                val _ = openPfsLauncher.safeLaunch(
+                                    arrayOf("application/zip", "application/octet-stream", "*/*"),
+                                ) {
+                                    statusBanner = BuildStudioStatus(
+                                        message = ctx.getString(R.string.picker_file_unavailable),
+                                        isError = true,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_pfs_open_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.FolderOpen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_grid_pfs_open_btn))
+                        }
+
+                        ThemedButton(
+                            enabled = !isProjectBusy,
+                            onClick = {
+                                val _ = savePfsLauncher.safeLaunch("linkpoint-offline-studio.pfs") {
+                                    statusBanner = BuildStudioStatus(
+                                        message = ctx.getString(R.string.picker_file_unavailable),
+                                        isError = true,
+                                    )
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_pfs_save_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_grid_pfs_save_btn))
+                        }
+
+                        if (showRecoverAction) {
+                            ThemedButton(
+                                enabled = !isProjectBusy,
+                                onClick = {
+                                    pfsWorking = true
+                                    statusBanner = null
+                                    val _ = scope.launch {
+                                        val result = runCatching { controller.recoverFromStore() }
+                                        pfsWorking = false
+                                        result.fold(
+                                            onSuccess = { recovered ->
+                                                val primCount = recovered.project?.prims?.size ?: 0
+                                                statusBanner = BuildStudioStatus(
+                                                    message = ctx.getString(
+                                                        R.string.shell_dest_pfs_recovered,
+                                                        primCount,
+                                                        recovered.replayedJournalEntries.size,
+                                                    ),
+                                                    isError = false,
+                                                )
+                                            },
+                                            onFailure = { err ->
+                                                statusBanner = BuildStudioStatus(
+                                                    message = ctx.getString(
+                                                        R.string.shell_dest_pfs_failed,
+                                                        err.message?.takeIf { it.isNotBlank() }
+                                                            ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                                    ),
+                                                    isError = true,
+                                                )
+                                            },
+                                        )
+                                    }
+                                },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("offline_build_pfs_recover_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.ResetUndo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.offline_grid_pfs_recover_btn))
+                            }
+                        }
+                    }
+
+                    ThemedHorizontalDivider()
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -1101,7 +1377,10 @@ internal fun OfflineBuildStudioScreen(
                         state.primarySelectedId?.let { state.selectPrim(it) }
                     },
                     onLinkSelected = {
-                        val _ = backend.linkObjects(state.selectedLocalIds.toList()) { setStatus(it, true) }
+                        val distinct = state.selectedLocalIds.distinct()
+                        if (distinct.size >= 2) {
+                            state.selectPrim(distinct.last())
+                        }
                     },
                     onRequestDelete = {
                         val _ = state.deleteSelectedPrims()
@@ -1209,7 +1488,26 @@ internal fun OfflineBuildStudioScreen(
                         onRecordTextureEdit = { _, _ -> },
                         onStatus = setStatus,
                         onClose = {},
-                        host = null,
+                        host = host,
+                        localTextureStore = effectiveTextureStore,
+                        onApplyLocalTextureOverride = if (effectiveTextureStore != null) {
+                            { localId, faceIdx, textureId ->
+                                state.updateFaceAppearance(localId, faceIdx) {
+                                    it.copy(textureId = textureId)
+                                } != null
+                            }
+                        } else {
+                            null
+                        },
+                        onClearLocalTextureOverride = if (effectiveTextureStore != null) {
+                            { localId, faceIdx ->
+                                val _ = state.updateFaceAppearance(localId, faceIdx) {
+                                    it.copy(textureId = FaceAppearance.BLANK_ID)
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
 
@@ -1287,13 +1585,15 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag("offline_build_studio_screen"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useExpandedSplit = maxWidth >= EXPANDED_SPLIT_BREAKPOINT_DP.dp
+            val useExpandedSplit = windowLayoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
             if (useExpandedSplit) {
                 Row(
                     modifier = Modifier
@@ -1337,8 +1637,6 @@ internal fun OfflineBuildStudioScreen(
         }
     }
 }
-
-private const val EXPANDED_SPLIT_BREAKPOINT_DP = 600
 
 private fun buildStudioLightingPresetLabelRes(preset: DressingRoomLightingPreset): Int = when (preset) {
     DressingRoomLightingPreset.SOFT_STUDIO -> R.string.offline_dressing_room_light_soft_studio

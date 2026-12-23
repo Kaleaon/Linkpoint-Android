@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -89,6 +90,7 @@ internal fun BuildStudioTextureTab(
     onClose: () -> Unit,
     host: ViewerHost? = null,
     colorSampler: BuildStudioColorSamplerState? = null,
+    localTextureStore: LocalTextureStore? = null,
     localTextureEntriesOverride: List<app.linkpoint.core.image.LocalTextureEntry> = emptyList(),
     onApplyLocalTextureOverride: ((localId: Long, faceIdx: Int, textureId: UUID) -> Boolean)? = null,
     onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
@@ -96,8 +98,9 @@ internal fun BuildStudioTextureTab(
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
     val canMutate = backend.canMutate
-    val studioLocalEntries = if (host != null) {
-        host.studioLocalAssetStore.activeEntries.collectAsStateWithLifecycle().value
+    val resolvedTextureStore = localTextureStore ?: host?.studioLocalAssetStore
+    val studioLocalEntries = if (resolvedTextureStore != null) {
+        resolvedTextureStore.activeEntries.collectAsStateWithLifecycle().value
     } else {
         emptyList()
     }
@@ -339,7 +342,7 @@ internal fun BuildStudioTextureTab(
             BuildStudioLegacyTextureCard(
                 host = host,
                 supportsInventoryBrowse = backend.supportsServerInventory,
-                canOpenLocalTexturePicker = host != null && resolvedApplyLocalTextureOverride != null,
+                canOpenLocalTexturePicker = resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null,
                 canRevertLocalTexture = resolvedClearLocalTextureOverride != null,
                 texUuidStr = texUuidStr,
                 pickedLegacyTexName = pickedLegacyTexName,
@@ -639,9 +642,10 @@ internal fun BuildStudioTextureTab(
         }
     }
 
-    if (showLocalTexturePicker && host != null && resolvedApplyLocalTextureOverride != null) {
+    if (showLocalTexturePicker && resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null) {
         BuildStudioLocalTexturePickerHost(
             host = host,
+            textureStore = resolvedTextureStore,
             liveObjectLocalId = liveObject.localId,
             faceIdx = faceIdx,
             onApplyLocalTextureOverride = resolvedApplyLocalTextureOverride,
@@ -655,7 +659,7 @@ internal fun BuildStudioTextureTab(
             onStatus = onStatus,
             onPromoteToUpload = { localId ->
                 showLocalTexturePicker = false
-                host.promoteLocalTextureToUpload(localId)
+                host?.promoteLocalTextureToUpload(localId)
                 onClose()
             },
             onDismiss = { showLocalTexturePicker = false },
@@ -800,7 +804,8 @@ private fun BuildStudioLegacySurfaceFinishSection(
 
 @Composable
 private fun BuildStudioLocalTexturePickerHost(
-    host: ViewerHost,
+    host: ViewerHost?,
+    textureStore: LocalTextureStore,
     liveObjectLocalId: Long,
     faceIdx: Int,
     onApplyLocalTextureOverride: (Long, Int, UUID) -> Boolean,
@@ -812,7 +817,7 @@ private fun BuildStudioLocalTexturePickerHost(
     val resources = LocalContext.current.resources
     LocalTexturePickerSheet(
         host = host,
-        textureStore = host.studioLocalAssetStore,
+        textureStore = textureStore,
         onApplyLocalTexture = { entry ->
             val applied = onApplyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
             if (applied) {
