@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Resources
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,19 +24,23 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +52,8 @@ import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -65,14 +73,67 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import kotlinx.coroutines.launch
+
+internal data class OfflineBuildUndoRedoUiState(
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val undoContentDesc: String,
+    val redoContentDesc: String,
+)
+
+internal fun resolveOfflineBuildUndoRedoUiState(
+    resources: Resources,
+    nextUndoEntry: OfflineSceneHistoryEntry?,
+    nextRedoEntry: OfflineSceneHistoryEntry?,
+): OfflineBuildUndoRedoUiState {
+    val undoContentDesc = if (nextUndoEntry != null) {
+        resources.getString(
+            R.string.world_build_undo_kind_cd,
+            resources.getString(nextUndoEntry.kind.labelRes),
+        )
+    } else {
+        resources.getString(R.string.shell_undo_action)
+    }
+    val redoContentDesc = if (nextRedoEntry != null) {
+        resources.getString(
+            R.string.world_build_redo_kind_cd,
+            resources.getString(nextRedoEntry.kind.labelRes),
+        )
+    } else {
+        resources.getString(R.string.shell_redo_action)
+    }
+    return OfflineBuildUndoRedoUiState(
+        canUndo = nextUndoEntry != null,
+        canRedo = nextRedoEntry != null,
+        undoContentDesc = undoContentDesc,
+        redoContentDesc = redoContentDesc,
+    )
+}
+
+private fun formatOfflineHistoryStatus(
+    resources: Resources,
+    entry: OfflineSceneHistoryEntry,
+    isRedo: Boolean,
+): String {
+    val kindLabel = resources.getString(entry.kind.labelRes)
+    val count = entry.affectedPrimCount
+    val pluralRes = if (isRedo) {
+        R.plurals.offline_build_history_redo_applied
+    } else {
+        R.plurals.offline_build_history_undo_applied
+    }
+    return resources.getQuantityString(pluralRes, count, kindLabel, count)
+}
 
 /**
  * Standalone offline Build Studio workspace backed by a local in-memory [OfflineBuildStudioState].
  *
  * Hosts decoupled grid controls ([BuildStudioGridFrameBar], [BuildStudioGridOptionsDialog],
  * [BuildStudioSizeStretchToggles]), pure-Kotlin legacy texture editing ([BuildStudioTextureLogic]),
- * multi-prim alignment ([BuildStudioAlignTab] + [BuildBatchPositionHistory]), and a minimal prim
- * inspector without accessing any live network session.
+ * multi-prim alignment ([BuildStudioAlignTab]), unified local undo/redo ([OfflineSceneHistory]),
+ * and a minimal prim inspector without accessing any live network session.
  */
 @Composable
 internal fun OfflineBuildStudioScreen(
@@ -82,6 +143,10 @@ internal fun OfflineBuildStudioScreen(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val resources = LocalContext.current.resources
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
+    val scope = rememberCoroutineScope()
 
     var activeTab by rememberSaveable { mutableStateOf(OfflineBuildStudioTab.OBJECT) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
@@ -92,6 +157,11 @@ internal fun OfflineBuildStudioScreen(
     val selectedPrim = state.primarySelectedPrim()
     val promotedRoots = state.promotedSelectedRoots()
     val anchorRootId = resolveAlignAnchorRootId(promotedRoots, state.primarySelectedId)
+    val undoRedoUi = resolveOfflineBuildUndoRedoUiState(
+        resources = resources,
+        nextUndoEntry = state.nextUndoEntry,
+        nextRedoEntry = state.nextRedoEntry,
+    )
 
     if (showGridOptionsDialog) {
         BuildStudioGridOptionsDialog(
@@ -104,319 +174,361 @@ internal fun OfflineBuildStudioScreen(
         )
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .testTag("offline_build_studio_screen"),
-        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
-        // Header card with summary and batch Undo/Redo actions
-        ThemedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        ) {
+            // Header card with summary and unified scene Undo/Redo actions
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(density.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Build,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.offline_build_studio_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Build,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp),
                             )
-                            Text(
-                                text = stringResource(R.string.offline_build_studio_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.offline_build_studio_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.offline_build_studio_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        ThemedUndoRedoHeaderActions(
+                            canUndo = undoRedoUi.canUndo,
+                            canRedo = undoRedoUi.canRedo,
+                            onUndo = {
+                                snack.currentSnackbarData?.dismiss()
+                                val entry = state.undo()
+                                if (entry != null) {
+                                    statusBanner = BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = false),
+                                        isError = false,
+                                    )
+                                }
+                            },
+                            onRedo = {
+                                snack.currentSnackbarData?.dismiss()
+                                val entry = state.redo()
+                                if (entry != null) {
+                                    statusBanner = BuildStudioStatus(
+                                        message = formatOfflineHistoryStatus(resources, entry, isRedo = true),
+                                        isError = false,
+                                    )
+                                }
+                            },
+                            undoTestTag = "offline_build_undo_button",
+                            redoTestTag = "offline_build_redo_button",
+                            undoContentDescription = undoRedoUi.undoContentDesc,
+                            redoContentDescription = undoRedoUi.redoContentDesc,
+                        )
+                    }
+
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.offline_build_studio_prim_count,
+                            prims.size,
+                            prims.size,
+                            state.selectedLocalIds.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("offline_build_prim_count"),
+                    )
+
+                    // Shape preset chips for prim creation
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                    ) {
+                        OfflinePrimShapePreset.entries.forEach { preset ->
+                            ThemedChip(
+                                selected = createPreset == preset,
+                                onClick = { createPreset = preset },
+                                label = { Text(stringResource(preset.labelRes)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
                             )
                         }
                     }
 
-                    ThemedUndoRedoHeaderActions(
-                        canUndo = state.canUndoBatch,
-                        canRedo = state.canRedoBatch,
-                        onUndo = {
-                            val transition = state.undoBatchAlign()
-                            if (transition != null) {
-                                val count = transition.beforePositions.size
-                                statusBanner = BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.world_build_align_undo_applied,
-                                        count,
-                                        count,
-                                    ),
-                                    isError = false,
-                                )
-                            }
-                        },
-                        onRedo = {
-                            val transition = state.redoBatchAlign()
-                            if (transition != null) {
-                                val count = transition.afterPositions.size
-                                statusBanner = BuildStudioStatus(
-                                    message = resources.getQuantityString(
-                                        R.plurals.world_build_align_redo_applied,
-                                        count,
-                                        count,
-                                    ),
-                                    isError = false,
-                                )
-                            }
-                        },
-                        undoTestTag = "offline_build_undo_button",
-                        redoTestTag = "offline_build_redo_button",
+                    // Scene prim lifecycle toolbar
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 8.dp,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val _ = state.createPrim(preset = createPreset)
+                                statusBanner = null
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_create_prim_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_build_studio_create_prim))
+                        }
+
+                        ThemedButton(
+                            onClick = { state.selectAll() },
+                            enabled = prims.isNotEmpty(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_select_all_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SelectAll,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_build_studio_select_all))
+                        }
+                    }
+
+                    ThemedHorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        val canDelete = state.selectedLocalIds.isNotEmpty()
+                        ThemedButton(
+                            onClick = {
+                                val removed = state.deleteSelectedPrims()
+                                statusBanner = null
+                                if (removed > 0) {
+                                    val deleteEntryId = state.nextUndoEntry?.id
+                                    val message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_snackbar_message,
+                                        removed,
+                                        removed,
+                                    )
+                                    val _ = scope.launch {
+                                        val _ = showUndoSnackbar(
+                                            hostState = snack,
+                                            message = message,
+                                        ) {
+                                            val restored = deleteEntryId?.let(state::undoIfTopEntry)
+                                            if (restored != null) {
+                                                statusBanner = BuildStudioStatus(
+                                                    message = formatOfflineHistoryStatus(
+                                                        resources = resources,
+                                                        entry = restored,
+                                                        isRedo = false,
+                                                    ),
+                                                    isError = false,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = canDelete,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                            border = BorderStroke(1.dp, if (canDelete) cs.error else cs.outlineVariant),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("offline_build_delete_prim_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.offline_build_studio_delete))
+                        }
+                    }
+                }
+            }
+
+            statusBanner?.let { banner ->
+                ThemedInlineStatusBanner(
+                    message = banner.message,
+                    tone = if (banner.isError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_status_banner"),
+                )
+            }
+
+            // Local scene prim selector strip
+            if (prims.isEmpty()) {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_empty_scene"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_build_studio_empty_scene),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(density.cardPadding),
                     )
                 }
-
-                Text(
-                    text = stringResource(
-                        R.string.offline_build_studio_prim_count,
-                        prims.size,
-                        state.selectedLocalIds.size,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("offline_build_prim_count"),
-                )
-
-                // Shape preset chips for prim creation
+            } else {
                 ThemedFlowActionRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .selectableGroup(),
+                        .testTag("offline_build_prim_list"),
                     horizontalSpacing = 6.dp,
                 ) {
-                    OfflinePrimShapePreset.entries.forEach { preset ->
+                    for (prim in prims) {
+                        val isSelected = prim.localId in state.selectedLocalIds
+                        val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
                         ThemedChip(
-                            selected = createPreset == preset,
-                            onClick = { createPreset = preset },
-                            label = { Text(stringResource(preset.labelRes)) },
+                            selected = isSelected,
+                            onClick = { state.toggleSelectPrim(prim.localId) },
+                            label = {
+                                Text(
+                                    text = "#${prim.localId} · $presetLabel",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("offline_build_create_preset_${preset.testTagSuffix}"),
+                                .testTag("offline_build_prim_chip_${prim.localId}"),
                         )
                     }
                 }
-
-                // Scene prim lifecycle toolbar
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            val _ = state.createPrim(preset = createPreset)
-                            statusBanner = null
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_create_prim_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.offline_build_studio_create_prim))
-                    }
-
-                    ThemedButton(
-                        onClick = { state.selectAll() },
-                        enabled = prims.isNotEmpty(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_select_all_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SelectAll,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.offline_build_studio_select_all))
-                    }
-
-                    ThemedButton(
-                        onClick = {
-                            val _ = state.deleteSelectedPrims()
-                            statusBanner = null
-                        },
-                        enabled = state.selectedLocalIds.isNotEmpty(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_delete_prim_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.offline_build_studio_delete))
-                    }
-                }
             }
-        }
 
-        statusBanner?.let { banner ->
-            ThemedInlineStatusBanner(
-                message = banner.message,
-                tone = if (banner.isError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("offline_build_status_banner"),
-            )
-        }
-
-        // Local scene prim selector strip
-        if (prims.isEmpty()) {
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("offline_build_empty_scene"),
-            ) {
-                Text(
-                    text = stringResource(R.string.offline_build_studio_empty_scene),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(density.cardPadding),
-                )
-            }
-        } else {
+            // Sub-tabs: Object / Texture / Align
             ThemedFlowActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("offline_build_prim_list"),
-                horizontalSpacing = 6.dp,
+                    .selectableGroup()
+                    .testTag("offline_build_subtabs"),
+                horizontalSpacing = 8.dp,
             ) {
-                for (prim in prims) {
-                    val isSelected = prim.localId in state.selectedLocalIds
-                    val presetLabel = stringResource(OfflinePrimShapePreset.fromParams(prim.params).labelRes)
-                    ThemedChip(
-                        selected = isSelected,
-                        onClick = { state.toggleSelectPrim(prim.localId) },
-                        label = {
-                            Text(
-                                text = "#${prim.localId} · $presetLabel",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                ThemedHudChip(
+                    label = stringResource(R.string.world_build_studio_tab_object),
+                    selected = activeTab == OfflineBuildStudioTab.OBJECT,
+                    role = Role.Tab,
+                    onClick = { activeTab = OfflineBuildStudioTab.OBJECT },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_tab_object"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.world_build_studio_tab_texture),
+                    selected = activeTab == OfflineBuildStudioTab.TEXTURE,
+                    role = Role.Tab,
+                    onClick = { activeTab = OfflineBuildStudioTab.TEXTURE },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_tab_texture"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.world_build_studio_tab_align),
+                    selected = activeTab == OfflineBuildStudioTab.ALIGN,
+                    role = Role.Tab,
+                    onClick = { activeTab = OfflineBuildStudioTab.ALIGN },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("offline_build_tab_align"),
+                )
+            }
+
+            ThemedHorizontalDivider()
+
+            when (activeTab) {
+                OfflineBuildStudioTab.OBJECT -> OfflineBuildObjectPanel(
+                    state = state,
+                    prim = selectedPrim,
+                    onOpenGridOptions = { showGridOptionsDialog = true },
+                )
+
+                OfflineBuildStudioTab.TEXTURE -> OfflineBuildTexturePanel(
+                    state = state,
+                    prim = selectedPrim,
+                )
+
+                OfflineBuildStudioTab.ALIGN -> BuildStudioAlignTab(
+                    promotedRoots = promotedRoots,
+                    anchorRootId = anchorRootId,
+                    isConnected = true,
+                    onExecuteAlign = { mode, axis, edge, anchorToRoot ->
+                        val descriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
+                        val result = state.executeAlign(
+                            mode = mode,
+                            axis = axis,
+                            edge = edge,
+                            anchorToRoot = anchorToRoot,
+                            label = descriptor,
+                        )
+                        statusBanner = if (result.moves.isEmpty()) {
+                            BuildStudioStatus(
+                                message = resources.getString(R.string.world_build_align_already_aligned),
+                                isError = false,
                             )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("offline_build_prim_chip_${prim.localId}"),
-                    )
-                }
+                        } else {
+                            BuildStudioStatus(
+                                message = formatAlignResultMessage(
+                                    resources = resources,
+                                    mode = mode,
+                                    movedCount = result.moves.size,
+                                    skippedCount = result.skippedLockedCount,
+                                    axisDescriptor = descriptor,
+                                ),
+                                isError = false,
+                            )
+                        }
+                    },
+                )
             }
         }
-
-        // Sub-tabs: Object / Texture / Align
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .testTag("offline_build_subtabs"),
-            horizontalSpacing = 8.dp,
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_tab_object),
-                selected = activeTab == OfflineBuildStudioTab.OBJECT,
-                role = Role.Tab,
-                onClick = { activeTab = OfflineBuildStudioTab.OBJECT },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_tab_object"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_tab_texture),
-                selected = activeTab == OfflineBuildStudioTab.TEXTURE,
-                role = Role.Tab,
-                onClick = { activeTab = OfflineBuildStudioTab.TEXTURE },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_tab_texture"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.world_build_studio_tab_align),
-                selected = activeTab == OfflineBuildStudioTab.ALIGN,
-                role = Role.Tab,
-                onClick = { activeTab = OfflineBuildStudioTab.ALIGN },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_tab_align"),
-            )
-        }
-
-        ThemedHorizontalDivider()
-
-        when (activeTab) {
-            OfflineBuildStudioTab.OBJECT -> OfflineBuildObjectPanel(
-                state = state,
-                prim = selectedPrim,
-                onOpenGridOptions = { showGridOptionsDialog = true },
-            )
-
-            OfflineBuildStudioTab.TEXTURE -> OfflineBuildTexturePanel(
-                state = state,
-                prim = selectedPrim,
-            )
-
-            OfflineBuildStudioTab.ALIGN -> BuildStudioAlignTab(
-                promotedRoots = promotedRoots,
-                anchorRootId = anchorRootId,
-                isConnected = true,
-                onExecuteAlign = { mode, axis, edge, anchorToRoot ->
-                    val descriptor = formatAlignAxisDescriptor(resources, mode, axis, edge)
-                    val result = state.executeAlign(
-                        mode = mode,
-                        axis = axis,
-                        edge = edge,
-                        anchorToRoot = anchorToRoot,
-                        label = descriptor,
-                    )
-                    statusBanner = if (result.moves.isEmpty()) {
-                        BuildStudioStatus(
-                            message = resources.getString(R.string.world_build_align_already_aligned),
-                            isError = false,
-                        )
-                    } else {
-                        BuildStudioStatus(
-                            message = formatAlignResultMessage(
-                                resources = resources,
-                                mode = mode,
-                                movedCount = result.moves.size,
-                                skippedCount = result.skippedLockedCount,
-                                axisDescriptor = descriptor,
-                            ),
-                            isError = false,
-                        )
-                    }
-                },
+        if (hostSnack == null) {
+            LinkpointSnackbarHost(
+                hostState = fallbackSnack,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }

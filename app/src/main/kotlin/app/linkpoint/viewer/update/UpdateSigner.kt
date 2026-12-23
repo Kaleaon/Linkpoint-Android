@@ -27,8 +27,7 @@ import java.security.MessageDigest
 object UpdateSigner {
 
     /** Lower-case hex SHA-256 of [bytes]. */
-    fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
-        .joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 
     /**
      * True only when both sides carry at least one signature and the

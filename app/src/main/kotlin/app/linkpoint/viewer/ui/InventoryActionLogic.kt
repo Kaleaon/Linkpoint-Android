@@ -317,11 +317,13 @@ data class InventoryTabFolderContext(
     val isInTrashSubtree: Boolean,
     val isInCurrentOutfitSubtree: Boolean,
     val canEmptyTrash: Boolean,
+    val trashDescendantCount: Int = 0,
     val canEmptyLostAndFound: Boolean = false,
     val canCreateInFolder: Boolean,
     val canWearFolderOutfit: Boolean,
     val manualRefreshFolderId: UUID?,
     val unloadedRefreshFolderId: UUID?,
+    val unloadedRefreshFolderIds: List<UUID> = emptyList(),
 )
 
 /**
@@ -1172,11 +1174,14 @@ object InventoryActionLogic {
                 state.isCurrentOutfitFolder(actionFolderId)
         val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
         val canEmptyTrash = !isLibraryContext && isDirectFolderView && isTrashRoot
+        val trashDescendantCount = if (canEmptyTrash) state.trashDescendantCount() else 0
         val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
-        val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
-        val firstUnloadedLibraryFolderId = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
+        val unloadedPersonalFolderIds = state.folders.keys.filter { !state.isLibraryFolder(it) && it !in state.loaded }
+        val unloadedLibraryFolderIds = state.folders.keys.filter { state.isLibraryFolder(it) && it !in state.loaded }
+        val firstUnloadedPersonalFolderId = unloadedPersonalFolderIds.firstOrNull()
+        val firstUnloadedLibraryFolderId = unloadedLibraryFolderIds.firstOrNull()
         val manualRefreshFolderId: UUID? = when (tab) {
             InventoryTab.ALL,
             InventoryTab.INBOX,
@@ -1197,6 +1202,28 @@ object InventoryActionLogic {
 
             else -> firstUnloadedPersonalFolderId ?: actionFolderId ?: state.rootId
         }
+        val baseUnloadedRefreshFolderIds = if (tab == InventoryTab.LIBRARY) {
+            unloadedLibraryFolderIds
+        } else {
+            unloadedPersonalFolderIds
+        }
+        val prioritizedActionFolderId = actionFolderId?.takeIf { id ->
+            id !in state.loaded &&
+                id in state.folders &&
+                (if (tab == InventoryTab.LIBRARY) state.isLibraryFolder(id) else !state.isLibraryFolder(id))
+        }
+        val unloadedRefreshFolderIds = if (prioritizedActionFolderId != null) {
+            buildList(baseUnloadedRefreshFolderIds.size) {
+                add(prioritizedActionFolderId)
+                for (id in baseUnloadedRefreshFolderIds) {
+                    if (id != prioritizedActionFolderId) {
+                        add(id)
+                    }
+                }
+            }
+        } else {
+            baseUnloadedRefreshFolderIds
+        }
         return InventoryTabFolderContext(
             actionFolderId = actionFolderId,
             actionFolder = actionFolder,
@@ -1205,11 +1232,13 @@ object InventoryActionLogic {
             isInTrashSubtree = isInTrashSubtree,
             isInCurrentOutfitSubtree = isInCurrentOutfitSubtree,
             canEmptyTrash = canEmptyTrash,
+            trashDescendantCount = trashDescendantCount,
             canEmptyLostAndFound = canEmptyLostAndFound,
             canCreateInFolder = canCreateInFolder,
             canWearFolderOutfit = canWearFolderOutfit,
             manualRefreshFolderId = manualRefreshFolderId,
             unloadedRefreshFolderId = unloadedRefreshFolderId,
+            unloadedRefreshFolderIds = unloadedRefreshFolderIds,
         )
     }
 
@@ -2494,7 +2523,11 @@ object InventoryActionLogic {
     fun groupNoticeAttachmentValidationError(
         state: InventoryState,
         item: InventoryItem,
+        rlvaAllowsShare: Boolean = true,
     ): String? = when {
+        !rlvaAllowsShare ->
+            "Sharing inventory is blocked by RLVa restrictions."
+
         state.isLibraryItem(item) ->
             "Library items cannot be attached to group notices. Copy the item to your inventory first."
 

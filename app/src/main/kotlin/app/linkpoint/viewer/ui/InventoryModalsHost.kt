@@ -308,6 +308,10 @@ private fun InventoryOrganizeDialogsHost(
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
+            val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
+                { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
+            }
+            val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
             val shareCaps = remember(inv, target, rlvaAllowsShare) {
                 InventoryActionLogic.capabilitiesFor(inv, target, rlvaAllowsShare = rlvaAllowsShare)
             }
@@ -350,6 +354,8 @@ private fun InventoryOrganizeDialogsHost(
                 host = host,
                 isVerifyingShare = isVerifyingShare,
                 shareBlockedMessage = shareBlockedMessage,
+                canSelectRecipient = canSelectRecipient,
+                recipientBlockedLabel = rlvaShareBlockedLabel,
                 onDismiss = { sharingTarget = null },
                 onConfirmShare = { recipientId, recipientName ->
                     sharingTarget = null
@@ -636,9 +642,11 @@ private fun InventoryOrganizeDialogsHost(
 
         // Empty Trash Confirmation Dialog
         if (confirmEmptyTrash && trashId != null) {
+            val trashDescendantCount = inv.trashDescendantCount()
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_trash),
                 onDismissRequest = { confirmEmptyTrash = false },
+                modifier = Modifier.testTag("inventory_empty_trash_dialog"),
                 confirmButton = {
                     ThemedButton(
                         colors = ButtonDefaults.buttonColors(
@@ -657,7 +665,17 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_all_folders_and))
+                Text(
+                    if (trashDescendantCount > 0) {
+                        pluralStringResource(
+                            R.plurals.inventory_trash_empty_confirm_count,
+                            trashDescendantCount,
+                            trashDescendantCount,
+                        )
+                    } else {
+                        stringResource(R.string.social_info_permanently_delete_all_folders_and)
+                    },
+                )
             }
         }
 
@@ -1142,6 +1160,10 @@ private fun InventoryBulkActionDialogsHost(
             val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
                 !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
             }
+            val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
+                { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
+            }
+            val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
             val count = selectedTargets.size
             val selectedFolderIds = remember(selectedTargets) {
                 selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
@@ -1186,6 +1208,8 @@ private fun InventoryBulkActionDialogsHost(
                 noCopyNameOverride = pluralStringResource(R.plurals.inventory_bulk_share_nocopy_label, count, count),
                 isVerifyingShare = isVerifyingBulkShare,
                 shareBlockedMessage = bulkShareBlockedMessage,
+                canSelectRecipient = canSelectRecipient,
+                recipientBlockedLabel = rlvaShareBlockedLabel,
                 onDismiss = { showBulkSharePicker = false },
                 onConfirmShare = { recipientId, recipientName ->
                     showBulkSharePicker = false

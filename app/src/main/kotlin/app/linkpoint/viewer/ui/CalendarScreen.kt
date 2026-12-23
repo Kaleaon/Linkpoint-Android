@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
@@ -63,11 +65,13 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -101,10 +105,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
@@ -155,6 +161,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -166,10 +173,12 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -178,6 +187,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -185,6 +196,7 @@ import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -248,6 +260,28 @@ internal fun validateCalendarForm(
     )
 }
 
+internal val CALENDAR_DURATION_PRESETS_MINUTES: List<Int> = listOf(30, 60, 90, 120)
+
+internal fun validateCalendarForm(
+    title: String,
+    startDateTime: LocalDateTime,
+    minutes: String,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): CalendarFormValidation {
+    val titleError = if (title.isBlank()) UiText.StringResource(R.string.social_calendar_error_title_required) else null
+    val startAt = startDateTime.atZone(zoneId).toInstant()
+    val duration = minutes.toLongOrNull()?.takeIf { it > 0 }
+    val minutesError = if (duration == null) UiText.StringResource(R.string.social_calendar_error_minutes_required) else null
+    return CalendarFormValidation(
+        titleError = titleError,
+        startError = null,
+        minutesError = minutesError,
+        startAt = startAt,
+        durationMinutes = duration,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CalendarScreen(
     host: ViewerHost? = null,
@@ -258,6 +292,15 @@ internal fun CalendarScreen(
         host?.activeGridCacheKey
             ?: kotlinx.coroutines.flow.MutableStateFlow(app.linkpoint.viewer.data.Prefs(ctx).activeGridCacheKey)
     }.collectAsState()
+    val subViewSelections by remember(host) {
+        host?.subViews?.activeSubViews
+            ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, String>())
+    }.collectAsStateWithLifecycle()
+    val activeTabId = if (host != null) {
+        subViewSelections[ScreenSubViewRegistry.SCREEN_CALENDAR] ?: "events"
+    } else {
+        "events"
+    }
     var nowMs by remember(clock) { mutableLongStateOf(clock()) }
     val reminders by remember(ctx, activeGridScope) {
         EventReminderStore.observe(ctx, gridScope = activeGridScope, nowMs = nowMs)
@@ -273,10 +316,11 @@ internal fun CalendarScreen(
     }
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
+    var showNewEventSheet by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var where by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf("") }
+    var startDateTime by remember(clock) { mutableStateOf(nextHalfHourLocalDateTime(nowMs = clock())) }
     var minutes by remember { mutableStateOf("60") }
     var titleError by remember { mutableStateOf<String?>(null) }
     var startError by remember { mutableStateOf<String?>(null) }
@@ -292,7 +336,11 @@ internal fun CalendarScreen(
     var exportError by remember { mutableStateOf<String?>(null) }
 
     fun validateAndBuildDraft(): CalendarEventDraft? {
-        val validation = validateCalendarForm(title = title, start = start, minutes = minutes)
+        val validation = validateCalendarForm(
+            title = title,
+            startDateTime = startDateTime,
+            minutes = minutes,
+        )
         titleError = validation.titleError?.asString(ctx)
         startError = validation.startError?.asString(ctx)
         minutesError = validation.minutesError?.asString(ctx)
@@ -316,270 +364,417 @@ internal fun CalendarScreen(
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
-            ThemedSectionTitle(
-                title = stringResource(R.string.event_planner_upcoming_title),
-            )
-            if (reminders.isEmpty()) {
-                ThemedCard(
+            if (host != null) {
+                val selectedTabIndex = if (activeTabId == "watchdog") 1 else 0
+                ThemedTabRow(
+                    selectedTabIndex = selectedTabIndex,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("calendar_upcoming_empty"),
+                        .testTag("calendar_tab_row"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.event_planner_upcoming_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ThemedTab(
+                        selected = selectedTabIndex == 0,
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events") },
+                        text = { Text(stringResource(R.string.calendar_tab_events)) },
+                        modifier = Modifier.testTag("calendar_tab_events"),
                     )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("calendar_upcoming_events_section"),
-                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    reminders.forEach { reminder ->
-                        UpcomingReminderCard(
-                            reminder = reminder,
-                            nowMs = nowMs,
-                            onTeleportNow = {
-                                if (reminder.slurl.isNotBlank()) {
-                                    if (host != null) {
-                                        val _ = host.handleReminderSlurl(reminder.slurl, reminder.gridScope)
-                                    } else if (
-                                        reminder.gridScope.isNotBlank() &&
-                                        !reminder.gridScope.equals(activeGridScope, ignoreCase = true)
-                                    ) {
-                                        pendingCrossGridReminder = reminder
-                                    } else {
-                                        val viewIntent = Intent(
-                                            Intent.ACTION_VIEW,
-                                            reminder.slurl.toUri(),
-                                            ctx,
-                                            app.linkpoint.viewer.MainActivity::class.java,
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
-                                            if (reminder.gridScope.isNotBlank()) {
-                                                putExtra(
-                                                    app.linkpoint.viewer.calendar.EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
-                                                    reminder.gridScope,
-                                                )
-                                            }
-                                        }
-                                        val _ = runCatching { ctx.startActivity(viewIntent) }
-                                    }
-                                }
-                            },
-                            onAddToTour = if (host != null && reminder.slurl.isNotBlank()) {
-                                {
-                                    val region = reminder.regionName.ifBlank {
-                                        app.linkpoint.core.tools.SlurlParser.parse(reminder.slurl)?.region.orEmpty()
-                                    }
-                                    if (region.isNotBlank()) {
-                                        val stop = app.linkpoint.core.tools.HopItineraryStop(
-                                            title = reminder.title.ifBlank { region },
-                                            regionName = region,
-                                            x = reminder.localX,
-                                            y = reminder.localY,
-                                            z = reminder.localZ,
-                                            slurl = reminder.slurl,
-                                            gridScope = reminder.gridScope,
-                                        )
-                                        val tour = host.hopItineraryController.addStop(
-                                            itineraryId = null,
-                                            stop = stop,
-                                            defaultItineraryName = ctx.getString(R.string.hop_itinerary_default_name),
-                                        )
-                                        statusFeedback = ctx.getString(
-                                            R.string.hop_itinerary_added_stop_status,
-                                            stop.title,
-                                            tour.name,
-                                        )
-                                        showExactAlarmSettingsAction = false
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                            onSaveToCalendar = {
-                                val draft = EventCalendarIntents.fromReminder(reminder)
-                                scope.launch {
-                                    val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                                }
-                            },
-                            onCancel = {
-                                EventReminderScheduler.cancelReminder(ctx, reminder.id)
-                                statusFeedback = reminderCanceledLabel
-                                showExactAlarmSettingsAction = false
-                            },
-                        )
-                    }
+                    ThemedTab(
+                        selected = selectedTabIndex == 1,
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
+                        text = { Text(stringResource(R.string.calendar_tab_land_watchdog)) },
+                        modifier = Modifier.testTag("calendar_tab_watchdog"),
+                    )
                 }
             }
 
-            statusFeedback?.let { feedback ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = feedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("calendar_status_feedback"),
-                    )
-                    if (showExactAlarmSettingsAction) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(density.cardPadding),
+            ) {
+                if (host != null && activeTabId == "watchdog") {
+                    LandWatchdogPanel(host = host)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSectionTitle(
+                            title = stringResource(R.string.event_planner_upcoming_title),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         ThemedButton(
-                            onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
-                            variant = ThemedButtonVariant.OUTLINED,
+                            onClick = {
+                                if (title.isBlank()) {
+                                    startDateTime = nextHalfHourLocalDateTime(nowMs = clock())
+                                }
+                                titleError = null
+                                startError = null
+                                minutesError = null
+                                exportError = null
+                                showNewEventSheet = true
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .testTag("calendar_exact_alarm_settings_button"),
+                                .testTag("calendar_new_event_button"),
                         ) {
-                            Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.event_planner_new_event_action))
+                        }
+                    }
+
+                    if (reminders.isEmpty()) {
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calendar_upcoming_empty"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.event_planner_upcoming_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("calendar_upcoming_events_section"),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            reminders.forEach { reminder ->
+                                UpcomingReminderCard(
+                                    reminder = reminder,
+                                    nowMs = nowMs,
+                                    onTeleportNow = {
+                                        if (reminder.slurl.isNotBlank()) {
+                                            if (host != null) {
+                                                val _ = host.handleReminderSlurl(reminder.slurl, reminder.gridScope)
+                                            } else if (
+                                                reminder.gridScope.isNotBlank() &&
+                                                !reminder.gridScope.equals(activeGridScope, ignoreCase = true)
+                                            ) {
+                                                pendingCrossGridReminder = reminder
+                                            } else {
+                                                val viewIntent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    reminder.slurl.toUri(),
+                                                    ctx,
+                                                    app.linkpoint.viewer.MainActivity::class.java,
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply {
+                                                    if (reminder.gridScope.isNotBlank()) {
+                                                        putExtra(
+                                                            app.linkpoint.viewer.calendar.EventReminderNotification.EXTRA_REMINDER_GRID_SCOPE,
+                                                            reminder.gridScope,
+                                                        )
+                                                    }
+                                                }
+                                                val _ = runCatching { ctx.startActivity(viewIntent) }
+                                            }
+                                        }
+                                    },
+                                    onAddToTour = if (host != null && reminder.slurl.isNotBlank()) {
+                                        {
+                                            val region = reminder.regionName.ifBlank {
+                                                app.linkpoint.core.tools.SlurlParser.parse(reminder.slurl)?.region.orEmpty()
+                                            }
+                                            if (region.isNotBlank()) {
+                                                val stop = app.linkpoint.core.tools.HopItineraryStop(
+                                                    title = reminder.title.ifBlank { region },
+                                                    regionName = region,
+                                                    x = reminder.localX,
+                                                    y = reminder.localY,
+                                                    z = reminder.localZ,
+                                                    slurl = reminder.slurl,
+                                                    gridScope = reminder.gridScope,
+                                                )
+                                                val tour = host.hopItineraryController.addStop(
+                                                    itineraryId = null,
+                                                    stop = stop,
+                                                    defaultItineraryName = ctx.getString(R.string.hop_itinerary_default_name),
+                                                )
+                                                statusFeedback = ctx.getString(
+                                                    R.string.hop_itinerary_added_stop_status,
+                                                    stop.title,
+                                                    tour.name,
+                                                )
+                                                showExactAlarmSettingsAction = false
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onSaveToCalendar = {
+                                        val draft = EventCalendarIntents.fromReminder(reminder)
+                                        scope.launch {
+                                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                                        }
+                                    },
+                                    onCancel = {
+                                        EventReminderScheduler.cancelReminder(ctx, reminder.id)
+                                        statusFeedback = reminderCanceledLabel
+                                        showExactAlarmSettingsAction = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    statusFeedback?.let { feedback ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = feedback,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("calendar_status_feedback"),
+                            )
+                            if (showExactAlarmSettingsAction) {
+                                ThemedButton(
+                                    onClick = { val _ = EventReminderScheduler.openExactAlarmSettings(ctx) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("calendar_exact_alarm_settings_button"),
+                                ) {
+                                    Text(stringResource(R.string.event_reminder_exact_alarm_settings_action))
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
 
-            if (host != null) {
-                ThemedHorizontalDivider()
-                LandWatchdogPanel(host = host)
-            }
-
-            ThemedHorizontalDivider()
-            ThemedSectionTitle(
-                title = stringResource(R.string.event_planner_manual_form_title),
-            )
-            Text(stringResource(R.string.shell_more_turn_an_event_you_read), style = MaterialTheme.typography.bodyMedium)
-            ThemedTextField(
-                value = title,
-                onValueChange = {
-                    title = it
-                    titleError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_title)) },
-                isError = titleError != null,
-                supportingText = titleError?.let { err -> { Text(err) } },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(titleError)
-                    .testTag("calendar_title_input"),
-            )
-            ThemedTextField(
-                value = start,
-                onValueChange = {
-                    start = it
-                    startError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_start_local_e_g_2026)) },
-                isError = startError != null,
-                supportingText = startError?.let { err -> { Text(err) } },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(startError)
-                    .testTag("calendar_start_input"),
-            )
-            ThemedTextField(
-                value = minutes,
-                onValueChange = {
-                    minutes = it.filter(Char::isDigit).take(4)
-                    minutesError = null
-                },
-                label = { Text(stringResource(R.string.shell_more_length_in_minutes)) },
-                isError = minutesError != null,
-                supportingText = minutesError?.let { err -> { Text(err) } },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .linkpointFieldError(minutesError)
-                    .testTag("calendar_minutes_input"),
-            )
-            ThemedTextField(where, {
-                where = it
-            }, label = {
-                Text(stringResource(R.string.shell_more_where_region_slurl))
-            }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            ThemedTextField(details, {
-                details = it
-            }, label = { Text(stringResource(R.string.shell_bug_report_details)) }, modifier = Modifier.fillMaxWidth())
-
-            FlowRow(
+    if (showNewEventSheet) {
+        ThemedBottomSheet(
+            onDismissRequest = { showNewEventSheet = false },
+            title = stringResource(R.string.event_planner_new_event_title),
+            closeTestTag = "calendar_new_event_close",
+            scrollableBody = true,
+            archetype = AdaptiveSheetArchetype.CONTENT_READER,
+            modifier = Modifier.testTag("calendar_new_event_sheet"),
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ThemedButton(
-                    onClick = {
-                        val draft = validateAndBuildDraft() ?: return@ThemedButton
-                        scope.launch {
-                            val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                        }
+                ThemedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        titleError = null
                     },
+                    label = { Text(stringResource(R.string.shell_more_title)) },
+                    isError = titleError != null,
+                    supportingText = titleError?.let { err -> { Text(err) } },
+                    singleLine = true,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("calendar_save_native_button"),
-                ) {
-                    Text(stringResource(R.string.event_action_save_to_calendar))
-                }
-                ThemedButton(
-                    onClick = {
-                        val draft = validateAndBuildDraft() ?: return@ThemedButton
-                        reminderDraft = draft
-                    },
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("calendar_remind_me_button"),
-                ) {
-                    Text(stringResource(R.string.event_action_remind_me))
-                }
-                ThemedButton(
-                    enabled = !isExporting,
-                    onClick = {
-                        if (isExporting) return@ThemedButton
-                        val draft = validateAndBuildDraft() ?: return@ThemedButton
-                        val ics = Ics.build(draft.toIcsEvent(reminders = listOf(15)))
-                        val fileName = Ics.fileName(draft.title)
-                        isExporting = true
-                        scope.launch {
-                            try {
-                                val result = shareCalendarIcs(ctx, fileName, ics)
-                                val _ =
-                                    result.onFailure {
-                                        val msg = ctx.getString(R.string.event_error_share_failed)
-                                        exportError = msg
-                                        hostSnack?.showSnackbar(msg)
-                                    }
-                            } finally {
-                                isExporting = false
-                            }
-                        }
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("calendar_export_ics_button"),
-                ) {
-                    Text(stringResource(R.string.shell_more_create_and_share_ics))
-                }
-            }
-            exportError?.let { err ->
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.linkpointAssertiveAlert().testTag("calendar_export_error"),
+                        .fillMaxWidth()
+                        .linkpointFieldError(titleError)
+                        .testTag("calendar_title_input"),
                 )
+
+                ThemedDateTimePickerRow(
+                    dateTime = startDateTime,
+                    onDateTimeChange = {
+                        startDateTime = it
+                        startError = null
+                    },
+                    dateLabel = stringResource(R.string.calendar_start_date_label),
+                    timeLabel = stringResource(R.string.calendar_start_time_label),
+                    dateTestTag = "calendar_start_date_button",
+                    timeTestTag = "calendar_start_time_button",
+                    modifier = Modifier.linkpointFieldError(startError),
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.calendar_duration_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val selectedDuration = minutes.toIntOrNull()
+                        CALENDAR_DURATION_PRESETS_MINUTES.forEach { preset ->
+                            val isSelected = selectedDuration == preset
+                            ThemedChip(
+                                selected = isSelected,
+                                onClick = {
+                                    minutes = preset.toString()
+                                    minutesError = null
+                                },
+                                leadingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = {
+                                    Text(stringResource(R.string.calendar_duration_minutes_chip, preset))
+                                },
+                                modifier = Modifier.testTag("calendar_duration_chip_$preset"),
+                            )
+                        }
+                    }
+                    ThemedTextField(
+                        value = minutes,
+                        onValueChange = {
+                            minutes = it.filter(Char::isDigit).take(4)
+                            minutesError = null
+                        },
+                        label = { Text(stringResource(R.string.calendar_duration_custom_label)) },
+                        isError = minutesError != null,
+                        supportingText = minutesError?.let { err -> { Text(err) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier
+                            .widthIn(min = 144.dp, max = 180.dp)
+                            .linkpointFieldError(minutesError)
+                            .testTag("calendar_minutes_input"),
+                    )
+                }
+
+                ThemedTextField(
+                    value = where,
+                    onValueChange = { where = it },
+                    label = { Text(stringResource(R.string.shell_more_where_region_slurl)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_where_input"),
+                )
+
+                ThemedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = { Text(stringResource(R.string.shell_bug_report_details)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calendar_details_input"),
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ThemedButton(
+                        onClick = {
+                            val draft = validateAndBuildDraft() ?: return@ThemedButton
+                            scope.launch {
+                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
+                            }
+                            showNewEventSheet = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("calendar_save_native_button"),
+                    ) {
+                        Text(stringResource(R.string.event_action_save_to_calendar))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                val draft = validateAndBuildDraft() ?: return@ThemedButton
+                                reminderDraft = draft
+                            },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("calendar_remind_me_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.event_action_remind_me))
+                        }
+                        ThemedButton(
+                            enabled = !isExporting,
+                            onClick = {
+                                if (isExporting) return@ThemedButton
+                                val draft = validateAndBuildDraft() ?: return@ThemedButton
+                                val ics = Ics.build(draft.toIcsEvent(reminders = listOf(15)))
+                                val fileName = Ics.fileName(draft.title)
+                                isExporting = true
+                                scope.launch {
+                                    try {
+                                        val result = shareCalendarIcs(ctx, fileName, ics)
+                                        val _ = result.onFailure {
+                                            val msg = ctx.getString(R.string.event_error_share_failed)
+                                            exportError = msg
+                                            hostSnack?.showSnackbar(msg)
+                                        }
+                                    } finally {
+                                        isExporting = false
+                                    }
+                                }
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("calendar_export_ics_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.calendar_share_ics_short))
+                        }
+                    }
+                }
+
+                exportError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .linkpointAssertiveAlert()
+                            .testTag("calendar_export_error"),
+                    )
+                }
             }
         }
     }
@@ -602,6 +797,7 @@ internal fun CalendarScreen(
                 statusFeedback = feedback.message
                 showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
                 reminderDraft = null
+                showNewEventSheet = false
             },
             onCancelReminder = {
                 EventReminderScheduler.cancelReminder(ctx, draft.id)

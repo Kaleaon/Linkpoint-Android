@@ -531,6 +531,15 @@ class MicrophonePermissionControllerTest {
         )
     }
 
+    @Test
+    fun `color eyedropper handles first denial, permanent denial recovery, settings resume, and dismissal`() {
+        assertCameraReasonRecoveryLifecycle(
+            reason = CameraPermissionReason.COLOR_EYEDROPPER,
+            expectedTitleRes = R.string.camera_permission_recovery_color_eyedropper_title,
+            expectedBodyRes = R.string.camera_permission_recovery_color_eyedropper_body,
+        )
+    }
+
     private fun assertCameraReasonRecoveryLifecycle(
         reason: CameraPermissionReason,
         expectedTitleRes: Int,
