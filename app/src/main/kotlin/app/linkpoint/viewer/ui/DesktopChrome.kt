@@ -502,7 +502,7 @@ internal fun DesktopMenuButtonsRow(
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
                         .then(
                             if (isSharpBevel) {
-                                Modifier.bevel3DFrame(sunken = false)
+                                Modifier
                             } else {
                                 Modifier.desktopShadow(
                                     spec = menuBarChrome.dropdownShadow,
@@ -546,14 +546,13 @@ internal fun DesktopMenuButtonsRow(
                                         false
                                     }
                                 } else {
-                                    val shortcut = resolveDesktopShortcutAction(
+                                    val shortcut = resolveDesktopChromeFallbackShortcutAction(
+                                        desktopChrome = desktopChrome,
                                         key = keyEvent.key,
                                         type = keyEvent.type,
                                         isCtrlPressed = keyEvent.isCtrlPressed,
                                         isShiftPressed = keyEvent.isShiftPressed,
                                         isAltPressed = keyEvent.isAltPressed,
-                                        textInputFocused = false,
-                                        hasOpenModal = false,
                                     )
                                     if (shortcut != null) {
                                         navState = DesktopMenuNavigationReducer.closeMenu(

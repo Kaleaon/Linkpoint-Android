@@ -28,6 +28,7 @@ object Msg {
 
     val PacketAck = fixed(0xFB)
     val OpenCircuit = fixed(0xFC)
+    val CloseCircuit = fixed(0xFD)
     val StartPingCheck = high(1)
     val CompletePingCheck = high(2)
 
@@ -105,21 +106,22 @@ object Msg {
 
     /** PlacesReply: Low 30, Trusted, Zerocoded (message_template.msg). Simulator reply listing matching parcels. */
     val PlacesReply = low(30)
+
+    /** DirFindQuery: Low 31, NotTrusted, Zerocoded (message_template.msg). Directory search for people, events, and groups via QueryFlags. */
+    val DirFindQuery = low(31)
     val DirPlacesQuery = low(33)
     val DirPlacesReply = low(35)
-    val DirPeopleQuery = low(36)
-    val DirPeopleReply = low(37)
-    val DirEventsQuery = low(38)
-    val DirEventsReply = low(39)
-    val DirGroupsQuery = low(40)
-    val DirGroupsReply = low(41)
-    val DirClassifiedQuery = low(42)
-    val DirClassifiedReply = low(43)
-    val AvatarClassifiedReply = low(44)
-    val ClassifiedInfoRequest = low(45)
-    val ClassifiedInfoReply = low(46)
-    val ClassifiedInfoUpdate = low(47)
-    val ClassifiedDelete = low(48)
+    val DirPeopleReply = low(36)
+    val DirEventsReply = low(37)
+    val DirGroupsReply = low(38)
+    val DirClassifiedQuery = low(39)
+    val DirClassifiedReply = low(41)
+    val AvatarClassifiedReply = low(42)
+    val ClassifiedInfoRequest = low(43)
+    val ClassifiedInfoReply = low(44)
+    val ClassifiedInfoUpdate = low(45)
+    val ClassifiedDelete = low(46)
+    val ClassifiedGodDelete = low(47)
 
     /** DirLandQuery: Low 48, NotTrusted, Zerocoded (message_template.msg). Land sales directory search request. */
     val DirLandQuery = low(48)
