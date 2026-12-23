@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Error XML-RPC del servidor de inicio de sesión: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La carpeta %1$s contiene la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_ancestor_contains_worn_item">La carpeta %1$s contiene el elemento puesto %2$s y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">La carpeta %1$s contiene el elemento puesto %2$s y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">La carpeta %1$s contiene el elemento puesto %2$s y no se puede vaciar. Quítatelo o desconéctalo primero.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Se omitió %1$d enlace roto en el atuendo.</item>
         <item quantity="many">Se omitieron %1$d enlaces rotos en el atuendo.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">La carpeta protegida %1$s no se puede vaciar. Desprotégela primero.</string>
     <string name="core_notice_user_folder_protected">La carpeta protegida %1$s no se puede modificar. Desprotégela primero.</string>
     <string name="core_notice_wearables_syncing">Las prendas aún se están sincronizando con el servidor. Inténtalo de nuevo en un momento.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s está puesto actualmente y no se puede eliminar. Quítatelo o desconéctalo primero.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Los elementos puestos no se pueden eliminar. Quítatelos o desconéctalos primero.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s está puesto actualmente y no se puede mover a la Papelera. Quítatelo o desconéctalo primero.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Los elementos puestos no se pueden mover a la Papelera. Quítatelos o desconéctalos primero.</string>
     <string name="core_recovery_attempts_progress">Intento %1$d de %2$d</string>

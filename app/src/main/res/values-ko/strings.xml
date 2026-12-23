@@ -182,6 +182,8 @@
     <string name="core_login_xmlrpc_fault">로그인 서버 XML-RPC 오류: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">%1$s 폴더에 보호된 폴더 %2$s이(가) 포함되어 있어 수정할 수 없습니다.</string>
     <string name="core_notice_ancestor_contains_worn_item">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 삭제할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">%1$s 폴더에 착용 중인 항목 %2$s이(가) 포함되어 있어 비울 수 없습니다. 먼저 해제하세요.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">의상에서 손상된 링크 %1$d개를 건너뛰었습니다.</item>
     </plurals>
@@ -386,6 +388,8 @@
     <string name="core_notice_user_folder_cannot_empty">보호된 폴더 %1$s은(는) 비울 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_user_folder_protected">보호된 폴더 %1$s은(는) 수정할 수 없습니다. 먼저 보호를 해제하세요.</string>
     <string name="core_notice_wearables_syncing">서버에서 착용 아이템을 동기화하는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s은(는) 현재 착용 중이므로 삭제할 수 없습니다. 먼저 해제하세요.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">착용 중인 항목은 삭제할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s은(는) 현재 착용 중이므로 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">착용 중인 항목은 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_recovery_attempts_progress">시도 %1$d / %2$d</string>

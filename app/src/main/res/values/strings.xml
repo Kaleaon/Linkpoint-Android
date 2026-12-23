@@ -189,6 +189,8 @@
     <string name="core_login_xmlrpc_fault">Login server XML-RPC fault: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">Folder %1$s contains protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_ancestor_contains_worn_item">Folder %1$s contains worn item %2$s and cannot be moved to Trash. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">Folder %1$s contains worn item %2$s and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">Folder %1$s contains worn item %2$s and cannot be emptied. Take off or detach it first.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Skipped %1$d broken link in outfit.</item>
         <item quantity="other">Skipped %1$d broken links in outfit.</item>
@@ -404,6 +406,8 @@
     <string name="core_notice_user_folder_cannot_empty">Protected folder %1$s cannot be emptied. Unprotect it first.</string>
     <string name="core_notice_user_folder_protected">Protected folder %1$s cannot be modified. Unprotect it first.</string>
     <string name="core_notice_wearables_syncing">Wearables are still syncing from the server. Try again in a moment.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s is currently worn and cannot be deleted. Take off or detach it first.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Worn items cannot be deleted. Take off or detach the worn item first.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s is currently worn and cannot be moved to Trash. Take off or detach it first.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Worn items cannot be moved to Trash. Take off or detach the worn item first.</string>
     <string name="core_recovery_attempts_progress">Attempt %1$d of %2$d</string>

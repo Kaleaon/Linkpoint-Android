@@ -202,6 +202,8 @@
     <string name="core_login_xmlrpc_fault">خطأ XML-RPC في خادم تسجيل الدخول: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">يحتوي المجلد %1$s على المجلد المحمي %2$s ولا يمكن تعديله.</string>
     <string name="core_notice_ancestor_contains_worn_item">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">يحتوي المجلد %1$s على العنصر المرتدى %2$s ولا يمكن إفراغه. انزعه أو افصله أولاً.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="zero">تم تخطي %1$d روابط معطلة في الزي.</item>
         <item quantity="one">تم تخطي رابط معطل واحد (%1$d) في الزي.</item>
@@ -456,6 +458,8 @@
     <string name="core_notice_user_folder_cannot_empty">لا يمكن إفراغ المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_user_folder_protected">لا يمكن تعديل المجلد المحمي %1$s. قم بإلغاء حمايته أولًا.</string>
     <string name="core_notice_wearables_syncing">لا تزال الملابس قيد المزامنة مع الخادم. حاول مرة أخرى بعد لحظة.</string>
+    <string name="core_notice_worn_item_cannot_delete">العنصر %1$s مرتدى حالياً ولا يمكن حذفه. انزعه أو افصله أولاً.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">لا يمكن حذف العناصر المرتداة. انزع العنصر أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash">العنصر %1$s مرتدى حالياً ولا يمكن نقله إلى سلة المهملات. انزعه أو افصله أولاً.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">لا يمكن نقل العناصر المرتداة إلى سلة المهملات. انزع العنصر أو افصله أولاً.</string>
     <string name="core_recovery_attempts_progress">المحاولة %1$d من %2$d</string>

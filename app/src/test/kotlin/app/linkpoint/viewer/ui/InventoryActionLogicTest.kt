@@ -5366,4 +5366,175 @@ class InventoryActionLogicTest {
         // Verify all 11 Firestorm categories are present
         assertEquals(11, BulkPermissionAssetCategory.entries.size)
     }
+
+    @Test
+    fun capabilitiesForAndBulkCapabilitiesDisableDestructiveActionsForActivelyWornTargets() {
+        val lostAndFoundId = UUID.fromString("63000000-0000-4000-8000-000000000016")
+        val outfitsRootId = UUID.fromString("63000000-0000-4000-8000-000000000048")
+        val trashedSubfolderId = UUID.fromString("63000000-0000-4000-8000-000000000101")
+        val linksOnlyOutfitId = UUID.fromString("63000000-0000-4000-8000-000000000102")
+        val wornInTrash = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000201"),
+            parentId = trashedSubfolderId,
+            name = "Worn Trashed Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val wornInLostAndFound = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000202"),
+            parentId = lostAndFoundId,
+            name = "Returned Worn HUD",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val unwornInTrash = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000203"),
+            parentId = trashId,
+            name = "Old Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        val linkToWorn = InventoryItem(
+            id = UUID.fromString("63000000-0000-4000-8000-000000000204"),
+            parentId = linksOnlyOutfitId,
+            name = "Worn Trashed Shirt",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "",
+            assetId = wornInTrash.id,
+        )
+
+        val base = sampleState()
+        val trashedSubfolder = InventoryFolder(trashedSubfolderId, trashId, "Trashed Outfit", -1, 1)
+        val lostAndFoundFolder = InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1)
+        val outfitsRoot = InventoryFolder(outfitsRootId, rootId, "My Outfits", 48, 1)
+        val linksOnlyOutfit = InventoryFolder(linksOnlyOutfitId, trashId, "Links Only Outfit", 47, 1)
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                lostAndFoundId to lostAndFoundFolder,
+                outfitsRootId to outfitsRoot,
+                trashedSubfolderId to trashedSubfolder,
+                linksOnlyOutfitId to linksOnlyOutfit,
+            ),
+            items = base.items + mapOf(
+                trashedSubfolderId to listOf(wornInTrash),
+                lostAndFoundId to listOf(wornInLostAndFound),
+                trashId to listOf(unwornInTrash),
+                linksOnlyOutfitId to listOf(linkToWorn),
+            ),
+            loaded = base.loaded + setOf(lostAndFoundId, outfitsRootId, trashedSubfolderId, linksOnlyOutfitId),
+        )
+        val wornWearables = mapOf(
+            WearableType.SHIRT to listOf(
+                WornWearable(
+                    wearableType = WearableType.SHIRT,
+                    itemId = wornInTrash.id,
+                    assetId = wornInTrash.assetId!!,
+                ),
+            ),
+        )
+        val wornAttachments = setOf(wornInLostAndFound.id)
+        val activeWorn = state.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+
+        // Actively worn item cannot be permanently deleted, while unworn item in Trash can.
+        val wornItemCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(wornInTrash),
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(wornItemCaps.canDeletePermanentlyWithConfirm)
+        assertTrue(wornItemCaps.canRename)
+        assertTrue(wornItemCaps.canMove)
+
+        val unwornItemCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Item(unwornInTrash),
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(unwornItemCaps.canDeletePermanentlyWithConfirm)
+
+        // Folder with worn descendant disables permanent delete; links-only outfit folder stays deletable.
+        val wornFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Folder(trashedSubfolder),
+            activeWornItemIds = activeWorn,
+        )
+        assertFalse(wornFolderCaps.canDeletePermanentlyWithConfirm)
+
+        val linksOnlyCaps = InventoryActionLogic.capabilitiesFor(
+            state = state,
+            target = InventoryTarget.Folder(linksOnlyOutfit),
+            activeWornItemIds = activeWorn,
+        )
+        assertTrue(linksOnlyCaps.canDeletePermanentlyWithConfirm)
+
+        // Empty Trash and Empty Lost and Found are disabled when those folders contain loaded worn items.
+        val trashFolder = state.folders.getValue(trashId)
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(trashFolder),
+                activeWornItemIds = activeWorn,
+            ).canEmptyTrashWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(trashFolder),
+                activeWornItemIds = emptySet(),
+            ).canEmptyTrashWithConfirm,
+        )
+
+        assertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(lostAndFoundFolder),
+                activeWornItemIds = activeWorn,
+            ).canEmptyLostAndFoundWithConfirm,
+        )
+        assertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state = state,
+                target = InventoryTarget.Folder(lostAndFoundFolder),
+                activeWornItemIds = emptySet(),
+            ).canEmptyLostAndFoundWithConfirm,
+        )
+
+        // bulkCapabilitiesFor disables permanent delete when any selected target is worn or has a worn descendant.
+        val bulkWithWorn = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(unwornInTrash), InventoryTarget.Item(wornInTrash)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertFalse(bulkWithWorn.canDeletePermanently)
+
+        val bulkWithWornFolder = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(trashedSubfolder)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertFalse(bulkWithWornFolder.canDeletePermanently)
+
+        val bulkUnworn = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(unwornInTrash), InventoryTarget.Folder(linksOnlyOutfit)),
+            wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachments,
+        )
+        assertTrue(bulkUnworn.canDeletePermanently)
+    }
 }
