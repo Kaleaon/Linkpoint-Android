@@ -67,7 +67,25 @@ data class SceneDrawCandidate(
     val ownerAvatar: SimObject? = null,
     val attachRoot: SimObject? = null,
     val reflectionOnly: Boolean = false,
-)
+    val visibilityMask: Int = if (reflectionOnly) PASS_WATER_REFLECTION else PASS_MAIN,
+) {
+    companion object {
+        /** Visible in the main camera frustum (eligible for main, shadow, and reflection passes). */
+        const val PASS_MAIN: Int = 1 shl 0
+
+        /** Off-frustum candidate retained for the horizontal water planar reflection pass. */
+        const val PASS_WATER_REFLECTION: Int = 1 shl 1
+
+        /** Off-frustum candidate retained for the local reflection probe cubemap capture pass. */
+        const val PASS_LOCAL_PROBE: Int = 1 shl 2
+
+        /** Off-frustum candidate retained for the oblique planar mirror reflection pass. */
+        const val PASS_PLANAR_MIRROR: Int = 1 shl 3
+
+        /** Bitmask of all off-frustum secondary reflection passes. */
+        const val PASS_SECONDARY_MASK: Int = PASS_WATER_REFLECTION or PASS_LOCAL_PROBE or PASS_PLANAR_MIRROR
+    }
+}
 
 /**
  * Output of a single backend-agnostic visibility, frustum-culling, and streaming-priority pass.
@@ -97,6 +115,13 @@ object SharedSceneCuller {
     const val SIZE_CULL_HYSTERESIS_FACTOR = 1.15f
 
     const val DEFAULT_FOV_Y_DEGREES = 60f
+
+    /**
+     * Default per-frame cap on off-frustum secondary reflection candidates (water, planar mirror,
+     * and local probe) so reflection-only geometry stays bounded without displacing main-camera
+     * objects from `maxDrawnObjects`.
+     */
+    const val DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS: Int = 128
 
     private fun worldObjectRadius(o: SimObject): Float = (0.5f * o.scale.length()).coerceAtLeast(1f)
 
@@ -227,7 +252,7 @@ object SharedSceneCuller {
         val sizeCull = SizeCullParams.create(minScreenSizePx, viewportHeightPx, fovYDegrees)
         val candidates = ArrayList<SceneDrawCandidate>(all.size.coerceAtMost(2048))
         val culledAvatarIds = HashSet<Long>()
-        var reflectionOnlyAvatarIds: HashSet<Long>? = null
+        var reflectionOnlyAvatarMasks: HashMap<Long, Int>? = null
         var avatars = 0
         var attachments = 0
         var culled = 0
@@ -256,20 +281,30 @@ object SharedSceneCuller {
                     culler == null ||
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
-            val inReflectionOnly =
-                !inMainFrustum && (
-                    (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
-                        (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
-                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS))
-                    )
+            val visMask = if (inMainFrustum) {
+                SceneDrawCandidate.PASS_MAIN
+            } else {
+                var mask = 0
+                if (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_WATER_REFLECTION
+                }
+                if (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_LOCAL_PROBE
+                }
+                if (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_PLANAR_MIRROR
+                }
+                mask
+            }
+            val inReflectionOnly = !inMainFrustum && visMask != 0
             if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += o.localId
                 culled++
                 continue
             }
             if (inReflectionOnly) {
-                val reflSet = reflectionOnlyAvatarIds ?: HashSet<Long>(4).also { reflectionOnlyAvatarIds = it }
-                reflSet += o.localId
+                val reflMasks = reflectionOnlyAvatarMasks ?: HashMap<Long, Int>(4).also { reflectionOnlyAvatarMasks = it }
+                reflMasks[o.localId] = visMask
             }
             val isSelfAv = o.localId == selfLocalId
             if (!filter.shouldDrawObject(
@@ -300,6 +335,7 @@ object SharedSceneCuller {
                 distSq = d2,
                 priorityTier = tier,
                 reflectionOnly = inReflectionOnly,
+                visibilityMask = visMask,
             )
         }
 
@@ -389,7 +425,8 @@ object SharedSceneCuller {
                     isSelfAttachment = isSelfAtt,
                     distSq = d2,
                 )
-                val ownerReflOnly = reflectionOnlyAvatarIds?.contains(ownerAvatar.localId) == true
+                val ownerReflMask = reflectionOnlyAvatarMasks?.get(ownerAvatar.localId)
+                val ownerReflOnly = ownerReflMask != null
                 candidates += SceneDrawCandidate(
                     obj = o,
                     pos = avatarWt.first,
@@ -399,6 +436,7 @@ object SharedSceneCuller {
                     ownerAvatar = ownerAvatar,
                     attachRoot = attachRoot,
                     reflectionOnly = ownerReflOnly,
+                    visibilityMask = ownerReflMask ?: SceneDrawCandidate.PASS_MAIN,
                 )
                 continue
             }
@@ -427,12 +465,22 @@ object SharedSceneCuller {
                     culler == null ||
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(cullWt.first, radius)
-            val inReflectionOnly =
-                !inMainFrustum && (
-                    (reflectionCuller != null && reflectionCuller.intersectsSphere(cullWt.first, radius)) ||
-                        (localProbeVolume != null && localProbeVolume.intersectsSphere(cullWt.first, radius)) ||
-                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(cullWt.first, radius))
-                    )
+            val visMask = if (inMainFrustum) {
+                SceneDrawCandidate.PASS_MAIN
+            } else {
+                var mask = 0
+                if (reflectionCuller != null && reflectionCuller.intersectsSphere(cullWt.first, radius)) {
+                    mask = mask or SceneDrawCandidate.PASS_WATER_REFLECTION
+                }
+                if (localProbeVolume != null && localProbeVolume.intersectsSphere(cullWt.first, radius)) {
+                    mask = mask or SceneDrawCandidate.PASS_LOCAL_PROBE
+                }
+                if (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(cullWt.first, radius)) {
+                    mask = mask or SceneDrawCandidate.PASS_PLANAR_MIRROR
+                }
+                mask
+            }
+            val inReflectionOnly = !inMainFrustum && visMask != 0
             if (!inMainFrustum && !inReflectionOnly) {
                 culled++
                 continue
@@ -474,6 +522,7 @@ object SharedSceneCuller {
                 distSq = d2,
                 priorityTier = 2,
                 reflectionOnly = inReflectionOnly,
+                visibilityMask = visMask,
             )
         }
 
@@ -577,12 +626,22 @@ object SharedSceneCuller {
                     culler == null ||
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)
-            val inReflectionOnly =
-                !inMainFrustum && (
-                    (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
-                        (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) ||
-                        (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS))
-                    )
+            val visMask = if (inMainFrustum) {
+                SceneDrawCandidate.PASS_MAIN
+            } else {
+                var mask = 0
+                if (reflectionCuller != null && reflectionCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_WATER_REFLECTION
+                }
+                if (localProbeVolume != null && localProbeVolume.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_LOCAL_PROBE
+                }
+                if (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(wt.first, AVATAR_FRUSTUM_RADIUS)) {
+                    mask = mask or SceneDrawCandidate.PASS_PLANAR_MIRROR
+                }
+                mask
+            }
+            val inReflectionOnly = !inMainFrustum && visMask != 0
             if (!inMainFrustum && !inReflectionOnly) {
                 culledAvatarIds += av.localId
                 culled++
@@ -616,6 +675,7 @@ object SharedSceneCuller {
                     distSq = d2,
                     priorityTier = avTier,
                     reflectionOnly = inReflectionOnly,
+                    visibilityMask = visMask,
                 )
             }
 
@@ -699,6 +759,7 @@ object SharedSceneCuller {
                     ownerAvatar = av,
                     attachRoot = attachRoot,
                     reflectionOnly = inReflectionOnly,
+                    visibilityMask = visMask,
                 )
             }
         }
@@ -720,10 +781,11 @@ object SharedSceneCuller {
         fun appendWorldObjectCandidate(
             o: SimObject,
             reflectionOnly: Boolean,
-        ) {
-            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) return
-            if (o.localId in waterHiddenLocalIds) return
-            val wt = scene.worldTransform(o) ?: return
+            visibilityMask: Int,
+        ): Boolean {
+            if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfAvatarId)) return false
+            if (o.localId in waterHiddenLocalIds) return false
+            val wt = scene.worldTransform(o) ?: return false
             val isMeshObj = o.sculpt?.kind == SculptKind.MESH
             val animeshRoot = scene.animeshRoot(o)
             val useAnimeshRootBounds = animeshRoot != null && (animeshRoot.localId == o.localId || isMeshObj)
@@ -742,7 +804,7 @@ object SharedSceneCuller {
                 worldObjectRadius(o)
             }
             val reach = drawDistanceMeters + radius
-            if (d2 > reach * reach) return
+            if (d2 > reach * reach) return false
             val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
             val isPrimObj = !isMeshObj && !isSculptObj
             if (!filter.shouldDrawObject(
@@ -758,7 +820,7 @@ object SharedSceneCuller {
                     isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
                 )
             ) {
-                return
+                return false
             }
             if (sizeCull.enabled &&
                 (cullWorldAnimeshByScreenSize || (!o.isAnimesh && animeshRoot == null)) &&
@@ -773,7 +835,7 @@ object SharedSceneCuller {
                 )
             ) {
                 if (!reflectionOnly) culled++
-                return
+                return false
             }
             candidates += SceneDrawCandidate(
                 obj = o,
@@ -782,17 +844,36 @@ object SharedSceneCuller {
                 distSq = d2,
                 priorityTier = 2,
                 reflectionOnly = reflectionOnly,
+                visibilityMask = visibilityMask,
             )
+            return true
         }
         for (o in visibleWorld) {
             if (mainWorldIds != null) {
                 val _ = mainWorldIds.add(o.localId)
             }
-            appendWorldObjectCandidate(o, reflectionOnly = false)
+            val _ = appendWorldObjectCandidate(o, reflectionOnly = false, visibilityMask = SceneDrawCandidate.PASS_MAIN)
         }
         if (hasExtraReflectionQuery) {
-            val seenReflectionIds = mainWorldIds ?: HashSet<Long>()
+            val mainIds = mainWorldIds ?: emptySet()
+            val secondaryCandidateIndex = HashMap<Long, Int>(128)
             val visibleReflectionWorld = ArrayList<SimObject>(128)
+            fun recordSecondaryObjects(passFlag: Int) {
+                for (o in visibleReflectionWorld) {
+                    val id = o.localId
+                    if (id in mainIds) continue
+                    val existingIdx = secondaryCandidateIndex[id]
+                    if (existingIdx != null) {
+                        val existing = candidates[existingIdx]
+                        candidates[existingIdx] = existing.copy(visibilityMask = existing.visibilityMask or passFlag)
+                    } else {
+                        val insertIdx = candidates.size
+                        if (appendWorldObjectCandidate(o, reflectionOnly = true, visibilityMask = passFlag)) {
+                            secondaryCandidateIndex[id] = insertIdx
+                        }
+                    }
+                }
+            }
             if (reflectionCuller != null) {
                 scene.queryVisibleWorldObjects(
                     camX = camX,
@@ -803,11 +884,7 @@ object SharedSceneCuller {
                     outObjects = visibleReflectionWorld,
                     excludeCuller = culler,
                 )
-                for (o in visibleReflectionWorld) {
-                    if (seenReflectionIds.add(o.localId)) {
-                        appendWorldObjectCandidate(o, reflectionOnly = true)
-                    }
-                }
+                recordSecondaryObjects(SceneDrawCandidate.PASS_WATER_REFLECTION)
             }
             if (localProbeVolume != null) {
                 visibleReflectionWorld.clear()
@@ -820,11 +897,7 @@ object SharedSceneCuller {
                     outObjects = visibleReflectionWorld,
                     excludeCuller = culler,
                 )
-                for (o in visibleReflectionWorld) {
-                    if (seenReflectionIds.add(o.localId)) {
-                        appendWorldObjectCandidate(o, reflectionOnly = true)
-                    }
-                }
+                recordSecondaryObjects(SceneDrawCandidate.PASS_LOCAL_PROBE)
             }
             if (planarMirrorCuller != null) {
                 visibleReflectionWorld.clear()
@@ -837,11 +910,7 @@ object SharedSceneCuller {
                     outObjects = visibleReflectionWorld,
                     excludeCuller = culler,
                 )
-                for (o in visibleReflectionWorld) {
-                    if (seenReflectionIds.add(o.localId)) {
-                        appendWorldObjectCandidate(o, reflectionOnly = true)
-                    }
-                }
+                recordSecondaryObjects(SceneDrawCandidate.PASS_PLANAR_MIRROR)
             }
         }
 
@@ -872,6 +941,46 @@ object SharedSceneCuller {
         candidates: List<SceneDrawCandidate>,
         maxDrawnObjects: Int,
         minWorldGeometryShare: Float = 0f,
+        maxSecondaryReflectionObjects: Int = DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS,
+    ): List<SceneDrawCandidate> {
+        if (maxDrawnObjects <= 0 || candidates.isEmpty()) return emptyList()
+        var hasSecondary = false
+        for (i in candidates.indices) {
+            if (candidates[i].reflectionOnly) {
+                hasSecondary = true
+                break
+            }
+        }
+        if (!hasSecondary) {
+            return selectPrimaryDrawBudgetCandidates(candidates, maxDrawnObjects, minWorldGeometryShare)
+        }
+
+        val primaryCandidates = ArrayList<SceneDrawCandidate>(candidates.size)
+        val secondaryCandidates = ArrayList<SceneDrawCandidate>()
+        for (i in candidates.indices) {
+            val c = candidates[i]
+            if (c.reflectionOnly) {
+                secondaryCandidates += c
+            } else {
+                primaryCandidates += c
+            }
+        }
+        val selectedPrimary = selectPrimaryDrawBudgetCandidates(primaryCandidates, maxDrawnObjects, minWorldGeometryShare)
+        val secondaryLimit = minOf(secondaryCandidates.size, maxSecondaryReflectionObjects.coerceAtLeast(0))
+        if (secondaryLimit <= 0) return selectedPrimary
+
+        val combined = ArrayList<SceneDrawCandidate>(selectedPrimary.size + secondaryLimit)
+        combined.addAll(selectedPrimary)
+        for (i in 0 until secondaryLimit) {
+            combined += secondaryCandidates[i]
+        }
+        return combined
+    }
+
+    private fun selectPrimaryDrawBudgetCandidates(
+        candidates: List<SceneDrawCandidate>,
+        maxDrawnObjects: Int,
+        minWorldGeometryShare: Float,
     ): List<SceneDrawCandidate> {
         if (maxDrawnObjects <= 0 || candidates.isEmpty()) return emptyList()
         if (candidates.size <= maxDrawnObjects) return candidates
