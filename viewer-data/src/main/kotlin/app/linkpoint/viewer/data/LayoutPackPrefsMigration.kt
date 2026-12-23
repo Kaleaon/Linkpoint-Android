@@ -41,6 +41,20 @@ internal object LayoutPackPrefsMigration {
         }
     }
 
+    fun putFreshInstallMarkersIfNeeded(
+        editor: SharedPreferences.Editor,
+        sp: SharedPreferences,
+        startedWithEmptyPrefs: Boolean,
+    ) {
+        if (!startedWithEmptyPrefs || hasLegacyPrefs(sp)) return
+        if (!sp.contains(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3)) {
+            editor.putBoolean(KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3, true)
+        }
+        if (!sp.contains(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3)) {
+            editor.putBoolean(KEY_DEFAULT_PALETTE_MIGRATED_TO_M3, true)
+        }
+    }
+
     fun readLayoutKey(
         sp: SharedPreferences,
         startedWithEmptyPrefs: Boolean,

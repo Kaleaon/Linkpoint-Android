@@ -75,8 +75,8 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                 val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     if (info.ownerId != app.linkpoint.core.net.Messages.NULL_UUID) {
                         ThemedButton(

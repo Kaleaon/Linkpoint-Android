@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -121,6 +119,7 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -981,8 +980,7 @@ private fun MacAquaTrafficLightButton(
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
     val rimColor = ColorContrast.ensureMinContrast(
         fg = cs.outline,
         bg = chrome.titleBarBackground,
@@ -1013,7 +1011,7 @@ private fun MacAquaTrafficLightButton(
                 }
             }
             .linkpointFocusable(
-                shape = CircleShape,
+                shape = look.statusDotShape,
                 interactionSource = interactionSource,
             )
             .audioClickable(
@@ -1028,13 +1026,13 @@ private fun MacAquaTrafficLightButton(
         Box(
             modifier = Modifier
                 .size(12.dp)
-                .clip(CircleShape)
+                .clip(look.statusDotShape)
                 .macAquaGel(
                     base = dotColor,
                     highlight = lp.specularHighlight,
                     cornerRadius = 6.dp,
                 )
-                .border(width = 0.5.dp, color = rimColor, shape = CircleShape)
+                .themedBorder(color = rimColor, width = 0.5.dp, shape = look.statusDotShape)
                 .then(
                     if (chromeTestTag != null) {
                         Modifier.testTag(chromeTestTag)

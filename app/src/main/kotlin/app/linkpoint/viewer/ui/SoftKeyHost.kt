@@ -21,7 +21,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -35,7 +34,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -326,6 +324,7 @@ internal fun SoftKeyBar(
     val rightLabel = activeEntry?.right?.label.orEmpty()
 
     val densityTokens = LocalLinkpointLook.current.densityTokens
+
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -335,8 +334,6 @@ internal fun SoftKeyBar(
                     .filter { it.isNotBlank() }
                     .joinToString(" | ")
             },
-        role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
         containerColor = containerColor,
         contentColor = foregroundColor,
         useDefaultBorder = false,

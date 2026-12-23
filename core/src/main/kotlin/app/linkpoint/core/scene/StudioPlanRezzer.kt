@@ -934,6 +934,17 @@ sealed interface StudioPlanRezInterruptionReason {
 
 /** Typed reasons why streaming a `.pfs` project failed while connected. */
 sealed interface StudioPlanRezFailureReason {
+    /**
+     * Bundled-asset upload was requested but referenced texture/material payloads could not be
+     * resolved. Rez fails closed before any upload fee or prim, rather than silently dropping
+     * the missing assets and rezzing sanitized faces. Turning upload off remains the explicit
+     * opt-out that rezzes with sanitized (NIL/original) faces.
+     */
+    data class MissingBundledAssetPayload(
+        val missingTextureIds: List<UUID>,
+        val missingMaterialIds: List<UUID>,
+    ) : StudioPlanRezFailureReason
+
     data class RezBlockedBySession(val primName: String) : StudioPlanRezFailureReason
     data class ObjectUpdateTimedOut(val primName: String) : StudioPlanRezFailureReason
     data object UnexpectedError : StudioPlanRezFailureReason
@@ -1456,20 +1467,38 @@ class StudioPlanRezCoordinator(
             )
         }
 
-        val textureUploadQueue = if (uploadBundledAssets) {
+        val texturePayloadsById = if (uploadBundledAssets) {
             project.referencedUploadableTextureIds()
                 .filterNot { it in initialPromotedTextures }
-                .mapNotNull { id -> resolveTexturePayload(id, project) }
+                .associateWith { id -> resolveTexturePayload(id, project) }
+        } else {
+            emptyMap()
+        }
+        val missingTextureIds = texturePayloadsById.filterValues { it == null }.keys.toList()
+        val textureUploadQueue = texturePayloadsById.values.filterNotNull()
+
+        val referencedMaterialIds = if (uploadBundledAssets) {
+            project.referencedUploadableMaterialIds()
+                .filterNot { it in initialPromotedMaterials }
         } else {
             emptyList()
         }
+        val missingMaterialIds = referencedMaterialIds.filterNot {
+            it in project.pbrMaterials || project.assets[it]?.bytes?.isNotEmpty() == true
+        }
+        val materialUploadQueue = referencedMaterialIds - missingMaterialIds.toSet()
 
-        val materialUploadQueue = if (uploadBundledAssets) {
-            project.referencedUploadableMaterialIds()
-                .filterNot { it in initialPromotedMaterials }
-                .filter { it in project.pbrMaterials || project.assets[it]?.bytes?.isNotEmpty() == true }
-        } else {
-            emptyList()
+        // Fail closed before Phase 1: a missing payload must not become a silently
+        // sanitized face/material on a completed rez, and no upload fee is spent first.
+        if (missingTextureIds.isNotEmpty() || missingMaterialIds.isNotEmpty()) {
+            return StudioPlanRezOutcome.Failed(
+                rezzedCount = 0,
+                localIds = emptyList(),
+                failureReason = StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                    missingTextureIds = missingTextureIds,
+                    missingMaterialIds = missingMaterialIds,
+                ),
+            )
         }
 
         val primActionsCount = initialPlan.items.count { item ->
@@ -1622,7 +1651,7 @@ class StudioPlanRezCoordinator(
                         emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, matName)
                     }
                     val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTexturesSnapshot)
-                        ?: return@mapBoundedParallel
+                        ?: error("Bundled material payload missing at upload time: $matId")
                     val uploaded = session.uploadMaterialAsset(
                         name = matName,
                         gltfMaterialBytes = gltfBytes,

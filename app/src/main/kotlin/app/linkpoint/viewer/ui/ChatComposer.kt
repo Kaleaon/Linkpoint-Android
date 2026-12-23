@@ -27,6 +27,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -44,6 +45,8 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -188,14 +191,30 @@ internal fun Composer(
         }
     }
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val isCommandPromptChrome = look.isCommandPromptChrome
     val readingMeasure = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)
+    val composerContainerColor = if (isCommandPromptChrome) cs.background else cs.surfaceContainerLow
+    val pipBoyTokens = if (isCommandPromptChrome) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    } else {
+        null
+    }
     val composerBarModifier = if (isPipBoy) {
         Modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()
-            .pipBoyCornerBrackets(color = cs.primary)
+            .pipBoyCornerBrackets(
+                color = resolvePipBoyTacticalAccentColor(
+                    accentColor = cs.primary,
+                    surfaceBackground = composerContainerColor,
+                ),
+            )
             .testTag("chat_composer_bar")
     } else {
         Modifier
@@ -206,8 +225,8 @@ internal fun Composer(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        containerColor = if (isCommandPromptChrome) cs.background else cs.surfaceContainerLow,
-        border = if (isCommandPromptChrome) look.borderStroke(color = cs.primary.copy(alpha = 0.65f)) else null,
+        containerColor = composerContainerColor,
+        border = if (pipBoyTokens != null) look.borderStroke(color = pipBoyTokens.composerBorder) else null,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {

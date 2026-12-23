@@ -685,11 +685,9 @@ internal fun BulkUploadQueueSection(
         }
 
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
-            useDefaultBorder = false,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -1053,11 +1051,9 @@ internal fun BulkUploadSharedSettingsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
-        useDefaultBorder = false,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),
