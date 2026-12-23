@@ -2774,9 +2774,14 @@ fun ThemedSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = false,
+    colorOverride: Color? = null,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val titleColor = colorOverride ?: when (pack.navChrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
+        else -> cs.primary
+    }
     val text = when {
         pack.navChrome == NavChrome.TOP_PIVOT -> title.lowercase()
         pack.uppercaseHeaders -> title.uppercase()
@@ -2813,7 +2818,7 @@ fun ThemedSectionTitle(
                 NavChrome.LCARS_SPLIT_FRAME -> {
                     val lcars = LocalLinkpointLook.current.lcars
                     LcarsPillCap(
-                        color = cs.secondary,
+                        color = titleColor,
                         width = lcars.sectionCapWidth,
                         height = lcars.sectionCapHeight,
                         shape = lcars.pillShape,
@@ -2824,20 +2829,20 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 8.dp, height = 8.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.STARGATE_COMMAND -> Box(
                     Modifier
                         .size(width = 14.dp, height = 6.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.LEFT_RAIL -> Text(
                     text = "◆",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -2846,7 +2851,7 @@ fun ThemedSectionTitle(
                     style = MaterialTheme.typography.labelLarge.copy(
                         letterSpacing = pack.headerLetterSpacing.sp,
                     ),
-                    color = cs.primary,
+                    color = titleColor,
                     modifier = Modifier.clearAndSetSemantics {},
                 )
 
@@ -2854,14 +2859,14 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(cs.primary),
+                        .background(titleColor),
                 )
 
                 NavChrome.M3_EXPRESSIVE -> Box(
                     Modifier
                         .size(width = 4.dp, height = 16.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_m3_expressive_pill"),
                 )
 
@@ -2869,7 +2874,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 12.dp, height = 8.dp)
                         .clip(ChamferedCornerShape(2.dp))
-                        .background(cs.primary)
+                        .background(titleColor)
                         .clearAndSetSemantics {},
                 )
 
@@ -2877,7 +2882,7 @@ fun ThemedSectionTitle(
                     Modifier
                         .size(width = 3.dp, height = 20.dp)
                         .clip(RectangleShape)
-                        .background(cs.primary)
+                        .background(titleColor)
                         .testTag("section_title_metro_bar")
                         .clearAndSetSemantics {},
                 )
@@ -2887,10 +2892,7 @@ fun ThemedSectionTitle(
             Text(
                 text = text,
                 style = textStyle,
-                color = when (pack.navChrome) {
-                    NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
-                    else -> cs.primary
-                },
+                color = titleColor,
             )
         }
         if (dividerStyle != null) {
@@ -2898,7 +2900,7 @@ fun ThemedSectionTitle(
             if (pack.navChrome == NavChrome.LEFT_RAIL) {
                 ArtDecoRuleHeaderDivider(
                     metallic = LocalLinkpoint.current.metallic,
-                    fallbackAccent = cs.primary,
+                    fallbackAccent = titleColor,
                     showSteppedTicks = true,
                 )
             } else {
