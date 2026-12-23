@@ -19,15 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Outbox
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -279,7 +272,7 @@ internal fun OfflineOutboxTab(
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = stringResource(R.string.offline_hub_chat_dismiss_status_cd),
                                 tint = cs.error,
                             )
@@ -499,13 +492,13 @@ internal fun OfflineOutboxItemCard(
         )
 
         is OfflineOutboxPayload.OfflineNotecardDraft -> Triple(
-            Icons.Filled.Description,
+            LinkpointIcons.Inventory.Notecard,
             stringResource(R.string.offline_outbox_item_notecard_title, payload.title),
             payload.bodyText.ifBlank { payload.description },
         )
 
         is OfflineOutboxPayload.DeferredOutfitEquip -> Triple(
-            Icons.Filled.Checkroom,
+            LinkpointIcons.Avatar.Outfit,
             payload.outfitTitle,
             stringResource(
                 if (payload.replace) {
@@ -652,7 +645,7 @@ internal fun OfflineOutboxItemCard(
                         .testTag("offline_outbox_edit_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -669,7 +662,7 @@ internal fun OfflineOutboxItemCard(
                             .testTag("offline_outbox_retry_${item.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -686,7 +679,7 @@ internal fun OfflineOutboxItemCard(
                         .testTag("offline_outbox_discard_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Delete,
+                        imageVector = LinkpointIcons.Action.Trash,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1246,7 +1239,7 @@ internal fun OfflineOutboxReadyBanner(
                     .testTag("offline_outbox_banner_dismiss_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.offline_outbox_banner_dismiss_cd),
                 )
             }
@@ -1375,7 +1368,7 @@ internal fun OfflineOutboxReviewSheet(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            imageVector = LinkpointIcons.Comms.Send,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )

@@ -232,6 +232,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "controls_section_filter") {
                 ThemedFlowActionRow(

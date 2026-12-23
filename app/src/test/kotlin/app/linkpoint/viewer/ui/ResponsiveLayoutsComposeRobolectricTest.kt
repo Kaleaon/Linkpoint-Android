@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
@@ -50,6 +51,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -127,10 +129,11 @@ import java.util.UUID
 
 /**
  * Robolectric Compose layout tests verifying:
- * 1. Under the Press layout pack (`measure = 520.dp`), primary content columns on
- *    `SettingsScreen`, `MoreScreen`, `InventoryScreen`, `GroupsScreen`, `OutfitsAppearanceScreen`,
- *    `BlockedListScreen`, and `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp`
- *    viewport.
+ * 1. Under the Press layout pack (`measure = 520.dp`), single-column primary content columns on
+ *    `SettingsScreen`, `InventoryScreen`, `GroupsScreen`, `BlockedListScreen`, and
+ *    `TransactionsScreen` are constrained to `<= 520.dp` on a `1024.dp` viewport, while
+ *    multi-column splits and adaptive grids (`LoginScreen`, `AssetUploadScreen`,
+ *    `OutfitsAppearanceScreen`, and `MoreScreen`) opt out of the single-column reading measure.
  * 2. `NotecardReaderSheet` and `AppearancePicker` adapt across `412.dp`, `720.dp`, and `1024.dp`
  *    breakpoints.
  * 3. `NonWorldSplitHost` renders a 56/44 split on `>= 600.dp` flat viewports and foldable `BOOK`
@@ -168,6 +171,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
         )
     }
 
+    private fun assertNodeWidthInRange(tag: String, minWidthDp: Float, maxWidthDp: Float) {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val measuredWidth = bounds.width.value
+        assertTrue(
+            "Expected node '$tag' width ($measuredWidth dp) to be in [$minWidthDp, $maxWidthDp] dp",
+            measuredWidth >= minWidthDp - 1f && measuredWidth <= maxWidthDp + 1f,
+        )
+    }
+
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressMeasureConstrainsSettingsScreenTo520dpOn1024dpViewport() {
@@ -182,8 +194,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsMoreScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsMoreScreenToExpandTo1120dpAndFourColumnsOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -191,7 +203,38 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("more_menu_list", 520f)
+        assertNodeWidthInRange("more_menu_list", 1118f, 1120f)
+
+        val rowTags = listOf(
+            "more_item_outfits",
+            "more_item_teleport",
+            "more_item_area_search",
+            "more_item_parcel",
+        )
+        val firstRowBounds = rowTags.map { tag ->
+            composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        }
+        val firstRowTop = firstRowBounds.first().top.value
+        firstRowBounds.forEachIndexed { index, bounds ->
+            assertTrue(
+                "Expected 4-column tile ${rowTags[index]} (top=${bounds.top.value}dp) on first row ($firstRowTop dp)",
+                kotlin.math.abs(bounds.top.value - firstRowTop) <= 2f,
+            )
+            if (index > 0) {
+                assertTrue(
+                    "Expected ${rowTags[index]} to sit right of ${rowTags[index - 1]}",
+                    bounds.left.value >= firstRowBounds[index - 1].right.value - 1f,
+                )
+            }
+        }
+        val fifthTileTop = composeRule.onNodeWithTag("more_item_my_land", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .top
+            .value
+        assertTrue(
+            "Expected 5th tile (top=$fifthTileTop dp) to wrap to second row below $firstRowTop dp",
+            fifthTileTop > firstRowTop + 8f,
+        )
     }
 
     @Test
@@ -222,7 +265,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsOutfitsScreenTo520dpOn1024dpViewport() {
+    fun pressMeasureAllowsOutfitsScreenAndAdaptiveGridToExpandTo840dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -230,7 +273,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthAtMost("outfits_screen_content", 520f)
+        assertNodeWidthInRange("outfits_screen_content", 838f, 840f)
+        assertNodeWidthInRange("outfits_content_grid", 838f, 840f)
     }
 
     @Test
@@ -2061,8 +2105,21 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsAssetUploadScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideAssetUploadScreenToExpandTo1160dpOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                AssetUploadScreen(host = app.host)
+            }
+        }
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("asset_upload_screen", 1158f, 1160f)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun pressMeasureConstrainsSingleColumnAssetUploadScreenTo520dp() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
@@ -2550,8 +2607,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureConstrainsLoginScreenTo520dpOn1024dpViewport() {
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun pressMeasureAllowsWideLoginScreenToExpandTo1100dpOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
@@ -2562,8 +2619,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertNodeWidthAtMost("login_top_bar", 520f)
-        assertNodeWidthAtMost("login_wide_content", 520f)
+        assertNodeWidthInRange("login_top_bar", 1098f, 1100f)
+        assertNodeWidthInRange("login_wide_content", 1098f, 1100f)
     }
 
     @Test
@@ -2613,6 +2670,121 @@ class ResponsiveLayoutsComposeRobolectricTest {
         assertTrue(
             "Expected RoundedCornerShape(topStart=${m3Layout.cornerLarge}, topEnd=${m3Layout.cornerLarge}) on NavDestination.CHAT, got $chatShapes",
             chatShapes.any { it == expectedRounded },
+        )
+    }
+
+    @Test
+    fun m3ExpressiveShellTopBarTonalShiftsOnScrollAndResetsOnTabSwitch() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val m3Layout = LayoutPacks.byKey("m3_expressive")
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var unscrolledColor = Color.Unspecified
+        var expectedScrolledColor = Color.Unspecified
+        var fallbackScrolledColor = Color.Unspecified
+        var expectedFallbackColor = Color.Unspecified
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = if (selectedDestination == NavDestination.CHAT) "Chat" else "World",
+                subtitle = "Connected",
+                balance = "L$ 0",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = { selectedDestination = it },
+                layout = m3Layout,
+            )
+            LinkpointTheme(palette = Palettes.byKey("bauhaus"), layout = m3Layout) {
+                val cs = MaterialTheme.colorScheme
+                unscrolledColor = cs.surfaceContainerLow
+                expectedScrolledColor = resolveM3ExpressiveScrolledTopBarColor(cs)
+                fallbackScrolledColor = resolveM3ExpressiveScrolledTopBarColor(
+                    cs.copy(surfaceContainer = cs.surfaceContainerLow),
+                )
+                expectedFallbackColor = cs.surfaceContainerHigh
+                M3ExpressiveShell(state = state) {
+                    if (selectedDestination == NavDestination.CHAT) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("m3_scroll_list"),
+                        ) {
+                            items(40) { index ->
+                                Text(
+                                    text = "Message row $index",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        Text("World Surface", modifier = Modifier.testTag("m3_world_surface"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected distinct scrolled top bar color (unscrolled=$unscrolledColor, scrolled=$expectedScrolledColor)",
+            expectedScrolledColor != unscrolledColor,
+        )
+        assertEquals(
+            "Expected fallback to surfaceContainerHigh when surfaceContainer == surfaceContainerLow",
+            expectedFallbackColor,
+            fallbackScrolledColor,
+        )
+
+        val initialTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected unscrolled top bar to use surfaceContainerLow ($unscrolledColor), got $initialTopBarColors",
+            initialTopBarColors.contains(unscrolledColor),
+        )
+
+        val _ = composeRule.onNodeWithTag("m3_scroll_list").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+
+        val scrolledTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected scrolled top bar to shift to $expectedScrolledColor, got $scrolledTopBarColors",
+            scrolledTopBarColors.contains(expectedScrolledColor),
+        )
+
+        composeRule.runOnUiThread { selectedDestination = NavDestination.WORLD }
+        composeRule.waitForIdle()
+
+        val resetTopBarColors = extractModifierBackgroundColors(
+            composeRule.onNodeWithTag("shell_m3_expressive_top_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier },
+        )
+        assertTrue(
+            "Expected tab switch to reset top bar color to $unscrolledColor, got $resetTopBarColors",
+            resetTopBarColors.contains(unscrolledColor),
         )
     }
 
@@ -4081,6 +4253,22 @@ class ResponsiveLayoutsComposeRobolectricTest {
             ?.let { field ->
                 field.isAccessible = true
                 field.get(modifier) as? Shape
+            }
+    }
+
+    private fun extractModifierBackgroundColors(modifiers: List<Modifier>): List<Color> = modifiers.mapNotNull { modifier ->
+        if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+        generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .flatMap { it.declaredFields.asSequence() }
+            .firstOrNull { field -> field.name == "color" }
+            ?.let { field ->
+                field.isAccessible = true
+                when (val raw = field.get(modifier)) {
+                    is Color -> raw
+                    is Long -> Color(raw.toULong())
+                    is ULong -> Color(raw)
+                    else -> null
+                }
             }
     }
 }

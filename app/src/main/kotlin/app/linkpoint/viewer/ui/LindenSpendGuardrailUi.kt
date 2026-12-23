@@ -17,15 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +52,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.data.SpendGuardrailMode
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -121,7 +117,7 @@ internal fun SpendGuardrailBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Warning,
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
                     tint = borderColor,
                     modifier = Modifier.size(18.dp),
@@ -195,7 +191,7 @@ internal fun SpendGuardrailBanner(
                             .testTag(adjustGuardrailsTestTag),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Shield,
+                            imageVector = LinkpointIcons.System.PermissionsShield,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -337,7 +333,7 @@ internal fun SpendGuardrailsConfigDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Shield, contentDescription = null, tint = cs.primary) },
+        icon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = cs.primary) },
         title = { Text(stringResource(R.string.transactions_guardrails_title)) },
         text = {
             // No inner verticalScroll: ThemedAlertDialog's body already
@@ -469,7 +465,7 @@ internal fun TransactionLedgerCard(
         isFailed -> Icons.Filled.ErrorOutline
         notice.direction == PaymentDirection.INCOMING -> Icons.AutoMirrored.Filled.CallReceived
         notice.direction == PaymentDirection.OUTGOING -> Icons.AutoMirrored.Filled.CallMade
-        else -> Icons.Filled.Info
+        else -> LinkpointIcons.Status.Info
     }
     val badgeTagSuffix = when {
         isFailed -> "failed"
@@ -645,7 +641,7 @@ internal fun TransactionLedgerCard(
                         .testTag("transactions_view_receipt_button_${notice.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                        imageVector = LinkpointIcons.World.TransactionReceipt,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -666,7 +662,7 @@ internal fun TransactionLedgerCard(
                             .testTag("transactions_profile_button_${notice.id}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Person,
+                            imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -924,7 +920,7 @@ internal fun TransactionsInsightsSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("transactions_guardrails_button"),
                         ) {
-                            Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.transactions_guardrails_button))
                         }

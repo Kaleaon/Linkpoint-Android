@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -851,13 +852,19 @@ fun AreaSearchPanel(
                 !filterDraft.onlyPhysical &&
                 !filterDraft.onlyPhantom &&
                 !filterDraft.onlyTemporary
+            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f, fill = onClose == null)
                     .onFocusChanged { focusState -> listHasFocus = focusState.hasFocus }
                     .testTag("area_search_results_list"),
+                contentPadding = if (hasShellOverlayBottom && selectedItems.isEmpty()) {
+                    PaddingValues(bottom = 12.dp).withShellOverlayBottom()
+                } else {
+                    PaddingValues()
+                },
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 item(key = "area_search_query") {
@@ -2302,6 +2309,7 @@ private fun AreaSearchBulkActionBar(
     ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
+            .shellOverlayBottomPadding()
             .testTag("area_search_bulk_action_bar"),
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
