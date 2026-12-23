@@ -131,7 +131,7 @@ internal fun DesktopMenuBar(
                 .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
@@ -196,7 +196,7 @@ internal fun DesktopMenuButtonsRow(
             }
             .testTag("desktop_menu_buttons_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
     ) {
         menus.forEachIndexed { index, menuId ->
             val isOpen = navState.openMenu == menuId
@@ -211,7 +211,7 @@ internal fun DesktopMenuButtonsRow(
                 val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
                 val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 DesktopMenuBarTrigger(
-                    label = menuId.label,
+                    label = stringResource(menuId.labelRes),
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
                     minHeight = 28.dp,
@@ -340,7 +340,7 @@ internal fun DesktopMenuTelemetryStrip(
         modifier = Modifier
             .testTag("desktop_menu_status_strip"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         DesktopStatusActionButton(
             onClick = state.onOpenBalance,
@@ -462,7 +462,7 @@ internal fun DesktopTaskbar(
                 .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // 1. Inline Nearby Chat form (260dp to 340dp wide, 26dp min input height, SAY submit)
             DesktopInlineChatInput(
@@ -506,7 +506,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_floater_pills"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 openFloaters.forEach { floater ->
                     val stateKey = when {
@@ -577,7 +577,7 @@ internal fun DesktopTaskbar(
                     .horizontalScroll(rememberScrollState())
                     .testTag("desktop_taskbar_dock_buttons"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 desktop.dockButtons.forEach { btn ->
                     DesktopTaskbarToggleButton(

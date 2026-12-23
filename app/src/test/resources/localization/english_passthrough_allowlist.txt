@@ -418,6 +418,8 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 [values-fr]
+string:offline_build_edit_kind_position
+string:offline_build_edit_kind_rotation
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
@@ -637,6 +639,8 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 [values-de]
+string:offline_build_edit_kind_position
+string:offline_build_edit_kind_rotation
 plurals:settings_settings_theme_style_preset_count_badge[one]
 plurals:settings_settings_theme_style_preset_count_badge[other]
 plurals:social_radar_meters[one]

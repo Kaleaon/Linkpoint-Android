@@ -460,8 +460,8 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(Role.Button, semantics.getOrNull(SemanticsProperties.Role))
             assertEquals("Collapsed", semantics.getOrNull(SemanticsProperties.StateDescription))
             val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue("${menu.label} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
-            assertTrue("${menu.label} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+            assertTrue("${menu.testTagKey} header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
+            assertTrue("${menu.testTagKey} header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
         }
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
