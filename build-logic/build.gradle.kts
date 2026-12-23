@@ -22,6 +22,11 @@ kotlin {
     }
 }
 
+dependencies {
+    compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
+    compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+}
+
 gradlePlugin {
     plugins {
         register("linkpointBuildLogic") {
@@ -35,6 +40,14 @@ gradlePlugin {
         register("linkpointKotlinCompileLimiter") {
             id = "linkpoint.kotlin-compile-limiter"
             implementationClass = "app.linkpoint.buildlogic.KotlinCompileLimiterPlugin"
+        }
+        register("linkpointAndroidLibrary") {
+            id = "linkpoint.android-library"
+            implementationClass = "app.linkpoint.buildlogic.AndroidLibraryConventionPlugin"
+        }
+        register("linkpointVerificationDependencies") {
+            id = "linkpoint.verification-dependencies"
+            implementationClass = "app.linkpoint.buildlogic.VerificationDependenciesPlugin"
         }
     }
 }

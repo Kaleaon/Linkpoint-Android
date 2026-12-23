@@ -1322,7 +1322,7 @@
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
     <plurals name="world_build_align_all_locked">
         <item quantity="one">Пропущен %1$d заблокированный набор</item>
-        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="few">Пропущено %1$d заблокированных набора</item>
         <item quantity="many">Пропущено %1$d заблокированных наборов</item>
         <item quantity="other">Пропущено %1$d заблокированных наборов</item>
     </plurals>
@@ -1349,43 +1349,43 @@
     <string name="world_build_align_mode_stack">Встык</string>
     <plurals name="world_build_align_redo_applied">
         <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
-        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="few">Выравнивание повторено (%1$d набора обновлено)</item>
         <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
         <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
     </plurals>
     <plurals name="world_build_align_result_distribute">
         <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_distribute_skipped">
         <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_flush">
         <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_flush_skipped">
         <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_stack">
         <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_stack_skipped">
         <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
@@ -1393,7 +1393,7 @@
     <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
     <plurals name="world_build_align_undo_applied">
         <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
-        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="few">Выравнивание отменено (%1$d набора восстановлено)</item>
         <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
         <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
     </plurals>
@@ -2799,6 +2799,7 @@
     <string name="world_live_face_camera_denied">Для мимики с камеры требуется разрешение на камеру. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_camera_error">Камера живого лица приостановлена из-за ошибки камеры. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_low_memory">Камера живого лица приостановлена из-за нехватки памяти устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_preproc_button">Препроцессор</string>
@@ -3700,7 +3701,7 @@
     <string name="world_poser_capture_frame_action">Захватить кадр</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="one">Обнаружена %1$d ключевая точка · %2$s</item>
-        <item quantity="few">Обнаружено %1$d ключевых точек · %2$s</item>
+        <item quantity="few">Обнаружены %1$d ключевые точки · %2$s</item>
         <item quantity="many">Обнаружено %1$d ключевых точек · %2$s</item>
         <item quantity="other">Обнаружено %1$d ключевых точек · %2$s</item>
     </plurals>
@@ -3708,6 +3709,7 @@
     <string name="world_poser_capture_mode_face">Лицо</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
+    <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
     <string name="world_poser_capture_processing">Определение 3D-точек позы…</string>

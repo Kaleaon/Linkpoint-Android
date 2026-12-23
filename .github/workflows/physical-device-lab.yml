@@ -1,0 +1,620 @@
+name: Physical Device Lab (Vulkan & OpenGL ES)
+
+on:
+  schedule:
+    # Nightly at 07:00 UTC on main to run physical ARM64 Vulkan & OpenGL ES benchmarks and soak tests.
+    # On Sundays (day 7 UTC), also refreshes the trace-captured ART baseline profile on physical hardware.
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Suite to run on physical ARM64 hardware'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - instrumentation
+          - macrobenchmark
+          - baseline-profile
+      backend:
+        description: 'Optional macrobenchmark backend filter (all, filament_vulkan, filament, opengl_es)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - filament_vulkan
+          - filament
+          - opengl_es
+      workload:
+        description: 'Optional macrobenchmark workload filter'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - local
+          - sparse-baseline
+          - dense-pbr
+          - crowded-avatars
+          - teleport-churn
+      device_model:
+        description: 'Firebase Test Lab physical ARM64 device model (e.g. panther = Pixel 7)'
+        required: false
+        default: 'panther'
+        type: string
+      device_os_version:
+        description: 'Android API level for the physical device'
+        required: false
+        default: '34'
+        type: string
+      device_timeout:
+        description: 'Explicit per-invocation Firebase Test Lab device-minute timeout (cost control)'
+        required: false
+        default: '20m'
+        type: string
+
+# Read-only repository permissions: cloud lab runs authenticate via OIDC workload identity
+# federation (job-level id-token: write only on cloud execution jobs) and never auto-commit to main.
+permissions:
+  contents: read
+
+concurrency:
+  group: physical-device-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  physical-instrumentation:
+    name: Physical ARM64 Instrumentation (PSS Soak & Thermal)
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'instrumentation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (physical-instrumentation)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Set up and restore ccache (physical-instrumentation)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+
+      - name: Build ARM64 debug and instrumentation APKs
+        timeout-minutes: 30
+        run: >-
+          ./gradlew
+          :app:assembleDebug
+          :app:assembleDebugAndroidTest
+          -Plinkpoint.debugAbis=arm64-v8a
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
+        id: gcp-auth
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            exit 1
+          fi
+          OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
+          CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
+          AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "${OIDC_TOKEN_FILE}"
+          chmod 600 "${OIDC_TOKEN_FILE}"
+          gcloud iam workload-identity-pools create-cred-config \
+            "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
+            --service-account="${GCP_SERVICE_ACCOUNT}" \
+            --credential-source-file="${OIDC_TOKEN_FILE}" \
+            --credential-source-type=text \
+            --output-file="${CRED_FILE}"
+          gcloud auth login --cred-file="${CRED_FILE}" --quiet
+          gcloud config set project "${GCP_PROJECT_ID}" --quiet
+
+      - name: Run PSS Soak and Thermal Stability on Firebase Test Lab (Physical ARM64)
+        id: ftl-instrumentation
+        timeout-minutes: 30
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          APP_APK="$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' ! -name '*androidTest*' | sort | head -n 1)"
+          TEST_APK="$(find app/build/outputs/apk/androidTest/debug -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          if [ -z "${APP_APK}" ] || [ -z "${TEST_APK}" ]; then
+            echo "::error::Expected ARM64 debug APK and androidTest APK before Firebase Test Lab submission."
+            exit 1
+          fi
+          RESULTS_DIR="physical-lab/instrumentation/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app "${APP_APK}" \
+            --test "${TEST_APK}" \
+            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
+            --timeout "${DEVICE_TIMEOUT}" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true" \
+            --test-targets "class app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest,class app.linkpoint.viewer.ThermalStabilityInstrumentationTest" \
+            --directories-to-pull "/sdcard/Android/data/app.linkpoint.viewer/files" \
+            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
+            --results-dir "${RESULTS_DIR}"
+
+      - name: Download Firebase Test Lab instrumentation artifacts
+        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          RESULTS_DIR: ${{ steps.ftl-instrumentation.outputs.results_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab/instrumentation
+          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/instrumentation/
+
+      - name: Publish instrumentation JUnit, PSS soak, and thermal stability reports
+        if: ${{ !cancelled() && steps.ftl-instrumentation.outputs.results_dir != '' }}
+        env:
+          STEP_OUTCOME: ${{ steps.ftl-instrumentation.outcome }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/report_junit.py \
+            --title "Physical Device Lab — Instrumentation (PSS Soak & Thermal)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --step-outcome "${STEP_OUTCOME}"
+          python3 tools/ci/report_pss_soak.py \
+            --title "Physical Device Lab — Multi-Teleport PSS Soak (ARM64 Hardware)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --step-outcome "${STEP_OUTCOME}"
+          python3 tools/ci/verify_thermal_stability_report.py \
+            --title "Physical Device Lab — Thermal Stability (ARM64 Hardware)" \
+            --results-dir build/reports/physical-lab/instrumentation \
+            --step-outcome "${STEP_OUTCOME}"
+
+      - name: Upload physical instrumentation reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-instrumentation-reports-${{ github.run_attempt }}
+          path: build/reports/physical-lab/instrumentation/**
+          if-no-files-found: ignore
+
+      - name: Save ccache (physical-instrumentation)
+        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+
+  physical-macrobenchmark:
+    name: Physical ARM64 Macrobenchmarks (Vulkan & OpenGL ES)
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'macrobenchmark')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (physical-macrobenchmark)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Set up and restore ccache (physical-macrobenchmark)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+
+      - name: Build ARM64 benchmark APKs
+        timeout-minutes: 30
+        run: >-
+          ./gradlew
+          :app:assembleBenchmark
+          :macrobenchmark:assembleBenchmark
+          -Plinkpoint.benchmarkAbis=arm64-v8a
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
+        id: gcp-auth
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            exit 1
+          fi
+          OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
+          CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
+          AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "${OIDC_TOKEN_FILE}"
+          chmod 600 "${OIDC_TOKEN_FILE}"
+          gcloud iam workload-identity-pools create-cred-config \
+            "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
+            --service-account="${GCP_SERVICE_ACCOUNT}" \
+            --credential-source-file="${OIDC_TOKEN_FILE}" \
+            --credential-source-type=text \
+            --output-file="${CRED_FILE}"
+          gcloud auth login --cred-file="${CRED_FILE}" --quiet
+          gcloud config set project "${GCP_PROJECT_ID}" --quiet
+
+      - name: Run Vulkan & OpenGL ES Macrobenchmarks on Firebase Test Lab (Physical ARM64)
+        id: ftl-macrobenchmark
+        timeout-minutes: 30
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+          BACKEND_FILTER: ${{ inputs.backend || 'all' }}
+          WORKLOAD_FILTER: ${{ inputs.workload || 'all' }}
+        run: |
+          set -euo pipefail
+          APP_APK="$(find app/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          BENCH_APK="$(find macrobenchmark/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          if [ -z "${APP_APK}" ] || [ -z "${BENCH_APK}" ]; then
+            echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK before Firebase Test Lab submission."
+            exit 1
+          fi
+          ENV_VARS="linkpoint.requireHardwareVulkan=true,linkpoint.benchmark.suiteTier=full,linkpoint.benchmark.iterations=5,additionalTestOutputDir=/sdcard/Download/benchmark-output"
+          if [ "${BACKEND_FILTER}" != "all" ]; then
+            ENV_VARS="${ENV_VARS},linkpoint.benchmark.backend=${BACKEND_FILTER}"
+          fi
+          if [ "${WORKLOAD_FILTER}" != "all" ]; then
+            ENV_VARS="${ENV_VARS},linkpoint.benchmark.workload=${WORKLOAD_FILTER}"
+          fi
+          RESULTS_DIR="physical-lab/macrobenchmark/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app "${APP_APK}" \
+            --test "${BENCH_APK}" \
+            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
+            --timeout "${DEVICE_TIMEOUT}" \
+            --environment-variables "${ENV_VARS}" \
+            --test-targets "notClass app.linkpoint.macrobenchmark.BaselineProfileGenerator" \
+            --directories-to-pull "/sdcard/Download/benchmark-output" \
+            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
+            --results-dir "${RESULTS_DIR}"
+
+      - name: Download Firebase Test Lab macrobenchmark artifacts
+        if: ${{ !cancelled() && steps.ftl-macrobenchmark.outputs.results_dir != '' }}
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          RESULTS_DIR: ${{ steps.ftl-macrobenchmark.outputs.results_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab/macrobenchmark
+          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/macrobenchmark/
+
+      - name: Publish macrobenchmark JUnit summary and compare against physical baseline
+        if: ${{ !cancelled() && steps.ftl-macrobenchmark.outputs.results_dir != '' }}
+        env:
+          STEP_OUTCOME: ${{ steps.ftl-macrobenchmark.outcome }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/report_junit.py \
+            --title "Physical Device Lab — Macrobenchmarks (JUnit)" \
+            --results-dir build/reports/physical-lab/macrobenchmark \
+            --step-outcome "${STEP_OUTCOME}"
+          python3 tools/ci/report_benchmarks.py \
+            --title "Physical Device Lab — Macrobenchmarks (ARM64 Vulkan & OpenGL ES)" \
+            --results "build/reports/physical-lab/macrobenchmark/**/*benchmarkData.json" \
+            --baseline tools/ci/macrobenchmark_baseline_physical.json \
+            --tier full \
+            --require-gpu-backed \
+            --write-baseline build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
+            --step-outcome "${STEP_OUTCOME}"
+
+      - name: Upload physical macrobenchmark reports and candidate baseline
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-macrobenchmark-reports-${{ github.run_attempt }}
+          path: |
+            build/reports/physical-lab/macrobenchmark_baseline_physical_candidate.json
+            build/reports/physical-lab/macrobenchmark/**
+          if-no-files-found: ignore
+
+      - name: Save ccache (physical-macrobenchmark)
+        if: success() && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+
+  physical-baseline-profile:
+    name: Physical ARM64 ART Baseline Profile Refresh
+    if: >-
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'baseline-profile')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check weekly schedule gate for baseline profile refresh
+        id: schedule-gate
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "$(date -u +%u)" != "7" ]; then
+            echo "run_profile=false" >> "${GITHUB_OUTPUT}"
+            echo "Skipping scheduled physical baseline profile refresh on non-Sunday (runs weekly on Sundays)."
+          else
+            echo "run_profile=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Check out repository
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Set up JDK 21
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        uses: ./.github/actions/setup-android-sdk
+
+      - name: Set up Filament matc
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        uses: ./.github/actions/setup-filament-matc
+
+      - name: Set up Gradle
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (physical-baseline-profile)
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Set up and restore ccache (physical-baseline-profile)
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          restore_keys: |
+            ccache-v2-${{ runner.os }}-app-arm64-ndk-28.2.13676358-
+            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+
+      - name: Build ARM64 benchmark APKs for baseline profile generation
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        timeout-minutes: 30
+        run: >-
+          ./gradlew
+          :app:assembleBenchmark
+          :macrobenchmark:assembleBenchmark
+          -Plinkpoint.benchmarkAbis=arm64-v8a
+          "-Plinkpoint.ccachePath=$(command -v ccache)"
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Authenticate to Google Cloud via OIDC Workload Identity Federation
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        id: gcp-auth
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || secrets.GCP_PROJECT_ID }}
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GCP_WORKLOAD_IDENTITY_PROVIDER}" ] || [ -z "${GCP_SERVICE_ACCOUNT}" ] || [ -z "${GCP_PROJECT_ID}" ] || [ -z "${FTL_RESULTS_BUCKET}" ]; then
+            echo "::error::Missing Firebase Test Lab OIDC configuration. Configure secrets GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT and vars/secrets GCP_PROJECT_ID, FTL_RESULTS_BUCKET."
+            exit 1
+          fi
+          OIDC_TOKEN_FILE="${RUNNER_TEMP}/github-oidc-token.txt"
+          CRED_FILE="${RUNNER_TEMP}/gcp-wif-cred.json"
+          AUDIENCE="https://iam.googleapis.com/${GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "${OIDC_TOKEN_FILE}"
+          chmod 600 "${OIDC_TOKEN_FILE}"
+          gcloud iam workload-identity-pools create-cred-config \
+            "${GCP_WORKLOAD_IDENTITY_PROVIDER}" \
+            --service-account="${GCP_SERVICE_ACCOUNT}" \
+            --credential-source-file="${OIDC_TOKEN_FILE}" \
+            --credential-source-type=text \
+            --output-file="${CRED_FILE}"
+          gcloud auth login --cred-file="${CRED_FILE}" --quiet
+          gcloud config set project "${GCP_PROJECT_ID}" --quiet
+
+      - name: Run BaselineProfileGenerator on Firebase Test Lab (Physical ARM64)
+        if: steps.schedule-gate.outputs.run_profile == 'true'
+        id: ftl-baseline-profile
+        timeout-minutes: 30
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          DEVICE_MODEL: ${{ inputs.device_model || vars.FTL_DEVICE_MODEL || 'panther' }}
+          DEVICE_OS_VERSION: ${{ inputs.device_os_version || vars.FTL_DEVICE_OS_VERSION || '34' }}
+          DEVICE_TIMEOUT: ${{ inputs.device_timeout || '20m' }}
+        run: |
+          set -euo pipefail
+          APP_APK="$(find app/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          BENCH_APK="$(find macrobenchmark/build/outputs/apk/benchmark -maxdepth 2 -type f -name '*.apk' | sort | head -n 1)"
+          if [ -z "${APP_APK}" ] || [ -z "${BENCH_APK}" ]; then
+            echo "::error::Expected ARM64 benchmark app APK and macrobenchmark APK before Firebase Test Lab submission."
+            exit 1
+          fi
+          RESULTS_DIR="physical-lab/baseline-profile/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "results_dir=${RESULTS_DIR}" >> "${GITHUB_OUTPUT}"
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app "${APP_APK}" \
+            --test "${BENCH_APK}" \
+            --device "model=${DEVICE_MODEL},version=${DEVICE_OS_VERSION},locale=en,orientation=portrait" \
+            --timeout "${DEVICE_TIMEOUT}" \
+            --environment-variables "linkpoint.requireHardwareVulkan=true,additionalTestOutputDir=/sdcard/Download/baseline-profile-output" \
+            --test-targets "class app.linkpoint.macrobenchmark.BaselineProfileGenerator" \
+            --directories-to-pull "/sdcard/Download/baseline-profile-output" \
+            --results-bucket "gs://${FTL_RESULTS_BUCKET}" \
+            --results-dir "${RESULTS_DIR}"
+
+      - name: Download and validate physical baseline-prof.txt candidate
+        if: ${{ !cancelled() && steps.schedule-gate.outputs.run_profile == 'true' && steps.ftl-baseline-profile.outputs.results_dir != '' }}
+        env:
+          FTL_RESULTS_BUCKET: ${{ vars.FTL_RESULTS_BUCKET || secrets.FTL_RESULTS_BUCKET }}
+          RESULTS_DIR: ${{ steps.ftl-baseline-profile.outputs.results_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/reports/physical-lab/baseline-profile
+          gcloud storage cp -r "gs://${FTL_RESULTS_BUCKET}/${RESULTS_DIR}/*" build/reports/physical-lab/baseline-profile/
+          PROFILE_FILE="$(find build/reports/physical-lab/baseline-profile -type f -name '*baseline-prof.txt' | sort | tail -n 1 || true)"
+          if [ -z "${PROFILE_FILE}" ] || [ ! -s "${PROFILE_FILE}" ]; then
+            echo "::error::Physical BaselineProfileGenerator did not produce a non-empty *-baseline-prof.txt file."
+            exit 1
+          fi
+          cp "${PROFILE_FILE}" build/reports/physical-lab/baseline-profile/baseline-prof.txt
+          STARTUP_FILE="$(find build/reports/physical-lab/baseline-profile -type f -name '*startup-prof.txt' | sort | tail -n 1 || true)"
+          if [ -n "${STARTUP_FILE}" ] && [ -s "${STARTUP_FILE}" ]; then
+            cp "${STARTUP_FILE}" build/reports/physical-lab/baseline-profile/startup-prof.txt
+          fi
+          RULE_COUNT="$(grep -c -E '^[HSP]*L' build/reports/physical-lab/baseline-profile/baseline-prof.txt || true)"
+          if [ "${RULE_COUNT}" -lt 10 ]; then
+            echo "::error::Generated physical baseline-prof.txt contains fewer than 10 ART profile rules (${RULE_COUNT})."
+            exit 1
+          fi
+          WILDCARD_COUNT="$(grep -c -F -- '->**(**)**' build/reports/physical-lab/baseline-profile/baseline-prof.txt || true)"
+          if [ "${WILDCARD_COUNT}" -gt 0 ]; then
+            echo "::error::Generated physical baseline-prof.txt contains ${WILDCARD_COUNT} wildcard '->**(**)**' rule(s); expected trace-captured ART rules."
+            exit 1
+          fi
+          {
+            echo "## Physical Device Lab — ART Baseline Profile Candidate"
+            echo ""
+            echo "- Source file: \`${PROFILE_FILE}\`"
+            echo "- Captured ART profile rules: **${RULE_COUNT}**"
+            echo "- Workloads covered: \`FILAMENT\`, \`FILAMENT_VULKAN\`, \`OPENGL_ES\`, \`DENSE_PBR\`, \`CROWDED_AVATARS\`, \`TELEPORT_CHURN\`"
+            echo "- Promote into \`app/src/main/baseline-prof.txt\` via a pull request after review."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload physical baseline-prof.txt candidate
+        if: ${{ !cancelled() && steps.schedule-gate.outputs.run_profile == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: physical-lab-baseline-profile-candidate-${{ github.run_attempt }}
+          path: |
+            build/reports/physical-lab/baseline-profile/baseline-prof.txt
+            build/reports/physical-lab/baseline-profile/startup-prof.txt
+            build/reports/physical-lab/baseline-profile/**/*.xml
+          if-no-files-found: ignore
