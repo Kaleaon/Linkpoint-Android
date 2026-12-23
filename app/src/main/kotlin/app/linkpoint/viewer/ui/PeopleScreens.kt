@@ -144,6 +144,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -2654,7 +2655,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_nearest_readout"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        containerColor = cs.hudOverlaySurface(),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Text(
@@ -2672,7 +2673,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_ring_legend"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        containerColor = cs.hudOverlaySurface(),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         FlowRow(
