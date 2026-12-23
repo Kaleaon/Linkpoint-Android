@@ -476,7 +476,7 @@ private fun ConnectingScreen(
             ),
             labelStyle = MaterialTheme.typography.titleMedium,
             labelColor = MaterialTheme.colorScheme.onBackground,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: centered connecting status loader inside padded column
             modifier = Modifier.testTag("connecting_status_loader"),
         )
         val detail = region?.name ?: host.session.selfName
@@ -1233,9 +1233,20 @@ internal fun Main(
         }
     }
 
+    val unsupportedUriNotice by host.pendingUnsupportedUriNotice.collectAsStateWithLifecycle()
+    val rootContext = LocalContext.current
+    LaunchedEffect(unsupportedUriNotice) {
+        val command = unsupportedUriNotice ?: return@LaunchedEffect
+        host.consumeUnsupportedUriNotice()
+        val message = rootContext.getString(R.string.uri_unsupported_command_notice, command)
+        val _ = snack.showSnackbar(message)
+    }
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
         LocalFloaterKeyboardController provides floaterKeyboardController,
+        app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
+        app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
         PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {
@@ -1712,6 +1723,11 @@ private fun RootModalDialogs(
     UriRoutineTriggerConfirmDialog(host)
     UriGroupInspectorDialog(host)
     UriParcelInspectorDialog(host)
+    UriAgentActionConfirmSheetHost(host)
+    UriObjectImInfoSheetHost(host)
+    UriExperienceInspectorSheetHost(host)
+    UriClassifiedInspectorSheetHost(host)
+    UriEventInspectorSheetHost(host)
 }
 
 @Composable

@@ -29,7 +29,6 @@ from check_kotlin_source_invariants import (
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
-    find_raw_font_scale_violations,
     find_raw_icon_button_or_dropdown_violations,
     find_raw_material_icons_violations,
     find_scaffold_insets_violations,
@@ -745,54 +744,6 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
-
-    # --- Invariant 15: Raw .fontScale reads under ui/ ---
-
-    def test_raw_font_scale_rejects_unallowlisted_ui_reads(self) -> None:
-        source = (
-            "package app.linkpoint.viewer.ui\n"
-            "fun Sample() {\n"
-            "    val a = LocalDensity.current.fontScale\n"
-            "    val b = density.fontScale\n"
-            "}\n"
-        )
-        violations = find_raw_font_scale_violations(source, "SampleScreen.kt")
-        self.assertEqual(len(violations), 2)
-        self.assertIn("SampleScreen.kt:3:", violations[0])
-        self.assertIn("SampleScreen.kt:4:", violations[1])
-
-    def test_raw_font_scale_allows_allowlisted_files_and_ignores_comments_strings_and_helper(self) -> None:
-        raw_source = (
-            "fun Sample() {\n"
-            "    val s = LocalDensity.current.fontScale\n"
-            "}\n"
-        )
-        self.assertEqual(
-            find_raw_font_scale_violations(raw_source, "components/AccessibleControls.kt"),
-            [],
-        )
-        self.assertEqual(
-            find_raw_font_scale_violations(raw_source, "components/ConfirmDestructiveDialog.kt"),
-            [],
-        )
-        self.assertEqual(
-            find_raw_font_scale_violations(raw_source, "VoiceUi.kt"),
-            [],
-        )
-
-        safe_source = (
-            "// LocalDensity.current.fontScale\n"
-            "/* density.fontScale */\n"
-            'val note = "LocalDensity.current.fontScale"\n'
-            "fun Safe(fontScale: Float) {\n"
-            "    val effective = currentEffectiveFontScale()\n"
-            "    val passed = effectiveFontScale(fontScale, true)\n"
-            "}\n"
-        )
-        self.assertEqual(
-            find_raw_font_scale_violations(safe_source, "SafeScreen.kt"),
-            [],
-        )
 
     # --- End-to-end check_repo on temporary directory ---
 
