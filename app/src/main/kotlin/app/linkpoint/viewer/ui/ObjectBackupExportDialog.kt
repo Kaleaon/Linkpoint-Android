@@ -169,6 +169,10 @@ internal fun ObjectBackupExportDialog(
                     } else {
                         outcome = result
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                 } finally {
                     progress = null
                     activeJob = null
