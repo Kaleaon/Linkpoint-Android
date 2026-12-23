@@ -189,8 +189,19 @@ internal fun BuildStudioContentsTab(
                 if (!canModify) {
                     onStatus(readOnlyMsg, true)
                 } else {
-                    if (backend.createTaskScript(selectedObject.localId) { onStatus(it, true) }) {
-                        onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
+                    try {
+                        if (backend.createTaskScript(selectedObject.localId) { onStatus(it, true) }) {
+                            onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
+                        }
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(
+                            e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = readOnlyMsg,
+                                logTag = "BuildStudioContents",
+                            ),
+                            true,
+                        )
                     }
                 }
             },
@@ -264,21 +275,32 @@ internal fun BuildStudioContentsTab(
                             if (!canModify) {
                                 onStatus(readOnlyMsg, true)
                             } else {
-                                var failureMessage: String? = null
-                                for (script in scriptItems) {
-                                    val ok = backend.setScriptRunning(objId, script.itemId, running = true) {
-                                        failureMessage = it
+                                try {
+                                    var failureMessage: String? = null
+                                    for (script in scriptItems) {
+                                        val ok = backend.setScriptRunning(objId, script.itemId, running = true) {
+                                            failureMessage = it
+                                        }
+                                        if (!ok) {
+                                            if (failureMessage == null) failureMessage = readOnlyMsg
+                                            break
+                                        }
                                     }
-                                    if (!ok) {
-                                        if (failureMessage == null) failureMessage = readOnlyMsg
-                                        break
+                                    val err = failureMessage
+                                    if (err != null) {
+                                        onStatus(err, true)
+                                    } else {
+                                        onStatus(runAllStatusMsg, false)
                                     }
-                                }
-                                val err = failureMessage
-                                if (err != null) {
-                                    onStatus(err, true)
-                                } else {
-                                    onStatus(runAllStatusMsg, false)
+                                } catch (e: IllegalArgumentException) {
+                                    onStatus(
+                                        e.toUserFacingError(
+                                            context = context,
+                                            fallbackMessage = readOnlyMsg,
+                                            logTag = "BuildStudioContents",
+                                        ),
+                                        true,
+                                    )
                                 }
                             }
                         },
@@ -584,13 +606,24 @@ internal fun BuildStudioContentsTab(
                                         }
                                         val targetObjectId = objId ?: return@ThemedIconButton
                                         val nextRunning = !isScriptRunning
-                                        if (backend.setScriptRunning(targetObjectId, item.itemId, nextRunning) {
-                                                onStatus(it, true)
+                                        try {
+                                            if (backend.setScriptRunning(targetObjectId, item.itemId, nextRunning) {
+                                                    onStatus(it, true)
+                                                }
+                                            ) {
+                                                onStatus(
+                                                    if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
+                                                    false,
+                                                )
                                             }
-                                        ) {
+                                        } catch (e: IllegalArgumentException) {
                                             onStatus(
-                                                if (nextRunning) scriptStartedMsg else scriptStoppedMsg,
-                                                false,
+                                                e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = readOnlyMsg,
+                                                    logTag = "BuildStudioContents",
+                                                ),
+                                                true,
                                             )
                                         }
                                     },
@@ -627,8 +660,19 @@ internal fun BuildStudioContentsTab(
                                             return@ThemedIconButton
                                         }
                                         val targetObjectId = objId ?: return@ThemedIconButton
-                                        if (backend.resetScript(targetObjectId, item.itemId) { onStatus(it, true) }) {
-                                            onStatus(scriptResetMsg, false)
+                                        try {
+                                            if (backend.resetScript(targetObjectId, item.itemId) { onStatus(it, true) }) {
+                                                onStatus(scriptResetMsg, false)
+                                            }
+                                        } catch (e: IllegalArgumentException) {
+                                            onStatus(
+                                                e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = readOnlyMsg,
+                                                    logTag = "BuildStudioContents",
+                                                ),
+                                                true,
+                                            )
                                         }
                                     },
                                     modifier =
@@ -695,7 +739,11 @@ internal fun BuildStudioContentsTab(
                                                     if (err is IllegalStateException && !backend.canMutate) {
                                                         disconnectedMsg
                                                     } else {
-                                                        err.message ?: resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name)
+                                                        err.toUserFacingError(
+                                                            context = context,
+                                                            fallbackMessage = resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name),
+                                                            logTag = "BuildStudioContents",
+                                                        )
                                                     },
                                                     true,
                                                 )
@@ -789,6 +837,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     backend: BuildMutationBackend,
     onStatus: (String, Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val bulkAction = pendingBulkScriptAction
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
         val count = scriptItems.size
@@ -839,27 +888,38 @@ private fun BuildStudioBulkScriptConfirmDialog(
                 if (!canModify) {
                     onStatus(readOnlyMsg, true)
                 } else {
-                    var failureMessage: String? = null
-                    for (script in scriptItems) {
-                        val ok = when (bulkAction) {
-                            BulkScriptAction.RESET_ALL -> backend.resetScript(objId, script.itemId) {
-                                failureMessage = it
-                            }
+                    try {
+                        var failureMessage: String? = null
+                        for (script in scriptItems) {
+                            val ok = when (bulkAction) {
+                                BulkScriptAction.RESET_ALL -> backend.resetScript(objId, script.itemId) {
+                                    failureMessage = it
+                                }
 
-                            BulkScriptAction.STOP_ALL -> backend.setScriptRunning(objId, script.itemId, running = false) {
-                                failureMessage = it
+                                BulkScriptAction.STOP_ALL -> backend.setScriptRunning(objId, script.itemId, running = false) {
+                                    failureMessage = it
+                                }
+                            }
+                            if (!ok) {
+                                if (failureMessage == null) failureMessage = readOnlyMsg
+                                break
                             }
                         }
-                        if (!ok) {
-                            if (failureMessage == null) failureMessage = readOnlyMsg
-                            break
+                        val err = failureMessage
+                        if (err != null) {
+                            onStatus(err, true)
+                        } else {
+                            onStatus(statusMsg, false)
                         }
-                    }
-                    val err = failureMessage
-                    if (err != null) {
-                        onStatus(err, true)
-                    } else {
-                        onStatus(statusMsg, false)
+                    } catch (e: IllegalArgumentException) {
+                        onStatus(
+                            e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = readOnlyMsg,
+                                logTag = "BuildStudioContents",
+                            ),
+                            true,
+                        )
                     }
                 }
             },

@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.res.stringResource
