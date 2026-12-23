@@ -1,0 +1,135 @@
+package app.linkpoint.viewer.world
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.viewer.MemoryBudgetProfile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ViewerContractsUnitTest {
+    @Test
+    fun renderSettingBoundsClampsValuesDeterministically() {
+        assertEquals(128, RenderSettingBounds.clampMaxTextureDimension(0))
+        assertEquals(256, RenderSettingBounds.clampMaxTextureDimension(200))
+        assertEquals(512, RenderSettingBounds.clampMaxTextureDimension(512))
+        assertEquals(1024, RenderSettingBounds.clampMaxTextureDimension(4096))
+
+        assertEquals(RenderSettingBounds.MIN_DRAW_DISTANCE_METERS, RenderSettingBounds.clampDrawDistance(10f), 0.001f)
+        assertEquals(RenderSettingBounds.MAX_DRAW_DISTANCE_METERS, RenderSettingBounds.clampDrawDistance(999f), 0.001f)
+        assertEquals(192f, RenderSettingBounds.clampDrawDistance(192f), 0.001f)
+
+        assertEquals(RenderSettingBounds.MIN_DRAWN_OBJECTS, RenderSettingBounds.clampMaxObjects(1))
+        assertEquals(RenderSettingBounds.MAX_DRAWN_OBJECTS, RenderSettingBounds.clampMaxObjects(99_999))
+
+        assertEquals(RenderSettingBounds.MIN_LOD_FACTOR, RenderSettingBounds.clampLodFactor(0.1f), 0.001f)
+        assertEquals(RenderSettingBounds.MAX_LOD_FACTOR, RenderSettingBounds.clampLodFactor(5.0f), 0.001f)
+    }
+
+    @Test
+    fun savedGraphicsPresetCodecRoundTripsAndSanitizes() {
+        val original =
+            SavedGraphicsPreset(
+                name = "Outdoor Ultra",
+                snapshot =
+                GraphicsQualitySnapshot(
+                    drawDistanceMeters = 192f,
+                    maxDrawnObjects = 1500,
+                    lodFactor = 1.5f,
+                    dynamicResolutionEnabled = true,
+                    shadowDetail = 2,
+                    shadowResolutionScale = 1.25f,
+                    glowOn = true,
+                    dynamicSkyIbl = true,
+                    gpuSkinningEnabled = true,
+                    vramBudgetMb = 512,
+                    maxAvatarComplexity = 150_000,
+                    antiAliasingMode = AntiAliasingMode.TAA,
+                    ssaoQuality = SsaoQuality.HIGH,
+                    maxTextureDimension = 1024,
+                ),
+            )
+
+        val encoded = SavedGraphicsPresetCodec.encode(listOf(original))
+        val decoded = SavedGraphicsPresetCodec.decode(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals(original, decoded.single())
+        assertTrue(SavedGraphicsPresetCodec.decode("not valid json").isEmpty())
+    }
+
+    @Test
+    fun snapshotSlurlFormatterAndMetadataBuildExpectedWebSlurl() {
+        val slurl = SnapshotSlurlFormatter.buildSlurl("Ahern Plaza", x = 128, y = 64, z = 30)
+        assertEquals("https://maps.secondlife.com/secondlife/Ahern%20Plaza/128/64/30", slurl)
+        assertNull(SnapshotSlurlFormatter.buildSlurl("   "))
+
+        val meta =
+            SnapshotMetadata(
+                regionName = "Ahern Plaza",
+                parcelName = "Welcome Area",
+                x = 128,
+                y = 64,
+                z = 30,
+                includeLocation = true,
+            )
+        assertEquals("https://maps.secondlife.com/secondlife/Ahern%20Plaza/128/64/30", meta.effectiveSlurl())
+        assertEquals("Welcome Area", meta.effectiveParcelName())
+
+        val hidden = meta.copy(includeLocation = false)
+        assertNull(hidden.effectiveSlurl())
+        assertNull(hidden.effectiveRegionName())
+    }
+
+    @Test
+    fun stereoPcmRingBufferWritesAndReadsSamplesInOrder() {
+        val ring = StereoPcmRingBuffer(capacityFrames = 8)
+        assertEquals(0, ring.availableFrames())
+
+        val accepted = ring.offer(shortArrayOf(10, -10, 20, -20, 30, -30))
+        assertEquals(6, accepted)
+        assertEquals(3, ring.availableFrames())
+
+        val out = ShortArray(4)
+        val drained = ring.drain(out)
+        assertEquals(4, drained)
+        assertEquals(10, out[0].toInt())
+        assertEquals(-10, out[1].toInt())
+        assertEquals(20, out[2].toInt())
+        assertEquals(-20, out[3].toInt())
+        assertEquals(1, ring.availableFrames())
+
+        ring.clear()
+        assertEquals(0, ring.availableFrames())
+    }
+
+    @Test
+    fun memoryBudgetProfileUsesContractRenderMemoryBudget() {
+        val mib = 1024L * 1024L
+        val constrained =
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 256L * mib,
+                totalDeviceRamBytes = 3072L * mib,
+                isLowRamDevice = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+        val standard =
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * mib,
+                totalDeviceRamBytes = 8192L * mib,
+                isLowRamDevice = false,
+                deviceTier = DeviceTier.STANDARD,
+            )
+
+        assertEquals(DeviceTier.CONSTRAINED, constrained.deviceTier)
+        assertEquals(DeviceTier.STANDARD, standard.deviceTier)
+        assertTrue(constrained.totalJvmHeapCacheBytes < standard.totalJvmHeapCacheBytes)
+        assertTrue(constrained.totalGpuGeometryCacheBytes < standard.totalGpuGeometryCacheBytes)
+    }
+
+    @Test
+    fun viewerContractStringBridgeResolvesFallbackWithoutAppBridge() {
+        val resId = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_JPEG)
+        assertTrue(resId != 0)
+        assertEquals(resId, SnapshotFormat.JPEG.labelRes)
+    }
+}
