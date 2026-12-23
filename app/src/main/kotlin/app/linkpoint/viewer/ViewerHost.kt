@@ -7922,15 +7922,15 @@ class ViewerHost(
         val targetKey = GridCacheKey.fromGrid(grid)
         val effectiveClearUntilRelog = clearUntilRelogGroupSnoozes || targetKey != caches.activeGridKey()
         prefs.activeGridCacheKey = targetKey
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         reloadGridScopedPrefs(
             targetKey = targetKey,
             gridKey = grid.key,
             clearUntilRelogGroupSnoozes = effectiveClearUntilRelog,
         )
         activeGridDisplayLabel.value = grid.label
-        if (updateLindenSession) {
-            session.setActiveGrid(grid)
-        }
         if (!updateLindenSession) {
             // A grid-switch job launched while disconnected can land after a fast
             // reconnect; never wipe account state (AO profile, pinned outfits,
@@ -8732,6 +8732,13 @@ class ViewerHost(
         parcelInspectorState.value = null
         notificationDrawerOpen.value = false
         placesDrawerOpen.value = false
+        if (session.state.value == ConnectionState.DISCONNECTED &&
+            (session.inventory.value.folders.isNotEmpty() || session.inventory.value.rootId != null)
+        ) {
+            val resetGrid = resolveActiveGrid().takeIf { it.kind != DestinationKind.LINKPOINT_WORLD }
+                ?: Grid.AGNI
+            session.setActiveGrid(resetGrid)
+        }
         clearAccountScopedState()
         parcelAudio.resetMeteredAudioOverride()
         parcelAudio.clearReconnectMediaContinuity()
@@ -13963,19 +13970,7 @@ class ViewerHost(
     fun syncUserProtectedFoldersFromPrefs() {
         val accountScope = activeAccountKey()
         val persisted = prefs.loadProtectedFolderIds(accountScope)
-        val inv = session.inventory.value
-        val pruned = if (inv.folders.isNotEmpty()) {
-            val existing = persisted.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-            if (existing.size != persisted.size) {
-                prefs.saveProtectedFolderIds(accountScope, existing)
-            }
-            existing
-        } else {
-            persisted
-        }
-        session.setUserProtectedFolderIds(pruned)
+        session.setUserProtectedFolderIds(persisted)
     }
 
     /**
@@ -13989,19 +13984,14 @@ class ViewerHost(
             return inv.isUserProtectedFolder(folderId)
         }
         val accountScope = activeAccountKey()
-        val current = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
-        current.addAll(inv.userProtectedFolderIds)
+        val updated = LinkedHashSet(prefs.loadProtectedFolderIds(accountScope))
         if (protected) {
-            val _ = current.add(folderId)
+            val _ = updated.add(folderId)
         } else {
-            val _ = current.remove(folderId)
+            val _ = updated.remove(folderId)
         }
-        val normalized = if (inv.folders.isNotEmpty()) {
-            current.filterTo(LinkedHashSet()) { id ->
-                id in inv.folders && !inv.isSystemProtectedFolder(id)
-            }
-        } else {
-            current
+        val normalized = updated.filterTo(LinkedHashSet()) { id ->
+            !inv.isSystemProtectedFolder(id)
         }
         prefs.saveProtectedFolderIds(accountScope, normalized)
         session.setUserProtectedFolderIds(normalized)
