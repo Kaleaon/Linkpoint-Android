@@ -121,7 +121,8 @@ class DestructiveActionGuardsTest {
             Regex("""ConfirmDestructiveDialog\(""").findAll(worldActionSheet).count(),
         )
 
-        val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        val buildStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt") + "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSections.kt")
         assertTrue(
             "BuildStudioSheet delete must use ConfirmDestructiveDialog",
             buildStudio.contains("deleteObject") && buildStudio.contains("ConfirmDestructiveDialog("),
