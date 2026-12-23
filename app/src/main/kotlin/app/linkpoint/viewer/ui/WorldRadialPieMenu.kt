@@ -648,7 +648,6 @@ internal fun WorldRadialPieMenuContent(
     val containerFocusRequester = remember { FocusRequester() }
     val moreActionsFocusRequester = remember { FocusRequester() }
     var moreActionsFocused by remember { mutableStateOf(false) }
-    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
@@ -719,8 +718,12 @@ internal fun WorldRadialPieMenuContent(
                 }
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val unmodified = !event.isShiftPressed && !event.isCtrlPressed && !event.isAltPressed
-                if (unmodified && (event.key == Key.Menu || event.key == Key.SoftLeft || event.key == Key.SoftRight)) {
+                if (unmodified && (event.key == Key.Menu || event.key == Key.SoftLeft)) {
                     currentOnMoreActions()
+                    return@onKeyEvent true
+                }
+                if (unmodified && event.key == Key.SoftRight) {
+                    handleDismiss()
                     return@onKeyEvent true
                 }
                 if (moreActionsFocused) {

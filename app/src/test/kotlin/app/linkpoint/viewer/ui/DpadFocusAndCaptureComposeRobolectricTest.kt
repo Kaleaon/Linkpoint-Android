@@ -919,14 +919,15 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         val morePill = composeRule.onNodeWithTag("world_radial_more_actions")
         composeRule.waitForIdle()
 
-        // Soft keys invoke onMoreActions directly from the radial ring.
+        // Menu and Left soft key invoke onMoreActions; Right soft key dismisses (matching RegisterSoftKeys).
         val _ = pieOverlay.performKeyInput {
             pressKey(Key.Menu)
             pressKey(Key.SoftLeft)
             pressKey(Key.SoftRight)
         }
         composeRule.waitForIdle()
-        assertEquals(3, moreActionsCount)
+        assertEquals(2, moreActionsCount)
+        assertEquals(1, dismissCount)
         assertTrue(selected.isEmpty())
 
         // D-pad Down moves focus from radial ring to world_radial_more_actions; Center/Enter activates it.
@@ -936,17 +937,17 @@ class DpadFocusAndCaptureComposeRobolectricTest {
 
         val _ = morePill.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
-        assertEquals(4, moreActionsCount)
+        assertEquals(3, moreActionsCount)
         assertTrue(selected.isEmpty())
 
         val _ = morePill.performKeyInput { pressKey(Key.Enter) }
         composeRule.waitForIdle()
-        assertEquals(5, moreActionsCount)
+        assertEquals(4, moreActionsCount)
 
         // Back from More Actions still dismisses the radial menu cleanly.
         val _ = morePill.performKeyInput { pressKey(Key.Back) }
         composeRule.waitForIdle()
-        assertEquals(1, dismissCount)
+        assertEquals(2, dismissCount)
 
         // D-pad Up returns focus from More Actions back to the radial ring.
         val _ = morePill.performKeyInput { pressKey(Key.DirectionUp) }
