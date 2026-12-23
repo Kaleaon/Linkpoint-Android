@@ -946,9 +946,9 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         panelWidthDp = effectiveDesktopCameraHudWidthDp,
         panelHeightDp = effectiveDesktopCameraHudHeightDp,
         taskbarHeightDp = effectiveTaskbarHeightDp,
+        hasDesktopTaskbar = hasDesktopTaskbar,
         minimapBounds = minimapBounds,
         topBannerBounds = topBannerBounds,
-        hasDesktopTaskbar = hasDesktopTaskbar,
     )
     val obstacles = computeDesktopCameraHudObstacleRects(
         viewportWidthDp = maxWidth,

@@ -448,9 +448,9 @@ internal class WorldScreenState(
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
     var desktopCameraHudVisible by mutableStateOf(host.desktopCameraHudVisible.value)
+    var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
-    var hasDesktopTaskbar by mutableStateOf(false)
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
     var isDockedDragging by mutableStateOf(false)
     var movementPadRevealed by mutableStateOf(false)

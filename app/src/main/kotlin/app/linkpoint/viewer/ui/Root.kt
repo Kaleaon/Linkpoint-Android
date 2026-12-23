@@ -632,11 +632,16 @@ internal fun Main(
     val layout = LocalLinkpointLayout.current
     val windowClass = currentLinkpointWindowClass()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
-    val initialSplitEligible =
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val initialSplitMode =
         resolveSplitCockpitMode(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
-        ) != SplitCockpitMode.NONE
+        )
+    val initialSplitEligible = initialSplitMode != SplitCockpitMode.NONE
+    val initialDesktopTaskbarActive = !keypadActive &&
+        windowClass.useWideRail &&
+        initialSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
     var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(host.layoutState.value.zen) }
@@ -645,6 +650,7 @@ internal fun Main(
     var splitPaneTab by rememberSaveable { mutableStateOf(SplitCockpitPane.CHAT) }
     var splitCockpitEnabled by rememberSaveable { mutableStateOf(true) }
     var splitCockpitAvailable by remember { mutableStateOf(initialSplitEligible) }
+    var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -815,14 +821,6 @@ internal fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
-    val initialHasDesktopTaskbar =
-        !LocalKeypadMode.current.isKeypadActive &&
-            windowClass.useWideRail &&
-            resolveSplitCockpitMode(
-                windowClass = windowClass,
-                desktopFloatersEnabled = desktopFloatersEnabled,
-            ) == SplitCockpitMode.DESKTOP_FLOATERS
-    var hasDesktopTaskbar by remember { mutableStateOf(initialHasDesktopTaskbar) }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -891,9 +889,9 @@ internal fun Main(
                         viewportFocusReturnNonce = viewportFocusReturnNonce,
                         onFirstViewportFrameReady = onFirstViewportFrameReady,
                         desktopCameraHudVisible = desktopCameraHudVisible,
+                        hasDesktopTaskbar = !isZen && desktopTaskbarActive,
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
-                        hasDesktopTaskbar = !isZen && hasDesktopTaskbar,
                     )
                 }
             }
@@ -1009,7 +1007,6 @@ internal fun Main(
             cyclePersistentSidePane(destination, reverse)
         }
     }
-
     val isDesktopFloatersMode: () -> Boolean = {
         resolveSplitCockpitMode(
             windowClass = windowClass,
@@ -1505,6 +1502,8 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
+                    val shellHasDesktopTaskbar = !keypadActive && isWide && desktopModeEnabled
+                    SideEffect { desktopTaskbarActive = shellHasDesktopTaskbar }
                     val miniMapStateNow by host.miniMapState.collectAsStateWithLifecycle()
                     val buildUndoRedoNow by host.buildUndoRedoAvailability.collectAsStateWithLifecycle()
                     var desktopClockText by remember {
@@ -1583,8 +1582,6 @@ internal fun Main(
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
-                    val shellHasDesktopTaskbar = isDesktopShellActive && !keypadActive
-                    SideEffect { hasDesktopTaskbar = shellHasDesktopTaskbar }
                     val hostMoreHeaderInShell = effectiveNavChrome == NavChrome.BOTTOM_DOCK &&
                         !isDesktopShellActive &&
                         !zenMode

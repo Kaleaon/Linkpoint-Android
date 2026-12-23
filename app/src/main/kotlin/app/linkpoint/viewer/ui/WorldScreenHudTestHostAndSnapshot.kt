@@ -48,9 +48,9 @@ internal fun WorldScreenHudTestHost(
     onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
+    hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
-    hasDesktopTaskbar: Boolean = false,
 ) {
     val ctx = LocalContext.current.applicationContext
     val focusManager = LocalFocusManager.current
@@ -103,9 +103,9 @@ internal fun WorldScreenHudTestHost(
             onOpenDockedPane = onOpenDockedPane,
             onFirstViewportFrameReady = onFirstViewportFrameReady,
             desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+            hasDesktopTaskbar = hasDesktopTaskbar,
             onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
             onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
-            hasDesktopTaskbar = hasDesktopTaskbar,
         )
     }
 }

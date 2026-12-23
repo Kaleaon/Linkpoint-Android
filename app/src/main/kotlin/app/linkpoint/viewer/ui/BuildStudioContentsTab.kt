@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -260,7 +257,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Refresh,
+                            LinkpointIcons.Action.Refresh,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -305,7 +302,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.PlayArrow,
+                            LinkpointIcons.Media.Play,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -339,7 +336,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Code,
+                            LinkpointIcons.Action.CodeScript,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -662,7 +659,7 @@ internal fun BuildStudioContentsTab(
                                         imageVector = when {
                                             !isStatusKnown -> Icons.Filled.HourglassEmpty
                                             isScriptRunning -> Icons.Filled.Stop
-                                            else -> Icons.Filled.PlayArrow
+                                            else -> LinkpointIcons.Media.Play
                                         },
                                         contentDescription = when {
                                             !isStatusKnown -> if (canMutate && supportsLiveScripts) checkingContentDesc else unknownContentDesc
@@ -707,7 +704,7 @@ internal fun BuildStudioContentsTab(
                                         ).testTag("contents_script_reset"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Refresh,
+                                        imageVector = LinkpointIcons.Action.Refresh,
                                         contentDescription = resetScriptContentDesc,
                                         tint = cs.primary,
                                     )

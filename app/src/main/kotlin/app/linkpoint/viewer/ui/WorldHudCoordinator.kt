@@ -843,14 +843,14 @@ internal fun computeDesktopCameraHudPlacement(
     taskbarHeightDp: Dp = DESKTOP_TASKBAR_HEIGHT,
     verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
     horizontalGutter: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    hasDesktopTaskbar: Boolean = false,
     minimapBounds: HudRect? = null,
     topBannerBounds: HudRect? = null,
-    hasDesktopTaskbar: Boolean = false,
 ): DesktopCameraHudPlacement {
     val endOffset = maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp, trailingDrawerClearance)
     val taskbarBottomOffset = 6.dp + extraBottomInsetDp
-    val aboveTaskbarBottom = if (hasDesktopTaskbar) {
-        taskbarBottomOffset
+    val minPanelBottom = if (hasDesktopTaskbar) {
+        HUD_HIDDEN_BOTTOM_CLEARANCE + extraBottomInsetDp
     } else {
         taskbarBottomOffset + taskbarHeightDp + verticalGutter
     }
@@ -862,12 +862,12 @@ internal fun computeDesktopCameraHudPlacement(
     val requiredAboveClusterBottom = if (bottomEndClusterVisible) {
         hudBottomClearance + effectiveClusterHeight + verticalGutter
     } else {
-        aboveTaskbarBottom
+        minPanelBottom
     }
-    val desiredBottom = maxOf(requiredAboveClusterBottom, aboveTaskbarBottom)
+    val desiredBottom = maxOf(requiredAboveClusterBottom, minPanelBottom)
     val clampedBottom = if (viewportHeightDp > 0.dp) {
         val maxBottomBelowTopClearance = (viewportHeightDp - hudTopClearance - panelHeightDp)
-            .coerceAtLeast(aboveTaskbarBottom)
+            .coerceAtLeast(minPanelBottom)
         minOf(desiredBottom, maxBottomBelowTopClearance)
     } else {
         desiredBottom
@@ -913,7 +913,7 @@ internal fun computeDesktopCameraHudPlacement(
 
         val isClearOfBottomEndClusterHorizontally = !bottomEndClusterVisible || panelEnd > endOffset
         if (isClearOfBottomEndClusterHorizontally) {
-            val minSafeBottom = maxOf(hudBottomClearance, aboveTaskbarBottom)
+            val minSafeBottom = maxOf(hudBottomClearance, minPanelBottom)
 
             fun lowerBelowOverlappingObstacles(currentEnd: Dp, currentBottom: Dp): Dp {
                 var resolvedBottom = currentBottom
@@ -2540,8 +2540,8 @@ object WorldHudSlotLayout {
         viewportHeightDp: Float,
         joystickDiameterDp: Float? = null,
         desktopCameraHudVisible: Boolean = true,
-        inlineCamGfxOverlayVisible: Boolean = false,
         hasDesktopTaskbar: Boolean = false,
+        inlineCamGfxOverlayVisible: Boolean = false,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
