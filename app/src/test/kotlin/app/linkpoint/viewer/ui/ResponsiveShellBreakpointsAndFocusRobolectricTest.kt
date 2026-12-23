@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
@@ -978,17 +980,49 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             railBounds.width >= 103.dp && railBounds.width <= 105.dp,
         )
 
-        // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow.
+        // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow,
+        // and the canonical 1.dp bottom hairline renders strictly below ShellHeaderRow.
         val topDividerBounds = composeRule.onNodeWithTag("shell_rule_rail_top_divider").getUnclippedBoundsInRoot()
         val headerRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
+        val bottomHeaderDividerBounds =
+            composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").getUnclippedBoundsInRoot()
         assertTrue(
             "TopBar DOUBLE_EDITORIAL divider (${topDividerBounds.top}..${topDividerBounds.bottom}) " +
                 "must render above ShellHeaderRow (${headerRowBounds.top}..${headerRowBounds.bottom})",
             topDividerBounds.top < headerRowBounds.top &&
                 topDividerBounds.bottom <= headerRowBounds.top + 0.5.dp,
         )
+        assertTrue(
+            "TopBar bottom hairline (${bottomHeaderDividerBounds.top}..${bottomHeaderDividerBounds.bottom}) " +
+                "must render strictly below ShellHeaderRow (${headerRowBounds.top}..${headerRowBounds.bottom})",
+            bottomHeaderDividerBounds.top >= headerRowBounds.bottom - 0.5.dp,
+        )
 
-        // Compact bottom bar renders its single-owner DOUBLE_EDITORIAL top divider cleanly at the top edge.
+        // Wide start rail renders stacked LINK / POINT monogram with logo content description.
+        val expectedLogoDescription = ApplicationProvider
+            .getApplicationContext<TestLinkpointApp>()
+            .getString(R.string.shell_logo_content_description)
+        composeRule
+            .onNodeWithTag("shell_rule_rail_wordmark")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedLogoDescription)
+        val linkLineBounds = composeRule
+            .onNode(
+                hasText("LINK") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+                useUnmergedTree = true,
+            ).getUnclippedBoundsInRoot()
+        val pointLineBounds = composeRule
+            .onNode(
+                hasText("POINT") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+                useUnmergedTree = true,
+            ).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stacked wordmark must place LINK (${linkLineBounds.bottom}) above POINT (${pointLineBounds.top})",
+            linkLineBounds.bottom <= pointLineBounds.top + 0.5.dp,
+        )
+
+        // Compact bottom bar renders its single-owner DOUBLE_EDITORIAL top divider cleanly at the top edge
+        // with clear vertical separation above the active tab's top stripe.
         composeRule.runOnUiThread {
             isWide = false
         }
@@ -1001,6 +1035,101 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             bottomDividerBounds.top >= bottomBarBounds.top - 0.5.dp &&
                 bottomDividerBounds.top <= bottomBarBounds.top + 1.dp,
         )
+        val activeTabBounds = composeRule.onNodeWithTag("nav_tab_chat").getUnclippedBoundsInRoot()
+        val activeTabSeparation = activeTabBounds.top - bottomDividerBounds.bottom
+        assertTrue(
+            "Active compact bottom tab top (${activeTabBounds.top}) must sit at least 3.5.dp below " +
+                "DOUBLE_EDITORIAL divider bottom (${bottomDividerBounds.bottom}), got $activeTabSeparation",
+            activeTabSeparation >= 3.5.dp,
+        )
+    }
+
+    @Test
+    fun ruleAndRailShell_compactHeightOmitsTopOverlayAndBudgetsMergedRailWordmark() {
+        runTest {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        var viewportWidth by mutableStateOf(640.dp)
+        var isWide by mutableStateOf(false)
+        var selected by mutableStateOf(NavDestination.WORLD)
+        val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
+                Box(Modifier.size(width = viewportWidth, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            isWide = isWide,
+                            selected = selected,
+                            onSelect = { selected = it },
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidth,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("rule_rail_compact_content"))
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // At 640x360dp, the 6.dp stepped top divider is suppressed so it never overlaps the collapsed header,
+        // while the 1.dp bottom header hairline remains present within the 48.dp vertical chrome ceiling.
+        composeRule.onAllNodesWithTag("shell_rule_rail_top_divider").assertCountEquals(0)
+        composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+        val compactContentBounds = composeRule.onNodeWithTag("rule_rail_compact_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "640x360dp compact top chrome (${compactContentBounds.top}) must stay <= 48.dp",
+            compactContentBounds.top <= 48.5.dp,
+        )
+        composeRule.onNodeWithTag("shell_rule_rail_wordmark").assertIsDisplayed()
+
+        // At 800x360dp, the header merges into the start rail above the stacked wordmark,
+        // dynamic baseHeaderHeight budgets the merged header section, and rail tabs stay >= 48.dp tall.
+        composeRule.runOnUiThread {
+            viewportWidth = 800.dp
+            isWide = true
+        }
+        composeRule.waitForIdle()
+
+        val expectedLogoDescription = ApplicationProvider
+            .getApplicationContext<TestLinkpointApp>()
+            .getString(R.string.shell_logo_content_description)
+        composeRule
+            .onNodeWithTag("shell_rule_rail_wordmark")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedLogoDescription)
+        composeRule
+            .onNode(
+                hasText("LINK") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+        composeRule
+            .onNode(
+                hasText("POINT") and hasAnyAncestor(hasTestTag("shell_rule_rail_wordmark")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+
+        val mergedHeaderBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+        val wordmarkBounds = composeRule.onNodeWithTag("shell_rule_rail_wordmark").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged rail header (${mergedHeaderBounds.bottom}) must sit above stacked wordmark (${wordmarkBounds.top})",
+            mergedHeaderBounds.bottom <= wordmarkBounds.top + 0.5.dp,
+        )
+        assertTrue(
+            "Merged rail header height budget must exceed unmerged header height budget",
+            resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail = true) >
+                resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail = false),
+        )
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Merged rail tab ${dest.testTagKey} height ${tabBounds.height} must stay >= 48.dp",
+                tabBounds.height >= 47.5.dp,
+            )
+        }
     }
 
     @Test

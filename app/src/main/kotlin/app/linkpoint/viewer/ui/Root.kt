@@ -5152,6 +5152,8 @@ private fun MetroPivotShell(
     }
 }
 
+internal fun resolveRuleAndRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 104.dp else 56.dp
+
 /** 5. Art Deco: architectural left rail on wide screens and double-ruled bottom bar on phones. */
 @Composable
 private fun RuleAndRailShell(
@@ -5189,7 +5191,7 @@ private fun RuleAndRailShell(
                 contentPadding = PaddingValues(vertical = (spacingUnit * 0.5f).coerceIn(4.dp, 10.dp)),
                 baseGap = (panelGap * 0.5f).coerceIn(0.dp, 6.dp),
                 baseItemHeight = 68.dp,
-                baseHeaderHeight = 22.dp,
+                baseHeaderHeight = resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
                 extraFixedHeight = 40.dp,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -5198,7 +5200,19 @@ private fun RuleAndRailShell(
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
                 }
-                val accentSpacer = if (isCompressed) 2.dp else 10.dp
+                ShellStackedRailWordmark(
+                    state = state,
+                    modifier =
+                    Modifier
+                        .padding(
+                            top = if (isCompressed) 2.dp else 4.dp,
+                            start = 4.dp,
+                            end = 4.dp,
+                        ).testTag("shell_rule_rail_wordmark"),
+                    foregroundColor = cs.onSurface,
+                    surfaceColor = cs.surfaceContainerLow,
+                )
+                val accentSpacer = if (isCompressed) 2.dp else 8.dp
                 Spacer(Modifier.height(accentSpacer))
                 Box(
                     modifier =
@@ -5309,7 +5323,7 @@ private fun RuleAndRailShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    val topRule: @Composable () -> Unit = {
+                    if (!compactPolicy.collapseHeaderToSingleLine) {
                         // Signature leading double hairline architectural stepped rule with metallic gold highlights
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("shell_rule_rail_top_divider"),
@@ -5318,7 +5332,16 @@ private fun RuleAndRailShell(
                             showSteppedTicks = true,
                         )
                     }
-                    val headerRow: @Composable () -> Unit = {
+                    ShellHeaderWithBottomRule(
+                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        rule = {
+                            ThemedHorizontalDivider(
+                                modifier = Modifier.testTag("shell_rule_rail_bottom_header_divider"),
+                                thickness = chromeRuleWidth,
+                                color = cs.outlineVariant,
+                            )
+                        },
+                    ) {
                         ShellHeaderRow(
                             state = state,
                             modifier =
@@ -5332,17 +5355,6 @@ private fun RuleAndRailShell(
                             subtitleText = state.subtitle.uppercase(),
                             titleStyle = MaterialTheme.typography.titleSmall,
                         )
-                    }
-                    if (compactPolicy.collapseHeaderToSingleLine) {
-                        Box(Modifier.fillMaxWidth()) {
-                            headerRow()
-                            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
-                                topRule()
-                            }
-                        }
-                    } else {
-                        topRule()
-                        headerRow()
                     }
                 }
             },
@@ -5360,10 +5372,15 @@ private fun RuleAndRailShell(
                         color = cs.primary,
                         style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     )
+                    val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
-                        contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)),
+                        contentPadding = PaddingValues(
+                            start = barHorizontalPadding,
+                            top = 4.dp,
+                            end = barHorizontalPadding,
+                        ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
