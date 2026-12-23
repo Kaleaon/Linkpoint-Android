@@ -154,12 +154,12 @@ class AvatarPrefetchBenchmarkTest {
                 val _ = measureNs(denseScene, 50)
             }
 
-            // 100 batches of 100 passes each keep every batch multi-ms so one scheduler/GC
+            // 150 batches of 100 passes each keep every batch multi-ms so one scheduler/GC
             // pause is a small fraction of a sample while preserving the us/pass unit and
-            // baseline median comparability. Sparse and dense batches are interleaved
-            // (alternating order) so each ratio sample pairs measurements taken back-to-back
-            // under the same runner conditions.
-            val batches = 100
+            // baseline median comparability (yielding 30 independent 5-batch ratio medians).
+            // Sparse and dense batches are interleaved (alternating order) so each ratio
+            // sample pairs measurements taken back-to-back under the same runner conditions.
+            val batches = 150
             val passesPerBatch = 100
             val sparseSamplesUs = DoubleArray(batches)
             val denseSamplesUs = DoubleArray(batches)

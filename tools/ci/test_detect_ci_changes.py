@@ -290,6 +290,35 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_core_mcp_schema_triggers_dependent_modules_and_import_build(self) -> None:
+        for path in (
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
+            "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpAppFunctionsSchema.kt",
+        ):
+            with self.subTest(mcp_schema_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": False,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": False,
+                    },
+                )
+
     def test_top_level_and_runtime_core_packages_trigger_app_instrumentation(self) -> None:
         core_runtime_paths = (
             "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
@@ -2831,6 +2860,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('--profile "${{ matrix.profile }}"', run_cmd)
         self.assertIn('--samples "${WORKLOAD_SAMPLES}"', run_cmd)
         self.assertIn("WORKLOAD_SAMPLES=5", run_cmd)
+        self.assertNotIn("WORKLOAD_SAMPLES=1", run_cmd)
         self.assertIn('--report-dir "build/opensim-workload-reports/${{ matrix.profile }}"', run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
