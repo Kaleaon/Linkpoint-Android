@@ -1,0 +1,196 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ConferenceSession
+import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+/**
+ * Behavioral Robolectric Compose UI tests for mid-conference participant invitations and
+ * 1:1 IM conference escalation controls.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ConferenceInviteComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun conferenceConversationMenuAndRosterSheetExposeInviteControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val confId = UUID.fromString("aaaaaaaa-1111-4000-8000-000000000001")
+        val mayaId = UUID.fromString("bbbbbbbb-1111-4000-8000-000000000002")
+        val devonId = UUID.fromString("cccccccc-1111-4000-8000-000000000003")
+
+        val conference = ConferenceSession(
+            sessionId = confId,
+            title = "Conference: Maya Lin, Devon Brooks",
+            participantIds = setOf(mayaId, devonId),
+            participantNames = mapOf(mayaId to "Maya Lin", devonId to "Devon Brooks"),
+            startedAtMs = 1_765_000_000_000L,
+            hostInitiated = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ConferenceConversationView(
+                    host = app.host,
+                    conference = conference,
+                    entries = emptyList(),
+                    mutedIds = emptySet(),
+                    knownNames = mapOf(mayaId to "Maya Lin", devonId to "Devon Brooks"),
+                    onBack = {},
+                    onLeave = {},
+                )
+            }
+        }
+
+        // Open header overflow menu and verify Add participants action exists.
+        val _ = composeRule.onNodeWithTag("conference_header_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_add_participants_menu_item").assertExists()
+
+        // Open roster sheet from the same menu and verify Add participant button exists.
+        val _ = composeRule.onNodeWithTag("conference_roster_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_roster_sheet").assertExists()
+        val _ = composeRule.onNodeWithTag("conference_roster_add_participant_button").assertExists()
+    }
+
+    @Test
+    fun participantPickerSheetExcludesCurrentMembersSupportsSearchMultiSelectAndChipRemoval() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val mayaId = UUID.fromString("11111111-2222-4000-8000-000000000001")
+        val elenaId = UUID.fromString("22222222-2222-4000-8000-000000000002")
+        val samirId = UUID.fromString("33333333-2222-4000-8000-000000000003")
+        val chloeId = UUID.fromString("44444444-2222-4000-8000-000000000004")
+
+        // Seed nearby and friends directly on the session's backing flows via reflection-free test API if needed,
+        // or via the internal MutableStateFlow fields exposed for tests.
+        val nearbyField = app.host.session.javaClass.getDeclaredField("_nearby").apply { isAccessible = true }
+        val friendsField = app.host.session.javaClass.getDeclaredField("_friends").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val nearbyFlow = nearbyField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<NearbyAvatar>>
+
+        @Suppress("UNCHECKED_CAST")
+        val friendsFlow = friendsField.get(app.host.session) as kotlinx.coroutines.flow.MutableStateFlow<List<Friend>>
+
+        nearbyFlow.value = listOf(
+            NearbyAvatar(id = elenaId, name = "Elena Vance", x = 10, y = 10, z = 25, distance = 5.0),
+            NearbyAvatar(id = mayaId, name = "Maya Lin", x = 12, y = 10, z = 25, distance = 7.0),
+        )
+        friendsFlow.value = listOf(
+            Friend(id = samirId, name = "Samir Patel", online = true, rightsGiven = 0, rightsHas = 0),
+            Friend(id = chloeId, name = "Chloe Park", online = false, rightsGiven = 0, rightsHas = 0),
+        )
+
+        var confirmedIds: List<UUID>? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ConferenceParticipantPickerSheet(
+                    host = app.host,
+                    isConnected = true,
+                    title = "Add participants",
+                    subtitle = "Invite residents to this conference",
+                    confirmLabel = { count -> if (count == 0) "Invite" else "Invite ($count)" },
+                    excludedIds = setOf(mayaId),
+                    onDismiss = {},
+                    onConfirm = { confirmedIds = it },
+                )
+            }
+        }
+
+        // Excluded member (Maya Lin) must not appear; eligible residents appear.
+        composeRule.onNodeWithTag("conference_picker_row_$mayaId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$elenaId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$samirId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").assertIsNotEnabled()
+
+        // Select Elena and Samir.
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$elenaId").performClick()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$samirId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$samirId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button")
+            .assertIsEnabled()
+            .assertTextContains("Invite (2)")
+
+        // Remove Elena via selected chip; count drops to 1.
+        val _ = composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conference_picker_selected_chip_$elenaId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").assertTextContains("Invite (1)")
+
+        // Filter search input to Chloe, select Chloe, and confirm.
+        composeRule.onNodeWithTag("conference_picker_search_input").performTextInput("Chloe")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$chloeId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(samirId, chloeId), confirmedIds)
+    }
+
+    @Test
+    fun imHeaderOverflowMenuExposesAddToConferenceOnlyWhenEnabledAndInvokesCallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var addToConferenceClicked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedDropdownMenu(
+                    expanded = true,
+                    onDismissRequest = {},
+                ) {
+                    ImHeaderOverflowMenuItems(
+                        host = app.host,
+                        imAiThreadKey = "im:test",
+                        onDismiss = {},
+                        imAutoTranslate = false,
+                        detectedSourceLang = null,
+                        targetLang = "en",
+                        onToggleAutoTranslate = {},
+                        onOpenFullLog = null,
+                        openName = "Maya Lin",
+                        onCloseThread = {},
+                        showBlockAction = true,
+                        isConnected = true,
+                        blocked = false,
+                        onToggleBlock = {},
+                        showAddToConference = true,
+                        onAddToConference = { addToConferenceClicked = true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("im_overflow_add_to_conference_item")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(addToConferenceClicked)
+    }
+}

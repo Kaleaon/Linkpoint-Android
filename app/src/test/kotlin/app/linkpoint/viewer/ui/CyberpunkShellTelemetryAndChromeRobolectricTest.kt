@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -9,10 +12,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -20,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -39,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -53,11 +62,15 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     private fun makeState(
         isWide: Boolean,
         telemetry: ShellTelemetrySummary?,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Ahern",
         subtitle = "Resident",
         balance = "L$ 1,200",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = {},
@@ -116,6 +129,8 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkRail_rendersLiveAndFallbackTelemetryWithinRailBoundsWithoutClippingTabs() {
         var telemetry by mutableStateOf<ShellTelemetrySummary?>(
             ShellTelemetrySummary(
@@ -128,7 +143,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Box(Modifier.size(width = 840.dp, height = 800.dp)) {
@@ -157,8 +172,16 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
             telemetryBounds.left >= railBounds.left && telemetryBounds.right <= railBounds.right,
         )
         assertTrue("Telemetry strip must have positive height", telemetryBounds.height > 0.dp)
+        assertTrue(
+            "Telemetry strip must stay vertically inside the rail bounds without clipping " +
+                "(strip=${telemetryBounds.top}..${telemetryBounds.bottom}, rail=${railBounds.top}..${railBounds.bottom})",
+            telemetryBounds.top >= railBounds.top && telemetryBounds.bottom <= railBounds.bottom + 0.5.dp,
+        )
+        composeRule.onNodeWithTag("adaptive_rail_overflow_top").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
 
-        // All navigation tabs remain intact with >= 48dp touch height
+        // All navigation tabs remain intact with >= 48dp touch height and sit above the telemetry strip
+        var previousTabBottom = railBounds.top
         for (dest in NavDestination.ALL_ITEMS) {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             assertTrue(
@@ -169,7 +192,16 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                 "Cyberpunk rail tab ${dest.testTagKey} width ${tabBounds.width} must stay inside rail width ${railBounds.width}",
                 tabBounds.width <= railBounds.width,
             )
+            assertTrue(
+                "Cyberpunk rail tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousTabBottom)",
+                tabBounds.top >= previousTabBottom - 0.5.dp,
+            )
+            previousTabBottom = tabBounds.bottom
         }
+        assertTrue(
+            "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousTabBottom)",
+            telemetryBounds.top >= previousTabBottom - 0.5.dp,
+        )
 
         // Disconnected / null telemetry falls back gracefully without crashing
         composeRule.runOnUiThread { telemetry = null }
@@ -180,10 +212,147 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
-    fun compactCyberpunkBar_rendersCleanlyWithoutRailTelemetry() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeCompactHeight360dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
+        assertCompactLandscapeCyberpunkRail(viewportWidthDp = 800, viewportHeightDp = 360)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeCompactHeight390dp_rendersMergedHeaderTabsAndTelemetryWithAccurateOverflow() {
+        assertCompactLandscapeCyberpunkRail(viewportWidthDp = 844, viewportHeightDp = 390)
+    }
+
+    private fun assertCompactLandscapeCyberpunkRail(
+        viewportWidthDp: Int,
+        viewportHeightDp: Int,
+    ) {
+        val telemetry = ShellTelemetrySummary(
+            fps = 55,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            connectionState = ConnectionState.CONNECTED,
+        )
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.byKey("neon_cyber"),
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp.dp, height = viewportHeightDp.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            telemetry = telemetry,
+                        ),
+                    ) {
+                        Text("Cyberpunk Landscape")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_compact_rail_header").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").assertExists()
+        val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertExists()
+
+        val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+        val headerBounds = composeRule.onNodeWithTag("shell_compact_rail_header").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Merged header height ${headerBounds.height} must be >= 48.dp at ${viewportHeightDp}dp viewport",
+            headerBounds.height >= 47.5.dp,
+        )
+        assertTrue(
+            "Merged header must stay horizontally inside rail bounds " +
+                "(header=${headerBounds.left}..${headerBounds.right}, rail=${railBounds.left}..${railBounds.right})",
+            headerBounds.left >= railBounds.left && headerBounds.right <= railBounds.right,
+        )
+
+        var previousBottom = headerBounds.bottom
+        for (dest in NavDestination.ALL_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Cyberpunk rail tab ${dest.testTagKey} height ${tabBounds.height} must be >= 48.dp at ${viewportHeightDp}dp viewport",
+                tabBounds.height >= 47.5.dp,
+            )
+            assertTrue(
+                "Cyberpunk rail tab ${dest.testTagKey} width ${tabBounds.width} must stay inside rail width ${railBounds.width}",
+                tabBounds.width <= railBounds.width,
+            )
+            assertTrue(
+                "Cyberpunk rail tab ${dest.testTagKey} (${tabBounds.top}) must not overlap previous item ($previousBottom)",
+                tabBounds.top >= previousBottom - 0.5.dp,
+            )
+            previousBottom = tabBounds.bottom
+        }
+
+        val telemetryBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Telemetry strip must stay horizontally inside rail bounds at ${viewportHeightDp}dp viewport",
+            telemetryBounds.left >= railBounds.left && telemetryBounds.right <= railBounds.right,
+        )
+        assertTrue("Telemetry strip must have positive height at ${viewportHeightDp}dp viewport", telemetryBounds.height > 0.dp)
+        assertTrue(
+            "Telemetry strip (${telemetryBounds.top}) must sit below the last tab ($previousBottom) without overlap",
+            telemetryBounds.top >= previousBottom - 0.5.dp,
+        )
+    }
+
+    @Test
+    fun cyberpunkRailChromeBudget_preservesMergedHeaderFloorAndFits800dpWithoutScroll() {
+        val standardBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = false,
+            dividerThickness = 1.dp,
+        )
+        assertEquals(0.dp, standardBudget.baseHeaderHeight)
+        assertEquals(79.dp, standardBudget.extraFixedHeight)
+
+        val tabletMetrics = computeFitRailMetrics(
+            availableHeight = 785.dp,
+            itemCount = NavDestination.ALL_ITEMS.size,
+            baseItemHeight = 66.dp,
+            baseHeaderHeight = standardBudget.baseHeaderHeight,
+            baseGap = 4.dp,
+            minHeaderHeight = standardBudget.minHeaderHeight,
+            extraFixedHeight = standardBudget.extraFixedHeight,
+        )
+        assertFalse("800dp tablet rail must fit without scrolling", tabletMetrics.requiresScroll)
+        assertTrue("800dp tablet tab height must be >= 48.dp", tabletMetrics.itemHeight >= 48.dp)
+
+        val mergedBudget = resolveCyberpunkRailChromeBudget(
+            baseGap = 4.dp,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+        )
+        assertEquals(48.dp, mergedBudget.baseHeaderHeight)
+        assertEquals(48.dp, mergedBudget.minHeaderHeight)
+        assertEquals(84.dp, mergedBudget.extraFixedHeight)
+
+        for (viewportHeight in listOf(360.dp, 390.dp)) {
+            val compactMetrics = computeFitRailMetrics(
+                availableHeight = viewportHeight - 15.dp,
+                itemCount = NavDestination.ALL_ITEMS.size,
+                baseItemHeight = 66.dp,
+                baseHeaderHeight = mergedBudget.baseHeaderHeight,
+                baseGap = 4.dp,
+                minHeaderHeight = mergedBudget.minHeaderHeight,
+                extraFixedHeight = mergedBudget.extraFixedHeight,
+            )
+            assertTrue("Compact $viewportHeight rail must require scroll", compactMetrics.requiresScroll)
+            assertEquals("Merged header must preserve 48.dp floor at $viewportHeight", 48.dp, compactMetrics.headerHeight)
+            assertEquals("Tabs must preserve 48.dp floor at $viewportHeight", 48.dp, compactMetrics.itemHeight)
+        }
+    }
+
+    @Test
+    fun compactCyberpunkBar_rendersCleanlyWithoutRailTelemetry() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Box(Modifier.size(width = 360.dp, height = 800.dp)) {
@@ -226,5 +395,87 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                 panelElevation.shadow > shellChromeElevation && shellChromeElevation > 0.dp,
             )
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCompactLandscapeCyberpunkRail_rendersContrastVerifiedRailDividerWhenHeaderMerged() {
+        val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
+        var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
+        var compactHeight by mutableStateOf(true)
+        var composeView: View? = null
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            telemetry = null,
+                            isCompactHeight = compactHeight,
+                            viewportWidthDp = 800.dp,
+                        ),
+                    ) {
+                        Text("Cyberpunk Wide Compact")
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in regressionPaletteKeys) {
+            composeRule.runOnUiThread {
+                activePaletteKey = paletteKey
+                compactHeight = true
+            }
+            composeRule.waitForIdle()
+
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val expectedDivider = resolveCyberpunkShellChromeColors(cs).railDivider
+
+            val dividerNode = composeRule.onNodeWithTag("shell_cyberpunk_compact_rail_divider")
+            val _ = dividerNode.assertExists()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val dividerBounds = dividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$paletteKey: compact rail divider must stay within rail bounds",
+                dividerBounds.left >= railBounds.left && dividerBounds.right <= railBounds.right,
+            )
+            assertTrue("$paletteKey: compact rail divider must have positive height", dividerBounds.height > 0.dp)
+
+            val hostView = requireNotNull(composeView) { "$paletteKey: compose host view must be attached" }
+            val dividerPx = dividerNode.fetchSemanticsNode().boundsInRoot
+            val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                hostView.draw(Canvas(bitmap))
+            }
+            val sampleX = ((dividerPx.left + dividerPx.right) / 2f).toInt().coerceIn(0, bitmap.width - 1)
+            val sampleY = ((dividerPx.top + dividerPx.bottom) / 2f).toInt().coerceIn(0, bitmap.height - 1)
+            val centerPixel = bitmap.getPixel(sampleX, sampleY)
+            bitmap.recycle()
+
+            assertEquals(
+                "$paletteKey: compact rail header divider must render cyberpunkChrome.railDivider",
+                expectedDivider.toArgb(),
+                centerPixel,
+            )
+            val renderedContrast = ColorContrast.contrastRatio(Color(centerPixel), cs.surfaceContainerLowest.copy(alpha = 1f))
+            assertTrue(
+                "$paletteKey: rendered compact rail divider contrast ${"%.2f".format(renderedContrast)}:1 must be >= 3.0:1",
+                renderedContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        // When mergeHeaderIntoRail is inactive (non-compact wide viewport), compact rail divider is omitted.
+        composeRule.runOnUiThread { compactHeight = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_cyberpunk_compact_rail_divider").assertDoesNotExist()
     }
 }

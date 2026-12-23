@@ -282,12 +282,6 @@ object MotionResolver {
     }
 }
 
-/** Coarse hardware capability tier evaluated once at startup for default UI effect selection. */
-enum class DeviceHardwareTier {
-    CONSTRAINED,
-    STANDARD,
-}
-
 /**
  * Effective UI effects state resolved from user preferences, device hardware tier,
  * live power/thermal telemetry, and reduced-motion settings.
@@ -363,24 +357,16 @@ object UiEffectsPolicy {
     fun classifyHardwareTier(
         isLowRamDevice: Boolean,
         memoryClassMb: Int,
-    ): DeviceHardwareTier = if (isLowRamDevice || (memoryClassMb in 1..LOW_MEMORY_CLASS_MB)) {
-        DeviceHardwareTier.CONSTRAINED
-    } else {
-        DeviceHardwareTier.STANDARD
-    }
+    ): DeviceHardwareTier = classifyDeviceHardwareTier(
+        isLowRamDevice = isLowRamDevice,
+        memoryClassMb = memoryClassMb,
+    )
 
     /** Evaluates the device hardware tier once from Android's [ActivityManager]. */
-    fun detectHardwareTier(context: Context): DeviceHardwareTier {
-        val am = runCatching {
-            context.applicationContext.getSystemService(ActivityManager::class.java)
-        }.getOrNull() ?: return DeviceHardwareTier.STANDARD
-        val isLowRam = runCatching { am.isLowRamDevice }.getOrDefault(false)
-        val memClass = runCatching { am.memoryClass }.getOrDefault(0)
-        return classifyHardwareTier(isLowRamDevice = isLowRam, memoryClassMb = memClass)
-    }
+    fun detectHardwareTier(context: Context): DeviceHardwareTier = detectDeviceHardwareTier(context)
 
     /** Default preference value for optional CRT and Liquid Glass effects when no preference is stored. */
-    fun defaultEffectsEnabled(hardwareTier: DeviceHardwareTier): Boolean = hardwareTier != DeviceHardwareTier.CONSTRAINED
+    fun defaultEffectsEnabled(hardwareTier: DeviceHardwareTier): Boolean = defaultUiEffectsEnabled(hardwareTier)
 
     /**
      * True when live in-app Battery Saver, OS Battery Saver, Android Game Mode Battery, or thermal

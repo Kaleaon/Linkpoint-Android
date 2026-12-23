@@ -28,10 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,7 +75,9 @@ import app.linkpoint.viewer.net.CellularDataSaverPolicy
 import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.voice.VoiceCallNotifications
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -301,7 +302,7 @@ internal fun KeywordAlertsSettingsPanel(
         )
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.settings_keyword_alerts_watch_channels_label),
@@ -309,8 +310,8 @@ internal fun KeywordAlertsSettingsPanel(
                 color = cs.onSurfaceVariant,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedHudChip(
                     label = stringResource(R.string.sound_notif_channel_local_chat_title),
@@ -334,7 +335,7 @@ internal fun KeywordAlertsSettingsPanel(
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.settings_keyword_alerts_highlight_style_label),
@@ -342,8 +343,8 @@ internal fun KeywordAlertsSettingsPanel(
                 color = cs.onSurfaceVariant,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val styleOptions = listOf(
                     KeywordHighlightStyle.AMBER to R.string.settings_keyword_highlight_amber,
@@ -380,12 +381,12 @@ internal fun KeywordAlertsSettingsPanel(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.settings_keyword_alerts_preview_sender),
@@ -401,6 +402,7 @@ internal fun KeywordAlertsSettingsPanel(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                     if (isPreviewMatch) {
@@ -427,8 +429,8 @@ internal fun KeywordAlertsSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_keyword_alerts_tone_actions"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = ::launchTonePicker,
@@ -462,7 +464,7 @@ internal fun KeywordAlertsSettingsPanel(
                     .testTag("settings_keyword_alerts_preview_tone"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = previewCd,
                     modifier = Modifier.size(18.dp),
                 )
@@ -504,6 +506,8 @@ internal fun NotificationsSettingsPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    osNotificationsEnabledChecker: (Context) -> Boolean = ::isOsNotificationsEnabled,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -534,18 +538,23 @@ internal fun NotificationsSettingsPanel(
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
-    var osNotificationsEnabled by remember(ctx, permissionVersion) {
-        mutableStateOf(isOsNotificationsEnabled(ctx))
-    }
+    var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
     var postNotificationsGranted by remember(ctx, permissionVersion) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
+    val osNotificationsEnabled = rememberOsNotificationsEnabled(
+        context = ctx,
+        refreshKey = permissionVersion to osStatusRefreshNonce,
+        initialEnabled = postNotificationsGranted,
+        ioDispatcher = ioDispatcher,
+        checker = osNotificationsEnabledChecker,
+    )
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, ctx) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                osNotificationsEnabled = isOsNotificationsEnabled(ctx)
                 postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+                osStatusRefreshNonce += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -555,8 +564,8 @@ internal fun NotificationsSettingsPanel(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         host.onNotificationPermissionResult(granted)
-        osNotificationsEnabled = isOsNotificationsEnabled(ctx)
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
+        osStatusRefreshNonce += 1
     }
 
     val extraChannelStates = listOf(
@@ -675,14 +684,14 @@ internal fun NotificationsSettingsPanel(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.NotificationsOff,
+                            imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = null,
                             tint = errorColors.content,
                             modifier = Modifier.size(20.dp),
@@ -748,7 +757,7 @@ internal fun NotificationsSettingsPanel(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(
-                imageVector = Icons.Filled.Notifications,
+                imageVector = LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -757,7 +766,7 @@ internal fun NotificationsSettingsPanel(
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.settings_notify_incoming_voice_calls_title),
@@ -776,7 +785,7 @@ internal fun NotificationsSettingsPanel(
                 variant = ThemedButtonVariant.TEXT,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Notifications,
+                    imageVector = LinkpointIcons.Comms.Notifications,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -966,7 +975,7 @@ internal fun ConnectionSettingsPanel(
                 .padding(vertical = 6.dp)
                 .testTag("settings_battery_optimization_row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1023,7 +1032,7 @@ internal fun ConnectionSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_android_handoff_section"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.settings_connection_handoff_section_title),
@@ -1060,12 +1069,12 @@ internal fun ConnectionSettingsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_cellular_data_saver_section"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.settings_cellular_data_saver_title),
@@ -1100,8 +1109,8 @@ internal fun ConnectionSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (mode in CellularDataSaverMode.entries) {
                     val modeLabel = when (mode) {
@@ -1128,8 +1137,8 @@ internal fun ConnectionSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (preset in CellularDataSaverPreset.entries) {
                     val presetLabel = when (preset) {
@@ -1156,7 +1165,7 @@ internal fun ConnectionSettingsPanel(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.settings_cellular_data_saver_usage_label, sessionMbText),
@@ -1183,8 +1192,8 @@ internal fun ConnectionSettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (optionMb in CellularDataSaverPolicy.BUDGET_OPTIONS_MB) {
                     val budgetLabel = if (optionMb == 0) {
@@ -1245,6 +1254,26 @@ private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Bu
     context.checkSelfPermission(
         Manifest.permission.POST_NOTIFICATIONS,
     ) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+internal fun rememberOsNotificationsEnabled(
+    context: Context,
+    refreshKey: Any?,
+    initialEnabled: Boolean,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    checker: (Context) -> Boolean = ::isOsNotificationsEnabled,
+): Boolean {
+    val appContext = remember(context) { context.applicationContext ?: context }
+    val enabled by produceState(
+        initialValue = initialEnabled,
+        keys = arrayOf(appContext, refreshKey, ioDispatcher, checker),
+    ) {
+        value = withContext(ioDispatcher) {
+            checker(appContext)
+        }
+    }
+    return enabled
+}
 
 private fun isOsNotificationsEnabled(context: Context): Boolean {
     val postGranted = isPostNotificationsPermissionGranted(context)

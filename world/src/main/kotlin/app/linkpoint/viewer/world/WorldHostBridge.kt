@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
 import java.util.Locale
-import java.util.UUID
 
 /** Semantic haptic cue emitted by `:world` components and fulfilled by the `:app` host. */
 enum class WorldHapticCue {
@@ -343,7 +342,10 @@ enum class WorldStringKey(
     ENUM_V_SYNC_MODE_STRICT_SUMMARY,
     ENUM_VIDEO_RESOLUTION_FHD_1080P,
     ENUM_VIDEO_RESOLUTION_HD_720P,
+    ENUM_VIDEO_RESOLUTION_PORTRAIT_4_5,
     ENUM_VIDEO_RESOLUTION_SD_480P,
+    ENUM_VIDEO_RESOLUTION_SQUARE_1_1,
+    ENUM_VIDEO_RESOLUTION_VERTICAL_9_16,
     FILAMENT_API_AUTO_NAME,
     FILAMENT_API_AUTO_SUBTITLE,
     FILAMENT_API_OPENGL_ES_NAME,

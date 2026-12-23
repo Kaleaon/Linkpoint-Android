@@ -194,7 +194,10 @@ class LandWatchdogController(
         }
     }
 
-    /** Purges persisted leases for a deleted custom grid. */
+    /**
+     * Evicts matching in-memory lease state for a deleted custom grid and purges all persisted
+     * lease files belonging to that grid synchronously. Call from a background I/O context.
+     */
     fun clearGrid(gridCacheKey: String) {
         if (gridCacheKey.isBlank()) return
         val safeGrid = GridCacheKey.sanitize(gridCacheKey)
@@ -203,9 +206,7 @@ class LandWatchdogController(
                 reset()
             }
         }
-        val _ = scope.launch(ioDispatcher) {
-            store.clearGrid(gridCacheKey)
-        }
+        store.clearGrid(gridCacheKey)
     }
 
     /**

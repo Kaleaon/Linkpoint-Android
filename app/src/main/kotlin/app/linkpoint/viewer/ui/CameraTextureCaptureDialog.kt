@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -104,8 +105,10 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -114,11 +117,18 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -128,6 +138,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 import android.util.Size as AndroidSize
+
+/** Maximum square power-of-two edge used for interactive PBR slider preview synthesis. */
+internal const val PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION: Int = 256
+
+/** Debounce interval for interactive PBR slider drags before re-synthesizing preview maps. */
+internal const val PBR_SLIDER_DEBOUNCE_MS: Long = 135L
 
 /** Capture mode for [CameraTextureCaptureDialog]. */
 internal enum class CameraCaptureMode {
@@ -357,12 +373,17 @@ internal fun CameraTextureCaptureDialog(
         ) -> Unit
     )? = null,
     onSnapAction: ((ImageCapture, onSuccess: (Bitmap) -> Unit, onFailure: (String) -> Unit) -> Unit)? = null,
+    pbrPreviewDebounceMs: Long = PBR_SLIDER_DEBOUNCE_MS,
+    pbrSynthesizer: (size: Int, rgbaBottomUp: ByteArray, params: PbrSynthesisParams) -> SynthesizedPbrMaps =
+        PbrMaterialSynthesizer::synthesize,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+    val previewCap = minOf(clampedCap, PBR_INTERACTIVE_PREVIEW_MAX_DIMENSION)
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
     val dialogDisposed = remember { AtomicBoolean(false) }
     val transferredBitmap = remember { AtomicReference<Bitmap?>(null) }
@@ -379,39 +400,42 @@ internal fun CameraTextureCaptureDialog(
     // On-device PBR scanner synthesis state (runs strictly off the main thread).
     var pbrParams by remember { mutableStateOf(PbrSynthesisParams()) }
     var pbrChannel by remember { mutableStateOf(PbrPreviewChannel.BASE_COLOR) }
-    var pbrSourceRgba by remember { mutableStateOf<Pair<Int, ByteArray>?>(null) }
+    var pbrPreviewSourceRgba by remember { mutableStateOf<Pair<Int, ByteArray>?>(null) }
     var synthesizedPbrMaps by remember { mutableStateOf<SynthesizedPbrMaps?>(null) }
     var pbrChannelBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pbrSynthesizing by remember { mutableStateOf(false) }
+    var pbrConfirming by remember { mutableStateOf(false) }
+    var pbrConfirmJob by remember { mutableStateOf<Job?>(null) }
 
-    LaunchedEffect(mode, capturedBitmap, clampedCap) {
+    LaunchedEffect(mode, capturedBitmap, previewCap) {
         val bmp = capturedBitmap?.takeUnless { it.isRecycled }
         if (mode != CameraCaptureMode.PBR_MATERIAL || bmp == null) {
-            pbrSourceRgba = null
+            pbrPreviewSourceRgba = null
             synthesizedPbrMaps = null
             pbrSynthesizing = false
             return@LaunchedEffect
         }
         pbrSynthesizing = true
-        pbrSourceRgba = withContext(Dispatchers.Default) {
-            LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = clampedCap)
+        synthesizedPbrMaps = null
+        pbrPreviewSourceRgba = withContext(Dispatchers.Default) {
+            LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = previewCap)
         }
     }
 
-    LaunchedEffect(mode, pbrSourceRgba, pbrParams) {
-        val source = pbrSourceRgba
+    LaunchedEffect(mode, pbrPreviewSourceRgba, pbrParams, pbrPreviewDebounceMs) {
+        val source = pbrPreviewSourceRgba
         if (mode != CameraCaptureMode.PBR_MATERIAL || source == null) {
             synthesizedPbrMaps = null
             pbrSynthesizing = false
             return@LaunchedEffect
         }
+        val shouldDebounce = synthesizedPbrMaps != null && pbrPreviewDebounceMs > 0L
         pbrSynthesizing = true
+        if (shouldDebounce) {
+            delay(pbrPreviewDebounceMs)
+        }
         val maps = withContext(Dispatchers.Default) {
-            PbrMaterialSynthesizer.synthesize(
-                size = source.first,
-                rgbaBottomUp = source.second,
-                params = pbrParams,
-            )
+            pbrSynthesizer(source.first, source.second, pbrParams)
         }
         synthesizedPbrMaps = maps
         pbrSynthesizing = false
@@ -440,6 +464,7 @@ internal fun CameraTextureCaptureDialog(
     DisposableEffect(Unit) {
         onDispose {
             dialogDisposed.set(true)
+            pbrConfirmJob?.cancel()
             captureExecutor.shutdown()
         }
     }
@@ -549,7 +574,11 @@ internal fun CameraTextureCaptureDialog(
                 },
                 { err ->
                     captureHandle = null
-                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                    cameraError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.upload_camera_unavailable,
+                        logTag = "CameraTextureCapture",
+                    )
                 },
             )
             onDispose {
@@ -588,13 +617,61 @@ internal fun CameraTextureCaptureDialog(
             val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
             if (previewBmp != null) {
                 val activeMaps = synthesizedPbrMaps
-                val canConfirmPbr = mode != CameraCaptureMode.PBR_MATERIAL || (activeMaps != null && !pbrSynthesizing)
+                val isPbrBusy = mode == CameraCaptureMode.PBR_MATERIAL && (pbrSynthesizing || pbrConfirming)
+                val canConfirmPbr = mode != CameraCaptureMode.PBR_MATERIAL ||
+                    (activeMaps != null && !pbrSynthesizing && !pbrConfirming)
                 ThemedButton(
                     enabled = !isConfirmBusy && canConfirmPbr,
                     onClick = {
+                        if (isConfirmBusy || pbrConfirming) return@ThemedButton
                         val stamp = System.currentTimeMillis() / 1000L
-                        if (mode == CameraCaptureMode.PBR_MATERIAL && onPbrCaptured != null && activeMaps != null) {
-                            onPbrCaptured(activeMaps, "pbr_scan_$stamp")
+                        if (mode == CameraCaptureMode.PBR_MATERIAL && onPbrCaptured != null) {
+                            val canReusePreview = previewCap == clampedCap &&
+                                activeMaps != null &&
+                                activeMaps.params == pbrParams &&
+                                !pbrSynthesizing
+                            if (canReusePreview) {
+                                onPbrCaptured(activeMaps, "pbr_scan_$stamp")
+                            } else {
+                                val targetBitmap = previewBmp
+                                val targetParams = pbrParams
+                                pbrConfirmJob?.cancel()
+                                pbrConfirming = true
+                                pbrConfirmJob = coroutineScope.launch {
+                                    try {
+                                        val fullMaps = withContext(Dispatchers.Default) {
+                                            if (dialogDisposed.get() || targetBitmap.isRecycled) {
+                                                return@withContext null
+                                            }
+                                            try {
+                                                val (fullSize, fullRgba) =
+                                                    LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(
+                                                        targetBitmap,
+                                                        maxDimension = clampedCap,
+                                                    )
+                                                if (dialogDisposed.get() || !isActive) {
+                                                    return@withContext null
+                                                }
+                                                pbrSynthesizer(fullSize, fullRgba, targetParams)
+                                            } catch (ce: CancellationException) {
+                                                throw ce
+                                            } catch (_: IllegalStateException) {
+                                                null
+                                            }
+                                        }
+                                        if (
+                                            fullMaps != null &&
+                                            !dialogDisposed.get() &&
+                                            capturedBitmap === targetBitmap &&
+                                            !targetBitmap.isRecycled
+                                        ) {
+                                            onPbrCaptured(fullMaps, "pbr_scan_$stamp")
+                                        }
+                                    } finally {
+                                        pbrConfirming = false
+                                    }
+                                }
+                            }
                         } else {
                             transferredBitmap.set(previewBmp)
                             onCaptured(previewBmp, "camera_texture_$stamp.png")
@@ -602,7 +679,7 @@ internal fun CameraTextureCaptureDialog(
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_use_btn"),
                 ) {
-                    if (isConfirmBusy || (mode == CameraCaptureMode.PBR_MATERIAL && pbrSynthesizing)) {
+                    if (isConfirmBusy || isPbrBusy) {
                         CrystalLoader(
                             size = 18.dp,
                             variant = CrystalLoaderVariant.Inline,
@@ -611,7 +688,7 @@ internal fun CameraTextureCaptureDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(
-                                if (mode == CameraCaptureMode.PBR_MATERIAL && pbrSynthesizing) {
+                                if (isPbrBusy) {
                                     R.string.upload_pbr_synthesizing
                                 } else {
                                     R.string.upload_camera_encoding
@@ -651,7 +728,11 @@ internal fun CameraTextureCaptureDialog(
                             onError = { err ->
                                 if (dialogDisposed.get()) return@takePicture
                                 captureBusy = false
-                                cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                                cameraError = err.toUserFacingError(
+                                    context = ctx,
+                                    fallbackResId = R.string.upload_camera_unavailable,
+                                    logTag = "CameraTextureCapture",
+                                )
                             },
                         )
                     },
@@ -760,9 +841,12 @@ internal fun CameraTextureCaptureDialog(
                     ThemedButton(
                         enabled = !isConfirmBusy,
                         onClick = {
+                            pbrConfirmJob?.cancel()
+                            pbrConfirmJob = null
+                            pbrConfirming = false
                             capturedBitmap = null
                             tilePreviewEnabled = false
-                            pbrSourceRgba = null
+                            pbrPreviewSourceRgba = null
                             synthesizedPbrMaps = null
                         },
                         variant = ThemedButtonVariant.OUTLINED,
@@ -1098,6 +1182,14 @@ private fun PbrParamSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
+    val hapticTracker = remember {
+        SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = 0)
+    }
+    SideEffect {
+        hapticTracker.sync(value, valueRange, 0)
+    }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1117,7 +1209,13 @@ private fun PbrParamSliderRow(
         }
         SkinSlider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { next ->
+                if (hapticTracker.onUserValueChange(next, valueRange, 0)) {
+                    performHaptic(HapticEffect.SLIDER_STEP)
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
+                }
+                onValueChange(next)
+            },
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth().testTag(tag),
         )
@@ -1142,6 +1240,8 @@ internal fun CameraColorEyedropperDialog(
     onDismiss: () -> Unit,
     onFallbackToViewport: (() -> Unit)? = null,
     cameraSessionBinder: CameraColorSessionBinder? = null,
+    isCameraPermissionPermanentlyDenied: Boolean = false,
+    onOpenAppSettings: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1197,7 +1297,11 @@ internal fun CameraColorEyedropperDialog(
                 },
                 { err ->
                     sessionHandle = null
-                    cameraError = err.message ?: ctx.getString(R.string.upload_camera_unavailable)
+                    cameraError = err.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.upload_camera_unavailable,
+                        logTag = "CameraTextureCapture",
+                    )
                 },
             )
             onDispose {
@@ -1300,6 +1404,8 @@ internal fun CameraColorEyedropperDialog(
                     cameraError = cameraError,
                     onRequestCameraPermission = onRequestCameraPermission,
                     onFallbackToViewport = onFallbackToViewport,
+                    isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+                    onOpenAppSettings = onOpenAppSettings,
                 )
             } else {
                 // Live CameraX viewfinder with center reticle and live averaged swatch ring
@@ -1520,6 +1626,8 @@ private fun CameraEyedropperFallbackContent(
     cameraError: String?,
     onRequestCameraPermission: () -> Unit,
     onFallbackToViewport: (() -> Unit)?,
+    isCameraPermissionPermanentlyDenied: Boolean = false,
+    onOpenAppSettings: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -1553,13 +1661,24 @@ private fun CameraEyedropperFallbackContent(
             )
             ThemedFlowActionRow(modifier = Modifier.fillMaxWidth()) {
                 if (hasCameraHardware && !cameraPermissionGranted && cameraError == null) {
-                    ThemedButton(
-                        onClick = onRequestCameraPermission,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("camera_eyedropper_grant_permission_btn"),
-                    ) {
-                        Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                    if (isCameraPermissionPermanentlyDenied && onOpenAppSettings != null) {
+                        ThemedButton(
+                            onClick = onOpenAppSettings,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("camera_eyedropper_open_settings_btn"),
+                        ) {
+                            Text(stringResource(R.string.mic_permission_recovery_open_settings))
+                        }
+                    } else {
+                        ThemedButton(
+                            onClick = onRequestCameraPermission,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("camera_eyedropper_grant_permission_btn"),
+                        ) {
+                            Text(stringResource(R.string.world_build_studio_camera_eyedropper_grant_permission))
+                        }
                     }
                 }
                 if (onFallbackToViewport != null) {
@@ -2175,13 +2294,17 @@ internal fun AssetUploadCaptureDialogs(
     onDismissMic: () -> Unit,
     initialCameraBitmap: Bitmap? = null,
     pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
+    cameraSessionBinderFactory: ((maxDimension: Int) -> CameraSessionBinder)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var isEncodingCameraPng by remember { mutableStateOf(false) }
+    val cameraMaxDimension = host?.session?.localTextures?.maxDimension ?: LocalTextureRegistry.MAX_DIMENSION
 
     if (showCameraCaptureDialog) {
         CameraTextureCaptureDialog(
             isConfirmBusy = isEncodingCameraPng,
+            maxDimension = cameraMaxDimension,
+            cameraSessionBinder = cameraSessionBinderFactory?.invoke(cameraMaxDimension),
             initialCapturedBitmap = initialCameraBitmap,
             onCaptured = { capturedBitmap, capturedName ->
                 if (isEncodingCameraPng) return@CameraTextureCaptureDialog

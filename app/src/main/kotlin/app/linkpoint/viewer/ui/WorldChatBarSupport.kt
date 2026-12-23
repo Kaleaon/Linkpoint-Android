@@ -7,15 +7,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -35,6 +39,9 @@ internal data class WorldChatBarSurfaceConfig(
     val shape: Shape,
     val containerColor: Color,
     val border: BorderStroke?,
+    val applySurfaceTreatment: Boolean,
+    val contentColor: Color?,
+    val liquidGlassBorderColor: Color?,
 )
 
 internal fun resolveWorldChatBarSurfaceConfig(
@@ -52,19 +59,32 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
+        isFrostedGlassBarActive -> CircleShape
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
-        navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
-        else -> look.panelSurface.copy(alpha = 0.90f)
+
+        navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+
+        (
+            isFrostedGlassChrome ||
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
+        else -> look.panelSurface
     }
     val border = when {
         isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
+
+        navChrome == NavChrome.STARGATE_COMMAND -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
@@ -77,19 +97,47 @@ internal fun resolveWorldChatBarSurfaceConfig(
 
         else -> defaultBorder
     }
+    val applySurfaceTreatment = !isFrostedGlassBarActive &&
+        navChrome != NavChrome.SKEUOMORPH &&
+        navChrome != NavChrome.MAC_AQUA
+    val contentColor = if (isFrostedGlassBarActive) look.liquidGlassForeground else null
+    val liquidGlassBorderColor = if (isFrostedGlassBarActive && inputFocused) {
+        look.inputFocusedBorder
+    } else {
+        null
+    }
     return WorldChatBarSurfaceConfig(
         shape = shape,
         containerColor = containerColor,
         border = border,
+        applySurfaceTreatment = applySurfaceTreatment,
+        contentColor = contentColor,
+        liquidGlassBorderColor = liquidGlassBorderColor,
     )
 }
 
-/** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */
+/**
+ * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
+ * so [ColorScheme.onSurfaceVariant] maintains >= 4.5:1 WCAG 2.1 AA contrast over worst-case scenes.
+ */
+internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
+
+/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
 internal fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
     border: BorderStroke,
-): BorderStroke? = if (navChrome == NavChrome.LIQUID_GLASS || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled)) null else border
+): BorderStroke? = if (
+    glassEnabled && (
+        navChrome == NavChrome.LIQUID_GLASS ||
+            navChrome == NavChrome.ORBITAL_HUD ||
+            navChrome == NavChrome.BOTTOM_DOCK
+        )
+) {
+    null
+} else {
+    border
+}
 
 internal fun resolveWorldChatBarBorder(
     pack: LayoutPack,
@@ -114,7 +162,45 @@ internal fun resolveWorldChatBarTonalElevation(
     pack.navChrome == NavChrome.M3_EXPRESSIVE ||
     pack.navChrome == NavChrome.SKEUOMORPH
 ) {
-    look.cardElevation
+    look.cardTonalElevation
 } else {
     0.dp
 }
+
+internal fun resolveNearbyChatToastBorder(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    borderAlpha: Float,
+): BorderStroke? = when (pack.navChrome) {
+    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND -> null
+
+    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    NavChrome.SKEUOMORPH ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+            width = look.controlBorderWidth.coerceAtLeast(1.dp),
+        )
+
+    else ->
+        look.borderStroke(
+            color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+        )
+}
+
+/**
+ * Resolves a contrast-verified Cyberpunk corner tick accent color for [WorldChatBar] and its
+ * nearby chat toast pills, maintaining >= 3.0:1 WCAG 2.1 AA non-text contrast against
+ * [surfaceBackground]. Uses [colorScheme.primary] when [inputFocused] and
+ * [colorScheme.secondary] when unfocused.
+ */
+internal fun resolveWorldChatBarCyberpunkTickColor(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+    inputFocused: Boolean,
+): Color = ColorContrast.ensureMinContrast(
+    fg = if (inputFocused) colorScheme.primary else colorScheme.secondary,
+    bg = surfaceBackground.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)

@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,7 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -56,9 +54,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
@@ -130,7 +129,10 @@ internal fun LocalTexturePickerSheet(
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val accessibilityManager = LocalAccessibilityManager.current
-    val entries by textureStore.activeEntries.collectAsState()
+    val entries by textureStore.activeEntries.collectAsStateWithLifecycle()
+    LaunchedEffect(textureStore) {
+        (textureStore as? StudioLocalAssetStore)?.ensureLoadedAsync()
+    }
 
     val cameraCaptureFocusRequester = remember { FocusRequester() }
     var showCameraDialog by remember { mutableStateOf(false) }
@@ -197,26 +199,17 @@ internal fun LocalTexturePickerSheet(
         }
     }
 
-    val hostCameraPermissionRequester = if (host != null) {
-        rememberCameraPermissionRequester(
-            host = host,
-            reason = CameraPermissionReason.TEXTURE_CAPTURE,
-        )
-    } else {
-        null
-    }
-    val offlineCameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            statusNotice = null
-            statusError = null
-            showCameraDialog = true
-        } else {
-            statusNotice = null
-            statusError = ctx.getString(R.string.upload_camera_permission_denied)
-        }
-    }
+    var localCameraPermissionRequested by remember { mutableStateOf(false) }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        hasRequestedPermission = {
+            host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
+        },
+        markPermissionRequested = {
+            localCameraPermissionRequested = true
+            host?.markCameraPermissionRequested()
+        },
+    )
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -326,8 +319,8 @@ internal fun LocalTexturePickerSheet(
                         statusNotice = null
                         if (!hasCameraHardware(ctx)) {
                             statusError = ctx.getString(R.string.upload_camera_unavailable)
-                        } else if (hostCameraPermissionRequester != null) {
-                            hostCameraPermissionRequester.request(
+                        } else {
+                            cameraPermissionRequester.request(
                                 onGranted = {
                                     statusNotice = null
                                     statusError = null
@@ -338,17 +331,6 @@ internal fun LocalTexturePickerSheet(
                                     statusError = ctx.getString(R.string.upload_camera_permission_denied)
                                 },
                             )
-                        } else if (
-                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) ==
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
-                            statusNotice = null
-                            statusError = null
-                            showCameraDialog = true
-                        } else {
-                            val _ = offlineCameraPermissionLauncher.safeLaunch(Manifest.permission.CAMERA) {
-                                statusError = ctx.getString(R.string.upload_camera_permission_denied)
-                            }
                         }
                     },
                     variant = ThemedButtonVariant.OUTLINED,

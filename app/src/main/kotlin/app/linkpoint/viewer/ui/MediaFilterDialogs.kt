@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +63,7 @@ fun MediaFilterConsentDialog(
     val (sourceLabelRes, sourceIcon) = when (prompt.source) {
         MediaFilterSource.PARCEL_MUSIC -> R.string.world_media_filter_source_parcel_music to LinkpointIcons.Media.AudioStream
         MediaFilterSource.PARCEL_MEDIA -> R.string.world_media_filter_source_parcel_media to LinkpointIcons.Media.Play
-        MediaFilterSource.SHARED_MEDIA -> R.string.world_media_filter_source_shared_media to Icons.Filled.Public
+        MediaFilterSource.SHARED_MEDIA -> R.string.world_media_filter_source_shared_media to LinkpointIcons.Media.ParcelStream
     }
 
     ThemedDialog(
@@ -237,7 +234,7 @@ fun ManageMediaSitesDialog(
                         R.string.world_media_filter_tab_allowed,
                         snapshot.allowedDomains.size,
                     ),
-                    icon = Icons.Filled.MusicNote,
+                    icon = LinkpointIcons.Media.AudioStream,
                     selected = selectedTab == 0,
                     onClick = {
                         selectedTab = 0

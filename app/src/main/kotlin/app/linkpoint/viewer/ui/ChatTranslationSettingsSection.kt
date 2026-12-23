@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +45,7 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -175,7 +172,7 @@ internal fun ChatTranslationSettingsPanel(
                 .testTag("settings_chat_translation_target_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Translate,
+                imageVector = LinkpointIcons.System.Locale,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -200,11 +197,9 @@ internal fun ChatTranslationSettingsPanel(
         )
 
         if (downloadedModels.isNotEmpty()) {
-            ThemedCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -242,7 +237,7 @@ internal fun ChatTranslationSettingsPanel(
                 .testTag("settings_chat_translation_manage_packs_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Download,
+                imageVector = LinkpointIcons.Action.Download,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
@@ -354,7 +349,9 @@ internal fun TranslationTargetLanguageSheet(
                                 fontWeight = if (followsAppLanguage) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(end = 8.dp),
                             )
                             Text(
                                 text = resolvedAppTargetCode.uppercase(activeLocale),
@@ -388,6 +385,9 @@ internal fun TranslationTargetLanguageSheet(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(end = 8.dp),
                         )
                         Text(
                             text = lang.code.uppercase(activeLocale),
@@ -491,7 +491,7 @@ private fun OfflineLanguagePacksSheet(
                                     contentDescription = stringResource(
                                         R.string.settings_chat_translation_pack_downloading,
                                     ),
-                                    contentPadding = PaddingValues(0.dp),
+                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                     modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),
                                 )
                             }
@@ -505,7 +505,7 @@ private fun OfflineLanguagePacksSheet(
                                         .testTag("offline_pack_delete_${lang.code}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Delete,
+                                        imageVector = LinkpointIcons.Action.Trash,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -523,7 +523,7 @@ private fun OfflineLanguagePacksSheet(
                                         .testTag("offline_pack_download_${lang.code}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Download,
+                                        imageVector = LinkpointIcons.Action.Download,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )

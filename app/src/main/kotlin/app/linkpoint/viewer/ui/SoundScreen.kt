@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,8 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -88,7 +85,6 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SpokenReadoutChannel
 import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
-import app.linkpoint.viewer.audio.SpokenReadoutState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -98,6 +94,7 @@ import app.linkpoint.viewer.data.TrackJournalEntry
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -123,7 +120,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
-import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
@@ -137,6 +133,7 @@ private fun SpatialAndRadarControlsSection(
     spatialStatus: app.linkpoint.viewer.audio.SpatializerStatus,
     host: ViewerHost,
 ) {
+    val density = LocalLinkpointLook.current.densityTokens
     val spatialStatusSummary =
         when {
             !spatialStatus.supportedByOs -> {
@@ -186,7 +183,7 @@ private fun SpatialAndRadarControlsSection(
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         ThemedHudChip(
             label = stringResource(R.string.world_sound_stereo_test),
@@ -246,14 +243,14 @@ fun SoundScreen(host: ViewerHost) {
         host.openSoundTargetKey.value = null
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ResponsiveLazyColumn(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("sound_mixer_list"),
             maxWidth = 760.dp,
             state = soundListState,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "voice_sheet") {
                 VoiceControlsSheet(host = host)
@@ -549,8 +546,8 @@ fun SoundScreen(host: ViewerHost) {
                     )
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
@@ -1024,7 +1021,7 @@ private fun ParcelMusicStreamPanel(
         if (!meta.nowPlaying.isNullOrBlank() || !meta.station.isNullOrBlank()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     Icons.Filled.MusicNote,
@@ -1293,7 +1290,7 @@ private fun StreamBookmarksSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("sound_bookmarks_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedSectionTitle(stringResource(R.string.world_sound_bookmarks_title))
         if (bookmarks.isEmpty()) {
@@ -1309,7 +1306,7 @@ private fun StreamBookmarksSection(
                         .fillMaxWidth()
                         .testTag("sound_bookmark_row_${bookmark.id}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1377,7 +1374,7 @@ private fun RecentTracksSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("sound_recent_tracks_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1433,7 +1430,7 @@ private fun RecentTracksSection(
                         .fillMaxWidth()
                         .testTag("sound_recent_track_row_${entry.id}"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1779,11 +1776,13 @@ internal fun SoundExplorerSection(
         )
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("sound_explorer_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1809,8 +1808,8 @@ internal fun SoundExplorerSection(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedChip(
                 selected = logPaused,
@@ -1847,8 +1846,8 @@ internal fun SoundExplorerSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedChip(
                 selected = sourceFilter == SoundExplorerFilter.ALL,
@@ -1954,7 +1953,7 @@ internal fun SoundExplorerSection(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Row(
                             modifier = Modifier
@@ -2034,10 +2033,14 @@ internal fun SoundExplorerSection(
                             FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                                    .padding(
+                                        start = density.cardPadding,
+                                        end = density.cardPadding,
+                                        bottom = density.cardPadding,
+                                    )
                                     .testTag("sound_explorer_actions_${entry.id}"),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = {

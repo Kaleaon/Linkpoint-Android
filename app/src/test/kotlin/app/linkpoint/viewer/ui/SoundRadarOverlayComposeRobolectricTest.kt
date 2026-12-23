@@ -298,4 +298,73 @@ class SoundRadarOverlayComposeRobolectricTest {
             0.5f,
         )
     }
+
+    @Test
+    fun radarOverlayRendersCyberpunkOctagonalReticlePreservingPassthroughClearancesAndFootprint() {
+        var layout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var viewportClicks = 0
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:cyberpunk",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Netrunner",
+                ),
+                SoundRadarBlip(
+                    id = "object:cyberpunk",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = (PI / 4.0).toFloat(),
+                    elevationRad = -(PI / 3.0).toFloat(),
+                    distanceMeters = 10f,
+                    intensity = 0.55f,
+                    label = "Drone",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("cyberpunk_underlying_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        extraHudPadH = 12.dp,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val cyberpunkBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Cyberpunk ring stays below top HUD clearance", cyberpunkBounds.top >= 80.dp)
+        assertTrue("Cyberpunk ring stays above bottom HUD clearance", cyberpunkBounds.bottom <= 680.dp)
+        assertTrue("Cyberpunk ring width is positive", cyberpunkBounds.width >= 112.dp)
+        assertEquals("Cyberpunk ring stays square", cyberpunkBounds.width, cyberpunkBounds.height)
+
+        val _ = composeRule.onNodeWithTag("cyberpunk_underlying_viewport").performClick()
+        assertEquals("Cyberpunk radar overlay must remain touch-passthrough", 1, viewportClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, cyberpunkBounds.width)
+        assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, cyberpunkBounds.height)
+    }
 }

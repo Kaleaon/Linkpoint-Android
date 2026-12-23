@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
@@ -83,10 +84,7 @@ import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.net.URI
 
@@ -445,7 +443,7 @@ fun GridSplashPanel(
             stringResource(R.string.shell_grid_destinations_webview_cd, grid.label)
         }
         val webController = rememberSlurlWebViewController()
-        val appLanguageTag by host.appLanguageTag.collectAsState()
+        val appLanguageTag by host.appLanguageTag.collectAsStateWithLifecycle()
         AccessibleModalOverlayHost(
             paneTitle = dialogTitle,
             onDismiss = { openWebDialogTab = null },
@@ -517,7 +515,7 @@ internal fun GridInfoDetails(
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
                 label = stringResource(R.string.shell_grid_splash_querying_live_grid_status),
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded parent
                 modifier = Modifier.testTag("grid_info_loading_state"),
             )
         }
@@ -628,15 +626,12 @@ internal fun GridInfoDetails(
 
         if (showEndpoints) {
             ThemedSectionTitle(stringResource(R.string.shell_grid_splash_endpoints))
-            val splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) }
-            val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl)
-            val helpUrl = LoginClient.sanitizeOptionalHttpUrl(info?.helpUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.helpUrl) }
-            val registerUrl = LoginClient.sanitizeOptionalHttpUrl(info?.registerUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.registerUrl) }
-            val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
-                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
+            val endpointLinks = resolveGridSplashEndpointLinks(grid = grid, info = info)
+            val splashUrl = endpointLinks.splashUrl
+            val destinationsUrl = endpointLinks.destinationsUrl
+            val helpUrl = endpointLinks.helpUrl
+            val registerUrl = endpointLinks.registerUrl
+            val passwordUrl = endpointLinks.passwordUrl
 
             InfoKeyValue(stringResource(R.string.shell_grid_splash_endpoint_login_uri), grid.loginUrl)
             if (splashUrl.isNotEmpty()) {
@@ -686,6 +681,29 @@ internal fun GridInfoDetails(
         }
     }
 }
+
+internal data class GridSplashEndpointLinks(
+    val splashUrl: String,
+    val destinationsUrl: String,
+    val helpUrl: String,
+    val registerUrl: String,
+    val passwordUrl: String,
+)
+
+internal fun resolveGridSplashEndpointLinks(
+    grid: Grid,
+    info: GridLiveInfo? = null,
+): GridSplashEndpointLinks = GridSplashEndpointLinks(
+    splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
+    destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
+    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.helpUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl) },
+    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.registerUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl) },
+    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.passwordUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl) },
+)
 
 @Composable
 private fun InfoKeyValue(label: String, value: String) {

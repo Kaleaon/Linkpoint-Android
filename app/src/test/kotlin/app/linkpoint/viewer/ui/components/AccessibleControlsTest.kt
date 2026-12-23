@@ -60,9 +60,15 @@ import java.util.UUID
 
 class AccessibleControlsTest {
     private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+        val candidates = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../media-audio/$relativePath"),
+            File("media-audio/$relativePath"),
+            File("../viewer-data/$relativePath"),
+            File("viewer-data/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     @Test
@@ -1108,6 +1114,8 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
@@ -1612,6 +1620,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()

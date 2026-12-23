@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -380,12 +378,9 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_row_${option.localId}"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -614,7 +609,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_up_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
+                                    imageVector = LinkpointIcons.Nav.ChevronUp,
                                     contentDescription = moveUpCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -627,7 +622,7 @@ internal fun WornHudPanel(
                                     .testTag("world_hud_panel_macro_down_${macro.id}"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowDownward,
+                                    imageVector = LinkpointIcons.Nav.ChevronDown,
                                     contentDescription = moveDownCd,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -687,12 +682,9 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_detached_row_${option.localId}"),
-                        contentPadding = PaddingValues(0.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {

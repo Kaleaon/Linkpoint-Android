@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,9 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -23,8 +28,10 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -32,7 +39,9 @@ import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
@@ -46,6 +55,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -227,6 +237,239 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun floaterWindowFrameAndOverlayModalExposePaneTraversalHeadingAndDistinctShadeSemantics() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
+        val loginPaneTitle = app.getString(R.string.desktop_overlay_login_pane_title)
+        val peopleTitle = app.getString(R.string.tab_people)
+        host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = false,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ -> },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                    DesktopOverlayModalContainer(paneTitle = loginPaneTitle) {
+                        Text("Login form")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // FloaterWindowFrame outer container exposes PaneTitle and IsTraversalGroup = true.
+        val floaterConfig = composeRule.onNodeWithTag("desktop_floater_friends").fetchSemanticsNode().config
+        assertEquals(peopleTitle, floaterConfig.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, floaterConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
+
+        // FloaterWindowFrame title exposes Heading.
+        val titleConfig = composeRule.onNodeWithTag("floater_title_friends").fetchSemanticsNode().config
+        assertNotNull(titleConfig.getOrNull(SemanticsProperties.Heading))
+
+        // Shade button exposes distinct contentDescription and localized Expanded/Collapsed stateDescription.
+        val shadeNodeBefore = composeRule.onNodeWithTag("floater_shade_friends").fetchSemanticsNode().config
+        val shadeCdBefore = shadeNodeBefore.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+        val shadeStateBefore = shadeNodeBefore.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals(app.getString(R.string.desktop_floater_shade_cd, peopleTitle), shadeCdBefore)
+        assertEquals(expandedLabel, shadeStateBefore)
+        assertNotEquals(shadeCdBefore, shadeStateBefore)
+
+        composeRule.onNodeWithTag("floater_shade_friends").performClick()
+        composeRule.waitForIdle()
+
+        val shadeNodeAfter = composeRule.onNodeWithTag("floater_shade_friends").fetchSemanticsNode().config
+        val shadeCdAfter = shadeNodeAfter.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+        val shadeStateAfter = shadeNodeAfter.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals(app.getString(R.string.desktop_floater_unshade_cd, peopleTitle), shadeCdAfter)
+        assertEquals(collapsedLabel, shadeStateAfter)
+        assertNotEquals(shadeCdAfter, shadeStateAfter)
+
+        // DesktopOverlayModalContainer exposes localized PaneTitle and IsTraversalGroup = true.
+        val modalConfig = composeRule.onNodeWithTag("desktop_login_modal_container").fetchSemanticsNode().config
+        assertEquals(loginPaneTitle, modalConfig.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, modalConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun singlePointerGeometryPopoverMovesResizesClampsResetsAndDismissesWithoutDrag() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Open anchored geometry popover via single tap on title bar trigger.
+        composeRule.onNodeWithTag("floater_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+
+        // Popover exposes overlay pane semantics and heading.
+        val popoverConfig = composeRule.onNodeWithTag("floater_geometry_popover_friends").fetchSemanticsNode().config
+        assertNotNull(popoverConfig.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, popoverConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
+        val popoverTitleConfig = composeRule.onNodeWithTag("floater_geometry_popover_title_friends")
+            .fetchSemanticsNode().config
+        assertNotNull(popoverTitleConfig.getOrNull(SemanticsProperties.Heading))
+
+        // Repeated single-pointer taps stay open and update floatRectDp cleanly.
+        val initial = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        composeRule.onNodeWithTag("floater_move_right_friends").performClick()
+        composeRule.onNodeWithTag("floater_move_down_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        val afterMove = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue("Move right should increase xDp", afterMove.xDp > initial.xDp)
+        assertTrue("Move down should increase yDp", afterMove.yDp > initial.yDp)
+
+        composeRule.onNodeWithTag("floater_move_left_friends").performClick()
+        composeRule.onNodeWithTag("floater_move_up_friends").performClick()
+        composeRule.waitForIdle()
+        val afterMoveBack = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertEquals(initial.xDp, afterMoveBack.xDp)
+        assertEquals(initial.yDp, afterMoveBack.yDp)
+
+        composeRule.onNodeWithTag("floater_resize_wider_friends").performClick()
+        composeRule.onNodeWithTag("floater_resize_taller_friends").performClick()
+        composeRule.waitForIdle()
+        val afterGrow = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue("Wider should increase widthDp", afterGrow.widthDp > initial.widthDp)
+        assertTrue("Taller should increase heightDp", afterGrow.heightDp > initial.heightDp)
+
+        composeRule.onNodeWithTag("floater_resize_narrower_friends").performClick()
+        composeRule.onNodeWithTag("floater_resize_shorter_friends").performClick()
+        composeRule.waitForIdle()
+        val afterShrink = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertEquals(initial.widthDp, afterShrink.widthDp)
+        assertEquals(initial.heightDp, afterShrink.heightDp)
+
+        // Clamping inside viewport when moving far past left/top edge.
+        repeat(6) {
+            composeRule.onNodeWithTag("floater_move_left_friends").performClick()
+            composeRule.onNodeWithTag("floater_move_up_friends").performClick()
+        }
+        composeRule.waitForIdle()
+        val clampedEdge = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue(clampedEdge.xDp >= 0)
+        assertTrue(clampedEdge.yDp >= 0)
+        assertTrue(clampedEdge.widthDp >= LayoutPackStateController.MIN_FLOATER_WIDTH_DP)
+        assertTrue(clampedEdge.heightDp >= LayoutPackStateController.MIN_FLOATER_HEIGHT_DP)
+
+        // Reset restores default desktop placement while keeping popover open until Done.
+        composeRule.onNodeWithTag("floater_geometry_reset_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        val afterReset = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        val expectedDefault = resolveDesktopFloaterRect(
+            panelId = "friends",
+            panelState = host.layoutState.value.panels["friends"]!!.copy(floatRectDp = null),
+            viewport = LpViewport(1440, 900),
+            packKey = host.layoutState.value.packKey,
+        )
+        assertEquals(expectedDefault, afterReset)
+
+        // Done dismisses the popover.
+        composeRule.onNodeWithTag("floater_geometry_done_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertDoesNotExist()
+
+        // Reopen and dismiss via Escape key.
+        composeRule.onNodeWithTag("floater_geometry_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_geometry_popover_friends").assertDoesNotExist()
+    }
+
+    @Test
+    fun talkBackCustomActionsMoveAndResizeFloaterWithinViewportBounds() {
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
+        host.floatLayoutPanel("friends", LpRect(120, 120, 340, 280))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initial = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+
+        // Invoke TalkBack customActions on title bar.
+        val titlebarActions = composeRule.onNodeWithTag("floater_titlebar_friends")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
+        assertNotNull("Title bar must expose customActions", titlebarActions)
+        val moveRightAction = titlebarActions!!.first { it.label == app.getString(R.string.desktop_floater_move_right_cd) }
+        val moveDownAction = titlebarActions.first { it.label == app.getString(R.string.desktop_floater_move_down_cd) }
+        composeRule.runOnIdle { assertTrue(moveRightAction.action()) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(moveDownAction.action()) }
+        composeRule.waitForIdle()
+        val afterMove = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue(afterMove.xDp > initial.xDp)
+        assertTrue(afterMove.yDp > initial.yDp)
+        assertTrue(afterMove.xDp + afterMove.widthDp <= 1440)
+        assertTrue(afterMove.yDp + afterMove.heightDp <= 900)
+
+        // Invoke TalkBack customActions on resize handle.
+        val resizeActions = composeRule.onNodeWithTag("floater_resize_friends")
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
+        assertNotNull("Resize handle must expose customActions", resizeActions)
+        val widerAction = resizeActions!!.first { it.label == app.getString(R.string.desktop_floater_resize_wider_cd) }
+        val tallerAction = resizeActions.first { it.label == app.getString(R.string.desktop_floater_resize_taller_cd) }
+        composeRule.runOnIdle { assertTrue(widerAction.action()) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(tallerAction.action()) }
+        composeRule.waitForIdle()
+        val afterResize = host.layoutState.value.panels["friends"]!!.floatRectDp!!
+        assertTrue(afterResize.widthDp > afterMove.widthDp)
+        assertTrue(afterResize.heightDp > afterMove.heightDp)
+        assertTrue(afterResize.xDp + afterResize.widthDp <= 1440)
+        assertTrue(afterResize.yDp + afterResize.heightDp <= 900)
+    }
+
+    @Test
     fun win95RetroOsAppliesBevelChrome32DpTitlebarActiveInactiveTransitionsAnd28DpCaptionButtons() {
         host.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
         host.floatLayoutPanel("radar", LpRect(420, 40, 340, 280))
@@ -274,7 +517,7 @@ class DesktopFloatersHostTest {
         assertEquals(32f, friendsTitlebarBounds.height.value, 1f)
 
         // Caption buttons draw 28dp beveled visual chrome while keeping >= 48dp horizontal hit target.
-        for (action in listOf("shade", "minimise", "close")) {
+        for (action in listOf("geometry", "shade", "minimise", "close")) {
             val chromeBounds = composeRule
                 .onNodeWithTag("floater_${action}_chrome_friends", useUnmergedTree = true)
                 .getUnclippedBoundsInRoot()
@@ -287,7 +530,7 @@ class DesktopFloatersHostTest {
         // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
         fun sampleTitlebarFill(panelId: String): Color {
             val bmp = captureNodeBitmap(rootView, "floater_titlebar_$panelId")
-            return Color(bmp.getPixel(bmp.width / 2, 5.coerceAtMost(bmp.height - 1)))
+            return Color(bmp.getPixel(bmp.width / 3, 5.coerceAtMost(bmp.height - 1)))
         }
 
         val friendsFillBefore = sampleTitlebarFill("friends")
@@ -391,6 +634,7 @@ class DesktopFloatersHostTest {
         val focusableTags = listOf(
             "desktop_floater_friends",
             "floater_titlebar_friends",
+            "floater_geometry_friends",
             "floater_shade_friends",
             "floater_minimise_friends",
             "floater_close_friends",
@@ -405,6 +649,86 @@ class DesktopFloatersHostTest {
             val boundsAfter = node.getUnclippedBoundsInRoot()
             assertEquals("Focusing $tag must not shift layout bounds", boundsBefore, boundsAfter)
         }
+    }
+
+    @Test
+    fun stargateCommandFloatersResolveCutCornersAndRenderExpandedAndShadedTacticalFrames() {
+        host.floatLayoutPanel("friends", LpRect(40, 40, 360, 280))
+        host.floatLayoutPanel("radar", LpRect(440, 40, 360, 280))
+        var expandedChrome: ResolvedFloaterChrome? = null
+        var shadedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("stargate"),
+            ) {
+                val look = LocalLinkpointLook.current
+                expandedChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                shadedChrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+
+        val resolvedExpanded = expandedChrome!!
+        val resolvedShaded = shadedChrome!!
+        assertEquals(CutCornerShape(6.dp), resolvedExpanded.shape)
+        assertEquals(CutCornerShape(4.dp), resolvedShaded.shape)
+        assertEquals(CutCornerShape(4.dp), resolvedExpanded.actionButtonShape)
+        assertEquals(CutCornerShape(4.dp), resolvedShaded.actionButtonShape)
+        assertTrue(resolvedExpanded.isStargateTacticalFrame)
+        assertTrue(resolvedShaded.isStargateTacticalFrame)
+        assertFalse(resolvedExpanded.isSweepDesk)
+        assertFalse(resolvedExpanded.elbowBadge.visible)
+
+        // Expanded Stargate floaters render titlebar, body, resize handle, and no LCARS elbow badge.
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_body_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_resize_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_elbow_badge_friends").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_badge_radar").assertDoesNotExist()
+
+        // Caption buttons draw 24dp chamfered visual chrome while keeping >= 48dp horizontal hit target.
+        for (action in listOf("shade", "minimise", "close")) {
+            val chromeBounds = composeRule
+                .onNodeWithTag("floater_${action}_chrome_friends", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertEquals(24f, chromeBounds.width.value, 1f)
+            assertEquals(24f, chromeBounds.height.value, 1f)
+            val hitBounds = composeRule.onNodeWithTag("floater_${action}_friends").getUnclippedBoundsInRoot()
+            assertTrue("Stargate caption button $action must preserve >= 48dp width", hitBounds.width.value >= 47.5f)
+        }
+        val expandedBoundsBeforeFocus = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("desktop_floater_friends").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsFocused()
+        assertEquals(
+            expandedBoundsBeforeFocus,
+            composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot(),
+        )
+
+        // Shading collapses friends to titleBarHeight while keeping chamfered caption buttons usable.
+        composeRule.onNodeWithTag("floater_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+        val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
+        assertEquals(resolvedShaded.titleBarHeight.value, shadedBounds.height.value, 1f)
+        assertEquals(360f, shadedBounds.width.value, 1f)
+
+        // Unshading restores body and resize handle cleanly.
+        composeRule.onNodeWithTag("floater_shade_friends").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_resize_friends").assertIsDisplayed()
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

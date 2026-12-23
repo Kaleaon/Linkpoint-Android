@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Acesso à câmera para luz EEP</string>
     <string name="camera_permission_recovery_live_face_body">A permissão da câmera está desativada. Abra as configurações do Android para permitir o acesso à câmera e transmitir expressões faciais ao vivo para o seu avatar.</string>
@@ -85,9 +87,24 @@
     <string name="chat_ai_thread_resume">Retomar ajuda de IA neste chat</string>
     <string name="chat_ai_tier_aicore">Resumo de IA no dispositivo</string>
     <string name="chat_ai_tier_extractive">Destaques no dispositivo</string>
+    <string name="chat_conference_add_participant">Adicionar participante</string>
+    <string name="chat_conference_add_participants">Adicionar participantes</string>
+    <string name="chat_conference_add_participants_subtitle">Convidar residentes para esta conferência</string>
+    <string name="chat_conference_add_to_conference">Adicionar à conferência</string>
     <string name="chat_conference_decline">Recusar</string>
     <string name="chat_conference_empty_transcript">Nenhuma mensagem nesta conferência ainda.</string>
+    <string name="chat_conference_escalate_note">Inicia uma nova conferência com %1$s e os residentes selecionados. Seu IM 1:1 permanece intacto.</string>
+    <string name="chat_conference_escalate_start_failed">Não foi possível iniciar a conferência no momento.</string>
+    <string name="chat_conference_escalate_subtitle">Iniciar uma nova conferência com %1$s</string>
+    <string name="chat_conference_invite_action">Convidar</string>
+    <string name="chat_conference_invite_action_count">Convidar (%1$d)</string>
+    <string name="chat_conference_invite_failed">Não foi possível convidar os participantes selecionados.</string>
     <string name="chat_conference_invite_from">Convidado por %1$s</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="one">%1$d participante convidado</item>
+        <item quantity="many">%1$d participantes convidados</item>
+        <item quantity="other">%1$d participantes convidados</item>
+    </plurals>
     <string name="chat_conference_invite_title">Convite para conferência</string>
     <string name="chat_conference_join">Entrar</string>
     <string name="chat_conference_leave">Sair</string>
@@ -96,10 +113,16 @@
         <item quantity="many">%1$d participantes</item>
         <item quantity="other">%1$d participantes</item>
     </plurals>
+    <string name="chat_conference_picker_empty">Nenhum residente correspondente encontrado.</string>
+    <string name="chat_conference_picker_empty_initial">Nenhum residente próximo ou amigo elegível disponível.</string>
+    <string name="chat_conference_picker_remove_chip_cd">Remover %1$s</string>
+    <string name="chat_conference_picker_search_placeholder">Pesquisar amigos, próximos ou diretório</string>
     <string name="chat_conference_roster">Participantes</string>
     <string name="chat_conference_roster_empty">Nenhum participante listado ainda.</string>
     <string name="chat_conference_roster_title">Participantes da conferência</string>
     <string name="chat_conference_session_ended">Esta sessão de conferência foi encerrada.</string>
+    <string name="chat_conference_start_action">Iniciar conferência</string>
+    <string name="chat_conference_start_action_count">Iniciar conferência (%1$d)</string>
     <string name="chat_conference_tap_to_open">Toque para abrir a conferência</string>
     <string name="chat_group_empty">Junte-se a um grupo ou espere a grade enviar sua lista de grupos.</string>
     <plurals name="chat_group_notice_count">
@@ -262,6 +285,11 @@
         <item quantity="other">Mover %1$d itens demo para a lixeira? Itens do traje atual, da biblioteca e de pastas do sistema são ignorados. Nada é excluído permanentemente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Mover para a lixeira</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d item vestido ou pasta contendo um item vestido será ignorado.</item>
+        <item quantity="many">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
+        <item quantity="other">%1$d itens vestidos ou pastas contendo itens vestidos serão ignorados.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Mover demos para a lixeira?</string>
     <string name="inventory_filter_more_types_helper">Selecionar um tipo extra limpa o filtro de categoria.</string>
     <string name="inventory_filter_section_category">Categoria (seleção única)</string>
@@ -365,7 +393,7 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Mensagens instantâneas diretas e de objetos com script enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_private_im_name">Mensagens privadas</string>
-    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos que podem furar o Não Perturbe</string>
+    <string name="notif_channel_vip_friend_im_desc">Mensagens instantâneas diretas de amigos VIP favoritos. Ative Ignorar Não Perturbe nas configurações do canal do Android para ignorar o Não Perturbe.</string>
     <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
@@ -598,6 +626,11 @@
     <string name="social_chat_block_resident">Residente Block.</string>
     <string name="social_chat_copy_message">Entendido.</string>
     <string name="social_chat_decline">Declínio</string>
+    <string name="social_chat_group_moderation_capability_unavailable">A moderação de grupo não está disponível nesta região.</string>
+    <string name="social_chat_group_moderation_invalid_target">Grupo ou participante inválido.</string>
+    <string name="social_chat_group_moderation_not_connected">Não conectado à grade.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Você não pode silenciar a si mesmo no grupo.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">O simulador rejeitou a atualização de silenciamento do grupo.</string>
     <string name="social_chat_group_roster">Grupo Roster</string>
     <string name="social_chat_group_roster_block_personally">Bloquear pessoalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Bloquear %1$s pessoalmente</string>
@@ -661,6 +694,10 @@
     <string name="social_chat_logs_chip">Registros</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
     <string name="social_chat_lure_from">De %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s e mais %2$d pessoa estão digitando…</item>
+        <item quantity="other">%1$s e mais %2$d pessoas estão digitando…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mencionar %1$s, a %2$d metro</item>
@@ -691,6 +728,7 @@
     <string name="social_chat_send_im">Enviar IM</string>
     <string name="social_chat_show_original">Mostrar original</string>
     <string name="social_chat_show_translation">Mostrar tradução</string>
+    <string name="social_chat_someone_is_typing">Alguém está digitando…</string>
     <string name="social_chat_switch_range_action">Alternar para o alcance %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Toque para abrir a conversa</string>
     <string name="social_chat_teleport_offer">Oferta de Teletransporte</string>
@@ -706,6 +744,7 @@
     <string name="social_chat_translation_error_translation_failed">Falha na tradução</string>
     <string name="social_chat_translation_pack_required">Pacote de idioma necessário</string>
     <string name="social_chat_translation_retry">Tentar novamente</string>
+    <string name="social_chat_two_typing">%1$s e %2$s estão digitando…</string>
     <string name="social_chat_unblock_resident">Desbloquear o residente.</string>
     <string name="social_conference_cancel">Cancelar</string>
     <string name="social_conference_select">Conferência</string>

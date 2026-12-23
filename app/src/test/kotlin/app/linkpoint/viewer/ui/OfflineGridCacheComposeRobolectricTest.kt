@@ -382,6 +382,8 @@ class OfflineGridCacheComposeRobolectricTest {
         val agniPreserved = 12L * mib
         val osgridReclaimable = 10L * mib
         val allGridsTotal = localReclaimable + localPreserved + agniReclaimable + agniPreserved + osgridReclaimable
+        val sharedExternal = 30L * mib
+        val enforcedGlobalTotal = allGridsTotal + sharedExternal
         val clearAllReclaimable = localReclaimable + agniReclaimable + osgridReclaimable + 10L * mib
 
         val multiGridOverview = CacheOverview(
@@ -428,6 +430,7 @@ class OfflineGridCacheComposeRobolectricTest {
                 ),
             ),
             activeGridBytesUsed = localReclaimable + localPreserved,
+            sharedExternalBytesUsed = sharedExternal,
             activeGridReclaimableBytes = localReclaimable,
             clearAllReclaimableBytes = clearAllReclaimable,
         )
@@ -453,15 +456,15 @@ class OfflineGridCacheComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            // Capacity gauge plots allGridsBytesUsed (70.0 MB) against global 256 MB budget (~27%),
-            // not active-grid totalBytesUsed (8.0 MB / 3%).
+            // Capacity gauge plots enforcedGlobalBytesUsed (70 MB grids + 30 MB shared = 100.0 MB)
+            // against global 256 MB budget (~39%), not active-grid (8.0 MB / 3%) or grids-only (70.0 MB / 27%).
             val expectedGaugeSummary = app.getString(
                 R.string.offline_grid_cache_gauge_summary,
-                AssetCacheManager.formatBytes(allGridsTotal),
+                AssetCacheManager.formatBytes(enforcedGlobalTotal),
                 AssetCacheManager.formatMbBudget(256),
             )
             val _ = composeRule.onNodeWithText(expectedGaugeSummary).assertIsDisplayed()
-            val _ = composeRule.onNodeWithText("27%").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("39%").assertIsDisplayed()
 
             // Per-grid rows show reclaimableBytes separately from preservedBytes.
             val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_row_local").performScrollTo().assertIsDisplayed()

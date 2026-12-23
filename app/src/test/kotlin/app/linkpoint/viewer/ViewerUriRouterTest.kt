@@ -4,6 +4,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.core.tools.ViewerAgentVerb
+import app.linkpoint.core.tools.ViewerUriAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +18,10 @@ class ViewerUriRouterTest {
     private val agentId = UUID.fromString("11111111-2222-3333-4444-555555555555")
     private val groupId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     private val parcelId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+    private val objectId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+    private val itemId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+    private val experienceId = UUID.fromString("44444444-5555-6666-7777-888888888888")
+    private val classifiedId = UUID.fromString("55555555-6666-7777-8888-999999999999")
 
     private class FakeRouteTarget(
         override var isConnected: Boolean = true,
@@ -26,13 +32,24 @@ class ViewerUriRouterTest {
         var openedWorldMap: SlurlDestination? = null
         var openedProfile: UUID? = null
         var openedIm: UUID? = null
+        var confirmAgentAction: Triple<UUID, ViewerAgentVerb, String?>? = null
         var openedGroupProfile: UUID? = null
         var openedGroupChat: UUID? = null
         var openedParcelInfo: UUID? = null
+        var openedObjectIm: PendingObjectImInfo? = null
+        var selectedInventoryItem: UUID? = null
+        var openedExperienceProfile: UUID? = null
+        var openedClassified: UUID? = null
+        var openedEvent: Long? = null
+        var unsupportedCommand: String? = null
         var confirmChatCommand: Pair<Int, String>? = null
         var webCaution: Triple<String, String, String?>? = null
         var localRegionPairing: PairingPayload.LocalRegion? = null
         var routineTrigger: Pair<PairingPayload.RoutineTrigger, TriggerSource>? = null
+        var residentPass: PairingPayload.ResidentPass? = null
+        var groupInvite: PairingPayload.GroupInvite? = null
+        var paymentRequest: PairingPayload.PaymentRequest? = null
+        var disconnectedPassOrPayment: PairingPayload? = null
         val breadcrumbs = mutableListOf<Pair<String, String>>()
 
         override fun onDisconnectedTeleport(
@@ -58,6 +75,14 @@ class ViewerUriRouterTest {
             openedIm = agentId
         }
 
+        override fun onConfirmAgentAction(
+            agentId: UUID,
+            verb: ViewerAgentVerb,
+            sourceLabel: String?,
+        ) {
+            confirmAgentAction = Triple(agentId, verb, sourceLabel)
+        }
+
         override fun onOpenGroupProfile(groupId: UUID) {
             openedGroupProfile = groupId
         }
@@ -68,6 +93,42 @@ class ViewerUriRouterTest {
 
         override fun onOpenParcelInfo(parcelId: UUID) {
             openedParcelInfo = parcelId
+        }
+
+        override fun onOpenObjectIm(
+            action: ViewerUriAction.ObjectIm,
+            sourceLabel: String?,
+        ) {
+            openedObjectIm =
+                PendingObjectImInfo(
+                    objectId = action.objectId,
+                    name = action.name,
+                    ownerId = action.ownerId,
+                    slurl = action.slurl,
+                    rawSlurl = action.rawSlurl,
+                    groupOwned = action.groupOwned,
+                    sourceLabel = sourceLabel,
+                )
+        }
+
+        override fun onSelectInventoryItem(itemId: UUID) {
+            selectedInventoryItem = itemId
+        }
+
+        override fun onOpenExperienceProfile(experienceId: UUID) {
+            openedExperienceProfile = experienceId
+        }
+
+        override fun onOpenClassified(classifiedId: UUID) {
+            openedClassified = classifiedId
+        }
+
+        override fun onOpenEvent(eventId: Long) {
+            openedEvent = eventId
+        }
+
+        override fun onUnsupportedAppCommand(command: String) {
+            unsupportedCommand = command
         }
 
         override fun onConfirmChatCommand(
@@ -94,6 +155,22 @@ class ViewerUriRouterTest {
             triggerSource: TriggerSource,
         ) {
             routineTrigger = payload to triggerSource
+        }
+
+        override fun onOpenResidentPass(payload: PairingPayload.ResidentPass) {
+            residentPass = payload
+        }
+
+        override fun onOpenGroupInvite(payload: PairingPayload.GroupInvite) {
+            groupInvite = payload
+        }
+
+        override fun onOpenPaymentRequest(payload: PairingPayload.PaymentRequest) {
+            paymentRequest = payload
+        }
+
+        override fun onDisconnectedPassOrPayment(payload: PairingPayload) {
+            disconnectedPassOrPayment = payload
         }
 
         override fun onRecordBreadcrumb(
@@ -141,6 +218,141 @@ class ViewerUriRouterTest {
             Triple("https://events.secondlife.com/live", "events.secondlife.com", "SL Events Bot"),
             target.webCaution,
         )
+    }
+
+    @Test
+    fun connectedRouterDispatchesExpandedAgentObjectInventoryExperienceRegionPlaceClassifiedEventAndUnsupportedActions() {
+        val target = FakeRouteTarget(isConnected = true)
+        val router = ViewerUriRouter(target)
+
+        // Sensitive agent action verbs route through confirmation callback with sourceLabel
+        val confirmationVerbs =
+            listOf(
+                "pay" to ViewerAgentVerb.PAY,
+                "offerteleport" to ViewerAgentVerb.OFFER_TELEPORT,
+                "requestfriend" to ViewerAgentVerb.REQUEST_FRIEND,
+                "removefriend" to ViewerAgentVerb.REMOVE_FRIEND,
+                "mute" to ViewerAgentVerb.MUTE,
+                "unmute" to ViewerAgentVerb.UNMUTE,
+            )
+        for ((token, verb) in confirmationVerbs) {
+            target.confirmAgentAction = null
+            assertTrue(
+                "Expected verb $token to route",
+                router.route("secondlife:///app/agent/$agentId/$token", sourceLabel = "Local Chat"),
+            )
+            assertEquals(Triple(agentId, verb, "Local Chat"), target.confirmAgentAction)
+        }
+
+        // Inline name tokens and mention open profile
+        val profileVerbs = listOf("mention", "completename", "legacyname", "displayname", "username")
+        for (token in profileVerbs) {
+            target.openedProfile = null
+            assertTrue("Expected token $token to route", router.route("secondlife:///app/agent/$agentId/$token"))
+            assertEquals(agentId, target.openedProfile)
+        }
+
+        // objectim opens object info sheet
+        assertTrue(
+            router.route(
+                "secondlife:///app/objectim/$objectId?name=Aurora%20Vendor&owner=$agentId&slurl=Welcome%20Hub/100/200/35&groupowned=true",
+                sourceLabel = "Object IM",
+            ),
+        )
+        assertEquals(
+            PendingObjectImInfo(
+                objectId = objectId,
+                name = "Aurora Vendor",
+                ownerId = agentId,
+                slurl = SlurlDestination("Welcome Hub", 100, 200, 35),
+                rawSlurl = "Welcome Hub/100/200/35",
+                groupOwned = true,
+                sourceLabel = "Object IM",
+            ),
+            target.openedObjectIm,
+        )
+
+        // inventory/select
+        assertTrue(router.route("secondlife:///app/inventory/$itemId/select"))
+        assertEquals(itemId, target.selectedInventoryItem)
+
+        // experience/profile
+        assertTrue(router.route("secondlife:///app/experience/$experienceId/profile"))
+        assertEquals(experienceId, target.openedExperienceProfile)
+
+        // region/<name>
+        target.openedWorldMap = null
+        assertTrue(router.route("secondlife:///app/region/Welcome%20Hub"))
+        assertEquals(SlurlDestination("Welcome Hub", 128, 128, 30), target.openedWorldMap)
+
+        // place/<uuid>/about
+        target.openedParcelInfo = null
+        assertTrue(router.route("secondlife:///app/place/$parcelId/about"))
+        assertEquals(parcelId, target.openedParcelInfo)
+
+        // classified/<uuid>/about
+        assertTrue(router.route("secondlife:///app/classified/$classifiedId/about"))
+        assertEquals(classifiedId, target.openedClassified)
+
+        // event/<id>/about
+        assertTrue(router.route("secondlife:///app/event/98765/about"))
+        assertEquals(98765L, target.openedEvent)
+
+        // Unsupported /app/<command> falls back to notice callback
+        assertTrue(router.route("secondlife:///app/futurefeature/123"))
+        assertEquals("futurefeature", target.unsupportedCommand)
+
+        // Explicitly excluded /group/<uuid>/join must NOT route
+        target.openedGroupProfile = null
+        target.openedGroupChat = null
+        target.unsupportedCommand = null
+        assertFalse(router.route("secondlife:///app/group/$groupId/join"))
+        assertNull(target.openedGroupProfile)
+        assertNull(target.openedGroupChat)
+        assertNull(target.unsupportedCommand)
+    }
+
+    @Test
+    fun disconnectedRouterBlocksExpandedSessionOnlyActionsAndAllowsRegionAndUnsupportedNotice() {
+        val target = FakeRouteTarget(isConnected = false)
+        val router = ViewerUriRouter(target)
+
+        // Region SLURLs route to disconnected teleport prompt
+        assertTrue(router.route("secondlife:///app/region/Welcome%20Hub"))
+        assertEquals(SlurlDestination("Welcome Hub", 128, 128, 30) to null, target.disconnectedTeleport)
+
+        // Session-only expanded actions are rejected when disconnected
+        val sessionOnlyUris =
+            listOf(
+                "secondlife:///app/agent/$agentId/pay",
+                "secondlife:///app/agent/$agentId/offerteleport",
+                "secondlife:///app/agent/$agentId/requestfriend",
+                "secondlife:///app/agent/$agentId/removefriend",
+                "secondlife:///app/agent/$agentId/mute",
+                "secondlife:///app/agent/$agentId/unmute",
+                "secondlife:///app/agent/$agentId/completename",
+                "secondlife:///app/objectim/$objectId?name=Vendor",
+                "secondlife:///app/inventory/$itemId/select",
+                "secondlife:///app/experience/$experienceId/profile",
+                "secondlife:///app/place/$parcelId/about",
+                "secondlife:///app/classified/$classifiedId/about",
+                "secondlife:///app/event/98765/about",
+            )
+        for (uri in sessionOnlyUris) {
+            assertFalse("Expected $uri to be rejected when disconnected", router.route(uri))
+        }
+        assertNull(target.confirmAgentAction)
+        assertNull(target.openedProfile)
+        assertNull(target.openedObjectIm)
+        assertNull(target.selectedInventoryItem)
+        assertNull(target.openedExperienceProfile)
+        assertNull(target.openedParcelInfo)
+        assertNull(target.openedClassified)
+        assertNull(target.openedEvent)
+
+        // Unsupported app command still notifies cleanly
+        assertTrue(router.route("secondlife:///app/unknowncmd/foo"))
+        assertEquals("unknowncmd", target.unsupportedCommand)
     }
 
     @Test
@@ -252,6 +464,55 @@ class ViewerUriRouterTest {
     }
 
     @Test
+    fun routesResidentPassGroupInviteAndPaymentRequestWhenConnectedAndDisconnected() {
+        val passUri = PairingPayloadCodec.encodeResidentPass(agentId, "Luna Resident")!!
+        val groupUri = PairingPayloadCodec.encodeGroupInvite(groupId, "Builders Collective")!!
+        val payUri = PairingPayloadCodec.encodePaymentRequest(agentId, 250, "Luna Resident", "Coffee tip")!!
+
+        val connectedTarget = FakeRouteTarget(isConnected = true)
+        val connectedRouter = ViewerUriRouter(connectedTarget)
+
+        assertTrue(connectedRouter.route(passUri))
+        assertEquals(PairingPayload.ResidentPass(agentId, "Luna Resident"), connectedTarget.residentPass)
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        assertTrue(connectedRouter.route(groupUri))
+        assertEquals(PairingPayload.GroupInvite(groupId, "Builders Collective"), connectedTarget.groupInvite)
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        assertTrue(connectedRouter.route(payUri))
+        assertEquals(
+            PairingPayload.PaymentRequest(agentId, "Luna Resident", 250, "Coffee tip"),
+            connectedTarget.paymentRequest,
+        )
+        assertNull(connectedTarget.disconnectedPassOrPayment)
+
+        // Malformed pass/payment URIs must be rejected cleanly without side effects.
+        assertFalse(connectedRouter.route("linkpoint://pass/resident/not-a-uuid"))
+        assertFalse(connectedRouter.route("linkpoint://pay/resident/$agentId?amount=0"))
+        assertFalse(connectedRouter.route("linkpoint://pay/resident/$agentId?amount=50&token=secret"))
+
+        // Disconnected sessions must queue/prompt via onDisconnectedPassOrPayment rather than dropping silently.
+        val disconnectedTarget = FakeRouteTarget(isConnected = false)
+        val disconnectedRouter = ViewerUriRouter(disconnectedTarget)
+
+        assertTrue(disconnectedRouter.route(passUri))
+        assertEquals(PairingPayload.ResidentPass(agentId, "Luna Resident"), disconnectedTarget.disconnectedPassOrPayment)
+        assertNull(disconnectedTarget.residentPass)
+
+        assertTrue(disconnectedRouter.route(groupUri))
+        assertEquals(PairingPayload.GroupInvite(groupId, "Builders Collective"), disconnectedTarget.disconnectedPassOrPayment)
+        assertNull(disconnectedTarget.groupInvite)
+
+        assertTrue(disconnectedRouter.route(payUri))
+        assertEquals(
+            PairingPayload.PaymentRequest(agentId, "Luna Resident", 250, "Coffee tip"),
+            disconnectedTarget.disconnectedPassOrPayment,
+        )
+        assertNull(disconnectedTarget.paymentRequest)
+    }
+
+    @Test
     fun linkifiedMessageTextIsWiredIntoChatMiniFeedAndGroupNotices() {
         fun resolveAppFile(relativePath: String): File {
             val direct = File(relativePath)
@@ -265,8 +526,15 @@ class ViewerUriRouterTest {
         assertTrue(linkified.contains("LinkAnnotation.Clickable"))
         assertTrue(linkified.contains("remember(messageId, rawText, linkColor)"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
-        assertTrue(chatScreen.contains("LinkifiedMessageText("))
+        listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
+        ).forEach { path ->
+            assertTrue(
+                "Expected $path to wire LinkifiedMessageText",
+                resolveAppFile(path).readText().contains("LinkifiedMessageText("),
+            )
+        }
 
         val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))

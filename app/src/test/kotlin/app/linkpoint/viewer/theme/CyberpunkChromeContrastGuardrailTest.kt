@@ -7,6 +7,9 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
+import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
+import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,8 +20,11 @@ import org.junit.Test
  * 1. Checked and unchecked `SwitchControlStyle.CYBERPUNK_HUD` switch thumb/track/border tokens
  * 2. `CyberpunkShell` active tab border against `primaryContainer`
  * 3. `CyberpunkShell` inactive tab border against `surfaceContainer`
- * 4. `CyberpunkShell` rail, top bar, and bottom bar dividers against their adjacent surfaces
+ * 4. `CyberpunkShell` rail edge / compact merged rail header divider (`railDivider`) and
+ *    top bar divider (`topBarDivider`) against their adjacent surfaces
  * 5. `CardStyle.CHAMFER` tool panel borders (both `LayoutPacks.CYBERPUNK` and `LayoutPacks.STARGATE`)
+ * 6. `WorldChatBar` focused, unfocused, and toast-pill Cyberpunk corner ticks against their surface
+ * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -55,10 +61,9 @@ class CyberpunkChromeContrastGuardrailTest {
             // 3. CyberpunkShell inactive tab border vs surfaceContainer
             checkContrast(failures, "$tag inactive tab border", shellChrome.inactiveTabBorder, cs.surfaceContainer)
 
-            // 4. CyberpunkShell rail and bar dividers vs adjacent surfaces
-            checkContrast(failures, "$tag rail divider", shellChrome.railDivider, cs.surfaceContainerLowest)
+            // 4. CyberpunkShell rail edge, compact merged rail header, and top bar dividers vs adjacent surfaces
+            checkContrast(failures, "$tag rail / compact header divider", shellChrome.railDivider, cs.surfaceContainerLowest)
             checkContrast(failures, "$tag top bar divider", shellChrome.topBarDivider, cs.surfaceContainerLow)
-            checkContrast(failures, "$tag bottom bar divider", shellChrome.bottomBarDivider, cs.surfaceContainerLowest)
 
             // 5. Chamfered tool panel border (default primary accent and custom secondary accent)
             val defaultPanel = panelChromeStyle(
@@ -86,6 +91,46 @@ class CyberpunkChromeContrastGuardrailTest {
             assertEquals("$tag custom chamfer panel border width must remain 1.25.dp", 1.25.dp, customBorder.width)
             val customBorderColor = (customBorder.brush as SolidColor).value
             checkContrast(failures, "$tag chamfer panel border (secondary)", customBorderColor, customPanel.containerColor)
+
+            // 6. WorldChatBar Cyberpunk corner ticks (focused, unfocused, and nearby toast pill)
+            val focusedChatSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = layout.navChrome,
+                look = resolved,
+                inputFocused = true,
+                glassEnabled = false,
+            )
+            val focusedTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = focusedChatSurface.containerColor,
+                inputFocused = true,
+            )
+            checkContrast(failures, "$tag chat bar corner ticks (focused)", focusedTick, focusedChatSurface.containerColor)
+
+            val unfocusedChatSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = layout.navChrome,
+                look = resolved,
+                inputFocused = false,
+                glassEnabled = false,
+            )
+            val unfocusedTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = unfocusedChatSurface.containerColor,
+                inputFocused = false,
+            )
+            checkContrast(failures, "$tag chat bar corner ticks (unfocused)", unfocusedTick, unfocusedChatSurface.containerColor)
+
+            val pillTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = resolved.panelSurface,
+                inputFocused = false,
+            )
+            checkContrast(failures, "$tag chat toast pill corner ticks", pillTick, resolved.panelSurface)
+
+            // 7. SoundRadarOverlay Cyberpunk octagonal perimeter and 8 radial ticks vs dual-layer halos
+            val radarColors = resolveSoundRadarContrastColors(cs, extra)
+            checkContrast(failures, "$tag sound radar cyberpunk perimeter", radarColors.cyberpunkPerimeter, radarColors.cyberpunkPerimeterHalo)
+            checkContrast(failures, "$tag sound radar cyberpunk cardinal tick", radarColors.cyberpunkCardinalTick, radarColors.cyberpunkTickHalo)
+            checkContrast(failures, "$tag sound radar cyberpunk diagonal tick", radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo)
         }
 
         assertTrue(
@@ -131,7 +176,16 @@ class CyberpunkChromeContrastGuardrailTest {
     fun previouslyFailingRegressionPalettesNowExceedChromeFloor() {
         val layout = LayoutPacks.CYBERPUNK
         val typography = Typography()
-        val regressionPalettes = listOf("retro_os", "noir", "cyberv", "vaporwave", "cyber_ice", "aero")
+        val regressionPalettes = listOf(
+            "retro_os",
+            "noir",
+            "cyberv",
+            "vaporwave",
+            "cyber_ice",
+            "aero",
+            "solarpunk",
+            "liquid_glass",
+        )
 
         for (paletteKey in regressionPalettes) {
             val palette = Palettes.byKey(paletteKey)
@@ -162,13 +216,58 @@ class CyberpunkChromeContrastGuardrailTest {
                 "$paletteKey inactive tab border contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.inactiveTabBorder, cs.surfaceContainer) >= ColorContrast.WCAG_AA_CHROME,
             )
+            assertEquals(
+                "$paletteKey compact/rail divider must be opaque",
+                1f,
+                shellChrome.railDivider.alpha,
+                0f,
+            )
             assertTrue(
-                "$paletteKey rail divider contrast must be >= 3.0:1",
+                "$paletteKey rail / compact header divider contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(shellChrome.railDivider, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
             )
             assertTrue(
                 "$paletteKey chamfer panel border contrast must be >= 3.0:1",
                 ColorContrast.contrastRatio(panelBorderColor, panel.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val chatSurface = resolveWorldChatBarSurfaceConfig(
+                navChrome = layout.navChrome,
+                look = resolved,
+                inputFocused = true,
+                glassEnabled = false,
+            )
+            val focusedChatTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = chatSurface.containerColor,
+                inputFocused = true,
+            )
+            val unfocusedChatTick = resolveWorldChatBarCyberpunkTickColor(
+                colorScheme = cs,
+                surfaceBackground = chatSurface.containerColor,
+                inputFocused = false,
+            )
+            assertTrue(
+                "$paletteKey chat bar focused corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(focusedChatTick, chatSurface.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey chat bar unfocused corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(unfocusedChatTick, chatSurface.containerColor.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val radarColors = resolveSoundRadarContrastColors(cs, extra)
+            assertTrue(
+                "$paletteKey sound radar cyberpunk perimeter contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(radarColors.cyberpunkPerimeter, radarColors.cyberpunkPerimeterHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey sound radar cyberpunk cardinal tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(radarColors.cyberpunkCardinalTick, radarColors.cyberpunkTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey sound radar cyberpunk diagonal tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(radarColors.cyberpunkDiagonalTick, radarColors.cyberpunkTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
             )
         }
     }

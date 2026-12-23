@@ -164,6 +164,18 @@ class AvatarSilhouetteShaderAndBindingTest {
             assertTrue("$label VS must support GPU skinning via uBones and uRevealParams.w", "uBones" in pair.vertexSource && "uRevealParams.w" in pair.vertexSource)
             assertTrue("$label VS must apply normal offset via uRevealParams.z", "uRevealParams.z" in pair.vertexSource)
             assertTrue(
+                "$label VS must qualify uRevealParams with $highpQualifier to match fragment precision",
+                "uniform $highpQualifier vec4 uRevealParams;" in pair.vertexSource,
+            )
+            if (!useEs3) {
+                assertTrue(
+                    "$label VS must define HIGHP from GL_FRAGMENT_PRECISION_HIGH on ES 2.0",
+                    "#ifdef GL_FRAGMENT_PRECISION_HIGH" in pair.vertexSource &&
+                        "#define HIGHP highp" in pair.vertexSource &&
+                        "#define HIGHP mediump" in pair.vertexSource,
+                )
+            }
+            assertTrue(
                 "$label FS must qualify uRevealParams with $highpQualifier for skybox altitudes and -100000.0 sentinel",
                 "uniform $highpQualifier vec4 uRevealParams;" in pair.fragmentSource,
             )

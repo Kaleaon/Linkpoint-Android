@@ -93,7 +93,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
@@ -101,6 +100,8 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshEntityTextures
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -150,7 +151,7 @@ private fun WorldActionSharedMediaBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Public,
@@ -200,7 +201,7 @@ internal fun WorldActionAccordionSection(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedClickableSurface(
             onClick = onToggle,
@@ -219,7 +220,7 @@ internal fun WorldActionAccordionSection(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = icon,
@@ -262,7 +263,7 @@ internal fun WorldActionAccordionSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 content = content,
             )
         }
@@ -567,6 +568,7 @@ fun WorldActionSheet(
     var showBuildInventory by remember(hit) { mutableStateOf(false) }
     var showDangerModeration by remember(hit) { mutableStateOf(false) }
     var showBuyConfirm by remember(hit) { mutableStateOf(false) }
+    var showBackupObjectDialog by remember(hit) { mutableStateOf(false) }
     var showDeleteConfirm by remember(hit) { mutableStateOf(false) }
     var showPermanentDeleteDialog by remember(hit) { mutableStateOf(false) }
     var showReturnConfirmDialog by remember(hit) { mutableStateOf(false) }
@@ -633,7 +635,7 @@ fun WorldActionSheet(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "world_action_reconnecting_banner")
@@ -745,8 +747,8 @@ fun WorldActionSheet(
 
                 ThemedSectionTitle(stringResource(R.string.world_action_section_interact))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     modifier = Modifier.testTag("world_action_primary_row"),
                 ) {
                     for (action in topAvatarActions) {
@@ -764,8 +766,8 @@ fun WorldActionSheet(
                         modifier = Modifier.testTag("world_action_accordion_more_actions"),
                     ) {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             for (action in overflowAvatarActions) {
                                 action()
@@ -785,8 +787,8 @@ fun WorldActionSheet(
                         modifier = Modifier.testTag("world_action_accordion_moderation"),
                     ) {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             val isMuted = targetId in mutedIds
                             ThemedHudChip(
@@ -1047,8 +1049,8 @@ fun WorldActionSheet(
 
                 ThemedSectionTitle(stringResource(R.string.theme_studio_token_pri))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     modifier = Modifier.testTag("world_action_primary_row"),
                 ) {
                     for (action in topObjectActions) {
@@ -1058,7 +1060,7 @@ fun WorldActionSheet(
                 if (!isSeated && targetId != null && sitBlockedByRlva) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier.testTag("world_action_sit_rlva_notice"),
                     ) {
                         Icon(
@@ -1089,8 +1091,8 @@ fun WorldActionSheet(
                         modifier = Modifier.testTag("world_action_accordion_more_actions"),
                     ) {
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             for (action in overflowObjectActions) {
                                 action()
@@ -1121,8 +1123,15 @@ fun WorldActionSheet(
                     selfId = session.selfId,
                     activeGroupId = activeGroupId,
                 )
+                val gridPlatform = session.gridCapabilityProfile.value.platform
+                val canShowBackupObject =
+                    unpackTargetOwnerId == null ||
+                        unpackTargetOwnerId == session.selfId ||
+                        gridPlatform == app.linkpoint.core.net.GridPlatform.OPENSIM ||
+                        gridPlatform == app.linkpoint.core.net.GridPlatform.LOCAL
                 val buildInventoryCount =
                     3 +
+                        (if (canShowBackupObject) 1 else 0) +
                         (if (isWornAttachment || canAttach) 1 else 0) +
                         (if (canShowDrop) 1 else 0) +
                         (if (canUnpack) 1 else 0) +
@@ -1137,8 +1146,8 @@ fun WorldActionSheet(
                     modifier = Modifier.testTag("world_action_accordion_build_inventory"),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.world_places_action_edit),
@@ -1164,6 +1173,15 @@ fun WorldActionSheet(
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                         )
+                        if (canShowBackupObject) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_backup_object_chip),
+                                icon = LinkpointIcons.Inventory.Archive,
+                                enabled = isConnected,
+                                onClick = { showBackupObjectDialog = true },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_backup_object"),
+                            )
+                        }
                         if (isWornAttachment) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_hud_action_detach),
@@ -1295,8 +1313,8 @@ fun WorldActionSheet(
                     modifier = Modifier.testTag("world_action_accordion_danger_moderation"),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         if (showWorldInventoryActions) {
                             ThemedHudChip(
@@ -1525,6 +1543,18 @@ fun WorldActionSheet(
                 )
             }
 
+            if (showBackupObjectDialog && !hit.isAvatar) {
+                ObjectBackupExportDialog(
+                    session = session,
+                    targetLocalId = worldActionRoot.localId,
+                    fallbackName = displayName,
+                    onDismiss = { showBackupObjectDialog = false },
+                    onStatus = { msg, _ ->
+                        statusMsg = msg
+                    },
+                )
+            }
+
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -1535,7 +1565,7 @@ fun WorldActionSheet(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             stringResource(R.string.world_world_action_delete_title, displayName),
@@ -1548,8 +1578,8 @@ fun WorldActionSheet(
                             color = cs.onErrorContainer,
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -1612,7 +1642,7 @@ fun WorldActionSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedTextField(
                         value = editDesc,
@@ -1871,7 +1901,7 @@ internal fun ObjectDetailsSummary(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ObjectInspectorCategorizedGrid(
             hit = hit,
@@ -2088,7 +2118,7 @@ fun ObjectDetailsDialog(
             ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ObjectDetailsSummary(
                 hit = hit,
                 props = props,
@@ -2100,8 +2130,8 @@ fun ObjectDetailsDialog(
                 onRefreshCost = ::refreshDialogCost,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val detailsContext = LocalContext.current
                 val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
@@ -2279,7 +2309,7 @@ private fun WorldDetailsProfileButtons(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (validOwnerId != null) {
             val ownerProfileFallback = stringResource(R.string.world_action_owner_fallback)

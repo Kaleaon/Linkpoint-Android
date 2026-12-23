@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -317,7 +316,7 @@ private fun MarketplaceSearchAndFilterHeader(
             .fillMaxWidth()
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -371,7 +370,7 @@ private fun MarketplaceSearchAndFilterHeader(
             .testTag("marketplace_filter_row"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         for (filter in MarketplaceListingFilter.entries) {
             val selected = activeFilter == filter
@@ -379,7 +378,7 @@ private fun MarketplaceSearchAndFilterHeader(
                 selected = selected,
                 enabled = !actionBusy,
                 onClick = { onSelectFilter(filter) },
-                label = { Text(stringResource(filter.labelRes), maxLines = 1) },
+                label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = if (selected) {
                     {
                         Icon(
@@ -413,7 +412,7 @@ private fun MarketplaceSearchAndFilterHeader(
             selected = sortOrder != MarketplaceSortOrder.NAME_ASC,
             enabled = !actionBusy,
             onClick = onCycleSortOrder,
-            label = { Text(stringResource(stockSortLabelRes), maxLines = 1) },
+            label = { Text(stringResource(stockSortLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.SwapVert,
@@ -449,7 +448,7 @@ private fun MarketplaceErrorBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
@@ -502,7 +501,7 @@ private fun MarketplaceListingsBody(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 ) {
                     CircularProgressIndicator()
                     Text(
@@ -531,7 +530,7 @@ private fun MarketplaceListingsBody(
         else -> {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_listings_list"),
@@ -564,7 +563,7 @@ private fun MarketplaceNotMerchantCard(
             .testTag("marketplace_not_merchant_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Text(
                 text = stringResource(R.string.inventory_marketplace_not_merchant_title),
@@ -616,16 +615,16 @@ private fun MarketplaceListingCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = row.folderName,
@@ -802,7 +801,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -815,6 +814,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
                 style = MaterialTheme.typography.labelSmall,
                 color = fgColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -888,7 +888,7 @@ private fun MarketplaceAssociateListingDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.inventory_marketplace_associate_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(R.string.inventory_marketplace_associate_dialog_body, row.folderName),
                     style = MaterialTheme.typography.bodyMedium,

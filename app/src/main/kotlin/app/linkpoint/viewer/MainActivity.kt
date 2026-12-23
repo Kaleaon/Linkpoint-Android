@@ -39,15 +39,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
-import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.handoff.HandoffPayloadCodec
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
-import app.linkpoint.viewer.voice.HardwarePttBinding
-import app.linkpoint.viewer.voice.HardwarePttKeyRouter
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -76,7 +73,6 @@ class MainActivity :
     private val screenCaptureToken = Any()
     private var screenCaptureProtectionBridge: ScreenCaptureProtectionBridge? = null
     private var worldPresentationController: WorldPresentationController? = null
-    private val hardwarePttKeyRouter = HardwarePttKeyRouter()
     private var fullyDrawnReported = false
 
     override fun attachBaseContext(newBase: Context) {
@@ -129,7 +125,6 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
-        observeHardwarePttDisconnect()
         syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
         observeAndroidHandoffState()
         setContent { Root(host, onInitialContentReady = ::reportFullyDrawnOnce) }
@@ -195,36 +190,9 @@ class MainActivity :
         }
     }
 
-    private fun observeHardwarePttDisconnect() {
-        lifecycleScope.launch {
-            combine(
-                host.session.voice.state,
-                host.session.voice.isSpatialChannel,
-                host.session.voice.pttEnabled,
-                host.voiceHardwarePttBinding,
-            ) { voiceState, isSpatial, pttEnabled, binding ->
-                voiceState == VoiceSessionState.CONNECTED &&
-                    isSpatial &&
-                    pttEnabled &&
-                    binding != HardwarePttBinding.OFF
-            }.collect { active ->
-                if (!active) {
-                    releaseHardwarePttHold()
-                }
-            }
-        }
-    }
-
     private fun releaseHardwarePttHold() {
         if (!::host.isInitialized) return
-        val voice = host.session.voice
-        val isHoldModeActive = voice.pttEnabled.value &&
-            !voice.pttToggleMode.value &&
-            voice.pttActive.value
-        val _ = hardwarePttKeyRouter.releaseHold(
-            isHoldModePttActive = isHoldModeActive,
-            onSetUserPttState = voice::setUserPttState,
-        )
+        host.releaseHardwarePttHold()
     }
 
     private fun isImeVisible(): Boolean {
@@ -523,6 +491,7 @@ class MainActivity :
         val baseCallback = window.callback ?: return
         window.callback = wrapKeyInterceptingWindowCallback(
             baseCallback = baseCallback,
+            keyboardShortcutGroups = { buildDesktopKeyboardShortcutGroups(this) },
             onPointerCaptureChanged = { hasCapture ->
                 if (::host.isInitialized) {
                     host.worldInput.setPointerCaptured(hasCapture)
@@ -539,7 +508,7 @@ class MainActivity :
             if (
                 dispatchHardwarePttKeyEvent(
                     event = event,
-                    router = hardwarePttKeyRouter,
+                    router = host.hardwarePttKeyRouter,
                     binding = host.voiceHardwarePttBinding.value,
                     voice = host.session.voice,
                     suppressForUi = suppressHardwarePttForUi,
@@ -888,6 +857,9 @@ class MainActivity :
             val backend = app.linkpoint.viewer.world.RenderEngineBackend.byKey(rawBackend)
             host.setRenderEngineBackend(backend)
         }
+        if (shouldEnablePbrForBenchmarkWorkload(workloadExtra)) {
+            host.setPbrMaterialsEnabled(true)
+        }
         val resolvedTab = explicitTab ?: if (workloadExtra != null) "WORLD" else null
         if (resolvedTab != null) {
             host.debugTab.value = resolvedTab
@@ -928,6 +900,15 @@ class MainActivity :
             tosAccepted = true,
         )
     }
+}
+
+internal fun shouldEnablePbrForBenchmarkWorkload(workloadExtra: String?): Boolean {
+    val normalized = workloadExtra
+        ?.trim()
+        ?.lowercase()
+        ?.replace('_', '-')
+        ?: return false
+    return normalized == "dense-pbr" || normalized == "teleport-churn"
 }
 
 internal fun resolveApplicationLabel(
@@ -1002,6 +983,7 @@ internal fun handleWindowFocusChanged(
 
 internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
+    keyboardShortcutGroups: () -> List<KeyboardShortcutGroup> = { emptyList() },
     onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
     onPointerCaptureChanged: (Boolean) -> Unit = {},
     onKeyEvent: (KeyEvent) -> Boolean,
@@ -1027,7 +1009,7 @@ internal fun wrapKeyInterceptingWindowCallback(
         deviceId: Int,
     ) {
         baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data?.addAll(buildDesktopKeyboardShortcutGroups())
+        data?.addAll(keyboardShortcutGroups())
     }
 }
 
@@ -1035,4 +1017,4 @@ internal fun wrapKeyInterceptingWindowCallback(
  * Builds categorized Android keyboard shortcut groups (`Meta + /`) for desktop menu commands,
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
-internal fun buildDesktopKeyboardShortcutGroups(): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups()
+internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)

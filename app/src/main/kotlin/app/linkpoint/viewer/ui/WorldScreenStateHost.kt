@@ -2,399 +2,116 @@ package app.linkpoint.viewer.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
-import android.graphics.PixelFormat
-import android.os.SystemClock
 import android.util.Log
-import android.view.MotionEvent
 import android.view.View
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.draganddrop.dragAndDropTarget
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CenterFocusWeak
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ControlCamera
-import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyOff
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.PanoramaPhotosphere
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropEvent
-import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.toAndroidDragEvent
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
 import androidx.core.view.isVisible
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
-import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
-import app.linkpoint.core.diagnostics.NetworkTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
-import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
-import app.linkpoint.core.mcp.McpPendingApproval
-import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.ObjectPermissionsLogic
-import app.linkpoint.core.model.ObjectPropertiesInfo
-import app.linkpoint.core.model.OutfitActionResult
-import app.linkpoint.core.model.ScriptControlState
-import app.linkpoint.core.model.SimTelemetry
-import app.linkpoint.core.model.TeleportHistoryEntry
-import app.linkpoint.core.net.AgentControl
-import app.linkpoint.core.scene.AvatarComplexityReport
-import app.linkpoint.core.scene.CameraBookmark
-import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
-import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
-import app.linkpoint.core.scene.ClickAction
-import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.core.scene.MiniMapNavigation
-import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PoseBoneGroup
-import app.linkpoint.core.scene.PredictivePreloadTelemetry
-import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.core.scene.VideoPolicyBlockReason
-import app.linkpoint.core.scene.VideoRecordingPolicy
-import app.linkpoint.core.scene.WaypointTarget
-import app.linkpoint.core.scene.WorldPicker
-import app.linkpoint.viewer.GriefPanicShieldState
-import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
-import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.HudOverlayLayoutSettings
-import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.Prefs
-import app.linkpoint.viewer.input.InputAxesState
-import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
-import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
-import app.linkpoint.viewer.resolveActiveDisplayRotation
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
-import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
-import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
-import app.linkpoint.viewer.ui.components.LinkpointHaptics
-import app.linkpoint.viewer.ui.components.LinkpointUiAudio
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
-import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
-import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
-import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
-import app.linkpoint.viewer.ui.lens.VisualLensHost
-import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
+import app.linkpoint.viewer.world.ArCoreAvailabilityProber
+import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
+import app.linkpoint.viewer.world.ArCoreFallbackReason
+import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.CameraPassthroughUnavailableReason
-import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.CustomSnapshotSize
-import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
 import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.HudTapMacroResolver
-import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
-import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PointerCaptureLossAction
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.PointerCaptureStateTracker
-import app.linkpoint.viewer.world.PreparedMaterialPayload
-import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.VideoAudioMode
-import app.linkpoint.viewer.world.VideoRecordingSnapshot
-import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.VideoStopReason
-import app.linkpoint.viewer.world.ViewportVideoMediaStore
-import app.linkpoint.viewer.world.VulkanAutoSelectionReason
-import app.linkpoint.viewer.world.VulkanCapabilityInfo
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
-import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
-import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
-import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
-import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import app.linkpoint.viewer.world.shared.captureCubemapFaces
-import app.linkpoint.viewer.xr.GyroViewfinderState
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -464,7 +181,11 @@ internal data class WorldHudLayoutMetrics(
     val protectedTopEndBounds: HudRect,
     val imeBottomInsetDp: Dp,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
-)
+    val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+) {
+    val isOneHandedActive: Boolean
+        get() = effectiveOneHandedMode.isActive
+}
 
 internal class WorldScreenState(
     val host: ViewerHost,
@@ -698,6 +419,7 @@ internal class WorldScreenState(
         }
     }
     var hudPanExpanded by mutableStateOf(false)
+    var hudLowerOffsetActive by mutableStateOf(false)
     var hudScalePercent by mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt())
     var detachedSessionHuds by mutableStateOf<List<HudOption>>(emptyList())
     var touchJoystickState by mutableStateOf(TouchJoystickState.NEUTRAL)
@@ -718,6 +440,7 @@ internal class WorldScreenState(
     var topEndHudWidthPx by mutableIntStateOf(0)
     var topEndHudHeightPx by mutableIntStateOf(0)
     var topBannerHeightPx by mutableIntStateOf(0)
+    var oneHandedUtilityRailHeightPx by mutableIntStateOf(0)
     var movementPadWidthPx by mutableIntStateOf(0)
     var movementPadHeightPx by mutableIntStateOf(0)
     var actionClusterWidthPx by mutableIntStateOf(0)
@@ -754,6 +477,10 @@ internal class WorldScreenState(
     var passthroughCameraError by mutableStateOf<String?>(null)
     var passthroughNoticeOverride by mutableStateOf<String?>(null)
     var passthroughPreviewViewRef by mutableStateOf<PreviewView?>(null)
+    var arCoreAvailability by mutableStateOf(ArCoreAvailabilityStatus.UNKNOWN)
+    var arCoreTrackingStatus by mutableStateOf(ArCoreTrackingStatus.INACTIVE)
+    var arCoreSessionFailed by mutableStateOf(false)
+    var liveLightMatchRequested by mutableStateOf(true)
     var requestCameraPassthroughPermission: () -> Unit = {}
     var liveFaceState by mutableStateOf(LiveFacePuppeteerState())
     var onToggleLiveFace: () -> Unit = {}
@@ -815,6 +542,11 @@ internal class WorldScreenState(
     var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
     var parcelInspectorState by mutableStateOf(host.parcelInspectorState.value)
+    var pendingAgentActionPrompt by mutableStateOf(host.pendingAgentActionPrompt.value)
+    var pendingObjectImInfo by mutableStateOf(host.pendingObjectImInfo.value)
+    var experienceInspectorState by mutableStateOf(host.experienceInspectorState.value)
+    var classifiedInspectorState by mutableStateOf(host.classifiedInspectorState.value)
+    var eventInspectorState by mutableStateOf(host.eventInspectorState.value)
     var activeTeleport by mutableStateOf(host.session.teleportSession.value)
     var activeError by mutableStateOf(host.errorRecoveryManager.activeError.value)
     var inputConfig by mutableStateOf(host.worldInput.config.value)
@@ -907,6 +639,11 @@ internal class WorldScreenState(
         pendingRoutineTrigger != null ||
         groupInspectorState != null ||
         parcelInspectorState != null ||
+        pendingAgentActionPrompt != null ||
+        pendingObjectImInfo != null ||
+        experienceInspectorState != null ||
+        classifiedInspectorState != null ||
+        eventInspectorState != null ||
         activeTeleport != null ||
         activeError != null
     val worldInputOverlaySuppressed: Boolean get() = resolveWorldInputOverlaySuppressed(
@@ -944,6 +681,10 @@ internal class WorldScreenState(
             isInPip = isInPip,
             externalDisplayOnlyMode = hidePrimarySurfaceForExternal,
             lens = passthroughLens,
+            arCoreAvailability = arCoreAvailability,
+            arCoreSessionFailed = arCoreSessionFailed,
+            arCoreTrackingStatus = arCoreTrackingStatus,
+            liveLightMatchRequested = liveLightMatchRequested,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -961,7 +702,21 @@ internal class WorldScreenState(
                 CameraPassthroughUnavailableReason.THERMAL_THROTTLED ->
                     ctx.getString(R.string.world_phototools_passthrough_paused_thermal)
 
-                CameraPassthroughUnavailableReason.NONE -> null
+                CameraPassthroughUnavailableReason.NONE -> when (cameraPassthroughState.arCoreFallbackReason) {
+                    ArCoreFallbackReason.FRONT_CAMERA ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_front_camera)
+
+                    ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_unsupported)
+
+                    ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_install_required)
+
+                    ArCoreFallbackReason.ARCORE_SESSION_FAILED ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_session_failed)
+
+                    ArCoreFallbackReason.NONE -> null
+                }
             }
 
     fun selectStudioBackdrop(backdrop: StudioBackdropMode) {
@@ -1002,6 +757,7 @@ internal class WorldScreenState(
     fun toggleCameraPassthroughLens() {
         performHaptic(HapticEffect.CHIP_TAP)
         passthroughCameraError = null
+        arCoreSessionFailed = false
         passthroughLens = passthroughLens.toggled()
     }
 
@@ -1009,6 +765,47 @@ internal class WorldScreenState(
         performHaptic(HapticEffect.CHIP_TAP)
         renderer.cameraRig.recenterPassthroughFraming()
         gyroViewfinder.recenter()
+    }
+
+    fun resetArCoreAnchor() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        renderer.resetArCoreAnchor()
+    }
+
+    fun toggleLiveLightMatch() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        liveLightMatchRequested = !liveLightMatchRequested
+    }
+
+    fun exitCameraPassthrough() {
+        performHaptic(HapticEffect.CHIP_TAP)
+        arCoreSessionFailed = false
+        arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+        selectStudioBackdrop(StudioBackdropMode.WORLD)
+    }
+
+    fun triggerArPassthroughShutter() {
+        val useVideo = renderer.supportsViewportVideoRecording &&
+            phototoolsCaptureMode == PhototoolsCaptureMode.VIDEO
+        if (!useVideo) {
+            trigger2dSnapshot()
+            return
+        }
+        performHaptic(HapticEffect.CHIP_TAP)
+        if (renderer.videoRecordingState.value.isRecording) {
+            renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+        } else {
+            val started = renderer.startVideoRecording(
+                resolution = selectedVideoResolution,
+                metadata = currentSnapshotMetadata(),
+                audioMode = selectedVideoAudioMode,
+            )
+            if (started) {
+                setFreezeFrameEnabled(false)
+            } else {
+                performHaptic(HapticEffect.REJECT)
+            }
+        }
     }
 
     val phototoolsGyroViewfinderActive: Boolean get() = activeTool == ActiveWorldTool.PHOTOTOOLS &&
@@ -1424,7 +1221,7 @@ internal class WorldScreenState(
                 if (hideHudBeforeSnapshotCapture || suppressSplitForCapture) {
                     delay(80)
                 }
-                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.active) {
+                val passthroughBgProvider: (() -> Bitmap?)? = if (cameraPassthroughState.isCameraXActive) {
                     { passthroughPreviewViewRef?.bitmap }
                 } else {
                     null
@@ -1927,6 +1724,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
     val parcelInspectorState by host.parcelInspectorState.collectAsStateWithLifecycle()
+    val pendingAgentActionPrompt by host.pendingAgentActionPrompt.collectAsStateWithLifecycle()
+    val pendingObjectImInfo by host.pendingObjectImInfo.collectAsStateWithLifecycle()
+    val experienceInspectorState by host.experienceInspectorState.collectAsStateWithLifecycle()
+    val classifiedInspectorState by host.classifiedInspectorState.collectAsStateWithLifecycle()
+    val eventInspectorState by host.eventInspectorState.collectAsStateWithLifecycle()
     val activeTeleport by host.session.teleportSession.collectAsStateWithLifecycle()
     val activeError by host.errorRecoveryManager.activeError.collectAsStateWithLifecycle()
     val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
@@ -1968,6 +1770,24 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             }
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
         }
+    }
+    LaunchedEffect(cinematicLook.studioBackdrop.isTransparentPassthrough, isWorldResumed) {
+        if (cinematicLook.studioBackdrop.isTransparentPassthrough && isWorldResumed) {
+            arCoreAvailability = ArCoreAvailabilityProber.probe(ctx)
+        } else if (!cinematicLook.studioBackdrop.isTransparentPassthrough) {
+            arCoreSessionFailed = false
+            arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        cameraPassthroughState.isArCoreActive,
+        cameraPassthroughState.liveLightMatchEnabled,
+    ) {
+        renderer.setArCorePassthroughConfig(
+            enabled = cameraPassthroughState.isArCoreActive,
+            liveLightMatchEnabled = cameraPassthroughState.liveLightMatchEnabled,
+        )
     }
     LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
         renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
@@ -2047,12 +1867,24 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
             renderer.onCameraPassthroughRecenter = {
                 gyroViewfinder.recenter()
             }
+            renderer.onArCoreTrackingStatusChanged = { status ->
+                arCoreTrackingStatus = status
+            }
+            renderer.onArCoreSessionError = {
+                arCoreSessionFailed = true
+                arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+            }
         } else {
             renderer.onCameraPassthroughRecenter = null
+            renderer.onArCoreTrackingStatusChanged = null
+            renderer.onArCoreSessionError = null
+            arCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
             renderer.cameraRig.resetPassthroughFraming()
         }
         onDispose {
             renderer.onCameraPassthroughRecenter = null
+            renderer.onArCoreTrackingStatusChanged = null
+            renderer.onArCoreSessionError = null
             if (!cameraPassthroughState.active) {
                 renderer.cameraRig.resetPassthroughFraming()
             }
@@ -2114,6 +1946,11 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState
     this.parcelInspectorState = parcelInspectorState
+    this.pendingAgentActionPrompt = pendingAgentActionPrompt
+    this.pendingObjectImInfo = pendingObjectImInfo
+    this.experienceInspectorState = experienceInspectorState
+    this.classifiedInspectorState = classifiedInspectorState
+    this.eventInspectorState = eventInspectorState
     this.activeTeleport = activeTeleport
     this.activeError = activeError
     this.inputConfig = inputConfig
@@ -2354,33 +2191,61 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     liveCaptionHeightPx: Int,
     protectedTopEndBounds: HudRect,
     trailingDrawerClearance: Dp,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     imeBottomInsetDp: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
-    if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
+    if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
     }
-    val activeSpecs = buildList {
-        for (clusterId in Hud2dClusterId.entries) {
-            val isClusterActive = when (clusterId) {
-                Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
-                Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
-                Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
-                Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
-                Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
-                Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
-            }
-            val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
-            if (isClusterActive && usesGrid) {
-                val measured = hud2dClusterSizesDp[clusterId]
-                add(
-                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+    val safeArea = if (!hud2dEditLayoutMode) {
+        WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = hudOverlayLayout,
+            trailingDrawerClearanceDp = trailingDrawerClearance.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
+        )
+    } else {
+        null
+    }
+    val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size)
+    for (clusterId in Hud2dClusterId.entries) {
+        val isClusterActive = when (clusterId) {
+            Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+            Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+            Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
+            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+            Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+        }
+        if (!isClusterActive) continue
+        val measured = hud2dClusterSizesDp[clusterId]
+        val widthDp = measured?.first ?: 48f
+        val heightDp = measured?.second ?: 48f
+        val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+        if (usesGrid) {
+            activeSpecs.add(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = clusterId,
+                    widthDp = widthDp,
+                    heightDp = heightDp,
+                    customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                ),
+            )
+        } else if (safeArea != null) {
+            fixedObstacles.add(
+                WorldHudSlotLayout.resolveClusterBounds(
+                    position = WorldHudSlotLayout.defaultClusterPosition(
                         clusterId = clusterId,
-                        widthDp = measured?.first ?: 48f,
-                        heightDp = measured?.second ?: 48f,
-                        customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                        thumbstickPlacement = thumbstickPlacement,
                     ),
-                )
-            }
+                    clusterWidthDp = widthDp,
+                    clusterHeightDp = heightDp,
+                    safeArea = safeArea,
+                    protectedTopEndBounds = protectedTopEndBounds,
+                ),
+            )
         }
     }
     return WorldHudSlotLayout.solve2dClusterLayout(
@@ -2392,6 +2257,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         protectedTopEndBounds = protectedTopEndBounds,
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
+        fixedObstacles = fixedObstacles,
     )
 }
 

@@ -30,7 +30,7 @@ jobs:
   preflight:
     name: Preflight & Repo Guardrails
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.changes.outputs.code }}
       ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
@@ -147,10 +147,7 @@ jobs:
           printf '::stop-commands::%s\n' "${stop_token}"
 
           status=0
-          python3 -m unittest discover -s tools/ci >"${log_file}" 2>&1 || status=$?
-          if [ "${status}" -eq 0 ]; then
-            python3 -m unittest discover -s tools/opensim >>"${log_file}" 2>&1 || status=$?
-          fi
+          python3 tools/ci/run_helper_tests.py >"${log_file}" 2>&1 || status=$?
           cat "${log_file}"
           if [ "${status}" -ne 0 ]; then
             exit "${status}"
@@ -407,6 +404,8 @@ jobs:
           :app:testNativeJ2k
           :app:testNativeVorbis
           :world:testDebugUnitTest
+          :viewer-data:testDebugUnitTest
+          :media-audio:testDebugUnitTest
           :app:testDebugUnitTest
           :app:verifyRoborazziDebug
           :app:compileDebugAndroidTestKotlin
@@ -426,6 +425,8 @@ jobs:
             --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --results-dir world/build/test-results/testDebugUnitTest \
+            --results-dir viewer-data/build/test-results/testDebugUnitTest \
+            --results-dir media-audio/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
@@ -438,6 +439,10 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
+            viewer-data/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-data/build/reports/tests/testDebugUnitTest/**
+            media-audio/build/test-results/testDebugUnitTest/**/*.xml
+            media-audio/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
@@ -532,6 +537,8 @@ jobs:
         run: >-
           ./gradlew
           :world:lintDebug
+          :viewer-data:lintDebug
+          :media-audio:lintDebug
           :app:lintDebug
           --dependency-verification=strict
           --build-cache
@@ -546,12 +553,14 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
+            viewer-data/build/reports/lint-results-*.*
+            media-audio/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [preflight]
-    if: github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -600,6 +609,8 @@ jobs:
         run: >-
           ./gradlew
           :world:lintRelease
+          :viewer-data:lintRelease
+          :media-audio:lintRelease
           :app:lintRelease
           --dependency-verification=strict
           --continue
@@ -615,6 +626,8 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
+            viewer-data/build/reports/lint-results-*.*
+            media-audio/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Check local Gradle configuration cache (app-lint-release)
@@ -637,8 +650,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [preflight]
-    if: inputs.assemble_apks && needs.preflight.outputs.app_build == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -706,6 +719,7 @@ jobs:
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:checkReleaseAarMetadata \
@@ -716,13 +730,14 @@ jobs:
             --continue \
             --build-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
+          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -765,14 +780,14 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-build)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (app-build)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -780,8 +795,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -930,13 +945,16 @@ jobs:
 
       - name: Verify thermal stability report schema and oscillation limits
         id: thermal-stability-report
-        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-instrumentation-tests.outcome != 'skipped' }}
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
+        env:
+          STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
         run: |
           python3 tools/ci/verify_thermal_stability_report.py \
             --title "On-Device Thermal Stability & Telemetry Report" \
             --results-dir app/build/outputs/managed_device_android_test_additional_output \
-            --baseline tools/ci/thermal_stability_baseline.json
+            --baseline tools/ci/thermal_stability_baseline.json \
+            --step-outcome "$STEP_OUTCOME"
 
       - name: Warn that instrumentation failure was overridden for this manual Publish
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
@@ -981,8 +999,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -1296,8 +1314,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [preflight]
-    if: needs.preflight.outputs.import_build == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1437,7 +1455,7 @@ jobs:
           key: gradle-config-cache-v2-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
 
       - name: Save ccache (import-build-compile)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -1445,8 +1463,8 @@ jobs:
 
   benchmarks:
     name: JVM Benchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.benchmarks == 'true'
+    needs: [preflight, core-and-mockgrid, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
 import android.media.AudioDeviceInfo
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,9 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,12 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BluetoothAudio
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headset
@@ -49,8 +36,6 @@ import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -60,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,39 +52,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
@@ -111,8 +81,9 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.HeadTrackingStatus
-import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -133,7 +104,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
-import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -145,28 +115,16 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
-import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipColors
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
-import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
-import app.linkpoint.viewer.voice.VoiceCaptionError
-import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
-import app.linkpoint.viewer.voice.VoiceCaptionSegment
-import app.linkpoint.viewer.voice.VoiceCaptionState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 internal fun shouldUseDirectHoldToTalkPill(
     voiceState: VoiceSessionState,
@@ -181,6 +139,21 @@ internal fun shouldUseDirectHoldToTalkPill(
     !listenOnly &&
     !moderatorMuted &&
     !audioFocusSuspended
+
+internal fun voiceControlLabelStyle(
+    baseStyle: TextStyle,
+    pack: LayoutPack,
+    fontWeight: FontWeight,
+    fallbackLetterSpacing: TextUnit,
+): TextStyle = baseStyle.copy(
+    fontFamily = if (pack.uppercaseHeaders) pack.displayFontFamily else baseStyle.fontFamily,
+    fontWeight = fontWeight,
+    letterSpacing = if (pack.uppercaseHeaders) {
+        pack.headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
+    } else {
+        fallbackLetterSpacing
+    },
+)
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -335,7 +308,7 @@ fun VoiceCockpitPill(
             val containerColor = if (pttActive) {
                 baseBg
             } else {
-                resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+                resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
             }
             val border = if (pttActive) {
                 resolvedLook.borderStroke(
@@ -345,7 +318,7 @@ fun VoiceCockpitPill(
                         colorScheme = cs,
                         extra = lp,
                     ),
-                    width = hudChipActiveCueThickness(pack.navChrome),
+                    width = resolvedLook.hudChipActiveBorderWidth,
                 )
             } else {
                 resolvedLook.borderStroke(
@@ -387,12 +360,13 @@ fun VoiceCockpitPill(
                     Text(
                         text = displayLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = resolvedLook.hudChipLabelFontFamily,
                             fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
                                 FontWeight.Bold
                             } else {
                                 FontWeight.SemiBold
                             },
-                            letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                            letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = fg,
                         maxLines = 1,
@@ -2314,9 +2288,11 @@ fun ChatVoiceBar(
                         )
                         Text(
                             text = modeLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = voiceControlLabelStyle(
+                                baseStyle = MaterialTheme.typography.labelSmall,
+                                pack = pack,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                fallbackLetterSpacing = 0.4.sp,
                             ),
                             color = modeContentColor,
                             maxLines = 1,
@@ -2387,9 +2363,11 @@ fun ChatVoiceBar(
                     ) {
                         Text(
                             text = holdLabel.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = voiceControlLabelStyle(
+                                baseStyle = MaterialTheme.typography.labelSmall,
+                                pack = pack,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                fallbackLetterSpacing = 0.4.sp,
                             ),
                             color = holdContentColor,
                             maxLines = 1,
@@ -2465,9 +2443,11 @@ fun ChatVoiceBar(
                         ) {
                             Text(
                                 text = rawActionLabel.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(
+                                style = voiceControlLabelStyle(
+                                    baseStyle = MaterialTheme.typography.labelSmall,
+                                    pack = pack,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = if (pack.uppercaseHeaders) 0.7.sp else 0.4.sp,
+                                    fallbackLetterSpacing = 0.4.sp,
                                 ),
                                 color = actionContentColor,
                                 maxLines = 1,

@@ -169,6 +169,7 @@ internal fun RegionRestartCountdownBadge(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.secondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
             Text(
@@ -176,6 +177,7 @@ internal fun RegionRestartCountdownBadge(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
         }

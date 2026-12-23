@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.ContactSets
@@ -41,9 +43,11 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -69,6 +73,7 @@ import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
@@ -104,7 +109,7 @@ internal fun ConferenceInvitationBanner(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (invite.text.isNotBlank()) {
                 Text(
@@ -117,7 +122,7 @@ internal fun ConferenceInvitationBanner(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onJoin,
@@ -161,12 +166,20 @@ internal fun ConferenceConversationView(
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((query: String) -> Unit)? = null,
 ) {
-    val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
+    ChatDraftRecompositionHooks.onConferencePaneComposed?.invoke()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
-    val text = chatDrafts[conferenceDraftKey].orEmpty()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
+    var showAddParticipantsSheet by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
+    var isInvitingParticipants by remember(conference.sessionId) { mutableStateOf(false) }
+    var conferenceInviteFeedback by remember(conference.sessionId) {
+        mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
+    }
+    val conferenceScope = rememberCoroutineScope()
+    val conferenceContext = LocalContext.current
     val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
@@ -236,7 +249,6 @@ internal fun ConferenceConversationView(
     )
 
     var showConferenceOverflowMenu by remember(conference.sessionId) { mutableStateOf(false) }
-    var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -250,7 +262,7 @@ internal fun ConferenceConversationView(
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedIconButton(
                 onClick = onBack,
@@ -299,6 +311,20 @@ internal fun ConferenceConversationView(
                     onDismissRequest = { showConferenceOverflowMenu = false },
                     modifier = Modifier.testTag("conference_header_more_menu"),
                 ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_conference_add_participants)) },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null)
+                        },
+                        enabled = isConnected,
+                        onClick = {
+                            showConferenceOverflowMenu = false
+                            showAddParticipantsSheet = true
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("conference_add_participants_menu_item"),
+                    )
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_conference_roster)) },
                         leadingIcon = {
@@ -353,6 +379,12 @@ internal fun ConferenceConversationView(
             }
         }
         ThemedHorizontalDivider()
+        LinkpointInlineStatusBanner(
+            feedback = conferenceInviteFeedback,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            onDismiss = { conferenceInviteFeedback = AsyncActionFeedback.Idle },
+            testTag = "conference_invite_feedback_banner",
+        )
         InlineTranscriptSearchBar(
             visible = confSearchState.isOpen,
             query = confSearchState.query,
@@ -384,7 +416,7 @@ internal fun ConferenceConversationView(
                     maxWidth = Dp.Unspecified,
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     items(visibleEntries, key = { it.id }) { line ->
                         val locale = Locale.getDefault()
@@ -458,11 +490,11 @@ internal fun ConferenceConversationView(
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between sender header and message body
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
@@ -497,6 +529,7 @@ internal fun ConferenceConversationView(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         softWrap = false,
                                     )
                                 }
@@ -528,24 +561,11 @@ internal fun ConferenceConversationView(
             }
         }
 
-        Composer(
+        ConferenceChatComposerSection(
             host = host,
-            text = text,
-            onText = {
-                host.chatDrafts.setDraft(conferenceDraftKey, it)
-                conferenceError = null
-            },
-            hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
-            errorMessage = conferenceError,
-            onFocusChange = { host.worldInput.textInputFocused = it },
-            dictationKey = conferenceDraftKey,
-            canAutoSend = true,
-            onDictationError = { conferenceError = it },
-        ) { outgoingText ->
-            host.session.sendConferenceChat(conference.sessionId, outgoingText)
-            recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
-            conferenceError = null
-        }
+            conference = conference,
+            conferenceDraftKey = conferenceDraftKey,
+        )
     }
 
     if (showRoster) {
@@ -578,40 +598,144 @@ internal fun ConferenceConversationView(
             modifier = Modifier.testTag("conference_roster_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
-            if (participants.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.chat_conference_roster_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(participants, key = { it.first }) { (pid, pname) ->
-                        SafeListItem(
-                            containerColor = Color.Transparent,
-                            leadingContent = {
-                                Icon(LinkpointIcons.Avatar.Profile, contentDescription = null)
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = pname,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            modifier = Modifier
-                                .audioClickable(role = Role.Button) {
-                                    showRoster = false
-                                    host.openProfile(pid, pname)
-                                }
-                                .testTag("conference_roster_member_$pid"),
-                        )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+            ) {
+                if (participants.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_conference_roster_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        items(participants, key = { it.first }) { (pid, pname) ->
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null)
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = pname,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .audioClickable(role = Role.Button) {
+                                        showRoster = false
+                                        host.openProfile(pid, pname)
+                                    }
+                                    .testTag("conference_roster_member_$pid"),
+                            )
+                        }
                     }
+                }
+                ThemedHorizontalDivider()
+                ThemedButton(
+                    onClick = {
+                        showRoster = false
+                        showAddParticipantsSheet = true
+                    },
+                    enabled = isConnected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_roster_add_participant_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.AddFriend,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.chat_conference_add_participant))
                 }
             }
         }
+    }
+
+    if (showAddParticipantsSheet) {
+        val inviteActionZero = stringResource(R.string.chat_conference_invite_action)
+        val inviteFailedFallback = stringResource(R.string.chat_conference_invite_failed)
+        ConferenceParticipantPickerSheet(
+            host = host,
+            isConnected = isConnected,
+            title = stringResource(R.string.chat_conference_add_participants),
+            subtitle = stringResource(R.string.chat_conference_add_participants_subtitle),
+            confirmLabel = { count ->
+                if (count <= 0) {
+                    inviteActionZero
+                } else {
+                    conferenceContext.getString(R.string.chat_conference_invite_action_count, count)
+                }
+            },
+            excludedIds = conference.participantIds,
+            isSubmitting = isInvitingParticipants,
+            onDismiss = { showAddParticipantsSheet = false },
+            onConfirm = { selectedIds ->
+                if (isInvitingParticipants) return@ConferenceParticipantPickerSheet
+                isInvitingParticipants = true
+                val _ = conferenceScope.launch {
+                    val result = try {
+                        host.session.inviteToConferenceSession(conference.sessionId, selectedIds)
+                    } finally {
+                        isInvitingParticipants = false
+                    }
+                    showAddParticipantsSheet = false
+                    conferenceInviteFeedback = if (result.ok) {
+                        AsyncActionFeedback.Success(
+                            conferenceContext.resources.getQuantityString(
+                                R.plurals.chat_conference_invite_sent,
+                                selectedIds.size,
+                                selectedIds.size,
+                            ),
+                        )
+                    } else {
+                        AsyncActionFeedback.Error(
+                            result.errorDetail?.takeIf { it.isNotBlank() } ?: inviteFailedFallback,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConferenceChatComposerSection(
+    host: ViewerHost,
+    conference: ConferenceSession,
+    conferenceDraftKey: ChatDraftKey.Conference,
+) {
+    val text by remember(host, conferenceDraftKey) {
+        host.chatDrafts.draftFlow(conferenceDraftKey)
+    }.collectAsStateWithLifecycle()
+    var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
+    Composer(
+        host = host,
+        text = text,
+        onText = {
+            host.chatDrafts.setDraft(conferenceDraftKey, it)
+            if (conferenceError != null) conferenceError = null
+        },
+        hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
+        errorMessage = conferenceError,
+        onFocusChange = { host.worldInput.textInputFocused = it },
+        dictationKey = conferenceDraftKey,
+        canAutoSend = true,
+        onDictationError = { conferenceError = it },
+    ) { outgoingText ->
+        host.session.sendConferenceChat(conference.sessionId, outgoingText)
+        recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
+        conferenceError = null
     }
 }

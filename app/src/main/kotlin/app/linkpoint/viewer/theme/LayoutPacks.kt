@@ -19,85 +19,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 
 /**
- * Structural navigation chrome for each of Linkpoint's orthogonal layout packs
- * (docs/NEW-VERSION-DESIGN.md §7: Geometry ⊥ colour).
- */
-enum class NavChrome {
-    /** Floating rounded glass/pill bottom dock (swaps to side rail on wide screens). */
-    BOTTOM_DOCK,
-
-    /** 1dp wireframe monospace terminal command bar (swaps to wireframe rail on wide screens). */
-    BOTTOM_TERMINAL,
-
-    /** Authentic LCARS split-frame elbow spine on a pure-black void. */
-    LCARS_SPLIT_FRAME,
-
-    /** Bold oversized flat header + horizontally scrollable Metro top pivot bar. */
-    TOP_PIVOT,
-
-    /** Persistent architectural left rail with crisp hairline vertical/horizontal rules. */
-    LEFT_RAIL,
-
-    /** Serif masthead top bar with editorial rules + ruled bottom index strip. */
-    BOTTOM_EDITORIAL,
-
-    /** Floating translucent canopy + glowing capsule dock tailored for 3D cockpit immersion. */
-    ORBITAL_HUD,
-
-    /** Ultra-slim spatial dock/rail with compact spacing to maximize 3D viewport space. */
-    COMPACT_DOCK,
-
-    /** Retro-futuristic Pip-Boy CRT wrist console with notched top tabs, monospace telemetry, and optional scanlines. */
-    PIP_BOY,
-
-    /** Stargate Command chevron console with 7-chevron telemetry strip and angular tactical framing. */
-    STARGATE_COMMAND,
-
-    /** Translucent floating Liquid Glass capsule dock with AGSL refractive shaders and frosted panels. */
-    LIQUID_GLASS,
-
-    /** Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography. */
-    M3_EXPRESSIVE,
-
-    /** Classic Winamp beveled gunmetal player with sunken LED readout, live spectrum EQ, and transport dock. */
-    WINAMP_CLASSIC,
-
-    /** Authentic Windows 95/98 chiseled 3D beveled desktop chrome with titlebars and bottom Start taskbar. */
-    WIN95_CLASSIC,
-
-    /** Late-2000s Frutiger Aero glossy wet-glass panels, 48% specular horizon reflection, and glowing orb taskbar. */
-    FRUTIGER_AERO,
-
-    /** PlayStation PSP XMB minimalist cross-media bar floating over animated undulating silk wave ribbons. */
-    PSP_XMB,
-
-    /** Classic Mac OS X Aqua brushed pinstripe chrome, left traffic-light gel controls, and floating glass dock. */
-    MAC_AQUA,
-
-    /** International Typographic Style strict column grid on a left rail with hairline rules and 0dp corners. */
-    SWISS_GRID,
-
-    /** Raw web brutalism with hard 1dp sharp boxes, 0dp corners, and exposed monospace headers. */
-    BRUTALIST,
-
-    /** Pre-flat tactile mobile chrome with soft rounded panels and filled segmented controls. */
-    SKEUOMORPH,
-
-    /** High-tech cyberpunk HUD with chamfered cuts, wireframe borders, and left telemetry rail. */
-    CYBERPUNK,
-}
-
-/** True when this layout pack utilizes frosted backdrop blur, refractive AGSL shaders, or animated glass atmosphere. */
-fun NavChrome.supportsGlassEffects(): Boolean = this in setOf(
-    NavChrome.LIQUID_GLASS,
-    NavChrome.FRUTIGER_AERO,
-    NavChrome.MAC_AQUA,
-    NavChrome.ORBITAL_HUD,
-    NavChrome.BOTTOM_DOCK,
-    NavChrome.PSP_XMB,
-)
-
-/**
  * Semantic header layout style from linkpoint-design `layouts.js`.
  */
 enum class HeadStyle {
@@ -658,14 +579,62 @@ object LayoutPacks {
 
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
-        FeaturedDesignCombo("terminal_ink", "Ink Terminal", TERMINAL.key, "ink"),
-        FeaturedDesignCombo("cyberpunk_vaporwave", "Cyberpunk", CYBERPUNK.key, "vaporwave"),
-        FeaturedDesignCombo("liquid_glass_light", "Liquid Glass", LIQUID_GLASS.key, "liquid_glass"),
-        FeaturedDesignCombo("pipboy_3000", "Pip-Boy 3000", PIP_BOY.key, "pipboy_green"),
-        FeaturedDesignCombo("mojave_amber", "Mojave Amber", PIP_BOY.key, "pipboy_amber"),
-        FeaturedDesignCombo("metro_zune_hd", "Zune Metro", METRO.key, "metro_zune"),
-        FeaturedDesignCombo("winamp_classic_combo", "Winamp 2.x", WINAMP.key, "winamp_classic"),
-        FeaturedDesignCombo("win95_desktop", "Windows 95", WIN95.key, "win95_classic"),
+        FeaturedDesignCombo(
+            id = "terminal_ink",
+            label = "Ink Terminal",
+            layoutKey = TERMINAL.key,
+            paletteKey = "ink",
+            labelRes = R.string.settings_theme_combo_terminal_ink_label,
+        ),
+        FeaturedDesignCombo(
+            id = "cyberpunk_vaporwave",
+            label = "Cyberpunk",
+            layoutKey = CYBERPUNK.key,
+            paletteKey = "vaporwave",
+            labelRes = R.string.settings_theme_combo_cyberpunk_vaporwave_label,
+        ),
+        FeaturedDesignCombo(
+            id = "liquid_glass_light",
+            label = "Liquid Glass",
+            layoutKey = LIQUID_GLASS.key,
+            paletteKey = "liquid_glass",
+            labelRes = R.string.settings_theme_combo_liquid_glass_light_label,
+        ),
+        FeaturedDesignCombo(
+            id = "pipboy_3000",
+            label = "Pip-Boy 3000",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_green",
+            labelRes = R.string.settings_theme_combo_pipboy_3000_label,
+        ),
+        FeaturedDesignCombo(
+            id = "mojave_amber",
+            label = "Mojave Amber",
+            layoutKey = PIP_BOY.key,
+            paletteKey = "pipboy_amber",
+            labelRes = R.string.settings_theme_combo_mojave_amber_label,
+        ),
+        FeaturedDesignCombo(
+            id = "metro_zune_hd",
+            label = "Zune Metro",
+            layoutKey = METRO.key,
+            paletteKey = "metro_zune",
+            labelRes = R.string.settings_theme_combo_metro_zune_hd_label,
+        ),
+        FeaturedDesignCombo(
+            id = "winamp_classic_combo",
+            label = "Winamp 2.x",
+            layoutKey = WINAMP.key,
+            paletteKey = "winamp_classic",
+            labelRes = R.string.settings_theme_combo_winamp_classic_combo_label,
+        ),
+        FeaturedDesignCombo(
+            id = "win95_desktop",
+            label = "Windows 95",
+            layoutKey = WIN95.key,
+            paletteKey = "win95_classic",
+            labelRes = R.string.settings_theme_combo_win95_desktop_label,
+        ),
         FeaturedDesignCombo(
             id = "frutiger_aero_glass",
             label = "Frutiger Aero",
@@ -673,12 +642,55 @@ object LayoutPacks {
             paletteKey = "aero",
             labelRes = R.string.settings_theme_combo_frutiger_aero_glass_label,
         ),
-        FeaturedDesignCombo("psp_xmb_wave", "PSP XMB", PSP_XMB.key, "xmb_wave"),
-        FeaturedDesignCombo("mac_aqua_gel", "Mac OS Aqua", MAC_AQUA.key, "aqua_pinstripe"),
-        FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
-        FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
-        FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
-        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
+        FeaturedDesignCombo(
+            id = "psp_xmb_wave",
+            label = "PSP XMB",
+            layoutKey = PSP_XMB.key,
+            paletteKey = "xmb_wave",
+            labelRes = R.string.settings_theme_combo_psp_xmb_wave_label,
+        ),
+        FeaturedDesignCombo(
+            id = "mac_aqua_gel",
+            label = "Mac OS Aqua",
+            layoutKey = MAC_AQUA.key,
+            paletteKey = "aqua_pinstripe",
+            labelRes = R.string.settings_theme_combo_mac_aqua_gel_label,
+        ),
+        FeaturedDesignCombo(
+            id = "stargate_atlantis",
+            label = "Stargate Atlantis",
+            layoutKey = STARGATE.key,
+            paletteKey = "stargate_atlantis",
+            labelRes = R.string.settings_theme_combo_stargate_atlantis_label,
+        ),
+        FeaturedDesignCombo(
+            id = "m3_material_you",
+            label = "Material You",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = Palettes.MATERIAL_YOU_KEY,
+            labelRes = R.string.settings_theme_combo_material_you_label,
+        ),
+        FeaturedDesignCombo(
+            id = "m3_expressive_dark",
+            label = "M3 Expressive",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = "material_design_dark",
+            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+        ),
+        FeaturedDesignCombo(
+            id = "lcars_tng",
+            label = "LCARS TNG",
+            layoutKey = LCARS.key,
+            paletteKey = "lcars_tng",
+            labelRes = R.string.settings_theme_combo_lcars_tng_label,
+        ),
+        FeaturedDesignCombo(
+            id = "art_deco_gold",
+            label = "Art Deco",
+            layoutKey = RULE_RAIL.key,
+            paletteKey = "deco",
+            labelRes = R.string.settings_theme_combo_art_deco_gold_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {

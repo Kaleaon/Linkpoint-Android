@@ -928,8 +928,8 @@ class LocalUiSoundsTest {
     @Test
     fun `LocalUiSounds avoids AudioTrack and Thread sleep and ViewerHost wires cacheDir and release`() {
         val localUiSoundsSrc = resolveFile(
-            "src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+            "../media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt",
         ).readText()
 
         assertFalse("LocalUiSounds must not use AudioTrack", localUiSoundsSrc.contains("AudioTrack"))
@@ -2178,5 +2178,97 @@ class LocalUiSoundsTest {
 
             sounds.release()
         }
+    }
+
+    @Test
+    fun `VIP_FRIEND_IM custom tone and procedural fallback bypass OS DND while still respecting Silent channel, ringer Silent-Vibrate, and active calls`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 60_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        var vipToneUri: String? = "content://tones/vip-chime"
+        var privateImToneUri: String? = Prefs.NOTIFICATION_TONE_SILENT
+        var failNextCustomTone = false
+        val createdPlayers = mutableListOf<FakeUiCustomTonePlayer>()
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            policyCoordinator = policyCoordinator,
+            notificationToneProvider = { channel ->
+                when (channel) {
+                    BackgroundNotificationChannel.VIP_FRIEND_IM -> vipToneUri
+                    BackgroundNotificationChannel.PRIVATE_IM -> privateImToneUri
+                    else -> null
+                }
+            },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(
+                    throwOnPrepare = if (failNextCustomTone) IllegalStateException("broken tone") else null,
+                ).also { createdPlayers += it }
+            },
+        )
+
+        // Under Android OS DND, non-VIP IM is blocked while VIP_FRIEND_IM custom tone plays even though PRIVATE_IM is Silent.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.PRIVATE_IM, bypassDnd = false))
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals("content://tones/vip-chime", createdPlayers[0].preparedUri)
+        assertEquals(1, createdPlayers[0].startCount)
+
+        // Repeating OS DND policy callback must NOT interrupt an active bypassDnd custom tone.
+        sounds.onSystemAudioPolicyChanged()
+        assertEquals(0, createdPlayers[0].stopCount)
+        assertEquals(0, createdPlayers[0].releaseCount)
+
+        // Switching to OS Silent ringer mode immediately stops the active VIP custom tone.
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        sounds.onSystemAudioPolicyChanged()
+        assertEquals(1, createdPlayers[0].stopCount)
+        assertEquals(1, createdPlayers[0].releaseCount)
+
+        // Silent/Vibrate ringer and active call modes block VIP bypassDnd playback.
+        clock.advance(5_000L)
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+        bridge.currentAudioMode = AudioManager.MODE_IN_CALL
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        bridge.currentAudioMode = AudioManager.MODE_NORMAL
+
+        // When VIP_FRIEND_IM is explicitly set to Silent, it stays silent (neither custom tone nor procedural fallback plays).
+        vipToneUri = Prefs.NOTIFICATION_TONE_SILENT
+        privateImToneUri = "content://tones/private-im"
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(0, pool.playCalls.size)
+
+        // When VIP custom tone fails to prepare under OS DND, procedural fallback still plays with bypassDnd = true.
+        clock.advance(5_000L)
+        vipToneUri = "content://tones/broken-vip"
+        failNextCustomTone = true
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.VIP_FRIEND_IM, bypassDnd = true))
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+
+        sounds.release()
     }
 }

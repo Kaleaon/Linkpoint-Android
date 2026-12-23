@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -230,8 +227,8 @@ internal fun DetailInspectorStatusBannerHost(
 ) {
     val banner = coordinator.statusBanner ?: return
     val (badgeTone, icon) = when (banner.tone) {
-        DetailInspectorStatusTone.ERROR -> StatusBadgeTone.ERROR to Icons.Filled.ErrorOutline
-        DetailInspectorStatusTone.SUCCESS -> StatusBadgeTone.POSITIVE to Icons.Filled.CheckCircle
+        DetailInspectorStatusTone.ERROR -> StatusBadgeTone.ERROR to LinkpointIcons.Status.BadgeAlert
+        DetailInspectorStatusTone.SUCCESS -> StatusBadgeTone.POSITIVE to LinkpointIcons.Status.Confirm
         DetailInspectorStatusTone.INFO -> StatusBadgeTone.PRIMARY to LinkpointIcons.Status.Info
     }
     val undoLabel = banner.undoLabel

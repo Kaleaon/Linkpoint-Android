@@ -6,9 +6,6 @@ import android.os.SystemClock
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.RenderTierPolicy
-import app.linkpoint.core.scene.sunShadowsEnabled
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /** Identifier for each shader program in Linkpoint's Lumiya-inspired OpenGL ES pipeline. */
 enum class GlesShaderProgramId(
@@ -112,6 +109,22 @@ object GlesShaderCatalog {
         val outDecl: String = if (isEs3) "out vec4 fragColor;" else ""
         val outAssign: String = if (isEs3) "fragColor" else "gl_FragColor"
         val highp: String = if (isEs3) "highp" else "HIGHP"
+
+        fun vertPrecisionPreamble(indent: String): String = if (isEs3) {
+            "precision highp float;"
+        } else {
+            indentBlock(
+                """
+                #ifdef GL_FRAGMENT_PRECISION_HIGH
+                #define HIGHP highp
+                #else
+                #define HIGHP mediump
+                #endif
+                precision highp float;
+                """,
+                indent,
+            )
+        }
 
         fun fragPrecisionPreamble(indent: String): String = if (isEs3) {
             "precision mediump float;"
@@ -1795,7 +1808,7 @@ object GlesShaderCatalog {
             vertexSource =
             """
                 ${d.header}
-                precision highp float;
+                ${d.vertPrecisionPreamble("                ")}
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec3 aNormal;
                 ${d.attr} vec2 aUv;
@@ -1803,7 +1816,7 @@ object GlesShaderCatalog {
                 ${d.attr} vec4 aWeights;
                 $viewProjAndBoneDecls
                 uniform mat4 uModel;
-                uniform vec4 uRevealParams;
+                uniform ${d.highp} vec4 uRevealParams;
                 ${d.vOut} vec3 vWorldPos;
                 ${d.vOut} vec3 vNormal;
                 ${transformNormalSnippet("                ")}
@@ -2599,15 +2612,15 @@ object GlesShaderCatalog {
             vertexSource =
             """
                 ${d.header}
-                precision highp float;
+                ${d.vertPrecisionPreamble("                ")}
                 ${d.attr} vec3 aPosition;
                 ${d.attr} vec2 aUv;
                 ${d.attr} vec2 aSeed;
                 uniform mat4 uViewProj;
-                uniform vec3 uCameraPos;
+                uniform ${d.highp} vec3 uCameraPos;
                 uniform vec3 uVolumeSize;
                 uniform float uTime;
-                uniform float uDensity;
+                uniform ${d.highp} float uDensity;
                 uniform float uFallSpeed;
                 uniform vec2 uWindDrift;
                 uniform vec2 uDropSize;
@@ -2806,6 +2819,8 @@ object GlesShaderCatalog {
             uniform vec2 uKhrSpecularRot;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.localProbeUniformsDeclsSnippet("            ")}
+            ${GlesSkyIblShaderSnippets.planarMirrorUniformsDeclsSnippet("            ")}
             ${d.outDecl}
 
             ${acesFilmSnippet("            ")}
@@ -2984,6 +2999,8 @@ object GlesShaderCatalog {
                     float ndv = max(dot(n, viewDir), 0.0);
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     ${GlesSkyIblShaderSnippets.iblEnvDiffuseSpecSnippet("                    ")}
+                    ${GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("                    ")}
+                    ${GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("                    ")}
                     vec3 pbrLin = envDiff + envSpec + direct;
                     lit = mix(pbrLin, albedoLin, clamp(uFullbright, 0.0, 1.0)) + emissive + albedoLin * (uGlow * (0.85 + uBloomStrength * 0.55));
                 } else {
@@ -3106,6 +3123,10 @@ class GlesProgram(
         private set
     var uRevealParamsLoc: Int = -1
         private set
+    var uMirrorParamsLoc: Int = -1
+        private set
+    var uMirrorViewProjLoc: Int = -1
+        private set
 
     // Cached vertex attribute locations for the ES 2.0 VBO fallback path.
     var aPositionLoc: Int = -1
@@ -3170,6 +3191,8 @@ class GlesProgram(
         uFillColorLoc = uniformLookup("uFillColor")
         uSilhouetteParamsLoc = uniformLookup("uSilhouetteParams")
         uRevealParamsLoc = uniformLookup("uRevealParams")
+        uMirrorParamsLoc = uniformLookup("uMirrorParams")
+        uMirrorViewProjLoc = uniformLookup("uMirrorViewProj")
 
         aPositionLoc = attribLookup("aPosition")
         aNormalLoc = attribLookup("aNormal")
@@ -3236,6 +3259,8 @@ class GlesProgram(
         uFillColorLoc = -1
         uSilhouetteParamsLoc = -1
         uRevealParamsLoc = -1
+        uMirrorParamsLoc = -1
+        uMirrorViewProjLoc = -1
         aPositionLoc = -1
         aNormalLoc = -1
         aUvLoc = -1

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">カメラの権限がオフになっています。カメラのスポイトでライブカラーをサンプリングするには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">カラースポイト用のカメラアクセス</string>
     <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_live_face_body">カメラの権限がオフになっています。アバターにライブで表情をストリーミングするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
@@ -73,19 +75,38 @@
     <string name="chat_ai_thread_resume">このチャットでAI支援を再開</string>
     <string name="chat_ai_tier_aicore">端末内AI要約</string>
     <string name="chat_ai_tier_extractive">端末内ハイライト</string>
+    <string name="chat_conference_add_participant">参加者を追加</string>
+    <string name="chat_conference_add_participants">参加者を追加</string>
+    <string name="chat_conference_add_participants_subtitle">このカンファレンスに住民を招待</string>
+    <string name="chat_conference_add_to_conference">カンファレンスに追加</string>
     <string name="chat_conference_decline">辞退</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
+    <string name="chat_conference_escalate_note">%1$sと選択した住民で新しいカンファレンスを開始します。1対1のIMはそのまま残ります。</string>
+    <string name="chat_conference_escalate_start_failed">現在カンファレンスを開始できません。</string>
+    <string name="chat_conference_escalate_subtitle">%1$sと新しいカンファレンスを開始</string>
+    <string name="chat_conference_invite_action">招待</string>
+    <string name="chat_conference_invite_action_count">招待 (%1$d)</string>
+    <string name="chat_conference_invite_failed">選択した参加者を招待できませんでした。</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="other">%1$d人の参加者を招待しました</item>
+    </plurals>
     <string name="chat_conference_invite_title">カンファレンス招待</string>
     <string name="chat_conference_join">参加</string>
     <string name="chat_conference_leave">退出</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="other">参加者 %1$d人</item>
     </plurals>
+    <string name="chat_conference_picker_empty">一致する住民が見つかりません。</string>
+    <string name="chat_conference_picker_empty_initial">招待可能な近くの住民やフレンドがいません。</string>
+    <string name="chat_conference_picker_remove_chip_cd">%1$sを削除</string>
+    <string name="chat_conference_picker_search_placeholder">フレンド、近く、ディレクトリを検索</string>
     <string name="chat_conference_roster">参加者</string>
     <string name="chat_conference_roster_empty">まだ参加者が表示されていません。</string>
     <string name="chat_conference_roster_title">カンファレンス参加者</string>
     <string name="chat_conference_session_ended">このカンファレンスセッションは終了しました。</string>
+    <string name="chat_conference_start_action">カンファレンスを開始</string>
+    <string name="chat_conference_start_action_count">カンファレンスを開始 (%1$d)</string>
     <string name="chat_conference_tap_to_open">タップしてカンファレンスを開く</string>
     <string name="chat_group_empty">グループはまだありません。グループに参加したり、グループリストを送信するためにグリッドを待ちます。</string>
     <plurals name="chat_group_notice_count">
@@ -236,6 +257,9 @@
         <item quantity="other">%1$d 件のデモ項目をゴミ箱に移動しますか？現在のアウトフィット、ライブラリ、保護されたシステムフォルダは除外されます。完全削除は行われません。</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">ゴミ箱へ移動</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">装着中のアイテムまたは装着中アイテムを含むフォルダー %1$d 件はスキップされます。</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">デモをゴミ箱へ移動しますか？</string>
     <string name="inventory_filter_more_types_helper">追加の種類を選択するとカテゴリフィルターが解除されます。</string>
     <string name="inventory_filter_section_category">カテゴリ（単一選択）</string>
@@ -333,7 +357,7 @@
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
     <string name="notif_channel_private_im_name">プライベートIM</string>
-    <string name="notif_channel_vip_friend_im_desc">サイレントモード中でも通知できるスター付きVIPフレンドからの直接IM</string>
+    <string name="notif_channel_vip_friend_im_desc">スター付きVIPフレンドからの直接IM。サイレントモード中でも通知するには、Androidのチャンネル設定で「サイレントモードをオーバーライド」を有効にしてください。</string>
     <string name="notif_channel_vip_friend_im_name">VIPフレンドのIM</string>
     <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
     <string name="notif_channel_world_alerts_name">ワールドアラート</string>
@@ -534,6 +558,11 @@
     <string name="social_chat_block_resident">ブロック住民</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_decline">スケジュール</string>
+    <string name="social_chat_group_moderation_capability_unavailable">このリージョンではグループモデレーションを利用できません。</string>
+    <string name="social_chat_group_moderation_invalid_target">グループまたは参加者が無効です。</string>
+    <string name="social_chat_group_moderation_not_connected">グリッドに接続されていません。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">自分自身をグループミュートすることはできません。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">シミュレーターがグループミュートの更新を拒否しました。</string>
     <string name="social_chat_group_roster">グループ・ロスター</string>
     <string name="social_chat_group_roster_block_personally">個人的にブロック</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$sを個人的にブロック</string>
@@ -593,6 +622,9 @@
     <string name="social_chat_logs_chip">ログ</string>
     <string name="social_chat_logs_loading">チャットログを読み込み中…</string>
     <string name="social_chat_lure_from">%1$sから</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="other">%1$s ほか %2$d 人が入力中…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">%1$s をメンション</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
@@ -621,6 +653,7 @@
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_show_original">原文を表示</string>
     <string name="social_chat_show_translation">翻訳を表示</string>
+    <string name="social_chat_someone_is_typing">誰かが入力中…</string>
     <string name="social_chat_switch_range_action">%1$sの範囲に切り替え</string>
     <string name="social_chat_tap_to_open_conversation">タップして会話を開く</string>
     <string name="social_chat_teleport_offer">テレポートオファー</string>
@@ -636,6 +669,7 @@
     <string name="social_chat_translation_error_translation_failed">翻訳に失敗しました</string>
     <string name="social_chat_translation_pack_required">言語パックが必要です</string>
     <string name="social_chat_translation_retry">再試行</string>
+    <string name="social_chat_two_typing">%1$s と %2$s が入力中…</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_conference_cancel">キャンセル</string>
     <string name="social_conference_select">カンファレンス</string>

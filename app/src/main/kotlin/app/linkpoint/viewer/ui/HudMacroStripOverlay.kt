@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,9 +52,9 @@ internal fun HudMacroStripOverlay(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.82f),
+        containerColor = cs.surfaceContainer.copy(alpha = look.hudMacroStripSurfaceAlpha),
         shape = look.chipShape,
-        borderColor = cs.outlineVariant.copy(alpha = 0.55f),
+        borderColor = cs.outlineVariant.copy(alpha = look.hudOverlayBorderAlpha),
         modifier = modifier
             .widthIn(max = 380.dp)
             .testTag("world_hud_macro_strip"),
@@ -128,7 +126,7 @@ internal fun HudMacroStripOverlay(
                     .testTag("world_hud_macro_strip_collapse"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ExpandMore,
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = collapseCd,
                     modifier = Modifier.size(20.dp),
                 )

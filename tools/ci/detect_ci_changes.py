@@ -50,7 +50,8 @@ DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
 
 SHARED_BUILD_CI_RE = re.compile(
     r"^("
-    r"gradle/"
+    r"build-logic/"
+    r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"
     r"|settings\.gradle"
@@ -102,6 +103,8 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"^("
     r"app/"
     r"|world/"
+    r"|viewer-data/"
+    r"|media-audio/"
     r"|core/src/main/"
     r"|core/src/testFixtures/"
     r"|core/src/test/resources/j2k/"
@@ -147,6 +150,10 @@ APP_BUILD_RE = re.compile(
     r"|app/build\.gradle"
     r"|world/src/main/"
     r"|world/build\.gradle"
+    r"|viewer-data/src/main/"
+    r"|viewer-data/build\.gradle"
+    r"|media-audio/src/main/"
+    r"|media-audio/build\.gradle"
     r"|core/src/main/"
     r"|core/build\.gradle"
     r"|materials/"
@@ -202,6 +209,10 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|world/src/main/"
     r"|world/build\.gradle"
+    r"|viewer-data/src/main/"
+    r"|viewer-data/build\.gradle"
+    r"|media-audio/src/main/"
+    r"|media-audio/build\.gradle"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(?:.*/)?(NativeVoiceApmBridge|LinkpointAudioProcessingFactory)\.kt$"
     r")"
 )
@@ -221,6 +232,7 @@ OPENSIM_RE = re.compile(
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/strict_json\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
+    r"|build-logic/"
     r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle(\.kts)?$"
@@ -232,7 +244,8 @@ OPENSIM_RE = re.compile(
 
 IMPORT_BUILD_RE = re.compile(
     r"^("
-    r"gradle/"
+    r"build-logic/"
+    r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"
     r"|settings\.gradle"
@@ -240,6 +253,8 @@ IMPORT_BUILD_RE = re.compile(
     r"|compose_stability\.conf$"
     r"|core/build\.gradle"
     r"|world/build\.gradle"
+    r"|viewer-data/build\.gradle"
+    r"|media-audio/build\.gradle"
     r"|app/build\.gradle"
     r"|app/src/main/cpp/"
     r"|app/src/debug/"
@@ -375,6 +390,11 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "benchmarks": benchmarks,
         "opensim": opensim,
     }
+
+
+def needs_ci_helper_tests(changed_files: Iterable[str]) -> bool:
+    """Return True when any changed path matches CI_HELPERS_RE via classify_changed_files."""
+    return classify_changed_files(changed_files)["ci_helpers"]
 
 
 def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
@@ -938,6 +958,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to GITHUB_OUTPUT file (default: $GITHUB_OUTPUT).",
     )
     parser.add_argument(
+        "--check-ci-helpers",
+        action="store_true",
+        help=(
+            "Classify repo-relative paths from --path arguments or stdin using "
+            "classify_changed_files and print 'true' or 'false' for ci_helpers."
+        ),
+    )
+    parser.add_argument(
+        "--path",
+        action="append",
+        dest="paths",
+        default=None,
+        help="Optional repo-relative path for --check-ci-helpers (may be repeated; reads stdin if omitted).",
+    )
+    parser.add_argument(
         "--check-gate",
         action="store_true",
         help="Evaluate the Sensitive Path Gate status check instead of detecting changed files.",
@@ -978,6 +1013,11 @@ def main(argv: list[str] | None = None) -> int:
         help="GitHub REST API base URL (default: $GITHUB_API_URL or https://api.github.com).",
     )
     args = parser.parse_args(argv)
+
+    if args.check_ci_helpers:
+        candidate_paths = args.paths if args.paths is not None else sys.stdin.read().splitlines()
+        print("true" if needs_ci_helper_tests(candidate_paths) else "false")
+        return 0
 
     if args.check_gate:
         is_sensitive = args.sensitive.strip().lower() != "false"

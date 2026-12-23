@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -28,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +40,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
@@ -95,7 +94,7 @@ internal fun BackupRestoreResetSection(
 
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
-    val autoBackupSettingsEnabled by host.autoBackupSettingsEnabled.collectAsState()
+    val autoBackupSettingsEnabled by host.autoBackupSettingsEnabled.collectAsStateWithLifecycle()
 
     // Export state
     var showExportSheet by remember { mutableStateOf(false) }
@@ -133,7 +132,11 @@ internal fun BackupRestoreResetSection(
                         statusIsError = true
                         statusBanner = ctx.getString(
                             R.string.settings_backup_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "BackupRestore",
+                            ),
                         )
                     },
                 )
@@ -221,13 +224,11 @@ internal fun BackupRestoreResetSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_backup_status_banner"),
-                contentPadding = PaddingValues(0.dp),
             ) {
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (statusIsError) cs.error else cs.onSurface,
-                    modifier = Modifier.padding(12.dp),
                 )
             }
         }
