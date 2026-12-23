@@ -121,6 +121,27 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun dockButtonsCarryLocalizedLabelAndContentDescriptionResources() {
+        assertEquals(
+            mapOf(
+                "fly" to (R.string.shell_desktop_dock_fly to R.string.shell_desktop_dock_fly_cd),
+                "sit" to (R.string.shell_desktop_dock_sit to R.string.shell_desktop_dock_sit_cd),
+                "snap" to (R.string.shell_desktop_dock_snap to R.string.shell_desktop_dock_snap_cd),
+                "mini" to (R.string.shell_desktop_dock_mini to R.string.shell_desktop_dock_mini_cd),
+                "inv" to (R.string.shell_desktop_dock_inv to R.string.shell_desktop_dock_inv_cd),
+                "home" to (R.string.shell_desktop_dock_home to R.string.shell_desktop_dock_home_cd),
+                "ao" to (R.string.shell_desktop_dock_ao to R.string.shell_desktop_dock_ao_cd),
+                "sun" to (R.string.shell_desktop_dock_sun to R.string.shell_desktop_dock_sun_cd),
+                "build" to (R.string.shell_desktop_dock_build to R.string.shell_desktop_dock_build_cd),
+                "map" to (R.string.shell_desktop_dock_map to R.string.shell_desktop_dock_map_cd),
+                "radar" to (R.string.shell_desktop_dock_radar to R.string.shell_desktop_dock_radar_cd),
+                "voice" to (R.string.shell_desktop_dock_voice to R.string.shell_desktop_dock_voice_cd),
+            ),
+            DesktopDockButtonId.entries.associate { it.id to (it.labelRes to it.contentDescriptionRes) },
+        )
+    }
+
+    @Test
     fun waiAriaMenuNavigationSupportsAllTraversalKeysAndFocusRestoration() {
         val floaters = defaultDesktopFloaters()
         var nav = DesktopMenuNavigationState()
