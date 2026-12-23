@@ -114,7 +114,7 @@ fun ThemedDateTimePickerRow(
 
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
     ) {
         DateTimePickerTriggerCard(
             label = dateLabel,
@@ -264,7 +264,7 @@ private fun DateTimePickerTriggerCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = icon,
@@ -274,6 +274,7 @@ private fun DateTimePickerTriggerCard(
             )
             Column(
                 modifier = Modifier.weight(1f),
+                // guardrail-allow-literal-spacing: tight micro-gap between picker label and value
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(

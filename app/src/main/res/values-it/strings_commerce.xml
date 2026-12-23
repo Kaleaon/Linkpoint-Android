@@ -515,6 +515,7 @@
     <string name="upload_bulk_edit_done">Fine</string>
     <string name="upload_bulk_edit_name_label">Nome risorsa</string>
     <string name="upload_bulk_empty_queue">Nessuna risorsa nella coda di caricamento</string>
+    <string name="upload_bulk_error_spool_missing">Dati in cache per il caricamento mancanti. Aggiungi di nuovo il file.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d elemento · Saldo %2$s</item>
         <item quantity="many">%1$d elementi · Saldo %2$s</item>
@@ -529,6 +530,7 @@
     <string name="upload_bulk_mesh_not_supported">Le mesh 3D devono essere caricate singolarmente</string>
     <string name="upload_bulk_next_owner_label">Prossimo proprietario</string>
     <string name="upload_bulk_preparing">Preparazione…</string>
+    <string name="upload_bulk_queue_limit_reached">Limite coda raggiunto (max %1$d)</string>
     <string name="upload_bulk_queue_subtitle">Coda caricamento multiplo</string>
     <string name="upload_bulk_queue_summary">Coda caricamento · %1$d compatibili, %2$d ignorati</string>
     <string name="upload_bulk_queue_summary_compatible_only">Coda caricamento · %1$d compatibili</string>
@@ -546,6 +548,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">Ignora</string>
     <string name="upload_bulk_skipped_prefix">Ignorato · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">Limite cache batch superato (max %1$s)</string>
+    <string name="upload_bulk_spool_low_storage">Spazio libero insufficiente per preparare il file</string>
     <string name="upload_bulk_status_failed">Non riuscito · %1$s</string>
     <string name="upload_bulk_status_uploaded">Caricato</string>
     <string name="upload_bulk_status_uploading">Caricamento…</string>

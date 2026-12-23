@@ -6,9 +6,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
@@ -50,6 +52,29 @@ internal val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
 internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(68f, 62f, 62f)
 internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> = listOf(62f) + DEFAULT_TOP_START_CHIP_WIDTHS_DP
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
+internal const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
+internal val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
+internal val HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH: Dp = 48.dp
+
+/**
+ * Resolves the effective [OneHandedHudMode] for the active viewport.
+ *
+ * One-handed thumb-arc docking activates only on flat compact portrait phones
+ * (`isCompactPhone && isPortrait && splitMode == SplitCockpitMode.NONE`) and is
+ * automatically suspended on landscape phones, tablets, foldables in book/tabletop
+ * posture, desktop floaters, or while 2D Layout Edit mode is active.
+ */
+internal fun resolveEffectiveOneHandedHudMode(
+    requestedMode: OneHandedHudMode,
+    windowClass: LinkpointWindowClass,
+    hud2dEditLayoutMode: Boolean = false,
+): OneHandedHudMode {
+    if (!requestedMode.isActive || hud2dEditLayoutMode) return OneHandedHudMode.OFF
+    val eligible = windowClass.isCompactPhone &&
+        windowClass.isPortrait &&
+        windowClass.splitMode == SplitCockpitMode.NONE
+    return if (eligible) requestedMode else OneHandedHudMode.OFF
+}
 internal val HUD_PERF_OVERLAY_MAX_WIDTH: Dp = 360.dp
 internal const val HUD_PERF_OVERLAY_MAX_HEIGHT_FRACTION: Float = 0.45f
 internal val HUD_DOCKED_SIDE_DRAWER_WIDTH: Dp = 340.dp
@@ -1371,6 +1396,18 @@ data class WorldHudBottomLayoutGeometry(
     val joystickDiameterDp: Float = HUD_COMPACT_JOYSTICK_DIAMETER.value,
 )
 
+/** Resolved one-handed thumb-arc HUD geometry for JVM collision and reachability verification. */
+data class WorldHudOneHandedLayoutGeometry(
+    val effectiveMode: OneHandedHudMode,
+    val movementPadBounds: HudRect,
+    val actionClusterBounds: HudRect,
+    val utilityRailBounds: HudRect,
+    val bannerBounds: HudRect?,
+    val chatBarBounds: HudRect?,
+    val outerStackWidthDp: Float,
+    val thumbDockTopY: Float,
+)
+
 /** Resolved bottom-corner alignments for the movement pad and Cam/Fly cluster. */
 data class WorldHudBottomSlots(
     val movementPadAlignment: Alignment,
@@ -1378,34 +1415,61 @@ data class WorldHudBottomSlots(
     val camFlyAlignment: Alignment,
     val camFlyHorizontalAlignment: Alignment.Horizontal,
     val autoHideWhenIdle: Boolean,
-)
+    val oneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+) {
+    val isOneHandedActive: Boolean
+        get() = oneHandedMode.isActive
+}
 
-/** Pure slot coordinator for mirroring bottom thumb-zone controls across [ThumbstickPlacement] modes. */
+/** Pure slot coordinator for mirroring bottom thumb-zone controls across [ThumbstickPlacement] and [OneHandedHudMode] modes. */
 object WorldHudSlotLayout {
-    fun resolve(placement: ThumbstickPlacement): WorldHudBottomSlots = when (placement) {
-        ThumbstickPlacement.LEFT -> WorldHudBottomSlots(
+    fun resolve(
+        placement: ThumbstickPlacement,
+        oneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    ): WorldHudBottomSlots = when (oneHandedMode) {
+        OneHandedHudMode.LEFT_THUMB -> WorldHudBottomSlots(
             movementPadAlignment = Alignment.BottomStart,
             movementPadHorizontalAlignment = Alignment.Start,
-            camFlyAlignment = Alignment.BottomEnd,
-            camFlyHorizontalAlignment = Alignment.End,
-            autoHideWhenIdle = false,
-        )
-
-        ThumbstickPlacement.RIGHT -> WorldHudBottomSlots(
-            movementPadAlignment = Alignment.BottomEnd,
-            movementPadHorizontalAlignment = Alignment.End,
             camFlyAlignment = Alignment.BottomStart,
             camFlyHorizontalAlignment = Alignment.Start,
             autoHideWhenIdle = false,
+            oneHandedMode = OneHandedHudMode.LEFT_THUMB,
         )
 
-        ThumbstickPlacement.AUTO_HIDE -> WorldHudBottomSlots(
-            movementPadAlignment = Alignment.BottomStart,
-            movementPadHorizontalAlignment = Alignment.Start,
+        OneHandedHudMode.RIGHT_THUMB -> WorldHudBottomSlots(
+            movementPadAlignment = Alignment.BottomEnd,
+            movementPadHorizontalAlignment = Alignment.End,
             camFlyAlignment = Alignment.BottomEnd,
             camFlyHorizontalAlignment = Alignment.End,
-            autoHideWhenIdle = true,
+            autoHideWhenIdle = false,
+            oneHandedMode = OneHandedHudMode.RIGHT_THUMB,
         )
+
+        OneHandedHudMode.OFF -> when (placement) {
+            ThumbstickPlacement.LEFT -> WorldHudBottomSlots(
+                movementPadAlignment = Alignment.BottomStart,
+                movementPadHorizontalAlignment = Alignment.Start,
+                camFlyAlignment = Alignment.BottomEnd,
+                camFlyHorizontalAlignment = Alignment.End,
+                autoHideWhenIdle = false,
+            )
+
+            ThumbstickPlacement.RIGHT -> WorldHudBottomSlots(
+                movementPadAlignment = Alignment.BottomEnd,
+                movementPadHorizontalAlignment = Alignment.End,
+                camFlyAlignment = Alignment.BottomStart,
+                camFlyHorizontalAlignment = Alignment.Start,
+                autoHideWhenIdle = false,
+            )
+
+            ThumbstickPlacement.AUTO_HIDE -> WorldHudBottomSlots(
+                movementPadAlignment = Alignment.BottomStart,
+                movementPadHorizontalAlignment = Alignment.Start,
+                camFlyAlignment = Alignment.BottomEnd,
+                camFlyHorizontalAlignment = Alignment.End,
+                autoHideWhenIdle = true,
+            )
+        }
     }
 
     /**
@@ -1595,10 +1659,14 @@ object WorldHudSlotLayout {
             widthDp = viewportWidthDp,
             heightDp = viewportHeightDp,
         )
+        val effectiveOneHanded = resolveEffectiveOneHandedHudMode(
+            requestedMode = normalizedLayout.oneHandedMode,
+            windowClass = hudWindowClass,
+        )
         val isCompactPhone = hudWindowClass.isCompactPhone
         val isTabletViewport = hudWindowClass.useTabletHud
         val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
-        val slots = resolve(placement)
+        val slots = resolve(placement, effectiveOneHanded)
         val edgePadding = 12f + extraH
         val endEdgePadding = maxOf(edgePadding, trailingDrawerClearanceDp)
         val chatBarHeight = computeScaledTouchTargetDp(scale = normalizedLayout.chatBarScale).value
@@ -1768,7 +1836,24 @@ object WorldHudSlotLayout {
             )
         }
 
-        val actionClusterBounds = if (slots.camFlyHorizontalAlignment == Alignment.End) {
+        val actionClusterBounds = if (slots.isOneHandedActive) {
+            val stackedBottom = (movementPadBounds.top - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(actionHeight)
+            if (slots.camFlyHorizontalAlignment == Alignment.End) {
+                HudRect(
+                    left = (viewportWidthDp - endEdgePadding - actionWidth).coerceAtLeast(0f),
+                    top = (stackedBottom - actionHeight).coerceAtLeast(0f),
+                    right = viewportWidthDp - endEdgePadding,
+                    bottom = stackedBottom,
+                )
+            } else {
+                HudRect(
+                    left = edgePadding,
+                    top = (stackedBottom - actionHeight).coerceAtLeast(0f),
+                    right = edgePadding + actionWidth,
+                    bottom = stackedBottom,
+                )
+            }
+        } else if (slots.camFlyHorizontalAlignment == Alignment.End) {
             HudRect(
                 left = (viewportWidthDp - endEdgePadding - actionWidth).coerceAtLeast(0f),
                 top = (bottomY - actionHeight).coerceAtLeast(0f),
@@ -1823,6 +1908,252 @@ object WorldHudSlotLayout {
             standButtonBottomPaddingDp = standBottomPadding,
             compactActionRows = compactActionRows,
             joystickDiameterDp = joystickDiameter.value,
+        )
+    }
+
+    /**
+     * Pure JVM-testable geometry solver for the one-handed thumb-arc HUD layout on compact
+     * portrait phones.
+     *
+     * Returns `null` when one-handed mode is `OFF` or suspended by window posture/orientation
+     * (landscape phone, tablet, foldable book/tabletop, desktop floaters, or 2D layout edit mode).
+     */
+    fun solveOneHandedSlots(
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        layoutSettings: HudOverlayLayoutSettings,
+        posture: WindowPostureState = WindowPostureState.FLAT,
+        desktopFloatersEnabled: Boolean = false,
+        hud2dEditLayoutMode: Boolean = false,
+        useDpad: Boolean = false,
+        isSeated: Boolean = false,
+        isGroundSitting: Boolean = false,
+        isFlying: Boolean = false,
+        hasWornHud: Boolean = false,
+        hudAdjustActive: Boolean = false,
+        chatBarVisible: Boolean = true,
+        bannerActive: Boolean = false,
+        bannerHeightDp: Float = 56f,
+        mcpKillSwitchVisible: Boolean = false,
+        zenMode: Boolean = false,
+        systemTopInsetDp: Float = 0f,
+        systemBottomInsetDp: Float = 0f,
+    ): WorldHudOneHandedLayoutGeometry? {
+        val normalizedLayout = layoutSettings.normalized()
+        val windowClass = classifyLinkpointWindowClass(
+            widthDp = viewportWidthDp,
+            heightDp = viewportHeightDp,
+            posture = posture,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+        )
+        val effectiveMode = resolveEffectiveOneHandedHudMode(
+            requestedMode = normalizedLayout.oneHandedMode,
+            windowClass = windowClass,
+            hud2dEditLayoutMode = hud2dEditLayoutMode,
+        )
+        if (!effectiveMode.isActive) return null
+
+        val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
+        val extraBottom = normalizedLayout.overlayExtraBottomInsetDp.toFloat()
+        val edgePadding = 12f + extraH
+        val safeTopInset = systemTopInsetDp.coerceAtLeast(0f)
+        val safeBottomInset = systemBottomInsetDp.coerceAtLeast(0f)
+        val usableBottomY = (viewportHeightDp - safeBottomInset).coerceAtLeast(0f)
+
+        val chatBarHeight = computeScaledTouchTargetDp(scale = normalizedLayout.chatBarScale).value
+        val chatBarBounds = if (chatBarVisible && !zenMode) {
+            val chatWidth = computeChatBarMaxWidthDp(
+                viewportWidthDp = viewportWidthDp.dp,
+                viewportHeightDp = viewportHeightDp.dp,
+                scale = normalizedLayout.chatBarScale,
+                extraHorizontalInsetDp = extraH.dp,
+            ).value
+            val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(edgePadding)
+            val chatBottom = (usableBottomY - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
+            HudRect(
+                left = chatLeft,
+                top = (chatBottom - (chatBarHeight + 4f)).coerceAtLeast(safeTopInset),
+                right = (chatLeft + chatWidth).coerceAtMost(viewportWidthDp - edgePadding),
+                bottom = chatBottom.coerceAtMost(usableBottomY),
+            )
+        } else {
+            null
+        }
+
+        val dockBottomClearance = if (chatBarBounds != null) {
+            (usableBottomY - chatBarBounds.top) + HUD_SLOT_VERTICAL_GUTTER.value
+        } else {
+            HUD_HIDDEN_BOTTOM_CLEARANCE.value + extraBottom
+        }
+        val dockBottomY = (usableBottomY - dockBottomClearance).coerceAtLeast(safeTopInset)
+
+        val availableHorizontalSpan = (viewportWidthDp - edgePadding * 2f)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f)
+        val compactActionRows = viewportWidthDp < HUD_NARROW_ACTION_STACK_MAX_WIDTH.value
+
+        val joystickDiameter = computeJoystickDiameter(
+            viewportWidthDp = viewportWidthDp.dp,
+            viewportHeightDp = viewportHeightDp.dp,
+            scale = normalizedLayout.movementPadScale,
+            extraHorizontalInsetDp = extraH.dp,
+            extraBottomInsetDp = extraBottom.dp,
+        ).value
+        val dpadButtonSize = computeDpadButtonSizeDp(
+            viewportWidthDp = viewportWidthDp.dp,
+            viewportHeightDp = viewportHeightDp.dp,
+            scale = normalizedLayout.movementPadScale,
+            extraHorizontalInsetDp = extraH.dp,
+            extraBottomInsetDp = extraBottom.dp,
+        ).value
+        val dpadSpan = dpadButtonSize * 3f + 8f
+        val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
+            isNarrowToolbar = compactActionRows,
+            useDpad = useDpad,
+            autoHideWhenIdle = false,
+            isTabletViewport = false,
+            scale = normalizedLayout.movementPadScale,
+            maxWidthDp = (availableHorizontalSpan * 0.55f).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value),
+        )
+        val padToolbarSpacing = computeScaledHudSpacingDp(
+            baseSpacing = 6.dp,
+            scale = normalizedLayout.movementPadScale,
+        ).value
+        val rawPadWidth = if (useDpad) maxOf(dpadSpan, toolbarWidth) else maxOf(joystickDiameter, toolbarWidth)
+        val rawPadHeight = if (useDpad) toolbarHeight + padToolbarSpacing + dpadSpan else toolbarHeight + padToolbarSpacing + joystickDiameter
+
+        val actionScale = normalizedLayout.actionClusterScale
+        val actionRowHeight = computeScaledTouchTargetDp(scale = actionScale).value
+        val actionRowSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = actionScale).value
+        val showVerticalRow = !isSeated && isFlying
+        val showSitChip = !isGroundSitting && !isFlying && isSeated
+        var actionRows = 1
+        if (showSitChip || hasWornHud) actionRows++
+        if (showVerticalRow) actionRows++
+        if (hasWornHud) {
+            actionRows++ // Adjust HUD + lower-HUD offset toggle
+            if (hudAdjustActive) actionRows += 2
+        }
+        val rawActionWidth = (
+            computeActionClusterFallbackWidthDp(
+                compactActionRows = compactActionRows,
+                isSeated = isSeated,
+                isGroundSitting = isGroundSitting,
+                isFlying = isFlying,
+                hasWornHud = hasWornHud,
+                hudAdjustActive = hudAdjustActive,
+            ).value * actionScale
+            ).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f + actionRowSpacing)
+        val rawActionHeight = actionRows * actionRowHeight + (actionRows - 1).coerceAtLeast(0) * actionRowSpacing
+
+        val maxOuterWidth = (availableHorizontalSpan - HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value - HUD_SLOT_HORIZONTAL_GUTTER.value)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        val padWidth = rawPadWidth.coerceAtMost(maxOuterWidth)
+        val actionWidth = rawActionWidth.coerceAtMost(maxOuterWidth)
+        val outerStackWidth = maxOf(padWidth, actionWidth)
+
+        val utilityRailItemHeight = computeScaledTouchTargetDp(scale = normalizedLayout.topEssentialsScale).value
+        val utilityRailSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = normalizedLayout.topEssentialsScale).value
+        val utilityItemCount = if (zenMode) {
+            3 + if (mcpKillSwitchVisible) 1 else 0 // Mute, Notifications, Zen (+ optional MCP) + Swap -> handled below
+        } else {
+            5 + if (mcpKillSwitchVisible) 1 else 0 // Voice, Quick, Tools, Zen, Swap (+ optional MCP)
+        }.let { if (zenMode) it + 1 else it }
+        val utilityRailWidth = HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH.value
+            .coerceAtMost((availableHorizontalSpan - outerStackWidth - HUD_SLOT_HORIZONTAL_GUTTER.value).coerceAtLeast(HUD_ONE_HANDED_UTILITY_RAIL_MIN_WIDTH.value))
+        val maxRailHeight = (dockBottomY - safeTopInset - HUD_MIN_TOP_BANNER_HEIGHT.value - HUD_SLOT_VERTICAL_GUTTER.value * 2f)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        val utilityRailHeight = (utilityItemCount * utilityRailItemHeight + (utilityItemCount - 1).coerceAtLeast(0) * utilityRailSpacing)
+            .coerceAtMost(maxRailHeight)
+
+        val maxStackHeight = (dockBottomY - safeTopInset - HUD_SLOT_VERTICAL_GUTTER.value)
+            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value * 2f)
+        val padHeight = rawPadHeight.coerceAtMost(maxStackHeight * 0.65f)
+        val actionHeight = rawActionHeight.coerceAtMost((maxStackHeight - padHeight - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value))
+
+        val isRightThumb = effectiveMode == OneHandedHudMode.RIGHT_THUMB
+        val movementPadBounds = if (isRightThumb) {
+            HudRect(
+                left = (viewportWidthDp - edgePadding - padWidth).coerceAtLeast(edgePadding),
+                top = (dockBottomY - padHeight).coerceAtLeast(safeTopInset),
+                right = viewportWidthDp - edgePadding,
+                bottom = dockBottomY,
+            )
+        } else {
+            HudRect(
+                left = edgePadding,
+                top = (dockBottomY - padHeight).coerceAtLeast(safeTopInset),
+                right = (edgePadding + padWidth).coerceAtMost(viewportWidthDp - edgePadding),
+                bottom = dockBottomY,
+            )
+        }
+
+        val actionBottomY = (movementPadBounds.top - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(safeTopInset + actionHeight)
+        val actionClusterBounds = if (isRightThumb) {
+            HudRect(
+                left = (viewportWidthDp - edgePadding - actionWidth).coerceAtLeast(edgePadding),
+                top = (actionBottomY - actionHeight).coerceAtLeast(safeTopInset),
+                right = viewportWidthDp - edgePadding,
+                bottom = actionBottomY,
+            )
+        } else {
+            HudRect(
+                left = edgePadding,
+                top = (actionBottomY - actionHeight).coerceAtLeast(safeTopInset),
+                right = (edgePadding + actionWidth).coerceAtMost(viewportWidthDp - edgePadding),
+                bottom = actionBottomY,
+            )
+        }
+
+        val utilityRailBounds = if (isRightThumb) {
+            val railRight = (viewportWidthDp - edgePadding - outerStackWidth - HUD_SLOT_HORIZONTAL_GUTTER.value)
+                .coerceAtLeast(edgePadding + utilityRailWidth)
+            HudRect(
+                left = (railRight - utilityRailWidth).coerceAtLeast(edgePadding),
+                top = (dockBottomY - utilityRailHeight).coerceAtLeast(safeTopInset),
+                right = railRight,
+                bottom = dockBottomY,
+            )
+        } else {
+            val railLeft = (edgePadding + outerStackWidth + HUD_SLOT_HORIZONTAL_GUTTER.value)
+                .coerceAtMost((viewportWidthDp - edgePadding - utilityRailWidth).coerceAtLeast(edgePadding))
+            HudRect(
+                left = railLeft,
+                top = (dockBottomY - utilityRailHeight).coerceAtLeast(safeTopInset),
+                right = (railLeft + utilityRailWidth).coerceAtMost(viewportWidthDp - edgePadding),
+                bottom = dockBottomY,
+            )
+        }
+
+        val thumbDockTopY = if (zenMode) {
+            utilityRailBounds.top
+        } else {
+            minOf(actionClusterBounds.top, utilityRailBounds.top)
+        }
+
+        val bannerBounds = if (bannerActive) {
+            val bannerH = bannerHeightDp.coerceAtLeast(HUD_MIN_TOP_BANNER_HEIGHT.value)
+            val bannerW = (viewportWidthDp - 24f).coerceIn(120f, 360f)
+            val bannerLeft = ((viewportWidthDp - bannerW) * 0.5f).coerceAtLeast(12f)
+            val bannerBottom = (thumbDockTopY - HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(safeTopInset + bannerH)
+            HudRect(
+                left = bannerLeft,
+                top = (bannerBottom - bannerH).coerceAtLeast(safeTopInset),
+                right = (bannerLeft + bannerW).coerceAtMost(viewportWidthDp - 12f),
+                bottom = bannerBottom,
+            )
+        } else {
+            null
+        }
+
+        return WorldHudOneHandedLayoutGeometry(
+            effectiveMode = effectiveMode,
+            movementPadBounds = movementPadBounds,
+            actionClusterBounds = actionClusterBounds,
+            utilityRailBounds = utilityRailBounds,
+            bannerBounds = bannerBounds,
+            chatBarBounds = chatBarBounds,
+            outerStackWidthDp = outerStackWidth,
+            thumbDockTopY = thumbDockTopY,
         )
     }
 
@@ -2063,6 +2394,7 @@ object WorldHudSlotLayout {
         gutterDp: Float = HUD_SLOT_VERTICAL_GUTTER.value,
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
+        fixedObstacles: List<HudRect> = emptyList(),
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> {
         val safeArea = compute2dSafeArea(
             viewportWidthDp = viewportWidthDp,
@@ -2072,7 +2404,8 @@ object WorldHudSlotLayout {
             imeBottomInsetDp = imeBottomInsetDp,
         )
         val resolved = LinkedHashMap<Hud2dClusterId, Hud2dResolvedClusterPlacement>(clusters.size)
-        val placedRects = ArrayList<HudRect>(clusters.size)
+        val placedRects = ArrayList<HudRect>(clusters.size + fixedObstacles.size)
+        placedRects.addAll(fixedObstacles)
 
         for (spec in clusters) {
             val isCustom = spec.customPosition != null
@@ -2086,7 +2419,7 @@ object WorldHudSlotLayout {
                 gutterDp = gutterDp,
             )
 
-            // Deterministically resolve overlaps against already-placed clusters while staying inside safeArea.
+            // Deterministically resolve overlaps against fixed obstacles and already-placed clusters while staying inside safeArea.
             val effectiveW = rect.width
             val effectiveH = rect.height
             val maxLeft = (safeArea.right - effectiveW).coerceAtLeast(safeArea.left)
@@ -2111,6 +2444,48 @@ object WorldHudSlotLayout {
                     val clampedLeft = best.left.coerceIn(safeArea.left, maxLeft)
                     val clampedTop = best.top.coerceIn(safeArea.top, maxTop)
                     rect = HudRect(clampedLeft, clampedTop, clampedLeft + effectiveW, clampedTop + effectiveH)
+                }
+            }
+
+            // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
+            // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
+            if (placedRects.any { rect.overlaps(it) }) {
+                val targetLeft = rect.left
+                val targetTop = rect.top
+                val cols = HudOverlayLayoutSettings.DEFAULT_GRID_COLUMNS
+                val rows = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS
+                val travelX = (maxLeft - safeArea.left).coerceAtLeast(0f)
+                val travelY = (maxTop - safeArea.top).coerceAtLeast(0f)
+                var bestFallback: HudRect? = null
+                var bestDistanceSq = Float.POSITIVE_INFINITY
+                for (row in 0..rows) {
+                    val candidateTop = (safeArea.top + (row.toFloat() / rows.toFloat()) * travelY)
+                        .coerceIn(safeArea.top, maxTop)
+                    for (col in 0..cols) {
+                        val candidateLeft = (safeArea.left + (col.toFloat() / cols.toFloat()) * travelX)
+                            .coerceIn(safeArea.left, maxLeft)
+                        val candidate = HudRect(
+                            left = candidateLeft,
+                            top = candidateTop,
+                            right = candidateLeft + effectiveW,
+                            bottom = candidateTop + effectiveH,
+                        )
+                        if (
+                            (protectedTopEndBounds == null || !candidate.overlaps(protectedTopEndBounds)) &&
+                            placedRects.none { it.overlaps(candidate) }
+                        ) {
+                            val dx = candidateLeft - targetLeft
+                            val dy = candidateTop - targetTop
+                            val distSq = dx * dx + dy * dy
+                            if (distSq < bestDistanceSq) {
+                                bestDistanceSq = distSq
+                                bestFallback = candidate
+                            }
+                        }
+                    }
+                }
+                if (bestFallback != null) {
+                    rect = bestFallback
                 }
             }
 

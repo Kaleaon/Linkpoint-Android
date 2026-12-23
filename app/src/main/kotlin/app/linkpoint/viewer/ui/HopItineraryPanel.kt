@@ -195,7 +195,7 @@ fun ColumnScope.HopItineraryPanel(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("hop_itinerary_list"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
             itemsIndexed(state.itineraries, key = { _, item -> item.id }) { index, itinerary ->
@@ -341,12 +341,12 @@ private fun HopItineraryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -517,7 +517,7 @@ private fun HopItineraryStopRow(
             .fillMaxWidth()
             .testTag("hop_stop_row_${stop.id}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedIconButton(
             onClick = onToggleVisited,
@@ -722,7 +722,7 @@ private fun HopItineraryImportDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedButton(
                 onClick = onScanQr,
                 variant = ThemedButtonVariant.TONAL,
