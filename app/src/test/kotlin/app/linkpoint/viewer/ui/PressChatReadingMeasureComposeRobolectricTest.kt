@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -22,6 +23,7 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.PCode
@@ -624,6 +626,113 @@ class PressChatReadingMeasureComposeRobolectricTest {
         assertTrue(
             "Expected PostDisconnectChatSheet row height (${rowBounds.height.value} dp) to be > 0 dp",
             rowBounds.height.value > 0f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressMeasureCentersGroupSessionNoticeListWithin520dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val groupId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val noticeId = UUID.fromString("88888888-8888-8888-8888-888888888801")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Editorial Guild", acceptNotices = true)),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeId,
+                    groupId = groupId,
+                    groupName = "Editorial Guild",
+                    senderName = "Elena Vance",
+                    subject = "Evening Reading Salon",
+                    body = "Join us in the Press reading room at 19:00 SLT.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        host.groupTarget.value = groupId to "Editorial Guild"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_header_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_session_notices_toggle").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_session_notice_list").assertIsDisplayed()
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val noticeBounds = composeRule.onNodeWithTag("group_notice_card_$noticeId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(noticeBounds, rootBounds, "group session notice card")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonPressPackKeepsWiderGroupSessionNoticeListUpTo760dpOn1024dpViewport() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val groupId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        val noticeId = UUID.fromString("88888888-8888-8888-8888-888888888802")
+        setSessionSelfId(host.session, selfId)
+        host.setChatLogsEnabled(false)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Boxed Guild", acceptNotices = true)),
+        )
+        setSessionFlow(
+            host.session,
+            "_groupNotices",
+            listOf(
+                GroupNotice(
+                    id = noticeId,
+                    groupId = groupId,
+                    groupName = "Boxed Guild",
+                    senderName = "Aria Vale",
+                    subject = "Weekly Dispatch",
+                    body = "Non-Press packs keep the 760 dp list cap.",
+                    timestampMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+        host.groupTarget.value = groupId to "Boxed Guild"
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonPressPack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("group_header_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_session_notices_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val noticeBounds = composeRule.onNodeWithTag("group_notice_card_$noticeId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press group notice width (${noticeBounds.width.value} dp) to exceed 520 dp and stay <= 760 dp",
+            noticeBounds.width.value > 520f && noticeBounds.width.value <= 760f + 1f,
         )
     }
 }

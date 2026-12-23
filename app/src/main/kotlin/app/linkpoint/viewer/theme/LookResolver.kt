@@ -1918,7 +1918,7 @@ object LookResolver {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
-        val headerStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
+        val rawHeaderStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
         val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
@@ -1926,7 +1926,7 @@ object LookResolver {
         val isSweepDesk = !isEditorialPress &&
             (
                 layout.look.head == HeadStyle.SWEEP ||
-                    (!isGlossTreatment && !isAquaPorcelainTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)
+                    (!isGlossTreatment && !isAquaPorcelainTreatment && rawHeaderStyle == DesktopHeaderStyle.LCARS_ELBOW)
                 ) &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
@@ -1937,7 +1937,9 @@ object LookResolver {
             layout.cornerProfile == CornerProfile.SHARP &&
             layout.cornerMedium <= 0.dp &&
             cornerStyle == DesktopCornerStyle.SHARP
+        val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
+        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
         val isMacAquaChrome = !isEditorialPress &&
             !isBevelFrame &&
             !isSweepDesk &&
@@ -1945,20 +1947,22 @@ object LookResolver {
             !isStargateTacticalFrame &&
             (layout.navChrome == NavChrome.MAC_AQUA || isAquaPorcelainTreatment)
         val windowSurface = if (isMacAquaChrome) colorScheme.surfaceContainerLowest else colorScheme.surface
-        val isGlassChrome = !isEditorialPress &&
-            !isBevelFrame &&
-            !isSweepDesk &&
-            !isTitlebarChrome &&
-            !isMacAquaChrome &&
-            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
-        val isChamferFrame = layout.look.card == CardStyle.CHAMFER
-        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
-        val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+        val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
+        val isGeometricStepped = !isEditorialPress &&
+            (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
             !isSweepDesk &&
             !isStargateTacticalFrame &&
             !isMacAquaChrome
+        val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
+        val isGlassChrome = !isEditorialPress &&
+            !isBevelFrame &&
+            !isSweepDesk &&
+            !isTitlebarChrome &&
+            !isGeometricStepped &&
+            !isMacAquaChrome &&
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
 
         val shape: Shape = when {
             isBevelFrame || isSharpFlatWireframe -> RectangleShape
@@ -2342,7 +2346,7 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = if (isPressEditorialLayout(layout)) {
+        val resolvedDesktopAdaptation = if (layout.desktopAdaptation != DesktopAdaptation.DEFAULT || isPressEditorialLayout(layout)) {
             layout.desktopAdaptation
         } else {
             paletteDesktopAdaptation ?: layout.desktopAdaptation
