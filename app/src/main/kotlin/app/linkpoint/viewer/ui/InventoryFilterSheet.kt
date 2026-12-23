@@ -197,7 +197,7 @@ internal fun InventoryFilterSheet(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         ThemedTextField(
                             value = if (dateFilter.sanitizedHoursAgo > 0) dateFilter.sanitizedHoursAgo.toString() else "",

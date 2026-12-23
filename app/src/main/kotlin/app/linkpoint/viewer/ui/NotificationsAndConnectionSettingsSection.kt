@@ -90,6 +90,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -875,7 +877,7 @@ internal fun FriendPresenceAlertsSubsection(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.friend_presence_alerts_title),
@@ -910,10 +912,12 @@ internal fun FriendPresenceAlertsSubsection(
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
         )
-        Surface(
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
             shape = MaterialTheme.shapes.medium,
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (localChatEnabled) 1f else 0.45f)

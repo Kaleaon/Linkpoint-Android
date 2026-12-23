@@ -3769,6 +3769,14 @@ errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
 
+convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+convention_plugin_file = repo_root / convention_plugin_rel
+convention_plugin_stripped = (
+    strip_gradle_comments(convention_plugin_file.read_text(encoding="utf-8"))
+    if convention_plugin_file.is_file()
+    else None
+)
+
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
     if not gradle_file.is_file():
@@ -3777,6 +3785,10 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
 
     raw = gradle_file.read_text(encoding="utf-8")
     stripped = strip_gradle_comments(raw)
+    uses_convention_plugin = (
+        convention_plugin_stripped is not None
+        and re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped) is not None
+    )
 
     benchmark_test_spans = find_benchmark_test_spans(stripped)
     for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped):
@@ -3798,10 +3810,18 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
             )
 
     for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
-            errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
-            )
+        if f"\"{token}\"" in stripped:
+            continue
+        if uses_convention_plugin and convention_plugin_stripped is not None:
+            if f"\"{token}\"" in convention_plugin_stripped:
+                continue
+            if token.endswith("TestMaxParallelForks") and "\"linkpoint.${camelModuleName}TestMaxParallelForks\"" in convention_plugin_stripped:
+                continue
+            if token.endswith("TestMaxHeapSize") and "\"linkpoint.${camelModuleName}TestMaxHeapSize\"" in convention_plugin_stripped:
+                continue
+        errors.append(
+            f"check_repo_guardrails error: {rel_path}: missing required {label}."
+        )
 
     verified_modules.append((module_name, rel_path))
 
