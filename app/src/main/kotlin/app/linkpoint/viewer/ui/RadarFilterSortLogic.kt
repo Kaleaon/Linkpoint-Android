@@ -15,6 +15,8 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
+import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
 import java.util.Locale
 import java.util.UUID
@@ -361,14 +363,17 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
     specularHighlight: Color,
     radarSurfaceColor: Color,
     cyberpunkRadarColors: CyberpunkRadarColors? = null,
+    pipBoyTokens: PipBoyRuntimeContrastTokens? = null,
 ) {
     when (navChrome) {
         NavChrome.PIP_BOY -> {
             drawPipBoyRadarScope(
                 scopeCenter = scopeCenter,
                 outerRadius = shoutRadius,
-                primary = primary,
-                reticleStroke = reticleStroke,
+                primary = pipBoyTokens?.scopeCardinalTick ?: primary,
+                reticleStroke = pipBoyTokens?.scopeMinorTick ?: reticleStroke,
+                crosshairColor = pipBoyTokens?.scopeCrosshair ?: reticleStroke.copy(alpha = PIP_BOY_CROSSHAIR_ALPHA),
+                haloColor = pipBoyTokens?.scopeHalo ?: Color.Transparent,
             )
         }
 

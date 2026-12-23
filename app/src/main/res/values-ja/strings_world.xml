@@ -1328,6 +1328,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
     <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">アップロードやプリム作成の前にRezを停止しました。参照されている同梱アセットのデータが%1$d件不足しています。アセットを含めてプランを再エクスポートするか、同梱アセットのアップロードをオフにしてください。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">Rezに失敗しました（%2$s）。すでに %1$d 個のプリムがインワールドにRezされています。</item>
@@ -2386,6 +2387,7 @@
     <string name="world_hud_panel_title">装着中のHUD</string>
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_quick_prefs_restore_cd">クイック設定と HUD 表示設定を開く</string>
+    <string name="world_hud_reattach_loading">インベントリを確認中…</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
     <string name="world_hud_restore_chip">HUD を表示</string>
