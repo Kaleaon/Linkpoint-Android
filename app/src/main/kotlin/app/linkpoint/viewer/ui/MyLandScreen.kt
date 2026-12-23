@@ -49,6 +49,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.LandHoldingsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
@@ -306,6 +307,7 @@ internal fun MyLandScreenContent(
                 }
             }
 
+            val holdingsError = state.error
             when {
                 state.loading && !state.hasReceivedReply && state.parcels.isEmpty() -> {
                     item(key = "my_land_parcels_loading") {
@@ -320,10 +322,14 @@ internal fun MyLandScreenContent(
                     }
                 }
 
-                state.error != null && state.parcels.isEmpty() -> {
+                holdingsError != null && state.parcels.isEmpty() -> {
                     item(key = "my_land_parcels_error") {
+                        val errorMessage = when (holdingsError) {
+                            LandRequestError.TimedOut -> stringResource(R.string.my_land_parcels_timeout_error)
+                            is LandRequestError.Custom -> holdingsError.message
+                        }
                         LinkpointStateBlock(
-                            message = state.error!!,
+                            message = errorMessage,
                             kind = StateBlockKind.ERROR,
                             actionLabel = stringResource(R.string.my_land_action_retry),
                             onAction = onRefresh,
