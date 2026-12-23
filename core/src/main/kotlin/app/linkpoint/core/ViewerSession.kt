@@ -6329,8 +6329,9 @@ class ViewerSession(
             var extendedForHandshake = false
             while (true) {
                 val remaining = deadline - monotonicClock()
+                if (remaining <= 0) withTimeout(0L) { done.await() }
                 try {
-                    withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
+                    withTimeout(remaining) { done.await() }
                     break
                 } catch (e: TimeoutCancellationException) {
                     if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
