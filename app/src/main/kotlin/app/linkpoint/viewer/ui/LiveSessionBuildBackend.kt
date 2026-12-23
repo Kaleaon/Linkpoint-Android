@@ -77,6 +77,9 @@ class LiveSessionBuildBackend(
 
     override fun isObjectMovable(obj: SimObject): Boolean {
         val info = obj.fullId?.let { session.objectProperties.value[it] }
+        if (ObjectPermissionsLogic.isObjectLocked(info?.ownerMask ?: 0L)) {
+            return false
+        }
         return ObjectPermissionsLogic.canModifyObject(
             info,
             session.selfId,
@@ -128,12 +131,18 @@ class LiveSessionBuildBackend(
     override fun linkObjects(
         localIds: List<Long>,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
-        session.linkObjects(localIds)
+    ): Boolean {
+        val distinct = localIds.distinct()
+        if (distinct.size < 2) return false
+        // In Second Life, the last selected object becomes the linkset root; ObjectLink expects root first.
+        val ordered = listOf(distinct.last()) + distinct.dropLast(1)
+        return runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            session.linkObjects(ordered)
+        }
     }
 
     override fun delinkObjects(
@@ -539,15 +548,31 @@ class LiveSessionBuildBackend(
         session.requestTaskInventory(localId)
     }
 
+    private inline fun runConnectedTaskAction(
+        noinline onError: (String) -> Unit,
+        action: () -> Unit,
+    ): Boolean {
+        var succeeded = false
+        val executed = runConnectedSessionAction(
+            session = session,
+            disconnectedMessage = disconnectedMessage,
+            onDisconnected = onError,
+        ) {
+            try {
+                action()
+                succeeded = true
+            } catch (e: IllegalArgumentException) {
+                onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+            }
+        }
+        return executed && succeeded
+    }
+
     override fun createTaskScript(
         localId: Long,
         name: String,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
+    ): Boolean = runConnectedTaskAction(onError = onError) {
         session.createTaskScript(localId, name = name)
     }
 
@@ -567,11 +592,7 @@ class LiveSessionBuildBackend(
         objectId: UUID,
         itemId: UUID,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
+    ): Boolean = runConnectedTaskAction(onError = onError) {
         session.removeTaskInventoryItem(localId, objectId, itemId)
     }
 
@@ -580,11 +601,7 @@ class LiveSessionBuildBackend(
         itemId: UUID,
         running: Boolean,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
+    ): Boolean = runConnectedTaskAction(onError = onError) {
         session.setScriptRunning(objectId, itemId, running)
     }
 
@@ -592,11 +609,7 @@ class LiveSessionBuildBackend(
         objectId: UUID,
         itemId: UUID,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
+    ): Boolean = runConnectedTaskAction(onError = onError) {
         session.resetScript(objectId, itemId)
     }
 
@@ -604,15 +617,12 @@ class LiveSessionBuildBackend(
         localId: Long,
         item: InventoryItem,
         onError: (String) -> Unit,
-    ): Boolean = runConnectedSessionAction(
-        session = session,
-        disconnectedMessage = disconnectedMessage,
-        onDisconnected = onError,
-    ) {
+    ): Boolean = runConnectedTaskAction(onError = onError) {
         session.copyInventoryToTask(localId, item)
     }
 
     companion object {
         const val DEFAULT_DISCONNECTED_MESSAGE: String = "Not connected to a simulator"
+        const val DEFAULT_TASK_PERMISSION_ERROR_MESSAGE: String = "You do not have modify permission for this object."
     }
 }
