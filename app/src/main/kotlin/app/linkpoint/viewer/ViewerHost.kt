@@ -1696,6 +1696,18 @@ class ViewerHost(
                 }
             }
         },
+        externalAgePurger = { bucket, cutoff ->
+            if (cutoff <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> streamingCacheRef?.purgeDownloadsExtraOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.SOUNDS -> soundControllerRef?.purgeStagedOlderThan(cutoff) ?: PurgeResult()
+                    CacheBucket.STREAMING -> streamingCacheRef?.purgeStreamingOlderThan(cutoff) ?: PurgeResult()
+                    else -> PurgeResult()
+                }
+            }
+        },
         freeSpaceProvider = ::queryFreeDiskBytesFor,
         initialGridKey = initialGridCacheKey,
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
@@ -1821,6 +1833,9 @@ class ViewerHost(
                 id = AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                reclaimer = { bytesToFree ->
+                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
@@ -3738,6 +3753,14 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    private data class KeepaliveSyncInputs(
+        val state: ConnectionState,
+        val agentPaused: Boolean,
+        val online: Boolean,
+        val autoReconnectState: AutoReconnectState,
+        val inForeground: Boolean,
+    )
+
     /** Drives bounded AlarmManager wakeup heartbeats while background-paused and online. */
     internal val backgroundKeepaliveScheduler: BackgroundKeepaliveScheduler = BackgroundKeepaliveScheduler(
         scope = scope,
@@ -3745,6 +3768,8 @@ class ViewerHost(
         connectionStateProvider = { session.state.value },
         isAgentPausedProvider = { session.isAgentPaused.value },
         isOnlineProvider = { networkMonitor.isOnline.value },
+        autoReconnectStateProvider = { autoReconnectController.state.value },
+        isInForegroundProvider = { session.inForeground.value },
         withWakeLock = { reason, timeoutMs, block ->
             powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                 block()
@@ -5605,13 +5630,23 @@ class ViewerHost(
                 session.state,
                 session.isAgentPaused,
                 networkMonitor.isOnline,
-            ) { state, paused, online ->
-                Triple(state, paused, online)
-            }.distinctUntilChanged().collect { (state, paused, online) ->
-                backgroundKeepaliveScheduler.sync(
+                autoReconnectController.state,
+                session.inForeground,
+            ) { state, paused, online, reconnectState, inForeground ->
+                KeepaliveSyncInputs(
                     state = state,
                     agentPaused = paused,
                     online = online,
+                    autoReconnectState = reconnectState,
+                    inForeground = inForeground,
+                )
+            }.distinctUntilChanged().collect { inputs ->
+                backgroundKeepaliveScheduler.sync(
+                    state = inputs.state,
+                    agentPaused = inputs.agentPaused,
+                    online = inputs.online,
+                    autoReconnectState = inputs.autoReconnectState,
+                    inForeground = inputs.inForeground,
                 )
             }
         }
@@ -7837,7 +7872,7 @@ class ViewerHost(
                     grid = grid,
                     clearUntilRelogGroupSnoozes = clearTransientForRelog,
                 )
-                session.connect(result, grid)
+                session.connect(result, grid, isAutoReconnect = isAutoReconnect)
                 _pendingHandoffSession.value?.let { pending ->
                     requestAppNavigation(
                         tab = pending.tab,
@@ -8311,6 +8346,8 @@ class ViewerHost(
         pinnedOutfitIds.value = emptySet()
         outfitTagsByFolder.value = emptyMap()
         session.setUserProtectedFolderIds(emptySet())
+        vipFriendIds.value = emptySet()
+        session.setVipFriendIds(emptySet())
         contactSetState.value = ContactSetState.EMPTY
         avatarMarkColors.value = emptyMap()
         synchronized(recentPeoplePersistenceLock) {
@@ -16289,6 +16326,9 @@ class ViewerHost(
         refreshOutfitLookbookState()
         if (removedScope == activeAccountKey()) {
             clearConnectedOutboxUiState()
+            vipFriendIds.value = emptySet()
+            session.setVipFriendIds(emptySet())
+            session.setUserProtectedFolderIds(emptySet())
             contactSetState.value = ContactSetState.EMPTY
             avatarMarkColors.value = emptyMap()
             clearInMemoryRecentPeopleForPurgedStorage()

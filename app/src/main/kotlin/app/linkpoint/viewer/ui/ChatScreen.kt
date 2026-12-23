@@ -1293,6 +1293,7 @@ private fun LocalChatComposerSection(
                             fontWeight = if (range != LocalChatRange.SAY) FontWeight.Bold else FontWeight.Medium,
                             color = pillFg,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -2284,6 +2285,7 @@ private fun Messages(
                                     stringResource(R.string.social_chat_load_older_messages)
                                 },
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                             )
                         }

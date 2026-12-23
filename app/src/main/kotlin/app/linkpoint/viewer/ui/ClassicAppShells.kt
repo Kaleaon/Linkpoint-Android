@@ -784,6 +784,7 @@ internal fun Win95ClassicShell(
                                             fontWeight = FontWeight.Bold,
                                             color = cs.onSurface,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 },
@@ -827,7 +828,7 @@ internal fun Win95ClassicShell(
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             softWrap = false,
-                                            overflow = TextOverflow.Clip,
+                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
                                         )
                                     }
                                 } else {
@@ -1290,12 +1291,12 @@ internal fun FrutigerAeroShell(
                     ),
                     baseGap = railItemGap,
                     itemCount = NavDestination.ALL_ITEMS.size - 1,
-                    baseItemHeight = 68.dp,
+                    baseItemHeight = 58.dp,
                     baseHeaderHeight = 48.dp,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     overflowFadeColor = cs.surfaceContainerHigh,
                 ) {
-                    val isCompressed = fitMetrics.compressionPass > 0
+                    val isCompressed = fitMetrics.compressionPass >= 2
                     FrutigerAeroStartOrb(
                         selected = state.isDestinationActive(NavDestination.MORE),
                         glassEnabled = glassEnabled,
@@ -1327,7 +1328,7 @@ internal fun FrutigerAeroShell(
                                 onClick = { state.onSelectDestination(dest) },
                             )
                             .shellChatDropTarget(state, dest, navShape)
-                            .padding(vertical = if (isCompressed) 2.dp else 6.dp, horizontal = 4.dp)
+                            .padding(vertical = if (isCompressed) 2.dp else 4.dp, horizontal = 4.dp)
                             .testTag("nav_tab_${dest.testTagKey}")
                         if (isCompressed) {
                             Row(
@@ -1339,6 +1340,7 @@ internal fun FrutigerAeroShell(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1351,7 +1353,9 @@ internal fun FrutigerAeroShell(
                                     softWrap = true,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         } else {
@@ -1363,6 +1367,7 @@ internal fun FrutigerAeroShell(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
                                     tint = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
+                                    modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
                                     iconSize = 20.dp,
                                     active = active,
                                 )
@@ -1375,6 +1380,7 @@ internal fun FrutigerAeroShell(
                                     softWrap = true,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                                 )
                             }
                         }

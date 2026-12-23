@@ -686,6 +686,8 @@ androidComponents {
 dependencies {
     implementation(project(":core"))
     implementation(project(":world"))
+    implementation(project(":viewer-data"))
+    implementation(project(":media-audio"))
     add("appFunctionsGeneratorClasspath", project(path = ":core", configuration = "mcpSchemaRuntimeElements"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

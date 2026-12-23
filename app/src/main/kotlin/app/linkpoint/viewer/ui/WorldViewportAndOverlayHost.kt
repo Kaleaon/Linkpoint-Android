@@ -355,78 +355,104 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
-                    rlvaCanShowHud = rlvaCanShowHud,
-                    cameraMode = camMode,
-                    showHudsInMouselook = showHudsInMouselook,
-                )
-                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
-                val activeTopBanner = resolveActiveTopBanner(
-                    effectiveCanShowHuds = effectiveCanShowHuds,
-                    activeQuotaAlert = activeQuotaAlert,
-                )
-                WorldHudTopOverlay(
-                    boxScope = this,
-                    metrics = metrics,
-                    effectiveCanShowHuds = effectiveCanShowHuds,
-                    activeTopBanner = activeTopBanner,
-                    activeQuotaAlert = activeQuotaAlert,
-                )
-                WorldViewportFocusModeHintSlot(
-                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
-                    zenMode = zenMode,
-                    anyOverlayOpen = anyOverlayOpen,
-                    activeTopBanner = activeTopBanner,
-                    hudFocused = composeHudFocused,
-                    hudTopClearance = hudTopClearance,
-                )
-                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
-                val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
-                val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
-                if (
+                val showArPassthroughHud = cameraPassthroughState.active &&
                     !zenMode &&
-                    !anyOverlayOpen &&
-                    !hudLoupeActive &&
-                    hudMacroStripVisible &&
-                    (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
-                ) {
-                    HudMacroStripOverlay(
-                        macros = hudTapMacros,
-                        canShowHuds = rlvaCanShowHud,
-                        recordModeEnabled = hudMacroRecordModeEnabled,
-                        onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
-                        onToggleRecordMode = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
-                        },
-                        onCollapse = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            host.setHudMacroStripVisible(false)
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                bottom = stackedHudBottomClearance + 8.dp,
-                                start = 12.dp,
-                                end = 12.dp,
-                            ),
+                    !anyBottomSheetExpanded &&
+                    !showSnapshotPreview &&
+                    !hud2dEditLayoutMode &&
+                    !hudEditLayoutMode
+                if (showArPassthroughHud) {
+                    val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value
+                    WorldCameraPassthroughOverlay(
+                        state = cameraPassthroughState,
+                        notice = cameraPassthroughNotice,
+                        captureMode = phototoolsCaptureMode,
+                        videoRecordingSupported = renderer.supportsViewportVideoRecording,
+                        isVideoRecording = videoState.isRecording,
+                        isCapturingPhoto = capturingPhoto,
+                        onExitPassthrough = ::exitCameraPassthrough,
+                        onResetAnchor = ::resetArCoreAnchor,
+                        onRecenter = ::recenterCameraPassthrough,
+                        onToggleLiveLightMatch = ::toggleLiveLightMatch,
+                        onToggleLens = ::toggleCameraPassthroughLens,
+                        onOpenPhototools = { activeTool = ActiveWorldTool.PHOTOTOOLS },
+                        onSelectCaptureMode = { phototoolsCaptureMode = it },
+                        onShutterClick = ::triggerArPassthroughShutter,
                     )
-                }
-                pendingMacroDraftHit?.let { draftHit ->
-                    val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
-                    val defaultLabel = remember(draftHit, hudOptionLabel) {
-                        val childObj = host.session.scene.get(draftHit.pick.localId)
-                        childObj?.fullId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                            ?: hudOptionLabel
+                } else {
+                    val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                        rlvaCanShowHud = rlvaCanShowHud,
+                        cameraMode = camMode,
+                        showHudsInMouselook = showHudsInMouselook,
+                    )
+                    val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                    val activeTopBanner = resolveActiveTopBanner(
+                        effectiveCanShowHuds = effectiveCanShowHuds,
+                        activeQuotaAlert = activeQuotaAlert,
+                    )
+                    WorldHudTopOverlay(
+                        boxScope = this,
+                        metrics = metrics,
+                        effectiveCanShowHuds = effectiveCanShowHuds,
+                        activeTopBanner = activeTopBanner,
+                        activeQuotaAlert = activeQuotaAlert,
+                    )
+                    WorldViewportFocusModeHintSlot(
+                        isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                        zenMode = zenMode,
+                        anyOverlayOpen = anyOverlayOpen,
+                        activeTopBanner = activeTopBanner,
+                        hudFocused = composeHudFocused,
+                        hudTopClearance = hudTopClearance,
+                    )
+                    WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                    val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+                    val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
+                    if (
+                        !zenMode &&
+                        !anyOverlayOpen &&
+                        !hudLoupeActive &&
+                        hudMacroStripVisible &&
+                        (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
+                    ) {
+                        HudMacroStripOverlay(
+                            macros = hudTapMacros,
+                            canShowHuds = rlvaCanShowHud,
+                            recordModeEnabled = hudMacroRecordModeEnabled,
+                            onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
+                            onToggleRecordMode = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                            },
+                            onCollapse = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                host.setHudMacroStripVisible(false)
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    bottom = stackedHudBottomClearance + 8.dp,
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                ),
+                        )
                     }
-                    HudTapMacroNameDialog(
-                        title = stringResource(R.string.world_hud_macro_pin_title),
-                        initialLabel = defaultLabel,
-                        hudLabel = hudOptionLabel.ifBlank { defaultLabel },
-                        confirmLabel = stringResource(R.string.world_hud_macro_save_button),
-                        onConfirm = { label -> savePendingHudMacro(label) },
-                        onDismiss = { pendingMacroDraftHit = null },
-                    )
+                    pendingMacroDraftHit?.let { draftHit ->
+                        val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
+                        val defaultLabel = remember(draftHit, hudOptionLabel) {
+                            val childObj = host.session.scene.get(draftHit.pick.localId)
+                            childObj?.fullId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                                ?: hudOptionLabel
+                        }
+                        HudTapMacroNameDialog(
+                            title = stringResource(R.string.world_hud_macro_pin_title),
+                            initialLabel = defaultLabel,
+                            hudLabel = hudOptionLabel.ifBlank { defaultLabel },
+                            confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+                            onConfirm = { label -> savePendingHudMacro(label) },
+                            onDismiss = { pendingMacroDraftHit = null },
+                        )
+                    }
                 }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)

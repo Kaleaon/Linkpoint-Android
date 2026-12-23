@@ -21,24 +21,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * UI-observable inline translation state for an individual chat message row.
- */
-sealed class MessageTranslationState {
-    data object Loading : MessageTranslationState()
-
-    data class Translated(
-        val translatedText: String,
-        val sourceLanguage: String,
-        val targetLanguage: String,
-        val showingOriginal: Boolean = false,
-    ) : MessageTranslationState()
-
-    data class Error(
-        val message: String,
-    ) : MessageTranslationState()
-}
-
-/**
  * User-facing chat translation failures. The controller and engine stay
  * resource-free: the host maps each case to a localized string resource,
  * and the English [defaultMessage] keeps JVM tests and previews stable.
@@ -481,18 +463,6 @@ class ChatTranslationController(
         }
         return result
     }
-
-    /**
-     * Outcome returned by [translateAdHoc], pairing the raw [TranslationResult] with the
-     * governance and network metadata needed to surface a model download prompt when a pack is
-     * missing.
-     */
-    data class AdHocTranslationOutcome(
-        val result: TranslationResult,
-        val isMeteredConnection: Boolean,
-        val wifiOnlyEnabled: Boolean,
-        val isLowStorage: Boolean,
-    )
 
     /**
      * Translates arbitrary on-demand text (such as OCR text from Visual Lens) into the user's

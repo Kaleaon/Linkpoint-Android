@@ -20,7 +20,11 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.EstateAccessState
+import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.EstateSettingsState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionFlags
@@ -85,6 +89,8 @@ class EstateAdminTabsComposeRobolectricTest {
         region: RegionInfo,
         accessState: EstateAccessState = EstateAccessState(),
         settingsState: EstateSettingsState = EstateSettingsState(),
+        covenant: EstateCovenantInfo? = null,
+        inventory: InventoryState = InventoryState(),
         nearby: List<NearbyAvatar> = emptyList(),
         knownNames: Map<UUID, String> = emptyMap(),
     ): DatagramSocket? {
@@ -112,6 +118,14 @@ class EstateAdminTabsComposeRobolectricTest {
         val settingsField = ViewerSession::class.java.getDeclaredField("_estateSettings")
         settingsField.isAccessible = true
         (settingsField.get(session) as MutableStateFlow<EstateSettingsState>).value = settingsState
+
+        val covenantField = ViewerSession::class.java.getDeclaredField("_estateCovenant")
+        covenantField.isAccessible = true
+        (covenantField.get(session) as MutableStateFlow<EstateCovenantInfo?>).value = covenant
+
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory")
+        invField.isAccessible = true
+        (invField.get(session) as MutableStateFlow<InventoryState>).value = inventory
 
         val nearbyField = ViewerSession::class.java.getDeclaredField("_nearby")
         nearbyField.isAccessible = true
@@ -643,5 +657,340 @@ class EstateAdminTabsComposeRobolectricTest {
             listOf(SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS.toString(), offlineTargetId.toString()),
             receivedReturn!!.params,
         )
+    }
+
+    @Test
+    fun buildEstateFlagsUpdatesAccessOverrideAndDenyBotsWhilePreservingOtherBits() {
+        val base = RegionFlags.SUN_FIXED
+        val enabled = buildEstateFlags(
+            baseFlags = base,
+            publicAccess = true,
+            allowDirectTp = false,
+            blockFlyOver = false,
+            allowVoiceChat = true,
+            denyAnonymous = false,
+            denyAgeUnverified = false,
+            allowAccessOverride = true,
+            denyBots = true,
+        )
+        assertEquals(
+            RegionFlags.SUN_FIXED or
+                RegionFlags.EXTERNALLY_VISIBLE or
+                RegionFlags.ALLOW_VOICE or
+                RegionFlags.ALLOW_ACCESS_OVERRIDE or
+                RegionFlags.DENY_BOTS,
+            enabled,
+        )
+        val cleared = buildEstateFlags(
+            baseFlags = enabled,
+            publicAccess = true,
+            allowDirectTp = false,
+            blockFlyOver = false,
+            allowVoiceChat = true,
+            denyAnonymous = false,
+            denyAgeUnverified = false,
+            allowAccessOverride = false,
+            denyBots = false,
+        )
+        assertEquals(
+            RegionFlags.SUN_FIXED or RegionFlags.EXTERNALLY_VISIBLE or RegionFlags.ALLOW_VOICE,
+            cleared,
+        )
+    }
+
+    @Test
+    fun covenantTabAndNewEstateControlsDisableWriteActionsForNonManagers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Emerald Bay",
+                access = 21,
+                handle = 1L,
+                simOwner = otherId,
+                isEstateManager = false,
+            ),
+            settingsState = EstateSettingsState(
+                estateId = 42L,
+                estateName = "Emerald Bay",
+                estateOwnerId = otherId,
+                estateFlags = RegionFlags.ALLOW_ACCESS_OVERRIDE or RegionFlags.DENY_BOTS,
+                loaded = true,
+            ),
+            covenant = EstateCovenantInfo(
+                covenantId = Messages.NULL_UUID,
+                timestamp = 1_766_413_800L,
+                estateName = "Emerald Bay",
+                estateOwnerId = otherId,
+            ),
+            knownNames = mapOf(otherId to "Aria Vance"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        // Covenant tab renders with >= 48dp touch target, shows metadata, and disables edit/reset for non-managers
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_covenant")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_estate_name").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_owner").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_choose_btn")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_reset_btn")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_refresh_btn")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+
+        // Estate tab disables new policy switches and Message Estate for non-managers
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_setting_allow_access_override").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_setting_deny_bots").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("estate_setting_message_estate_btn")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun covenantTabFiltersNotecardsAndSendsAssignAndResetWithConfirmation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootFolderId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        val notecardItemId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+        val notecardAssetId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc")
+        val textureItemId = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd")
+        val invState = InventoryState(
+            rootId = rootFolderId,
+            folders = mapOf(
+                rootFolderId to InventoryFolder(
+                    id = rootFolderId,
+                    parentId = Messages.NULL_UUID,
+                    name = "My Inventory",
+                    typeDefault = 8,
+                    version = 1,
+                ),
+            ),
+            items = mapOf(
+                rootFolderId to listOf(
+                    InventoryItem(
+                        id = notecardItemId,
+                        parentId = rootFolderId,
+                        name = "Estate Rules 2026",
+                        description = "Updated estate rules",
+                        assetId = notecardAssetId,
+                        assetType = InventoryActionLogic.ASSET_NOTECARD,
+                        invType = 7,
+                    ),
+                    InventoryItem(
+                        id = textureItemId,
+                        parentId = rootFolderId,
+                        name = "Sky Texture",
+                        description = "Diffuse sky texture",
+                        assetId = UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"),
+                        assetType = InventoryActionLogic.ASSET_TEXTURE,
+                        invType = 0,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootFolderId),
+        )
+        val sock = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Emerald Bay",
+                access = 21,
+                handle = 1L,
+                simOwner = selfId,
+                isEstateManager = true,
+            ),
+            settingsState = EstateSettingsState(
+                estateId = 42L,
+                estateName = "Emerald Bay",
+                estateOwnerId = selfId,
+                loaded = true,
+            ),
+            covenant = EstateCovenantInfo(
+                covenantId = Messages.NULL_UUID,
+                timestamp = 1_766_413_800L,
+                estateName = "Emerald Bay",
+                estateOwnerId = selfId,
+            ),
+            inventory = invState,
+        )!!
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_covenant").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Choose Notecard opens picker filtered to notecards only
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_choose_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_covenant_notecard_picker_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_covenant_picker_item_$notecardItemId").assertIsDisplayed()
+        composeRule.onNodeWithTag("estate_covenant_picker_item_$textureItemId").assertDoesNotExist()
+
+        // Selecting a notecard opens confirmation dialog, then sends estatechangecovenantid
+        val _ = composeRule.onNodeWithTag("estate_covenant_picker_item_$notecardItemId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_covenant_assign_confirm_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        var assignMsg: Incoming.EstateOwnerMessage? = null
+        val buf = ByteArray(4096)
+        val assignDeadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < assignDeadline && assignMsg == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.EstateOwnerMessage) {
+                val decoded = Messages.parse(pkt.messageId, pkt.body) as? Incoming.EstateOwnerMessage
+                if (decoded?.method == "estatechangecovenantid") {
+                    assignMsg = decoded
+                }
+            }
+        }
+        assertNotNull("Expected estatechangecovenantid UDP packet after covenant assignment", assignMsg)
+        assertEquals(listOf(notecardAssetId.toString()), assignMsg!!.params)
+
+        // Reset Covenant opens confirmation dialog, then sends estatechangecovenantid with NULL_UUID
+        val _ = composeRule.onNodeWithTag("estate_admin_covenant_reset_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_covenant_reset_confirm_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        var resetMsg: Incoming.EstateOwnerMessage? = null
+        val resetDeadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < resetDeadline && resetMsg == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.EstateOwnerMessage) {
+                val decoded = Messages.parse(pkt.messageId, pkt.body) as? Incoming.EstateOwnerMessage
+                if (decoded?.method == "estatechangecovenantid" && decoded.params == listOf(Messages.NULL_UUID.toString())) {
+                    resetMsg = decoded
+                }
+            }
+        }
+        assertNotNull("Expected estatechangecovenantid NULL_UUID UDP packet after covenant reset", resetMsg)
+    }
+
+    @Test
+    fun estateTabAppliesAccessOverrideAndDenyBotsAndSendsEstateMessageWithConfirmation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sock = configureSession(
+            session = app.host.session,
+            connected = true,
+            region = RegionInfo(
+                name = "Emerald Bay",
+                access = 21,
+                handle = 1L,
+                simOwner = selfId,
+                isEstateManager = true,
+            ),
+            settingsState = EstateSettingsState(
+                estateId = 42L,
+                estateName = "Emerald Bay",
+                estateFlags = 0L,
+                loaded = true,
+            ),
+            knownNames = mapOf(selfId to "Aria Vance"),
+        )!!
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = sampleParcel(),
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("estate_setting_allow_access_override").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("estate_setting_deny_bots").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        var changeInfoMsg: Incoming.EstateOwnerMessage? = null
+        val buf = ByteArray(4096)
+        val infoDeadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < infoDeadline && changeInfoMsg == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.EstateOwnerMessage) {
+                val decoded = Messages.parse(pkt.messageId, pkt.body) as? Incoming.EstateOwnerMessage
+                if (decoded?.method == "estatechangeinfo") {
+                    changeInfoMsg = decoded
+                }
+            }
+        }
+        assertNotNull("Expected estatechangeinfo UDP packet after applying estate settings", changeInfoMsg)
+        val expectedFlags = RegionFlags.ALLOW_ACCESS_OVERRIDE or RegionFlags.DENY_BOTS
+        assertEquals(expectedFlags.toString(), changeInfoMsg!!.params.getOrNull(1))
+
+        // Message Estate opens dialog -> enters text -> confirms -> sends EstateOwnerMessage("instantmessage", ...)
+        val _ = composeRule.onNodeWithTag("estate_setting_message_estate_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_message_input").performTextInput("Restarting all estate sims soon")
+        val _ = composeRule.onNodeWithTag("estate_message_next_btn").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_message_confirm_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        var estateMessage: Incoming.EstateOwnerMessage? = null
+        val msgDeadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < msgDeadline && estateMessage == null) {
+            val dp = DatagramPacket(buf, buf.size)
+            sock.receive(dp)
+            val pkt = PacketCodec.decode(dp.data, dp.length)
+            if (pkt.messageId == Msg.EstateOwnerMessage) {
+                val decoded = Messages.parse(pkt.messageId, pkt.body) as? Incoming.EstateOwnerMessage
+                if (decoded?.method == "instantmessage") {
+                    estateMessage = decoded
+                }
+            }
+        }
+        assertNotNull("Expected instantmessage UDP packet after Message Estate confirmation", estateMessage)
+        assertEquals(listOf("Aria Vance", "Restarting all estate sims soon"), estateMessage!!.params)
     }
 }
