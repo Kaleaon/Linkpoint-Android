@@ -2067,6 +2067,7 @@
         <item quantity="many">Загрузка неполная: получено %1$d из %2$d байт</item>
         <item quantity="other">Загрузка неполная: получено %1$d из %2$d байта</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Недостаточно свободного места (требуется %1$s, доступно %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Загрузка Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% от Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Загрузка обновления</string>
