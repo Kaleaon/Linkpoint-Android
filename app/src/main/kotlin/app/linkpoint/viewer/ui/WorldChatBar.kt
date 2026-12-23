@@ -2606,21 +2606,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillBorder: BorderStroke = when (pack.navChrome) {
-                NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
-                    look.borderStroke(Color.Transparent, width = 0.5.dp)
-
-                NavChrome.SKEUOMORPH ->
-                    look.borderStroke(
-                        color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
-                        width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                    )
-
-                else ->
-                    look.borderStroke(
-                        color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
-                    )
-            }
+            val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = borderAlpha,
+            )
             val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
             val pillChromeModifier = when (pack.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
@@ -2652,6 +2642,7 @@ private fun NearbyChatOverlayStrip(
                 containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
                 contentColor = cs.onSurface,
                 border = pillBorder,
+                useDefaultBorder = false,
                 tonalElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 shadowElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) pillElevation else null,
                 applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH,
