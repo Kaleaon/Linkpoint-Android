@@ -811,6 +811,13 @@
     <string name="hop_itinerary_cross_grid_confirm">仍要传送</string>
     <string name="hop_itinerary_cross_grid_title">跨网格站点警告</string>
     <string name="hop_itinerary_default_name">我的巡游行程</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s 此行程当前正在运行，删除后将停止。</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">删除“%1$s”及其 %2$d 个站点？你可以立即撤销此操作。</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">删除“%1$s”？你可以立即撤销此操作。</string>
+    <string name="hop_itinerary_delete_confirm_title">删除巡游行程？</string>
+    <string name="hop_itinerary_deleted_undo_message">已删除行程“%1$s”</string>
     <string name="hop_itinerary_empty_hint">创建巡游行程，或导入共享的 SLURL 列表或二维码以排队多站传送。</string>
     <string name="hop_itinerary_hud_collapse_cd">折叠巡游 HUD</string>
     <string name="hop_itinerary_hud_completed">行程已完成</string>
@@ -848,6 +855,7 @@
     <string name="hop_itinerary_start_tour">开始行程</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s 的站点操作</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 已延后</string>
+    <string name="hop_itinerary_stop_removed_undo_message">已移除站点“%1$s”</string>
     <string name="hop_itinerary_teleport_stop_cd">传送至 %1$s</string>
     <string name="hover_height_decrease_cd">下游悬浮高度为0.01米</string>
     <string name="hover_height_increase_cd">将徘徊高度提高0.01米</string>
@@ -1006,6 +1014,7 @@
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
+    <string name="inventory_clear_filters">清除筛选</string>
     <string name="inventory_clipboard_bar_item">剪贴板：%1$s</string>
     <string name="inventory_clipboard_clear">清空</string>
     <string name="inventory_clipboard_clear_cd">清空物品栏剪贴板</string>

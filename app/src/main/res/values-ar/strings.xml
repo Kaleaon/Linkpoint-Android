@@ -911,6 +911,18 @@
     <string name="hop_itinerary_cross_grid_confirm">الانتقال على أي حال</string>
     <string name="hop_itinerary_cross_grid_title">تحذير محطة عبر شبكة أخرى</string>
     <string name="hop_itinerary_default_name">جولتي</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s هذه الجولة نشطة حالياً وسيتوقف تشغيلها.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="zero">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="one">حذف «%1$s» ومحطتها الواحدة (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="two">حذف «%1$s» ومحطتيها (%2$d)؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="few">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="many">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+        <item quantity="other">حذف «%1$s» ومحطاتها الـ %2$d؟ يمكنك التراجع عن هذا فوراً.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">حذف «%1$s»؟ يمكنك التراجع عن هذا فوراً.</string>
+    <string name="hop_itinerary_delete_confirm_title">حذف جولة التنقل؟</string>
+    <string name="hop_itinerary_deleted_undo_message">تم حذف الجولة «%1$s»</string>
     <string name="hop_itinerary_empty_hint">أنشئ جولة تنقل أو استورد قائمة SLURL أو رمز QR مشتركاً لجدولة عدة انتقالات.</string>
     <string name="hop_itinerary_hud_collapse_cd">طي شريط الجولة</string>
     <string name="hop_itinerary_hud_completed">اكتملت الجولة</string>
@@ -948,6 +960,7 @@
     <string name="hop_itinerary_start_tour">بدء الجولة</string>
     <string name="hop_itinerary_stop_actions_cd">إجراءات المحطة %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · مؤجلة</string>
+    <string name="hop_itinerary_stop_removed_undo_message">تمت إزالة المحطة «%1$s»</string>
     <string name="hop_itinerary_teleport_stop_cd">الانتقال إلى %1$s</string>
     <string name="hover_height_decrease_cd">ارتفاع أقل من القفزة بمقدار 0.01 متر</string>
     <string name="hover_height_increase_cd">ارتفاع مرفأ الرفع عند 0.01 متر</string>
@@ -1171,6 +1184,7 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_clear_filters">مسح الفلاتر</string>
     <string name="inventory_clipboard_bar_item">الحافظة: %1$s</string>
     <string name="inventory_clipboard_clear">مسح</string>
     <string name="inventory_clipboard_clear_cd">مسح حافظة المخزون</string>

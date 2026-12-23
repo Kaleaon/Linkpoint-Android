@@ -871,6 +871,16 @@
     <string name="hop_itinerary_cross_grid_confirm">Всё равно телепортироваться</string>
     <string name="hop_itinerary_cross_grid_title">Остановка в другой сетке</string>
     <string name="hop_itinerary_default_name">Мой маршрут</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Этот маршрут сейчас активен и будет остановлен.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Удалить «%1$s» и %2$d точку? Вы сможете сразу отменить это действие.</item>
+        <item quantity="few">Удалить «%1$s» и %2$d точки? Вы сможете сразу отменить это действие.</item>
+        <item quantity="many">Удалить «%1$s» и %2$d точек? Вы сможете сразу отменить это действие.</item>
+        <item quantity="other">Удалить «%1$s» и %2$d точек? Вы сможете сразу отменить это действие.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Удалить «%1$s»? Вы сможете сразу отменить это действие.</string>
+    <string name="hop_itinerary_delete_confirm_title">Удалить маршрут?</string>
+    <string name="hop_itinerary_deleted_undo_message">Маршрут «%1$s» удалён</string>
     <string name="hop_itinerary_empty_hint">Создайте маршрут или импортируйте список SLURL или QR-код для последовательных телепортов.</string>
     <string name="hop_itinerary_hud_collapse_cd">Свернуть HUD маршрута</string>
     <string name="hop_itinerary_hud_completed">Маршрут завершён</string>
@@ -908,6 +918,7 @@
     <string name="hop_itinerary_start_tour">Начать маршрут</string>
     <string name="hop_itinerary_stop_actions_cd">Действия для остановки %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Отложено</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Точка «%1$s» удалена</string>
     <string name="hop_itinerary_teleport_stop_cd">Телепорт в %1$s</string>
     <string name="hover_height_decrease_cd">Уменьшить высоту парения на 0,01 метра</string>
     <string name="hover_height_increase_cd">Увеличить высоту парения на 0,01 метра</string>
@@ -1105,6 +1116,7 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_clear_filters">Сбросить фильтры</string>
     <string name="inventory_clipboard_bar_item">Буфер обмена: %1$s</string>
     <string name="inventory_clipboard_clear">Очистить</string>
     <string name="inventory_clipboard_clear_cd">Очистить буфер обмена инвентаря</string>

@@ -831,6 +831,14 @@
     <string name="hop_itinerary_cross_grid_confirm">Trotzdem teleportieren</string>
     <string name="hop_itinerary_cross_grid_title">Grid-Wechsel-Warnung</string>
     <string name="hop_itinerary_default_name">Meine Hop-Tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Diese Tour ist derzeit aktiv und wird beendet.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">„%1$s“ und ihren %2$d Stopp löschen? Du kannst dies sofort rückgängig machen.</item>
+        <item quantity="other">„%1$s“ und ihre %2$d Stopps löschen? Du kannst dies sofort rückgängig machen.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">„%1$s“ löschen? Du kannst dies sofort rückgängig machen.</string>
+    <string name="hop_itinerary_delete_confirm_title">Hop-Tour löschen?</string>
+    <string name="hop_itinerary_deleted_undo_message">Tour „%1$s“ gelöscht</string>
     <string name="hop_itinerary_empty_hint">Erstelle eine Hop-Tour oder importiere eine geteilte SLURL-Liste oder einen QR-Code für mehrstufige Teleports.</string>
     <string name="hop_itinerary_hud_collapse_cd">Hop-Tour-HUD einklappen</string>
     <string name="hop_itinerary_hud_completed">Tour abgeschlossen</string>
@@ -868,6 +876,7 @@
     <string name="hop_itinerary_start_tour">Tour starten</string>
     <string name="hop_itinerary_stop_actions_cd">Stopp-Aktionen für %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Zurückgestellt</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Stopp „%1$s“ entfernt</string>
     <string name="hop_itinerary_teleport_stop_cd">Zu %1$s teleportieren</string>
     <string name="hover_height_decrease_cd">Niedrigere Schwebeflughöhe um 0,01 Meter</string>
     <string name="hover_height_increase_cd">Höhe des Schwebekörpers um 0,01 Meter erhöhen</string>
@@ -1039,6 +1048,7 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Abnutzung/Zufügen</string>
+    <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_bar_item">Zwischenablage: %1$s</string>
     <string name="inventory_clipboard_clear">Leeren</string>
     <string name="inventory_clipboard_clear_cd">Inventar-Zwischenablage leeren</string>

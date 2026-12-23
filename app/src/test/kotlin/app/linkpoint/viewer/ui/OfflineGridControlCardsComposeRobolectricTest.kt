@@ -39,7 +39,10 @@ import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.Assert.assertEquals
@@ -495,6 +498,44 @@ class OfflineGridControlCardsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithText("Active resident: Ada Lovelace").assertIsDisplayed()
+    }
+
+    @Test
+    fun oarPreviewCardRendersAcrossCyberpunkMetroAndPolishedPacks() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var observedCardStyle: CardStyle? = null
+        val preview = OfflineGridOarPreview(
+            fileName = "neon-plaza.oar",
+            regionName = "Neon Plaza",
+            gridX = 1000,
+            gridY = 1000,
+            primCount = 64,
+            assetEntryCount = 12,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                    observedCardStyle = LocalLinkpointLayout.current.look.card
+                    OfflineGridOarPreviewCard(preview = preview)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_filename").assertIsDisplayed()
+        assertEquals(CardStyle.CHAMFER, observedCardStyle)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.METRO }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        assertEquals(CardStyle.FLAT, observedCardStyle)
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_grid_oar_preview_card").assertIsDisplayed()
+        assertTrue(observedCardStyle != CardStyle.CHAMFER && observedCardStyle != CardStyle.FLAT)
     }
 
     @Test

@@ -945,6 +945,199 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `export aborts with LimitExceeded when cumulative downloaded bytes exceed maxTotalExportBytes`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val tex1 = UUID.randomUUID()
+        val tex2 = UUID.randomUUID()
+        val tex3 = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 300L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(300L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = mapOf(
+                        1 to FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        2 to FaceAppearance(tex3, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    ),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val fetchedIds = mutableListOf<UUID>()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Heavy Build",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(tex1, tex2, tex3).mapIndexed { index, texId ->
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "Heavy Texture ${index + 1}",
+                                assetType = 0,
+                                invType = 0,
+                                description = "",
+                                assetId = texId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            )
+                        },
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(
+                tex1 to ByteArray(600) { 1 },
+                tex2 to ByteArray(600) { 2 },
+                tex3 to ByteArray(600) { 3 },
+            ),
+            onTextureFetched = { fetchedIds += it },
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(300L, includeContents = false)
+        assertEquals(3, audit.permittedAssets.size)
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(
+            audit = audit,
+            includeContents = false,
+            output = out,
+            maxTotalExportBytes = 1_000L,
+            maxEntryBytes = 800L,
+        )
+
+        assertTrue("Expected LimitExceeded outcome, got $outcome", outcome is OxpExportOutcome.LimitExceeded)
+        val exceeded = outcome as OxpExportOutcome.LimitExceeded
+        assertFalse(exceeded.isEntryLimit)
+        assertEquals(1_000L, exceeded.maxBytes)
+        assertEquals(1_200L, exceeded.accumulatedBytes)
+        assertEquals(1, exceeded.downloadedAssetsCount)
+        assertEquals(3, exceeded.totalAssetsCount)
+        // Must abort immediately on tex2 without downloading tex3 or writing partial ZIP bytes.
+        assertEquals(listOf(tex1, tex2), fetchedIds)
+        assertEquals(0, out.size())
+    }
+
+    @Test
+    fun `export aborts with LimitExceeded when single asset exceeds maxEntryBytes`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val hugeTex = UUID.randomUUID()
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 301L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(301L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(hugeTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Single Oversized Texture",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "Oversized Texture",
+                                assetType = 0,
+                                invType = 0,
+                                description = "",
+                                assetId = hugeTex,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(hugeTex to ByteArray(1_024) { 7 }),
+        )
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(301L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(
+            audit = audit,
+            includeContents = false,
+            output = out,
+            maxTotalExportBytes = 4_096L,
+            maxEntryBytes = 512L,
+        )
+
+        assertTrue("Expected LimitExceeded outcome, got $outcome", outcome is OxpExportOutcome.LimitExceeded)
+        val exceeded = outcome as OxpExportOutcome.LimitExceeded
+        assertTrue(exceeded.isEntryLimit)
+        assertEquals(512L, exceeded.maxBytes)
+        assertEquals(1_024L, exceeded.accumulatedBytes)
+        assertEquals(0, out.size())
+    }
+
+    @Test
     fun `rotated multi-prim linkset export writes region-space transforms and round-trips within 0_01m`() = runTest {
         val scene = SceneStore()
         val rootFullId = UUID.randomUUID()
@@ -2471,6 +2664,7 @@ class OxpExportImportCoordinatorTest {
         override val inventory: MutableStateFlow<InventoryState>,
         private val textureBytes: Map<UUID, ByteArray> = emptyMap(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
+        private val onTextureFetched: (UUID) -> Unit = {},
         private val legacyMaterials: Map<UUID, LegacyMaterial> = emptyMap(),
     ) : OxpExportSession {
         override val state: StateFlow<ConnectionState> = MutableStateFlow(ConnectionState.CONNECTED)
@@ -2478,7 +2672,10 @@ class OxpExportImportCoordinatorTest {
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) {}
         override fun requestTaskInventory(localId: Long) {}
-        override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? = textureBytes[textureId]
+        override suspend fun fetchRawTextureBytes(textureId: UUID): ByteArray? {
+            onTextureFetched(textureId)
+            return textureBytes[textureId]
+        }
         override suspend fun fetchRawAssetBytes(assetId: UUID, assetType: Int): ByteArray? = textureBytes[assetId] ?: taskAssetBytes[assetId]
         override suspend fun fetchTaskAssetBytes(
             taskId: UUID,

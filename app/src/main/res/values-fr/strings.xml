@@ -851,6 +851,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Téléporter quand même</string>
     <string name="hop_itinerary_cross_grid_title">Avertissement d\'étape inter-grille</string>
     <string name="hop_itinerary_default_name">Mon circuit</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Ce circuit est actuellement actif et sera arrêté.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Supprimer « %1$s » et son %2$d arrêt ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="many">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+        <item quantity="other">Supprimer « %1$s » et ses %2$d arrêts ? Vous pouvez annuler cela immédiatement.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Supprimer « %1$s » ? Vous pouvez annuler cela immédiatement.</string>
+    <string name="hop_itinerary_delete_confirm_title">Supprimer le circuit ?</string>
+    <string name="hop_itinerary_deleted_undo_message">Circuit « %1$s » supprimé</string>
     <string name="hop_itinerary_empty_hint">Créez un circuit ou importez une liste SLURL ou un code QR partagé pour enchaîner les téléportations.</string>
     <string name="hop_itinerary_hud_collapse_cd">Réduire le HUD du circuit</string>
     <string name="hop_itinerary_hud_completed">Circuit terminé</string>
@@ -888,6 +897,7 @@
     <string name="hop_itinerary_start_tour">Démarrer le circuit</string>
     <string name="hop_itinerary_stop_actions_cd">Actions d\'étape pour %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Reportée</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Arrêt « %1$s » retiré</string>
     <string name="hop_itinerary_teleport_stop_cd">Téléporter vers %1$s</string>
     <string name="hover_height_decrease_cd">Hauteur de vol stationnaire inférieure de 0,01 mètre</string>
     <string name="hover_height_increase_cd">Relever la hauteur du vol stationnaire de 0,01 mètre</string>
@@ -1072,6 +1082,7 @@
     <string name="inventory_bulk_verb_sharing">Partage</string>
     <string name="inventory_bulk_verb_wearing">Porter</string>
     <string name="inventory_bulk_wear_add">Porter / Ajouter</string>
+    <string name="inventory_clear_filters">Effacer les filtres</string>
     <string name="inventory_clipboard_bar_item">Presse-papiers : %1$s</string>
     <string name="inventory_clipboard_clear">Effacer</string>
     <string name="inventory_clipboard_clear_cd">Effacer le presse-papiers d\'inventaire</string>
