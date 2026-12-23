@@ -5,9 +5,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class DesktopChromeModelTest {
 
@@ -31,6 +33,84 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(20, viewItems.size)
         assertTrue(viewItems.all { it.action is DesktopMenuAction.ToggleFloater })
+        assertTrue(viewItems.all { it.labelRes != null && it.labelRes != 0 })
+    }
+
+    @Test
+    fun staticMenuItemsAndDockButtonsUseStringResourcesAcrossAllLocales() {
+        val floaters = defaultDesktopFloaters()
+        val staticMenus = listOf(
+            DesktopMenuId.FILE,
+            DesktopMenuId.EDIT,
+            DesktopMenuId.WORLD,
+            DesktopMenuId.BUILD,
+            DesktopMenuId.HELP,
+        )
+        for (menuId in staticMenus) {
+            val interactiveItems = buildDesktopMenuItems(menuId, floaters).filterNot { it.isSeparator }
+            assertTrue("Menu $menuId must have interactive items", interactiveItems.isNotEmpty())
+            for (item in interactiveItems) {
+                assertNotEquals("Menu item ${item.id} must use a valid resource ID", 0, item.labelRes)
+            }
+        }
+
+        for (btn in DesktopDockButtonId.entries) {
+            assertNotEquals("Dock button ${btn.id} must define valid labelRes", 0, btn.labelRes)
+            assertNotEquals(
+                "Dock button ${btn.id} must define valid contentDescriptionRes",
+                0,
+                btn.contentDescriptionRes,
+            )
+        }
+
+        // Verify all 11 strings_shell.xml catalogs define the new desktop menu & dock keys.
+        val resDir = listOf(
+            File("src/main/res"),
+            File("app/src/main/res"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate app/src/main/res from ${File(".").absolutePath}")
+
+        val expectedLocales = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val requiredKeys = listOf(
+            "shell_desktop_menu_file",
+            "shell_desktop_menu_edit",
+            "shell_desktop_menu_view",
+            "shell_desktop_menu_world",
+            "shell_desktop_menu_build",
+            "shell_desktop_menu_help",
+            "shell_desktop_dock_fly",
+            "shell_desktop_dock_fly_cd",
+            "shell_desktop_dock_sit",
+            "shell_desktop_dock_snap",
+            "shell_desktop_dock_mini",
+            "shell_desktop_dock_inv",
+            "shell_desktop_dock_home",
+            "shell_desktop_dock_ao",
+            "shell_desktop_dock_sun",
+            "shell_desktop_menu_item_file_upload",
+            "shell_desktop_menu_item_edit_undo",
+            "shell_desktop_menu_item_world_teleport_home",
+            "shell_desktop_menu_item_build_tools",
+            "shell_desktop_menu_item_help_about",
+        )
+        for (locale in expectedLocales) {
+            val xml = File(resDir, "$locale/strings_shell.xml").readText()
+            for (key in requiredKeys) {
+                assertTrue("Missing $key in $locale/strings_shell.xml", xml.contains("""name="$key""""))
+            }
+        }
     }
 
     @Test

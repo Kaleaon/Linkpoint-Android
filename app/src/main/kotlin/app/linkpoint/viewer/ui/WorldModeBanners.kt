@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
@@ -34,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -56,9 +54,9 @@ internal fun HudAdjustModeBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = look.buttonShape,
-        containerColor = cs.hudOverlaySurface(),
+        containerColor = cs.surfaceContainer.copy(alpha = look.hudBannerSurfaceAlpha),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.85f),
+        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
         modifier = Modifier
             .widthIn(max = 368.dp)
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
@@ -76,7 +74,7 @@ internal fun HudAdjustModeBanner(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(cs.primary, CircleShape),
+                        .background(cs.primary, look.hudStatusIndicatorShape),
                 )
                 Text(
                     text = stringResource(R.string.world_world_adjusting, activeHudLabel),
@@ -139,13 +137,14 @@ internal fun DiagnosticPickModeBanner(
     onCancel: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = LocalLinkpointLook.current.borderStroke(cs.tertiary, width = 1.5.dp),
+        border = look.borderStroke(cs.tertiary, width = look.hudOverlayBorderWidth),
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
             .testTag("world_diagnostic_pick_banner"),
@@ -202,13 +201,14 @@ internal fun RenderFallbackModeBanner(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        borderColor = cs.tertiary.copy(alpha = 0.55f),
+        borderColor = cs.tertiary.copy(alpha = look.hudOverlayBorderAlpha),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),

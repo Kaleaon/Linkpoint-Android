@@ -41,6 +41,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -57,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -73,11 +75,19 @@ class PhoneSheetHostsHardeningRobolectricTest {
 
     private fun dispatchInsets(
         view: View,
+        statusTop: Int = 0,
         navBottom: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutRight: Int = 0,
         imeBottom: Int = 0,
     ) {
         val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, 0, cutoutRight, 0),
+            )
             .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
             .build()
         val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
@@ -533,5 +543,224 @@ class PhoneSheetHostsHardeningRobolectricTest {
                     .assertIsDisplayed()
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun systemDialogSheetContainerFitsCompactLandscapeViewportWithImeOpenAndClosed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val scriptTextBox = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "Parcel Kiosk",
+            ownerName = "Alice Resident",
+            message = "Enter a custom greeting message for visitors arriving at this parcel.\n" +
+                "Line 2 of prompt details.\nLine 3 of prompt details.\nLine 4 of prompt details.",
+            channel = -77,
+            imageId = UUID(0, 0),
+            buttons = listOf(ScriptDialog.TEXT_BOX_MARKER),
+        )
+        setSessionFlow(session, "_dialogs", listOf(scriptTextBox))
+
+        lateinit var hostView: View
+        var navInsetPx = 0
+        var imeInsetPx = 0
+        var cutoutPx = 0
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val density = LocalDensity.current
+                navInsetPx = with(density) { 48.dp.roundToPx() }
+                imeInsetPx = with(density) { 200.dp.roundToPx() }
+                cutoutPx = with(density) { 24.dp.roundToPx() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SystemDialogSheetHost(
+                            host = host,
+                            modifier = Modifier.fillMaxSize(),
+                            isZen = false,
+                            renderPaymentModal = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+
+            // IME open (200dp) + 3-button nav bar (48dp) + side cutouts (24dp) on 360dp landscape viewport.
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    navBottom = navInsetPx,
+                    cutoutLeft = cutoutPx,
+                    cutoutRight = cutoutPx,
+                    imeBottom = imeInsetPx,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val hostImeBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            val handleImeBounds = composeRule.onNodeWithTag("system_dialog_drag_handle").getUnclippedBoundsInRoot()
+            val cardImeBounds = composeRule.onNodeWithTag("script_dialog_card").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "SystemDialogSheetContainer must not overflow above top of 360dp viewport (top=${hostImeBounds.top})",
+                hostImeBounds.top >= (-1).dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer drag handle must stay visible with >= 48dp touch target (top=${handleImeBounds.top}, height=${handleImeBounds.height})",
+                handleImeBounds.top >= (-1).dp && handleImeBounds.height >= 47.dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer card must sit flush above 200dp IME without double-counting 48dp nav bar (bottom=${cardImeBounds.bottom})",
+                cardImeBounds.bottom in 158.dp..162.dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer card must stay below drag handle with usable height (top=${cardImeBounds.top}, height=${cardImeBounds.height})",
+                cardImeBounds.top >= handleImeBounds.bottom - 1.dp && cardImeBounds.height >= 100.dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer must clear horizontal cutouts while IME is open (left=${cardImeBounds.left}, right=${cardImeBounds.right})",
+                cardImeBounds.left >= 22.dp && cardImeBounds.right <= 618.dp,
+            )
+
+            // IME closed: sheet returns to clearing 48dp nav bar and 24dp horizontal cutouts.
+            composeRule.runOnUiThread {
+                dispatchInsets(
+                    view = hostView,
+                    navBottom = navInsetPx,
+                    cutoutLeft = cutoutPx,
+                    cutoutRight = cutoutPx,
+                    imeBottom = 0,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val hostClosedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            val cardClosedBounds = composeRule.onNodeWithTag("script_dialog_card").getUnclippedBoundsInRoot()
+            assertTrue(
+                "SystemDialogSheetContainer must stay inside viewport when IME closes (top=${hostClosedBounds.top})",
+                hostClosedBounds.top >= (-1).dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer card must clear 48dp nav bar when IME closes (bottom=${cardClosedBounds.bottom})",
+                cardClosedBounds.bottom in 310.dp..314.dp,
+            )
+            assertTrue(
+                "SystemDialogSheetContainer must clear horizontal cutouts when IME closes (left=${cardClosedBounds.left}, right=${cardClosedBounds.right})",
+                cardClosedBounds.left >= 22.dp && cardClosedBounds.right <= 618.dp,
+            )
+        } finally {
+            setSessionFlow(session, "_dialogs", emptyList<ScriptDialog>())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun worldDockedViewportHostFrameAvoidsDoubleBottomPaddingOnCompactLandscapeViewport() {
+        lateinit var hostView: View
+        var navInsetPx = 0
+        var imeInsetPx = 0
+        var cutoutPx = 0
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            navInsetPx = with(density) { 48.dp.roundToPx() }
+            imeInsetPx = with(density) { 200.dp.roundToPx() }
+            cutoutPx = with(density) { 24.dp.roundToPx() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldDockedViewportHostFrame(
+                        dockedDetent = DockedViewportDetent.EXPANDED,
+                        viewportMaxHeight = 360.dp,
+                        effectiveDockMaxHeight = 306.dp,
+                        dockedTrailingDrawerActive = false,
+                        isDockedDragging = false,
+                        dockedDragDeltaPx = 0f,
+                        onDockedDragDeltaChange = {},
+                        onDockedDragStarted = {},
+                        onDockedDragEnded = {},
+                        onApplyDetent = {},
+                        onDismissDockedTool = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .testTag("landscape_docked_tool_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // IME open (200dp) + 3-button nav bar (48dp) + side cutouts (24dp) on 360dp landscape viewport.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = navInsetPx,
+                cutoutLeft = cutoutPx,
+                cutoutRight = cutoutPx,
+                imeBottom = imeInsetPx,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val hostImeBounds = composeRule.onNodeWithTag("world_docked_tool_host").getUnclippedBoundsInRoot()
+        val handleImeBounds = composeRule.onNodeWithTag("world_docked_drag_handle").getUnclippedBoundsInRoot()
+        val bodyImeBounds = composeRule.onNodeWithTag("landscape_docked_tool_body").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "WorldDockedViewportHostFrame must not overflow top of 360dp viewport (top=${hostImeBounds.top})",
+            hostImeBounds.top >= (-1).dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame drag handle must stay >= 48dp inside viewport (top=${handleImeBounds.top}, height=${handleImeBounds.height})",
+            handleImeBounds.top >= (-1).dp && handleImeBounds.height >= 47.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must sit flush above 200dp IME without double nav-bar padding (bottom=${bodyImeBounds.bottom})",
+            bodyImeBounds.bottom in 158.dp..162.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must recover 48dp over double-padded 64dp baseline (height=${bodyImeBounds.height})",
+            bodyImeBounds.height >= 108.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear side cutouts while IME is open (left=${bodyImeBounds.left}, right=${bodyImeBounds.right})",
+            bodyImeBounds.left >= 22.dp && bodyImeBounds.right <= 618.dp,
+        )
+
+        // IME closed: clears 48dp nav bar and 24dp horizontal cutouts, restoring full 260dp body height.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                navBottom = navInsetPx,
+                cutoutLeft = cutoutPx,
+                cutoutRight = cutoutPx,
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val bodyClosedBounds = composeRule.onNodeWithTag("landscape_docked_tool_body").getUnclippedBoundsInRoot()
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear 48dp nav bar when IME closes (bottom=${bodyClosedBounds.bottom})",
+            bodyClosedBounds.bottom in 310.dp..314.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must restore full height when IME closes (height=${bodyClosedBounds.height})",
+            bodyClosedBounds.height >= 250.dp,
+        )
+        assertTrue(
+            "WorldDockedViewportHostFrame body must clear side cutouts when IME closes (left=${bodyClosedBounds.left}, right=${bodyClosedBounds.right})",
+            bodyClosedBounds.left >= 22.dp && bodyClosedBounds.right <= 618.dp,
+        )
     }
 }
