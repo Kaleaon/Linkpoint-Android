@@ -66,6 +66,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val border = when {
         isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
 
+        navChrome == NavChrome.STARGATE_COMMAND -> null
+
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
         navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused -> null
@@ -82,6 +84,28 @@ internal fun resolveWorldChatBarSurfaceConfig(
         containerColor = containerColor,
         border = border,
     )
+}
+
+internal fun resolveNearbyChatToastBorder(
+    navChrome: NavChrome,
+    look: ResolvedLook,
+    borderAlpha: Float,
+): BorderStroke? = when (navChrome) {
+    NavChrome.STARGATE_COMMAND -> null
+
+    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    NavChrome.SKEUOMORPH ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+            width = look.controlBorderWidth.coerceAtLeast(1.dp),
+        )
+
+    else ->
+        look.borderStroke(
+            color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+        )
 }
 
 /** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */

@@ -97,6 +97,8 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 import kotlinx.coroutines.Dispatchers
@@ -1064,6 +1066,7 @@ internal fun previewCardBorder(
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
     PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.STARGATE_COMMAND,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
@@ -1074,9 +1077,6 @@ internal fun previewCardBorder(
     -> previewLook.cardBorder
 
     PreviewCardChrome.CYBERPUNK_CHAMFER -> previewLook.borderStroke(colorScheme.primary, width = 1.5.dp)
-
-    PreviewCardChrome.STARGATE_COMMAND ->
-        previewLook.borderStroke(previewLook.headerDividerColor, width = activeLayout.borderWidth.coerceAtLeast(1.5.dp))
 
     PreviewCardChrome.LCARS_CAP -> previewLook.borderStroke(previewLook.cardAccentBarColor, width = 2.dp)
 
@@ -1130,6 +1130,11 @@ private fun LiveDesignPreviewCard(
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
+    val cardColor = previewCardContainerColor(
+        previewCardChrome = previewLook.previewCardChrome,
+        cardSurface = previewLook.cardSurface,
+        glassEnabled = effectiveGlassEnabled,
+    )
 
     val cardModifier = when (previewLook.previewCardChrome) {
         PreviewCardChrome.LIQUID_GLASS -> if (effectiveGlassEnabled) {
@@ -1179,12 +1184,26 @@ private fun LiveDesignPreviewCard(
             Modifier.fillMaxWidth()
         }
 
+        PreviewCardChrome.STARGATE_COMMAND -> {
+            val tactical = stargateTacticalColors(
+                colorScheme = cs,
+                accentColor = cs.primary,
+                surfaceBackground = cardColor,
+            )
+            Modifier
+                .fillMaxWidth()
+                .stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = activeLayout.cornerMedium.coerceAtLeast(6.dp),
+                )
+        }
+
         PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         PreviewCardChrome.PSP_XMB_FROSTED,
         PreviewCardChrome.BRUTALIST_FRAME,
         PreviewCardChrome.SKEUOMORPH_TACTILE,
         PreviewCardChrome.CYBERPUNK_CHAMFER,
-        PreviewCardChrome.STARGATE_COMMAND,
         PreviewCardChrome.LCARS_CAP,
         PreviewCardChrome.CRT_TERMINAL,
         PreviewCardChrome.METRO_FLAT,
@@ -1192,11 +1211,6 @@ private fun LiveDesignPreviewCard(
         -> Modifier.fillMaxWidth()
     }
 
-    val cardColor = previewCardContainerColor(
-        previewCardChrome = previewLook.previewCardChrome,
-        cardSurface = previewLook.cardSurface,
-        glassEnabled = effectiveGlassEnabled,
-    )
     val cardBorder = previewCardBorder(
         previewLook = previewLook,
         colorScheme = cs,
