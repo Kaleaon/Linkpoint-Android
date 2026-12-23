@@ -1696,7 +1696,7 @@ private fun MoreProfileCard(
             PreviewCardChrome.CRT_TERMINAL,
             -> BorderStroke(look.controlBorderWidth, look.controlBorder)
 
-            PreviewCardChrome.LCARS_CAP -> BorderStroke(1.5.dp, look.cardAccentBarColor)
+            PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
 
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
