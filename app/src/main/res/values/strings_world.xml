@@ -2489,6 +2489,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
+    <string name="world_hud_targets_chip">Targets</string>
+    <string name="world_hud_targets_chip_cd">Open target picker</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inline_cam_front">FRONT</string>
     <string name="world_inline_cam_front_cd">Snap camera to front view</string>
@@ -3918,6 +3920,17 @@
     <string name="world_sound_world_master_note">Mutes 3D sound, parcel music, and parcel media. UI chimes stay independent.</string>
     <string name="world_sound_world_master_percent">World master %1$d%%</string>
     <string name="world_sound_world_master_volume">World master volume</string>
+    <string name="world_target_picker_close_cd">Close target picker</string>
+    <string name="world_target_picker_empty_all">No nearby avatars or objects within %1$s.</string>
+    <string name="world_target_picker_empty_avatars">No nearby avatars within %1$s.</string>
+    <string name="world_target_picker_empty_objects">No nearby objects within %1$s.</string>
+    <string name="world_target_picker_meta_friend">Friend</string>
+    <string name="world_target_picker_meta_scripted">Scripted</string>
+    <string name="world_target_picker_open_area_search">Open full Area Search</string>
+    <string name="world_target_picker_subtitle">Touch, sit, or IM whatever you select</string>
+    <string name="world_target_picker_title">Pick a target</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Object</string>
     <string name="world_teleport_destination_fallback">Destination</string>
     <string name="world_teleport_failed_destination">Teleport failed · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Collapse recent teleport locations dropdown</string>

@@ -2385,6 +2385,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · 影</string>
     <string name="world_hud_status_drop_requested">%1$s のドロップをリクエストしました。</string>
+    <string name="world_hud_targets_chip">ターゲット</string>
+    <string name="world_hud_targets_chip_cd">ターゲット選択を開く</string>
     <string name="world_hud_toggle_cd">%1$sの表示を切り替え</string>
     <string name="world_inline_cam_front">正面</string>
     <string name="world_inline_cam_front_cd">カメラを正面ビューに切り替え</string>
@@ -3767,6 +3769,17 @@
     <string name="world_sound_world_master_note">3Dサウンド、区画音楽、区画メディアをミュートします。UIチャイムは独立しています。</string>
     <string name="world_sound_world_master_percent">ワールドマスター %1$d%%</string>
     <string name="world_sound_world_master_volume">ワールドマスター音量</string>
+    <string name="world_target_picker_close_cd">ターゲット選択を閉じる</string>
+    <string name="world_target_picker_empty_all">%1$s以内に近くのアバターやオブジェクトはありません。</string>
+    <string name="world_target_picker_empty_avatars">%1$s以内に近くのアバターはいません。</string>
+    <string name="world_target_picker_empty_objects">%1$s以内に近くのオブジェクトはありません。</string>
+    <string name="world_target_picker_meta_friend">フレンド</string>
+    <string name="world_target_picker_meta_scripted">スクリプト付き</string>
+    <string name="world_target_picker_open_area_search">エリア検索をすべて開く</string>
+    <string name="world_target_picker_subtitle">選択した対象にタッチ、座る、またはIMを送信</string>
+    <string name="world_target_picker_title">ターゲットを選択</string>
+    <string name="world_target_picker_type_avatar">アバター</string>
+    <string name="world_target_picker_type_object">オブジェクト</string>
     <string name="world_teleport_destination_fallback">目的地</string>
     <string name="world_teleport_failed_destination">テレポート失敗 · %1$s</string>
     <string name="world_teleport_history_collapse_cd">最近のテレポート先ドロップダウンを閉じる</string>
