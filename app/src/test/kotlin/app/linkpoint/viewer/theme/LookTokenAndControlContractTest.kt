@@ -3528,13 +3528,15 @@ class LookTokenAndControlContractTest {
         assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlassControls.checkboxStyle)
         assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlassControls.radioStyle)
 
-        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO to curved corner radius (not 2f fallback)
+        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO and PSP_XMB to curved corner radius (not 2f fallback)
         val aeroPreviewRadius = wireframeOuterCornerRadius(NavChrome.FRUTIGER_AERO)
         assertEquals(CornerRadius(8f, 8f), aeroPreviewRadius)
         assertTrue(
             "FRUTIGER_AERO preview corner radius must be curved (> 2f)",
             aeroPreviewRadius.x > 2f && aeroPreviewRadius.y > 2f,
         )
+        val pspXmbPreviewRadius = wireframeOuterCornerRadius(NavChrome.PSP_XMB)
+        assertEquals(CornerRadius(8f, 8f), pspXmbPreviewRadius)
     }
 
     @Test
