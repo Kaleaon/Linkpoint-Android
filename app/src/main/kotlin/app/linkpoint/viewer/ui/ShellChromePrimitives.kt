@@ -147,7 +147,6 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -157,6 +156,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -289,13 +289,11 @@ internal fun rememberWindowHeightDp(): Dp {
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
-        fontScale = density.fontScale,
-        largeTypeEnabled = largeTypeEnabled,
+        fontScale = effectiveScale,
     )
 }
 
@@ -334,16 +332,14 @@ internal fun rememberAdaptiveRailWidth(
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
-        fontScale = density.fontScale,
+        fontScale = effectiveScale,
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
-        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
