@@ -174,6 +174,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             performHaptic(HapticEffect.SLIDER_STEP)
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
+                        enabled = inputEnabled,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = cs.hudOverlaySurface(),
                             contentColor = cs.onSurface,
@@ -194,6 +195,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
+                            enabled = inputEnabled,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
@@ -210,6 +212,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
+                            enabled = inputEnabled,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
@@ -226,6 +229,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 performHaptic(HapticEffect.SLIDER_STEP)
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
+                            enabled = inputEnabled,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = cs.hudOverlaySurface(),
                                 contentColor = cs.onSurface,
@@ -246,6 +250,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         performHaptic(HapticEffect.CHIP_TAP)
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
+                    enabled = inputEnabled,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(),
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
@@ -264,6 +269,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.adjustHudScale(-HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
@@ -279,6 +285,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.adjustHudScale(HUD_SCALE_STEP)
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
@@ -294,6 +301,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         renderer.resetHudLayout()
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
+                    enabled = inputEnabled,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = cs.hudOverlaySurface(),
                         contentColor = cs.onSurface,
@@ -315,6 +323,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     )
                     ThemedChip(
                         selected = hudLowerOffsetActive,
+                        enabled = inputEnabled,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onToggle()
@@ -368,6 +377,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     renderHudLowerOffsetChip?.invoke()
                     ThemedChip(
                         selected = hudEditLayoutMode,
+                        enabled = inputEnabled,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onHudEditLayoutModeChange(!hudEditLayoutMode)
@@ -390,6 +400,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                     renderHudLowerOffsetChip?.invoke()
                     ThemedChip(
                         selected = hudEditLayoutMode,
+                        enabled = inputEnabled,
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onHudEditLayoutModeChange(!hudEditLayoutMode)
@@ -467,6 +478,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
         val renderCamChip: @Composable () -> Unit = {
             ThemedChip(
                 selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
+                enabled = inputEnabled,
                 playInteractionSound = false,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
@@ -501,7 +513,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             )
             ThemedChip(
                 selected = false,
-                enabled = sitEnabled,
+                enabled = inputEnabled && sitEnabled,
                 onClick = {
                     if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                         performHaptic(HapticEffect.CHIP_TAP)
@@ -533,7 +545,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                 )
                 ThemedChip(
                     selected = isFlying,
-                    enabled = flyEnabled,
+                    enabled = inputEnabled && flyEnabled,
                     onClick = {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
@@ -570,6 +582,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
         val renderHudMenuChip: @Composable () -> Unit = {
             ThemedChip(
                 selected = visibleHudIds.isNotEmpty(),
+                enabled = inputEnabled,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     onOpenHudMenu()
@@ -604,6 +617,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         performHaptic(HapticEffect.CHIP_TAP)
                         postureExpanded = !postureExpanded
                     },
+                    enabled = inputEnabled,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = if (postureExpanded) {
                             cs.primaryContainer
