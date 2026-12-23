@@ -64,13 +64,11 @@ internal fun WorldScreenHudTestHost(
     val engineHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val composedRendererHolder = remember(selection.first) { arrayOf<WorldRenderEngine?>(selection.first) }
     val isActiveFlow = remember { MutableStateFlow(isActive) }
-    var localDesktopCameraHudVisible by rememberSaveable { mutableStateOf(desktopCameraHudVisible ?: true) }
-    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: localDesktopCameraHudVisible
-    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = !localDesktopCameraHudVisible
-    }
+    val persistedDesktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
+    val effectiveDesktopCameraHudVisible = desktopCameraHudVisible ?: persistedDesktopCameraHudVisible
+    val effectiveToggleDesktopCameraHud = onToggleDesktopCameraHud ?: host::toggleDesktopCameraHudVisible
     val effectiveDismissDesktopCameraHud = onDismissDesktopCameraHud ?: {
-        localDesktopCameraHudVisible = false
+        host.setDesktopCameraHudVisible(false)
     }
     SideEffect {
         isActiveFlow.value = isActive
@@ -124,6 +122,7 @@ internal suspend fun captureViewportSnapshotBitmap(
     requestHdr: Boolean,
     batterySaver: Boolean,
     passthroughCameraBackgroundProvider: (() -> Bitmap?)? = null,
+    thermalProtectionActive: Boolean = false,
 ): Bitmap? {
     val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
         ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
@@ -142,7 +141,7 @@ internal suspend fun captureViewportSnapshotBitmap(
             preferredColorSpace = preferredColorSpace,
         )
     } ?: return null
-    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver)) {
+    if (requestHdr && renderer.isHdrSnapshotEligible(batterySaver, thermalProtectionActive)) {
         val hdrFrame = renderer.captureHdrLinearFrame()
         if (hdrFrame != null) {
             val _ = withContext(Dispatchers.Default) {

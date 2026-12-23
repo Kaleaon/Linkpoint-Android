@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,10 +75,8 @@ fun PoseStandControlCard(
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_pose_stand_card"),
@@ -90,16 +85,16 @@ fun PoseStandControlCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterVertically),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedClickableSurface(
                         onClick = host::togglePoseStand,
@@ -118,7 +113,7 @@ fun PoseStandControlCard(
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             if (poseStand.active) {
                                 Box(
@@ -153,7 +148,7 @@ fun PoseStandControlCard(
                 if (showAutoStandToggle) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.world_pose_stand_auto_stand),
@@ -173,7 +168,7 @@ fun PoseStandControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${tagPrefix}_pose_stand_stances"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(PoseStandStance.entries, key = { it.id }) { stance ->

@@ -106,8 +106,7 @@ object BundledAnims {
             val end = pos + length
             if (length < 0 || end >= blob.size || blob[end] != '\n'.code.toByte()) return emptyMap()
             val data = blob.copyOfRange(pos, end)
-            val digest = MessageDigest.getInstance("SHA-256").digest(data)
-                .joinToString("") { "%02x".format(it) }
+            val digest = MessageDigest.getInstance("SHA-256").digest(data).toHexString()
             if (digest != expectedDigest) return emptyMap()
             entries[fileName] = data
             pos = end + 1

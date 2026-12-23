@@ -273,6 +273,7 @@ jobs:
             --results-dir core/build/test-results/liveTest \
             --latency-dir core/build/reports/live-latency \
             --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --fail-on-latency-regression \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 
@@ -407,7 +408,8 @@ jobs:
             --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
             --baseline tools/ci/opensim_workload_baseline.json \
             --suite "${{ matrix.profile }}" \
-            --min-samples 1
+            --min-samples 1 \
+            --fail-on-new
 
       - name: Upload workload benchmark JSON report
         if: always() && steps.select.outputs.run_profile == 'true'

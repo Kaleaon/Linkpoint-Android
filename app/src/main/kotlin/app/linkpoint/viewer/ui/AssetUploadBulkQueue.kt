@@ -556,7 +556,7 @@ internal fun BulkUploadActionBar(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onAddPhotos,
@@ -615,7 +615,7 @@ internal fun BulkUploadQueueSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -740,12 +740,12 @@ private fun BulkUploadQueueRow(
             .background(rowBackground)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("bulk_queue_row_${item.id}"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             BulkQueueItemThumbnail(
                 item = item,
@@ -757,7 +757,7 @@ private fun BulkUploadQueueRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
             ) {
                 Text(
                     text = item.assetName.ifBlank { item.fileName },
@@ -787,7 +787,6 @@ private fun BulkUploadQueueRow(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 if (canEdit) {
                     ThemedIconButton(
@@ -826,7 +825,7 @@ private fun BulkUploadQueueRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = item.assetName,
@@ -1029,9 +1028,9 @@ internal fun BulkUploadSharedSettingsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(R.string.upload_bulk_dest_label),
                     style = MaterialTheme.typography.labelMedium,
@@ -1064,7 +1063,7 @@ internal fun BulkUploadSharedSettingsCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(R.string.upload_bulk_next_owner_label),
                     style = MaterialTheme.typography.labelMedium,
@@ -1139,13 +1138,14 @@ internal fun BulkUploadBottomTray(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
+                // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.upload_bulk_total_fee_label),
@@ -1352,7 +1352,7 @@ internal fun BulkUploadStudioPane(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         BulkUploadActionBar(
             busy = bulkBusy,
@@ -1365,7 +1365,7 @@ internal fun BulkUploadStudioPane(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             BulkUploadQueueSection(
                 items = items,

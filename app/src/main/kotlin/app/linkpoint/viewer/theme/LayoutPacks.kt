@@ -413,11 +413,15 @@ data class DesktopCameraHudTokens(
             cornerProfile: CornerProfile,
             shadowPolicy: ShadowPolicy,
         ): DesktopCameraHudTokens {
-            val isSharp = cornerProfile == CornerProfile.SHARP ||
+            val collapseToZero = (cornerProfile == CornerProfile.SHARP && (cornerSmall == 0.dp || cornerMedium == 0.dp)) ||
                 (cornerSmall == 0.dp && cornerMedium == 0.dp)
             return DesktopCameraHudTokens(
-                panelRadius = if (isSharp) 0.dp else cornerMedium.coerceIn(4.dp, 16.dp),
-                buttonRadius = if (isSharp) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
+                panelRadius = when {
+                    collapseToZero -> 0.dp
+                    cornerProfile == CornerProfile.SHARP -> cornerMedium.coerceIn(2.dp, 16.dp)
+                    else -> cornerMedium.coerceIn(4.dp, 16.dp)
+                },
+                buttonRadius = if (collapseToZero) 0.dp else cornerSmall.coerceIn(2.dp, 12.dp),
                 shadow = shadowPolicy,
             )
         }
@@ -463,6 +467,10 @@ data class LayoutPack(
         get() = cornerProfile == CornerProfile.SHARP ||
             (cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp)
 
+    /** True when overlays collapse to strict 0dp corners (sharp profile with zero small or medium corner tokens). */
+    private val collapsesToZeroCornerRadius: Boolean
+        get() = isSharpCorners && (cornerSmall == 0.dp || cornerMedium == 0.dp)
+
     /**
      * Pack-aware monospace font family for telemetry overlays, script editors, and debug consoles.
      * Resolves to [PackFontRegistry.SHARE_TECH_MONO] for Pip-Boy, [PackFontRegistry.JETBRAINS_MONO]
@@ -479,7 +487,7 @@ data class LayoutPack(
             else -> PackFontRegistry.MONOSPACE
         }
 
-    /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on sharp packs. */
+    /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on zero-radius sharp packs. */
     fun topSheetShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(
             topStart = cornerLarge.coerceAtLeast(8.dp),
@@ -488,7 +496,7 @@ data class LayoutPack(
             bottomEnd = cornerSmall.coerceAtLeast(4.dp),
         )
 
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(
             topStart = cornerLarge,
@@ -498,7 +506,7 @@ data class LayoutPack(
         )
     }
 
-    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on sharp packs. */
+    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on zero-radius sharp packs. */
     fun startDockedDrawerShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(
             topStart = cornerMedium.coerceAtLeast(6.dp),
@@ -507,7 +515,7 @@ data class LayoutPack(
             bottomEnd = 0.dp,
         )
 
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(
             topStart = cornerMedium,
@@ -517,10 +525,11 @@ data class LayoutPack(
         )
     }
 
-    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on sharp packs, capsule pill otherwise. */
+    /** Sheet drag handle shape: chamfered bar on chamfer packs, flat square bar on zero-radius sharp packs, micro-radius bar on sharp micro-radius packs, capsule pill otherwise. */
     fun dragHandleShape(): CornerBasedShape = when {
         look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
-        isSharpCorners -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius -> RoundedCornerShape(0.dp)
+        isSharpCorners -> RoundedCornerShape(cornerSmall)
         else -> RoundedCornerShape(999.dp)
     }
 
@@ -553,7 +562,64 @@ object LayoutPacks {
     val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
     val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
     val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
-    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS
+    private val LCARS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+            cornerStyle = DesktopCornerStyle.PILL,
+            panelRadius = 22.dp,
+            controlRadius = 999.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.12f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 12.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 999.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 999.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 999.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 36.dp,
+            titleCapRadius = 999.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = true,
+        ),
+    )
+
+    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS.copy(
+        desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
+    )
     val METRO: LayoutPack = CanonicalLayoutPacks.METRO
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
@@ -565,7 +631,9 @@ object LayoutPacks {
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
     /** All 21 canonical layout packs from linkpoint-design. */
-    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
+    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
+        if (pack.key == LCARS.key) LCARS else pack
+    }
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */
@@ -610,7 +678,13 @@ object LayoutPacks {
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
-        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
+        FeaturedDesignCombo(
+            id = "art_deco_gold",
+            label = "Art Deco",
+            layoutKey = RULE_RAIL.key,
+            paletteKey = "deco",
+            labelRes = R.string.settings_theme_combo_art_deco_gold_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {

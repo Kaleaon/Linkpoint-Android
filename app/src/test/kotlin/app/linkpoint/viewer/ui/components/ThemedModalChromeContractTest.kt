@@ -283,13 +283,13 @@ class ThemedModalChromeContractTest {
                         assertTrue("${pack.key} (rounded ${pack.look.card}) must use RoundedCornerShape", shape is RoundedCornerShape)
                         assertTrue("${pack.key} (rounded ${pack.look.card}) leading edge must use RoundedCornerShape", leadingShape is RoundedCornerShape)
                     }
-                    val expectedHandle = if (pack.isSharpCorners) {
+                    val expectedHandle = if (pack.cornerSmall == 0.dp) {
                         SheetDragHandleStyle.SHARP_BAR
                     } else {
                         SheetDragHandleStyle.ROUNDED_PILL
                     }
                     assertEquals(
-                        "${pack.key} drag handle must match sharp/rounded corner profile",
+                        "${pack.key} drag handle must match zero-radius vs micro-radius cornerSmall",
                         expectedHandle,
                         handle,
                     )
@@ -721,7 +721,7 @@ class ThemedModalChromeContractTest {
         "InventoryAssetPickerSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
         "InventoryDialogs.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
         "InventorySharePickerSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "InventoryShoppingToolsUi.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 1),
+        "InventoryShoppingToolsUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "LindenSpendGuardrailUi.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "LocalTexturePickerSheet.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "LslScriptEditorDialog.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
@@ -735,8 +735,8 @@ class ThemedModalChromeContractTest {
         "OfflineOutboxUi.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "OutfitBomDialogs.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
         "OutfitLookbookSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 0),
-        "PostDisconnectChatSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
-        "PresenceAndLogsUi.kt" to RawChromeBudget(rawSurface = 4, hardcodedBorderStroke = 0),
+        "PostDisconnectChatSheet.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
+        "PresenceAndLogsUi.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 0),
         "ProfileExtrasSupport.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "ProfileInventoryTexturePicker.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "ProfileScreen.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 3),
