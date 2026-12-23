@@ -1170,6 +1170,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
     <string name="world_build_rez_studio_plan_error_open_file">Die ausgewählte Datei konnte nicht geöffnet werden.</string>
+    <string name="world_build_rez_studio_plan_error_too_large">Die Studio-Plandatei überschreitet das Limit von %1$d MB.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">Das Rezzen von Prim \"%1$s\" wurde von der Viewer-Sitzung blockiert.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Zeitüberschreitung beim Warten auf ObjectUpdate des Simulators für \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">

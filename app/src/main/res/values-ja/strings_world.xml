@@ -1116,6 +1116,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_empty_hint">保存済みのPrimForge Studio（.pfs）ファイルを選択し、Rez前に区画の権限とアップロード料金を確認してください。</string>
     <string name="world_build_rez_studio_plan_error_open_file">選択したファイルを開けませんでした。</string>
+    <string name="world_build_rez_studio_plan_error_too_large">スタジオプランファイルが上限の %1$d MB を超えています。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">プリム「%1$s」のRezはビューアーセッションによりブロックされました。</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">「%1$s」に対するシミュレーターの ObjectUpdate 待機がタイムアウトしました。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">

@@ -9,12 +9,17 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.model.AssetUploadQuote
+import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.TestLinkpointApp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -423,5 +428,112 @@ class AssetUploadIngestionTest {
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? = null
+    }
+
+    @Test
+    fun transcodeAndInspectSoundRethrowsCancellationException() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cancellingTranscoder = object : AudioUploadTranscoder {
+            override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = throw CancellationException("dialog dismissed")
+        }
+        var inspectCalled = false
+        try {
+            val _ = transcodeAndInspectSound(
+                ctx = app,
+                audioTranscoder = cancellingTranscoder,
+                bytes = byteArrayOf(1, 2, 3, 4),
+                fileName = "clip.wav",
+                inspectSound = { _, _, _ ->
+                    inspectCalled = true
+                    fail("inspectSound should not run after CancellationException")
+                    throw AssertionError("unreachable")
+                },
+            )
+            fail("Expected CancellationException to propagate")
+        } catch (ce: CancellationException) {
+            assertEquals("dialog dismissed", ce.message)
+            assertFalse("Fallback inspection must not execute on cancellation", inspectCalled)
+        }
+    }
+
+    @Test
+    fun runSoundTranscodeWithBusyGuardResetsBusyAndSurfacesErrorOnInspectionFailure() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val succeedingTranscoder = object : AudioUploadTranscoder {
+            override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = TranscodedAudioResult(
+                oggVorbisBytes = byteArrayOf(0x4F, 0x67, 0x67, 0x53),
+                sampleRateHz = 44100,
+                channels = 1,
+                durationSec = 1.0f,
+                wasAlreadyOgg = true,
+            )
+        }
+        val busyHistory = mutableListOf<Boolean>()
+        var capturedInspection: AssetInspection.Sound? = null
+        var capturedNotice: String? = "stale"
+        var capturedError: String? = null
+
+        runSoundTranscodeWithBusyGuard(
+            ctx = app,
+            audioTranscoder = succeedingTranscoder,
+            bytes = byteArrayOf(1, 2, 3, 4),
+            fileName = "broken.ogg",
+            onBusyChange = { busy -> val _ = busyHistory.add(busy) },
+            onOutcome = { inspection, notice, error ->
+                capturedInspection = inspection
+                capturedNotice = notice
+                capturedError = error
+            },
+            inspectSound = { _, _, _ -> throw IllegalStateException("corrupt sound header") },
+        )
+
+        assertEquals(listOf(true, false), busyHistory)
+        assertNull(capturedInspection)
+        assertNull(capturedNotice)
+        assertEquals("corrupt sound header", capturedError)
+    }
+
+    @Test
+    fun runSoundTranscodeWithBusyGuardResetsBusyAndRethrowsOnCancellation() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val cancellingTranscoder = object : AudioUploadTranscoder {
+            override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = throw CancellationException("cancelled sound transcode")
+        }
+        val busyHistory = mutableListOf<Boolean>()
+        try {
+            runSoundTranscodeWithBusyGuard(
+                ctx = app,
+                audioTranscoder = cancellingTranscoder,
+                bytes = byteArrayOf(1, 2, 3, 4),
+                fileName = "clip.wav",
+                onBusyChange = { busy -> val _ = busyHistory.add(busy) },
+                onOutcome = { _, _, _ -> fail("onOutcome should not run on cancellation") },
+            )
+            fail("Expected CancellationException to propagate")
+        } catch (ce: CancellationException) {
+            assertEquals("cancelled sound transcode", ce.message)
+        }
+        assertEquals(listOf(true, false), busyHistory)
+    }
+
+    @Test
+    fun runBvhEncodeWithBusyGuardResetsBusyAndSurfacesErrorOnInspectionFailure() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val busyHistory = mutableListOf<Boolean>()
+        var capturedError: String? = null
+
+        runBvhEncodeWithBusyGuard(
+            ctx = app,
+            bytes = "HIERARCHY".toByteArray(Charsets.UTF_8),
+            pickedName = "dance.bvh",
+            options = BvhEncodeOptions(),
+            onBusyChange = { busy -> val _ = busyHistory.add(busy) },
+            onSuccess = { _, _ -> fail("onSuccess should not run when inspectAnimation throws") },
+            onFailure = { error -> capturedError = error },
+            inspectAnimation = { _, _, _ -> throw IllegalStateException("BVH parser failure") },
+        )
+
+        assertEquals(listOf(true, false), busyHistory)
+        assertEquals("BVH parser failure", capturedError)
     }
 }

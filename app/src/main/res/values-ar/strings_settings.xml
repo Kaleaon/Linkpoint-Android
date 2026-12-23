@@ -1118,6 +1118,14 @@
         <item quantity="other">حجم ملف RAW غير صالح (%1$d بايت). المتوقع %2$d بايت لمنطقة 256×256.</item>
     </plurals>
     <string name="settings_estate_admin_terrain_status_pbr_failed">فشل تحديث مواد التضاريس PBR عبر ModifyRegion.</string>
+    <plurals name="settings_estate_admin_terrain_status_raw_too_large">
+        <item quantity="zero">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+        <item quantity="one">ملف تضاريس RAW كبير جدًا. المتوقع بايت واحد (%1$d) لمنطقة 256×256.</item>
+        <item quantity="two">ملف تضاريس RAW كبير جدًا. المتوقع بايتان (%1$d) لمنطقة 256×256.</item>
+        <item quantity="few">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتات لمنطقة 256×256.</item>
+        <item quantity="many">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايتًا لمنطقة 256×256.</item>
+        <item quantity="other">ملف تضاريس RAW كبير جدًا. المتوقع %1$d بايت لمنطقة 256×256.</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_status_upload_failed">فشل رفع ملف التضاريس RAW: %1$s</string>
     <string name="settings_estate_admin_terrain_status_uploaded">تم رفع تضاريس RAW (%1$s)</string>
     <string name="settings_estate_admin_terrain_status_uploading">جارٍ رفع تضاريس RAW (%1$d%%)…</string>
