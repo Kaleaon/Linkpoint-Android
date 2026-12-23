@@ -63,6 +63,12 @@ class Prefs(
     private val baseKeepWorldSceneInBackground: Boolean = defaultKeepWorldSceneInBackground
     private val startedWithEmptyPrefs: Boolean = !LayoutPackPrefsMigration.hasLegacyPrefs(sp)
 
+    init {
+        if (startedWithEmptyPrefs) {
+            LayoutPackPrefsMigration.markFreshInstallMigrated(sp)
+        }
+    }
+
     constructor(
         sp: SharedPreferences,
         hardwareTier: DeviceHardwareTier,
