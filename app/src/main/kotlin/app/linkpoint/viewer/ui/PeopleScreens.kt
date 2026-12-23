@@ -130,6 +130,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -140,6 +141,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -3845,6 +3847,41 @@ private fun RadarNearbyFilterHeader(
     }
 }
 
+@Immutable
+internal data class RadarCardBorderStyle(
+    val border: BorderStroke?,
+    val borderColor: Color?,
+    val accentBarColor: Color?,
+)
+
+internal fun resolveRadarCardBorderStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isSelected: Boolean,
+    isConferenceSelected: Boolean = false,
+): RadarCardBorderStyle {
+    val selectedColor = when {
+        isConferenceSelected -> colorScheme.primary
+        isSelected -> colorScheme.primary.copy(alpha = 0.65f)
+        else -> null
+    }
+    if (look.look.card == CardStyle.QUIET) {
+        return RadarCardBorderStyle(
+            border = null,
+            borderColor = colorScheme.outlineVariant,
+            accentBarColor = if (isConferenceSelected || isSelected) colorScheme.primary else null,
+        )
+    }
+    return RadarCardBorderStyle(
+        border = look.borderStroke(
+            color = selectedColor ?: colorScheme.outlineVariant,
+            width = if (isSelected) 1.5.dp else 1.dp,
+        ),
+        borderColor = null,
+        accentBarColor = null,
+    )
+}
+
 @Composable
 private fun ColumnScope.RadarObjectListSection(
     host: ViewerHost,
@@ -3864,7 +3901,6 @@ private fun ColumnScope.RadarObjectListSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val primary = cs.primary
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
     with(uiState) {
         if (displayedObjects.isEmpty()) {
@@ -3945,12 +3981,16 @@ private fun ColumnScope.RadarObjectListSection(
                         ?: objOwnerId?.let { host.session.knownName(it) }
                         ?: stringResource(R.string.social_people_resident_fallback)
 
+                    val objectBorderStyle = resolveRadarCardBorderStyle(
+                        look = LocalLinkpointLook.current,
+                        colorScheme = cs,
+                        isSelected = isSelectedObj,
+                    )
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        border = LocalLinkpointLook.current.borderStroke(
-                            color = if (isSelectedObj) primary.copy(alpha = 0.65f) else cs.outlineVariant,
-                            width = if (isSelectedObj) 1.5.dp else 1.dp,
-                        ),
+                        border = objectBorderStyle.border,
+                        borderColor = objectBorderStyle.borderColor,
+                        accentBarColor = objectBorderStyle.accentBarColor,
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -4396,7 +4436,6 @@ private fun RadarAvatarCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val primary = cs.primary
     fun bandColorFor(band: RadarDistanceBand): Color = radarBandColor(band, cs, lp)
     with(uiState) {
         val blocked = a.id in mutedIds
@@ -4455,16 +4494,17 @@ private fun RadarAvatarCard(
         val isTrackingThis = activeBeacon?.label == residentDisplayName &&
             activeBeacon.localId == null
 
+        val avatarBorderStyle = resolveRadarCardBorderStyle(
+            look = LocalLinkpointLook.current,
+            colorScheme = cs,
+            isSelected = isSelected,
+            isConferenceSelected = isConferenceSelected,
+        )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(
-                color = when {
-                    isConferenceSelected -> cs.primary
-                    isSelected -> primary.copy(alpha = 0.65f)
-                    else -> cs.outlineVariant
-                },
-                width = if (isSelected) 1.5.dp else 1.dp,
-            ),
+            border = avatarBorderStyle.border,
+            borderColor = avatarBorderStyle.borderColor,
+            accentBarColor = avatarBorderStyle.accentBarColor,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

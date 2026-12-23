@@ -1093,13 +1093,14 @@ internal fun StargateCommandShell(
                     colorScheme = cs,
                     activeSurface = activeTabColors.container,
                     inactiveSurface = cs.surfaceContainer,
+                    outerSurface = cs.surfaceContainerLow,
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
                         selected = active,
                         shape = navShape,
-                        color = if (active) activeTabColors.container else cs.surfaceContainer,
+                        color = if (active) railTabChromeColors.activeContainer else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
                             color = if (active) railTabChromeColors.activeBorder else railTabChromeColors.inactiveBorder,
@@ -1119,7 +1120,7 @@ internal fun StargateCommandShell(
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
-                                    activeColor = activeTabColors.content,
+                                    activeColor = railTabChromeColors.activeContent,
                                     inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
@@ -1130,7 +1131,7 @@ internal fun StargateCommandShell(
                                     ShellBadgedTabIcon(
                                         destination = dest,
                                         badgeCount = state.badgeCount(dest),
-                                        tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                        tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
                                         iconSize = 15.dp,
                                         active = active,
                                     )
@@ -1138,7 +1139,7 @@ internal fun StargateCommandShell(
                                         text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                        color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
                                         textAlign = TextAlign.Center,
                                         softWrap = true,
                                         maxLines = 2,
@@ -1155,14 +1156,14 @@ internal fun StargateCommandShell(
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
-                                    activeColor = activeTabColors.content,
+                                    activeColor = railTabChromeColors.activeContent,
                                     inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                    tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1170,7 +1171,7 @@ internal fun StargateCommandShell(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                    color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     softWrap = true,
                                     maxLines = 2,
@@ -1289,12 +1290,13 @@ internal fun StargateCommandShell(
                             colorScheme = cs,
                             activeSurface = activeTabColors.container,
                             inactiveSurface = cs.surfaceContainerLow,
+                            outerSurface = cs.surfaceContainerLow,
                         )
                         Box(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
                                 .clip(navShape)
-                                .background(if (active) activeTabColors.container else Color.Transparent)
+                                .background(if (active) dockTabChromeColors.activeContainer else Color.Transparent)
                                 .border(
                                     width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp),
                                     color = if (active) dockTabChromeColors.activeBorder else dockTabChromeColors.inactiveBorder,
@@ -1315,14 +1317,14 @@ internal fun StargateCommandShell(
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
-                                    activeColor = activeTabColors.content,
+                                    activeColor = dockTabChromeColors.activeContent,
                                     inactiveColor = dockTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
                                     destination = dest,
                                     badgeCount = state.badgeCount(dest),
-                                    tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                    tint = if (active) dockTabChromeColors.activeContent else cs.onSurfaceVariant,
                                     iconSize = 18.dp,
                                     active = active,
                                 )
@@ -1330,7 +1332,7 @@ internal fun StargateCommandShell(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                    color = if (active) dockTabChromeColors.activeContent else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -1363,6 +1365,8 @@ private fun StargateChevronLockBar(
 @Immutable
 internal data class StargateTabChromeColors(
     val activeBorder: Color,
+    val activeContainer: Color,
+    val activeContent: Color,
     val inactiveBorder: Color,
     val inactiveLockBar: Color,
 )
@@ -1371,14 +1375,63 @@ internal fun resolveStargateTabChromeColors(
     colorScheme: ColorScheme,
     activeSurface: Color,
     inactiveSurface: Color,
+    outerSurface: Color = colorScheme.surfaceContainerLow,
 ): StargateTabChromeColors {
     val activeBg = activeSurface.copy(alpha = 1f)
+    val outerBg = outerSurface.copy(alpha = 1f)
     val inactiveBg = inactiveSurface.copy(alpha = 1f)
-    val activeBorder = ColorContrast.ensureMinContrast(
+    val defaultActiveContent = colorScheme.onPrimaryContainer.copy(alpha = 1f)
+    val singleSurfaceBorder = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = activeBg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val (activeBorder, activeContainer, activeContent) = if (
+        ColorContrast.contrastRatio(singleSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
+        ColorContrast.contrastRatio(singleSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+    ) {
+        Triple(singleSurfaceBorder, activeBg, defaultActiveContent)
+    } else {
+        val dualSurfaceBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            fg = colorScheme.primary,
+            bg1 = activeBg,
+            bg2 = outerBg,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        if (
+            ColorContrast.contrastRatio(dualSurfaceBorder, activeBg) >= ColorContrast.WCAG_AA_CHROME &&
+            ColorContrast.contrastRatio(dualSurfaceBorder, outerBg) >= ColorContrast.WCAG_AA_CHROME
+        ) {
+            Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
+        } else {
+            val borderAnchor = if (
+                ColorContrast.contrastRatio(Color.White, outerBg) >=
+                ColorContrast.contrastRatio(Color.Black, outerBg)
+            ) {
+                Color.White
+            } else {
+                Color.Black
+            }
+            val adjustedContainer = ColorContrast.ensureMinContrast(
+                fg = activeBg,
+                bg = borderAnchor,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = colorScheme.primary,
+                bg1 = adjustedContainer,
+                bg2 = outerBg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+            val adjustedContent = ColorContrast.bestOnColor(
+                container = adjustedContainer,
+                preferred = defaultActiveContent,
+                alternate = colorScheme.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+            Triple(adjustedBorder, adjustedContainer, adjustedContent)
+        }
+    }
     val inactiveStroke = ColorContrast.ensureMinContrast(
         fg = colorScheme.outlineVariant,
         bg = inactiveBg,
@@ -1386,6 +1439,8 @@ internal fun resolveStargateTabChromeColors(
     )
     return StargateTabChromeColors(
         activeBorder = activeBorder,
+        activeContainer = activeContainer,
+        activeContent = activeContent,
         inactiveBorder = inactiveStroke,
         inactiveLockBar = inactiveStroke,
     )
@@ -1406,11 +1461,6 @@ internal fun resolveStargateChevronStripColors(
 ): StargateChevronStripColors {
     val bg = surfaceBackground.copy(alpha = 1f)
     val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
-    val idle = ColorContrast.ensureMinContrast(
-        fg = colorScheme.outlineVariant,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
     val activeHighlight = ColorContrast.bestOnColor(
         container = tactical.chevronActive,
         preferred = colorScheme.onPrimary,
@@ -1426,7 +1476,7 @@ internal fun resolveStargateChevronStripColors(
     return StargateChevronStripColors(
         active = tactical.chevronActive,
         engaged = tactical.chevronIdle,
-        idle = idle,
+        idle = tactical.chevronUnengaged,
         activeHighlight = activeHighlight,
         engagedHighlight = engagedHighlight,
     )

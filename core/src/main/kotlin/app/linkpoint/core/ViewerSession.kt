@@ -19736,12 +19736,9 @@ class ViewerSession(
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
-        val cofId = currentOutfitFolderId()
         val removedIds = existingList.map { it.itemId }.toSet()
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            if (cofId != null) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, removedIds)
-            }
+            val _ = cofCoordinator.removeLinksMatching(removedIds)
         }
         val removedLabel = if (existingList.size == 1) {
             existingList.first().name.ifBlank { wearableType.label }
@@ -19830,18 +19827,13 @@ class ViewerSession(
         if (committedMatched) {
             val slot = matchedSlot!!
             val targetWearable = matchedTargetWearable!!
-            val cofId = currentOutfitFolderId()
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
             val token = mutationToken
             var handedOffToCofSync = false
             try {
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     try {
-                        val shouldSyncOrder = if (cofId != null) {
-                            cofCoordinator.removeLinksMatching(cofId, targetIds)
-                        } else {
-                            false
-                        }
+                        val shouldSyncOrder = cofCoordinator.removeLinksMatching(targetIds)
                         if (shouldSyncOrder && matchedStackableOrder.isNotEmpty()) {
                             val _ = syncStackableLayerOrders(matchedStackableOrder)
                         }
@@ -20415,12 +20407,8 @@ class ViewerSession(
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
         }
-        if (cofId != null) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, allCofRemovalTargets)
-            }
-        } else {
-            syncAppearanceToGrid()
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
         }
 
         val itemWord = if (removedCount == 1) "clothing item" else "clothing items"

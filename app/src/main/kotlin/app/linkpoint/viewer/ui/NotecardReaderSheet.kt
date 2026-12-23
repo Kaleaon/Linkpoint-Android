@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -64,6 +63,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -397,9 +397,14 @@ internal fun NotecardReaderBottomSheet(
                                     )
                                 }
 
+                                val attachmentSpacing = if (look.look.card == CardStyle.QUIET) {
+                                    look.look.gap
+                                } else {
+                                    look.listSpacing
+                                }
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(attachmentSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
@@ -420,7 +425,6 @@ internal fun NotecardReaderBottomSheet(
                                             null -> null
                                         }
                                         ThemedCard(
-                                            contentPadding = PaddingValues(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("notecard_attachment_row_$index"),

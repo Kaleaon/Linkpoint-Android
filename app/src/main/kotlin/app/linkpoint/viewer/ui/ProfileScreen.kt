@@ -1314,10 +1314,6 @@ private fun ProfileSecondLifeCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1371,10 +1367,6 @@ private fun ProfileGroupsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_groups"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         val stackEmptyHeader = LocalDensity.current.fontScale >= 1.5f
@@ -1458,10 +1450,6 @@ private fun ProfileRezzedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
