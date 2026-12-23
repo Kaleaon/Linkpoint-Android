@@ -1288,6 +1288,7 @@ private fun LslScriptEditorDialogContent(
                     color = cs.onSurfaceVariant,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("lsl_read_only_badge"),
                 )
             }
@@ -1298,6 +1299,7 @@ private fun LslScriptEditorDialogContent(
                     color = cs.tertiary,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("lsl_unsaved_indicator"),
                 )
             }
@@ -2250,6 +2252,7 @@ private fun LslSearchAndReplaceToolbar(
                         Text(
                             text = stringResource(R.string.world_lsl_script_editor_goto_line_placeholder),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     keyboardOptions = KeyboardOptions(
@@ -2329,6 +2332,7 @@ private fun LslFindSection(
                 Text(
                     text = stringResource(R.string.world_lsl_script_editor_match_case_short),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             modifier = Modifier
@@ -2346,6 +2350,7 @@ private fun LslFindSection(
             ),
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(horizontal = 4.dp)
                 .testTag("lsl_match_counter"),
@@ -2752,6 +2757,7 @@ private fun SymbolAccessoryKey(
                 ),
                 color = cs.onSurface,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

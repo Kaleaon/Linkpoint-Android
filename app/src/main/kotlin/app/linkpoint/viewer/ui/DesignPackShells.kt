@@ -752,6 +752,7 @@ private fun PipBoyTelemetryCell(
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
         Text(
@@ -807,6 +808,7 @@ private fun PipBoyLinkGaugeCell(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 softWrap = false,
             )
             Text(
@@ -1949,6 +1951,7 @@ internal fun M3ExpressiveShell(
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     color = if (active) selectedBarTextColor else cs.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     softWrap = false,
                                 )
                             }

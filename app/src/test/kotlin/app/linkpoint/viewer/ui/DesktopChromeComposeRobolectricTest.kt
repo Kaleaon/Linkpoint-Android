@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -25,9 +26,11 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopCornerStyle
+import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -68,6 +72,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import org.junit.Assert.assertEquals
@@ -1128,6 +1133,166 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(0.dp, adaptation.cameraHud.shadow.blurRadius)
             assertEquals(0.dp, adaptation.sweep.titleCapRadius)
         }
+    }
+
+    @Test
+    fun artDecoFloaterWindowFrame_usesGeometricSteppedChromeAndInteractiveControls() {
+        val decoPalette = Palettes.byKey("deco")
+        val colorScheme = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = LookResolver.resolveFloaterChrome(
+                    layout = LayoutPacks.RULE_RAIL,
+                    colorScheme = colorScheme,
+                    isActive = isActive,
+                    isShaded = isShaded,
+                    desktopAdaptation = decoAdaptation,
+                )
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertTrue("deco + RULE_RAIL must enable isGeometricStepped", chrome.isGeometricStepped)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(26.dp, chrome.titleBarHeight)
+                assertEquals(1.dp, chrome.borderWidth)
+                assertNotNull(chrome.border)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+            }
+        }
+
+        var shaded by mutableStateOf(false)
+        var minimisedCount = 0
+        var closedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = { minimisedCount++ },
+                        onClose = { closedCount++ },
+                    ) {
+                        Text("Art Deco Floater Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        // Caption buttons retain >= 48.dp width and full 26.dp titlebar height under stepped framing.
+        for (buttonTag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
+            val _ = composeRule.onNodeWithTag(buttonTag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(26.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        assertEquals(1, minimisedCount)
+        assertEquals(1, closedCount)
+    }
+
+    @Test
+    fun artDecoFloaterChrome_preservesBevelTitlebarSweepPrecedenceAndAccessibilityDegradation() {
+        val decoPalette = Palettes.byKey("deco")
+        val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
+
+        for (pack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95, LayoutPacks.LCARS)) {
+            val scheme = buildLinkpointColorScheme(decoPalette, pack)
+            val chrome = LookResolver.resolveFloaterChrome(
+                layout = pack,
+                colorScheme = scheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = decoAdaptation,
+            )
+            assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+            assertFalse(
+                "${pack.key} must retain its own bevel/titlebar/sweep chrome over geometric stepped",
+                chrome.isGeometricStepped,
+            )
+        }
+
+        val metallic = requireNotNull(decoPalette.effects?.metallic)
+        val reducedStyle = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = true,
+            highContrast = false,
+        )
+        assertFalse("Reduced motion must degrade metallic gradient to solid gold", reducedStyle.useGradient)
+        assertEquals(listOf(Color(0xFFD4AF37)), reducedStyle.gradientStops)
+
+        val highContrastStyle = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = false,
+            highContrast = true,
+        )
+        assertFalse("High contrast must degrade metallic gradient to solid gold", highContrastStyle.useGradient)
+        assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+                decorativeMotionAllowed = false,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "reduced_chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Reduced Motion Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
     }
 
     @Test

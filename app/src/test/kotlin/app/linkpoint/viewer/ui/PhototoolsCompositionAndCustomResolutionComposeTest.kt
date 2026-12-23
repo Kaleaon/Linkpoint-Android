@@ -30,6 +30,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -265,5 +266,120 @@ class PhototoolsCompositionAndCustomResolutionComposeTest {
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
+    }
+
+    @Test
+    fun videoModeShowsAspectFrameMaskToggleAndUpdatesCompositionOverlayForVideoPresets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var captureMode by mutableStateOf(PhototoolsCaptureMode.PHOTO)
+        var guideMode by mutableStateOf(CompositionGuideMode.RULE_OF_THIRDS)
+        var showMask by mutableStateOf(false)
+        var videoResolution by mutableStateOf(VideoResolution.FHD_1080P)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(390.dp, 844.dp)) {
+                    PhototoolsCompositionOverlay(
+                        visible = true,
+                        guideMode = guideMode,
+                        showAspectFrameMask = showMask,
+                        resolution = SnapshotResolution.NATIVE,
+                        customSnapshotSize = CustomSnapshotSize(),
+                        deviceTier = DeviceTier.STANDARD,
+                        captureMode = captureMode,
+                        videoResolution = videoResolution,
+                    )
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = null,
+                        captureMode = captureMode,
+                        onSelectCaptureMode = { captureMode = it },
+                        videoRecordingSupported = true,
+                        selectedVideoResolution = videoResolution,
+                        onSelectVideoResolution = { videoResolution = it },
+                        compositionGuideMode = guideMode,
+                        onSelectCompositionGuideMode = { guideMode = it },
+                        showAspectFrameMask = showMask,
+                        onToggleAspectFrameMask = { showMask = it },
+                    )
+                }
+            }
+        }
+
+        // Switch to VIDEO mode
+        val _ = composeRule.onNodeWithTag("phototools_mode_video").performClick()
+        composeRule.waitForIdle()
+        assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
+
+        // Aspect frame mask toggle and composition guides are visible in VIDEO mode
+        val _ = composeRule.onNodeWithTag("phototools_frame_mask_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(showMask)
+        val _ = composeRule.onNodeWithTag("phototools_frame_mask_chip").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("world_phototools_composition_overlay").assertIsDisplayed()
+
+        // Switch between 16:9, 1:1, 4:5, and 9:16 video presets and verify overlay crop rect updates
+        val presets = listOf(
+            VideoResolution.FHD_1080P,
+            VideoResolution.SQUARE_1088,
+            VideoResolution.PORTRAIT_4_5_1088,
+            VideoResolution.VERTICAL_9_16_1008,
+        )
+        for (preset in presets) {
+            val _ = composeRule.onNodeWithTag("phototools_video_res_${preset.key}")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(preset, videoResolution)
+            val _ = composeRule.onNodeWithTag("world_phototools_composition_overlay").assertIsDisplayed()
+        }
+
+        // Verify exact crop geometry computed for 16:9, 1:1, 4:5, and 9:16 in VIDEO mode on a 1080x1920 viewport
+        val crop16x9 = computeCompositionOverlayCropRect(
+            canvasWidth = 1080,
+            canvasHeight = 1920,
+            captureMode = PhototoolsCaptureMode.VIDEO,
+            snapshotResolution = SnapshotResolution.NATIVE,
+            customSnapshotSize = CustomSnapshotSize(),
+            videoResolution = VideoResolution.FHD_1080P,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val crop1x1 = computeCompositionOverlayCropRect(
+            canvasWidth = 1080,
+            canvasHeight = 1920,
+            captureMode = PhototoolsCaptureMode.VIDEO,
+            snapshotResolution = SnapshotResolution.NATIVE,
+            customSnapshotSize = CustomSnapshotSize(),
+            videoResolution = VideoResolution.SQUARE_1088,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val crop4x5 = computeCompositionOverlayCropRect(
+            canvasWidth = 1080,
+            canvasHeight = 1920,
+            captureMode = PhototoolsCaptureMode.VIDEO,
+            snapshotResolution = SnapshotResolution.NATIVE,
+            customSnapshotSize = CustomSnapshotSize(),
+            videoResolution = VideoResolution.PORTRAIT_4_5_1088,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val crop9x16 = computeCompositionOverlayCropRect(
+            canvasWidth = 1080,
+            canvasHeight = 1920,
+            captureMode = PhototoolsCaptureMode.VIDEO,
+            snapshotResolution = SnapshotResolution.NATIVE,
+            customSnapshotSize = CustomSnapshotSize(),
+            videoResolution = VideoResolution.VERTICAL_9_16_1008,
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        assertTrue("16:9 crop must be wider than tall", crop16x9.width > crop16x9.height)
+        assertEquals("1:1 crop must be square", crop1x1.width, crop1x1.height)
+        assertEquals("4:5 crop must match 4:5 ratio", 4f / 5f, crop4x5.width.toFloat() / crop4x5.height.toFloat(), 0.01f)
+        assertEquals("9:16 crop must match 9:16 ratio", 9f / 16f, crop9x16.width.toFloat() / crop9x16.height.toFloat(), 0.01f)
     }
 }
