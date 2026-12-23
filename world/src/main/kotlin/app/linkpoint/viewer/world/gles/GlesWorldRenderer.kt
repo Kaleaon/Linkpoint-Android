@@ -2264,6 +2264,26 @@ class GlesWorldRenderer(
             skyIblManager?.syncEnvironment(latestEnvSample, lighting.ambient, dynamicIblFlag)
         }
         val _ = skyIblManager?.pollAndUpload()
+        val rippleConfig = resolveGlesWaterRippleConfig(
+            deviceTier = deviceTier,
+            presetLevel = currentGraphicsPreset().level,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling,
+            appliedThermalTier = appliedThermalTier,
+            budgetTier = currentBudget.tier,
+            showWater = syncFilter.showWater,
+            isolatedLocalId = syncFilter.isolatedLocalId,
+        )
+        if (!frozen || !rippleConfig.enabled) {
+            envPasses?.updateWaterRipples(
+                avatarX = avatarPos.x,
+                avatarY = avatarPos.y,
+                avatarZ = avatarPos.z,
+                waterHeight = waterHeight,
+                dtSeconds = dt,
+                config = rippleConfig,
+            )
+        }
         if (!frozen) {
             evaluateWeatherForFrame(pose.eye, waterHeight, nowNanos, elapsedSeconds)
         }
