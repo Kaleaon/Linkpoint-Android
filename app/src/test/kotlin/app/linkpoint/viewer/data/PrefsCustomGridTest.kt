@@ -444,6 +444,7 @@ class PrefsCustomGridTest {
                 "key": "custom-unsafe-abcdef01",
                 "label": "Unsafe Grid",
                 "loginUrl": "https://unsafe.example.org:8002/",
+                "termsUrl": "javascript:alert(0)",
                 "registerUrl": "javascript:alert(1)",
                 "passwordUrl": "file:///etc/passwd",
                 "helpUrl": "ftp://unsafe.example.org/help"
@@ -452,9 +453,61 @@ class PrefsCustomGridTest {
         """.trimIndent()
         val decodedUnsafe = Grid.decodeCustomList(unsafeJson)
         assertEquals(1, decodedUnsafe.size)
+        assertEquals("", decodedUnsafe[0].termsUrl)
         assertEquals("", decodedUnsafe[0].registerUrl)
         assertEquals("", decodedUnsafe[0].passwordUrl)
         assertEquals("", decodedUnsafe[0].helpUrl)
+
+        // Remote cleartext HTTP and embedded userInfo URLs are rejected for account/terms/help links,
+        // while HTTPS and loopback URLs remain supported.
+        val cleartextAndUserInfoJson = """
+            [
+              {
+                "key": "custom-cleartext-11111111",
+                "label": "Cleartext Grid",
+                "loginUrl": "http://cleartext.example.org:8002/",
+                "termsUrl": "http://cleartext.example.org/terms",
+                "registerUrl": "http://cleartext.example.org/register",
+                "passwordUrl": "http://cleartext.example.org/password",
+                "helpUrl": "http://cleartext.example.org/help"
+              },
+              {
+                "key": "custom-userinfo-22222222",
+                "label": "UserInfo Grid",
+                "loginUrl": "https://userinfo.example.org:8002/",
+                "termsUrl": "https://user:pass@userinfo.example.org/terms",
+                "registerUrl": "https://user:pass@userinfo.example.org/register",
+                "passwordUrl": "http://user:pass@127.0.0.1:9000/password",
+                "helpUrl": "https://user@userinfo.example.org/help"
+              },
+              {
+                "key": "custom-loopback-33333333",
+                "label": "Loopback Grid",
+                "loginUrl": "http://127.0.0.1:9000/",
+                "termsUrl": "http://127.0.0.1:9000/terms",
+                "registerUrl": "http://localhost:9000/register",
+                "passwordUrl": "http://127.0.0.1:9000/password",
+                "helpUrl": "https://help.example.org/support"
+              }
+            ]
+        """.trimIndent()
+        val decodedPolicy = Grid.decodeCustomList(cleartextAndUserInfoJson)
+        assertEquals(3, decodedPolicy.size)
+
+        assertEquals("", decodedPolicy[0].termsUrl)
+        assertEquals("", decodedPolicy[0].registerUrl)
+        assertEquals("", decodedPolicy[0].passwordUrl)
+        assertEquals("", decodedPolicy[0].helpUrl)
+
+        assertEquals("", decodedPolicy[1].termsUrl)
+        assertEquals("", decodedPolicy[1].registerUrl)
+        assertEquals("", decodedPolicy[1].passwordUrl)
+        assertEquals("", decodedPolicy[1].helpUrl)
+
+        assertEquals("http://127.0.0.1:9000/terms", decodedPolicy[2].termsUrl)
+        assertEquals("http://localhost:9000/register", decodedPolicy[2].registerUrl)
+        assertEquals("http://127.0.0.1:9000/password", decodedPolicy[2].passwordUrl)
+        assertEquals("https://help.example.org/support", decodedPolicy[2].helpUrl)
     }
 
     @Test
@@ -1030,5 +1083,72 @@ class PrefsCustomGridTest {
         assertTrue(sp.contains(agniBobFavOrderKey))
         assertEquals(bobAgniRecent, prefs.loadRecentPeople(agniBobScope))
         assertEquals(bobAgniOrder, prefs.loadFavoriteLandmarkOrder(Grid.AGNI.key, "Bob Resident"))
+    }
+
+    @Test
+    fun removeCustomGridPurgesVipFriendsAndProtectedFoldersForTargetGridOnly() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+
+        val grid1 = Grid(
+            key = LoginClient.customGridKey("http://craft.example.org:8002/", "craft"),
+            label = "Craft World",
+            loginUrl = "http://craft.example.org:8002/",
+        )
+        val grid2 = Grid(
+            key = LoginClient.customGridKey("http://metro.example.org:8002/", "metro"),
+            label = "Metropolis",
+            loginUrl = "http://metro.example.org:8002/",
+        )
+        val _ = prefs.addCustomGrid(grid1)
+        val _ = prefs.addCustomGrid(grid2)
+
+        val grid1AliceScope = prefs.canonicalAccountScope(grid1.key, "Alice Resident")
+        val grid1BobScope = prefs.canonicalAccountScope(grid1.key, "Bob Resident")
+        val grid2AliceScope = prefs.canonicalAccountScope(grid2.key, "Alice Resident")
+        val agniAliceScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val localAliceScope = prefs.canonicalAccountScope(Grid.LOCAL.key, "Alice Resident")
+
+        val vip1 = setOf(UUID.fromString("11111111-1111-4111-8111-111111111111"))
+        val vip2 = setOf(UUID.fromString("22222222-2222-4222-8222-222222222222"))
+        val vip3 = setOf(UUID.fromString("33333333-3333-4333-8333-333333333333"))
+        val folder1 = setOf(UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+        val folder2 = setOf(UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"))
+        val folder3 = setOf(UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc"))
+
+        prefs.saveVipFriendIds(grid1AliceScope, vip1)
+        prefs.saveVipFriendIds(grid1BobScope, vip2)
+        prefs.saveVipFriendIds(grid2AliceScope, vip2)
+        prefs.saveVipFriendIds(agniAliceScope, vip3)
+        prefs.saveVipFriendIds(localAliceScope, vip1)
+
+        prefs.saveProtectedFolderIds(grid1AliceScope, folder1)
+        prefs.saveProtectedFolderIds(grid1BobScope, folder2)
+        prefs.saveProtectedFolderIds(grid2AliceScope, folder2)
+        prefs.saveProtectedFolderIds(agniAliceScope, folder3)
+        prefs.saveProtectedFolderIds(localAliceScope, folder1)
+
+        val _ = prefs.removeCustomGrid(grid1.key)
+
+        // Deleted custom grid keys are purged.
+        assertFalse(sp.contains("${Prefs.KEY_VIP_FRIENDS_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceScope)}"))
+        assertFalse(sp.contains("${Prefs.KEY_VIP_FRIENDS_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1BobScope)}"))
+        assertFalse(sp.contains("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1AliceScope)}"))
+        assertFalse(sp.contains("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}${ChatLogStore.sanitizeKey(grid1BobScope)}"))
+        assertTrue(prefs.loadVipFriendIds(grid1AliceScope).isEmpty())
+        assertTrue(prefs.loadVipFriendIds(grid1BobScope).isEmpty())
+        assertTrue(prefs.loadProtectedFolderIds(grid1AliceScope).isEmpty())
+        assertTrue(prefs.loadProtectedFolderIds(grid1BobScope).isEmpty())
+
+        // Other custom grid and built-in grids remain intact.
+        assertEquals(vip2, prefs.loadVipFriendIds(grid2AliceScope))
+        assertEquals(vip3, prefs.loadVipFriendIds(agniAliceScope))
+        assertEquals(folder2, prefs.loadProtectedFolderIds(grid2AliceScope))
+        assertEquals(folder3, prefs.loadProtectedFolderIds(agniAliceScope))
+
+        // Removing an aliased grid whose canonical scope is still used by Grid.LOCAL preserves Grid.LOCAL's keys.
+        val _ = prefs.removeCustomGrid(Grid.LEGACY_MOCK_KEY)
+        assertEquals(vip1, prefs.loadVipFriendIds(localAliceScope))
+        assertEquals(folder1, prefs.loadProtectedFolderIds(localAliceScope))
     }
 }

@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -323,24 +322,22 @@ internal object BuildStudioFeaturesLogic {
 
 @Composable
 internal fun BuildStudioFeaturesTab(
-    host: ViewerHost,
+    backend: BuildMutationBackend,
     selectedObject: SimObject,
     inspectInfo: ObjectPropertiesInfo?,
     inventoryState: InventoryState = InventoryState(),
     capabilities: Map<String, String>,
-    isConnected: Boolean,
-    disconnectedMsg: String,
-    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    isConnected: Boolean = backend.canMutate,
+    host: ViewerHost? = null,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
     assetDisplayNames: Map<UUID, String> = emptyMap(),
     colorSampler: BuildStudioColorSamplerState? = null,
 ) {
-    val session = host.session
     val cs = MaterialTheme.colorScheme
-    val activeGroupId by session.activeGroupId.collectAsState()
-    val canModify = remember(inspectInfo, session.selfId, activeGroupId) {
-        BuildStudioFeaturesLogic.canModifyObject(inspectInfo, session.selfId, activeGroupId)
+    val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId) {
+        !backend.isLiveSession || BuildStudioFeaturesLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)
     }
     val canEdit = isConnected && canModify
 
@@ -429,14 +426,7 @@ internal fun BuildStudioFeaturesTab(
             null
         }
         val before = currentFeaturesSnapshot()
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectLight(selectedObject.localId, nextParams)
-            }
-        ) {
+        if (backend.updateObjectLight(selectedObject.localId, nextParams, onError = { reportFeedback(it, isError = true) })) {
             lightEnabled = enabled
             committedLight = nextParams
             onRecordFeatureEdit(before, before.copy(light = nextParams))
@@ -477,14 +467,7 @@ internal fun BuildStudioFeaturesTab(
         }
         projectorUuidError = null
         val before = currentFeaturesSnapshot()
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectLightImage(selectedObject.localId, params)
-            }
-        ) {
+        if (backend.updateObjectLightImage(selectedObject.localId, params, onError = { reportFeedback(it, isError = true) })) {
             committedProjector = params
             onRecordFeatureEdit(before, before.copy(lightImage = params))
             reportFeedback(projectorUpdatedMsg)
@@ -526,14 +509,7 @@ internal fun BuildStudioFeaturesTab(
     fun commitFlexible(enabled: Boolean) {
         val before = currentFeaturesSnapshot()
         if (!enabled) {
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { reportFeedback(it, isError = true) },
-                ) {
-                    session.updateObjectFlexible(selectedObject.localId, null)
-                }
-            ) {
+            if (backend.updateObjectFlexible(selectedObject.localId, null, onError = { reportFeedback(it, isError = true) })) {
                 flexibleEnabled = false
                 flexForceError = false
                 committedFlexible = null
@@ -558,14 +534,7 @@ internal fun BuildStudioFeaturesTab(
             return
         }
         flexForceError = false
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectFlexible(selectedObject.localId, params)
-            }
-        ) {
+        if (backend.updateObjectFlexible(selectedObject.localId, params, onError = { reportFeedback(it, isError = true) })) {
             flexibleEnabled = true
             committedFlexible = params
             onRecordFeatureEdit(before, before.copy(flexible = params))
@@ -615,9 +584,9 @@ internal fun BuildStudioFeaturesTab(
 
     LaunchedEffect(selectedObject.localId, selectedObject.fullId, isConnected, hasPhysicsCap) {
         val fullId = selectedObject.fullId
-        if (isConnected && hasPhysicsCap && fullId != null) {
+        if (isConnected && (hasPhysicsCap || !backend.isLiveSession) && fullId != null) {
             try {
-                val loaded = session.requestObjectPhysicsData(fullId)
+                val loaded = backend.requestObjectPhysicsData(fullId)
                 if (loaded != null) {
                     fetchedPhysics = loaded
                 }
@@ -642,14 +611,7 @@ internal fun BuildStudioFeaturesTab(
         }
         physicsNumberError = false
         val before = currentFeaturesSnapshot()
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectPhysics(selectedObject.localId, data)
-            }
-        ) {
+        if (backend.updateObjectPhysics(selectedObject.localId, data, onError = { reportFeedback(it, isError = true) })) {
             physicsShapeType = data.physicsShapeType
             fetchedPhysics = data
             onRecordFeatureEdit(before, before.copy(physicsData = data))
@@ -691,14 +653,7 @@ internal fun BuildStudioFeaturesTab(
     ) {
         val before = currentFeaturesSnapshot()
         if (!enabled) {
-            if (runConnectedSessionAction(
-                    session = session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { reportFeedback(it, isError = true) },
-                ) {
-                    session.updateObjectReflectionProbe(selectedObject.localId, null)
-                }
-            ) {
+            if (backend.updateObjectReflectionProbe(selectedObject.localId, null, onError = { reportFeedback(it, isError = true) })) {
                 probeEnabled = false
                 probeClipError = false
                 committedReflectionProbe = null
@@ -719,14 +674,7 @@ internal fun BuildStudioFeaturesTab(
             return
         }
         probeClipError = false
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectReflectionProbe(selectedObject.localId, params)
-            }
-        ) {
+        if (backend.updateObjectReflectionProbe(selectedObject.localId, params, onError = { reportFeedback(it, isError = true) })) {
             probeEnabled = true
             probeIsBox = params.isBox
             probeUpdateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.fromParams(params)
@@ -744,14 +692,7 @@ internal fun BuildStudioFeaturesTab(
 
     fun commitAnimesh(enabled: Boolean) {
         val before = currentFeaturesSnapshot()
-        if (runConnectedSessionAction(
-                session = session,
-                disconnectedMessage = disconnectedMsg,
-                onDisconnected = { reportFeedback(it, isError = true) },
-            ) {
-                session.updateObjectAnimesh(selectedObject.localId, enabled)
-            }
-        ) {
+        if (backend.updateObjectAnimesh(selectedObject.localId, enabled, onError = { reportFeedback(it, isError = true) })) {
             animeshEnabled = enabled
             committedAnimesh = enabled
             onRecordFeatureEdit(before, before.copy(isAnimesh = enabled))
@@ -767,7 +708,7 @@ internal fun BuildStudioFeaturesTab(
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         val bannerFeedback = when {
-            !isConnected -> AsyncActionFeedback.Error(disconnectedMsg)
+            !isConnected -> AsyncActionFeedback.Error(backend.disconnectedMessage)
             !canModify -> AsyncActionFeedback.Error(readOnlyMsg)
             else -> localFeedback
         }
@@ -965,7 +906,7 @@ internal fun BuildStudioFeaturesTab(
                     supportingText = projectorUuidError?.let { err -> { Text(err) } },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
+                        .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                         .testTag("features_projector_uuid"),
                 )
                 FlowRow(
@@ -1002,14 +943,7 @@ internal fun BuildStudioFeaturesTab(
                         variant = ThemedButtonVariant.TEXT,
                         onClick = {
                             val before = currentFeaturesSnapshot()
-                            if (runConnectedSessionAction(
-                                    session = session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { reportFeedback(it, isError = true) },
-                                ) {
-                                    session.updateObjectLightImage(selectedObject.localId, null)
-                                }
-                            ) {
+                            if (backend.updateObjectLightImage(selectedObject.localId, null, onError = { reportFeedback(it, isError = true) })) {
                                 projectorUuid = ""
                                 projectorUuidError = null
                                 committedProjector = null
@@ -1285,7 +1219,7 @@ private fun BuildStudioReflectionProbeCard(
     invalidNumberMsg: String,
     canEditProbe: Boolean,
     isMeshObject: Boolean,
-    host: ViewerHost,
+    host: ViewerHost?,
     onToggleEnabled: (Boolean) -> Unit,
     onSelectBox: (Boolean) -> Unit,
     onSelectUpdateMode: (BuildStudioFeaturesLogic.ReflectionProbeUpdateMode) -> Unit,
@@ -1436,7 +1370,7 @@ private fun BuildStudioReflectionProbeCard(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .worldTextInputFocus(host.worldInput)
+                                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("features_reflection_probe_near_clip"),
                             )
                             ThemedButton(
@@ -1474,7 +1408,7 @@ private fun BuildStudioReflectionProbeCard(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .worldTextInputFocus(host.worldInput)
+                                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
                                     .testTag("features_reflection_probe_near_clip"),
                             )
                             ThemedButton(
@@ -1512,7 +1446,7 @@ private fun BuildStudioPhysicsParamsSection(
     canEdit: Boolean,
     physicsNumberError: Boolean,
     invalidNumberMsg: String,
-    host: ViewerHost,
+    host: ViewerHost?,
     onCommitPhysics: () -> Unit,
 ) {
     FeaturesNumericFieldsRow(
@@ -1586,7 +1520,7 @@ private fun FeaturesNumericFieldsRow(
     enabled: Boolean,
     isError: Boolean,
     errorMessage: String?,
-    host: ViewerHost,
+    host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= wideBreakpoint) {
@@ -1632,7 +1566,7 @@ private fun FeaturesNumericField(
     enabled: Boolean,
     isError: Boolean,
     errorMessage: String?,
-    host: ViewerHost,
+    host: ViewerHost?,
     modifier: Modifier = Modifier,
 ) {
     ThemedTextField(
@@ -1645,7 +1579,7 @@ private fun FeaturesNumericField(
         errorMessage = errorMessage,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier
-            .worldTextInputFocus(host.worldInput)
+            .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier)
             .testTag(field.testTag),
     )
 }

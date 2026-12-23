@@ -6,6 +6,7 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.Incoming
@@ -1991,6 +1992,151 @@ class AvatarSitHandshakeTest {
                 assertEquals(0, loco.up)
                 assertEquals(0, loco.turn)
                 assertFalse("confirmSit must clear locomotion isRunning", loco.isRunning)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rejectedSitResponseWhileSeatedPreservesActiveSitCameraAndEmitsNotice() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Reject Seated", "pw", deviceId = "sit-reject-seated"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val firstSeatId = UUID(0x1234, 1L)
+                val secondSeatId = UUID(0x1234, 2L)
+                val eyeOffset = Vec3(-2.75f, 0.25f, 1.4f)
+                val atOffset = Vec3(0.5f, -0.2f, 0.9f)
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = eyeOffset,
+                        cameraAtOffset = atOffset,
+                        forceMouselook = true,
+                    )
+                }
+
+                assertTrue(session.sitOn(firstSeatId))
+                grid.awaitCondition(what = "AgentSit sent for first seat") { it.agentSitCount.get() == 1 }
+                val _ = session.isSeated.awaitState(what = "avatar seated on first object") { it }
+                val _ = session.scene.awaitSceneValue(what = "own avatar parented to first object") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                val initialCam = session.sitCamera.value
+                assertNotNull(initialCam)
+                assertEquals(firstSeatId, initialCam!!.targetId)
+                assertEquals(eyeOffset, initialCam.cameraEyeOffset)
+                assertEquals(atOffset, initialCam.cameraAtOffset)
+                assertTrue(initialCam.forceMouselook)
+
+                // Now reject a sit request on a second object with NULL_UUID while still seated on the first.
+                grid.sitResponseProvider = { _, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = Messages.NULL_UUID,
+                        autoPilot = false,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                assertTrue(session.sitOn(secondSeatId))
+                val notice = notices.awaitStateValue(what = "sit rejection error notice while seated") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.UnableToSitOnObject
+                    }
+                }
+                assertEquals(SessionNoticeReason.UnableToSitOnObject, notice.typedReason)
+
+                assertEquals("AgentSit must not be sent for rejected second sit", 1, grid.agentSitCount.get())
+                assertTrue("Avatar must remain seated after rejected sit", session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+                val preservedCam = session.sitCamera.value
+                assertNotNull("Active sit camera must be preserved on rejected sit while seated", preservedCam)
+                assertEquals(firstSeatId, preservedCam!!.targetId)
+                assertEquals(eyeOffset, preservedCam.cameraEyeOffset)
+                assertEquals(atOffset, preservedCam.cameraAtOffset)
+                assertTrue("forceMouselook must be preserved on rejected sit while seated", preservedCam.forceMouselook)
+
+                // Explicitly standing up afterwards must still clear sitCamera.
+                assertTrue(session.standUp())
+                assertNull("standUp must still clear sitCamera", session.sitCamera.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rejectedSitResponseWhileGroundSittingKeepsSitCameraNullAndPreservesGroundSit() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Sit Reject Ground", "pw", deviceId = "sit-reject-ground"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                assertTrue(session.sitOnGround())
+                val _ = session.scene.awaitSceneValue(what = "ground-sit animation in scene") { scene ->
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+                assertNull(session.sitCamera.value)
+
+                val benchId = UUID(0x1234, 1L)
+                grid.sitResponseProvider = { _, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = Messages.NULL_UUID,
+                        autoPilot = false,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                val notice = notices.awaitStateValue(what = "sit rejection error notice while ground-sitting") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.UnableToSitOnObject
+                    }
+                }
+                assertEquals(SessionNoticeReason.UnableToSitOnObject, notice.typedReason)
+
+                assertEquals("AgentSit must not be sent on NULL_UUID rejection", 0, grid.agentSitCount.get())
+                assertNull("sitCamera must remain null when ground-sitting", session.sitCamera.value)
+                assertTrue("Avatar must remain ground-sitting after rejected object sit", session.isGroundSitting.value)
+                assertTrue(session.isSeated.value)
 
                 session.logout()
             } finally {

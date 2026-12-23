@@ -250,7 +250,11 @@ internal class IndirectLightState<T : Any> {
             lastSkyProbeScale,
             lastLocalProbeAmbiance,
         )
-        return decide(blendedSh, intensity, activeReflections)
+        val decision = decide(blendedSh, intensity, activeReflections)
+        if (decision is UpdateDecision.Rebuild) {
+            transitionSinceLastShRebuildSeconds = 0f
+        }
+        return decision
     }
 
     /**
@@ -371,6 +375,7 @@ internal class IndirectLightState<T : Any> {
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
         const val MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS = 0.075f
+        const val TRANSITION_REBUILD_CADENCE_SECONDS = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f
         private const val INTENSITY_UPDATE_EPSILON = 1e-3f
     }

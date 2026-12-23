@@ -1109,7 +1109,7 @@ class ReflectionProbeRenderingTest {
         assertEquals("probeB", writtenCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
 
         // 7. Sub-epsilon geometry drift across weight-only frames still triggers once cumulative drift > 1e-3f.
-        val drift1 = movedUniforms.copy(weight = 0.8f, center = Vec3(101.0006f, 100f, 30f))
+        val drift1 = movedUniforms.copy(weight = 0.95f, center = Vec3(101.0006f, 100f, 30f))
         assertEquals(
             LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true),
             state.update("probeB", drift1),
@@ -1132,6 +1132,284 @@ class ReflectionProbeRenderingTest {
         assertEquals("whiteCubemap", writtenCubemaps[LocalBoxProbeBindingLogic.PARAM_MAP])
         assertEquals(0f, writtenFloats[LocalBoxProbeBindingLogic.PARAM_WEIGHT]!!, 1e-5f)
         assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, state.update(null, null))
+    }
+
+    @Test
+    fun indirectLightStateStepTransitionIsCadenceGatedWithMandatoryMidpointAndCompletionKeyframes() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.60f, 0.35f, 0.05f)[i] else 0.04f }
+
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(startDecision is IndirectLightState.UpdateDecision.NoOp)
+        assertTrue(state.isTransitioning)
+
+        val dt = 1f / 60f
+        var rebuildCount = 0
+        var midpointHandoffFrame = -1
+        var finalRebuild: IndirectLightState.UpdateDecision.Rebuild<String>? = null
+
+        for (frame in 1..21) {
+            val decision = state.stepTransition(dt)
+            if (decision is IndirectLightState.UpdateDecision.Rebuild) {
+                rebuildCount++
+                if (midpointHandoffFrame == -1 && decision.reflections == "roomACube") {
+                    midpointHandoffFrame = frame
+                }
+                finalRebuild = decision
+                state.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+            }
+        }
+
+        assertTrue("Expected <= 6 IBL rebuilds across 21 frames at 60 Hz, got $rebuildCount", rebuildCount <= 6)
+        assertEquals("Midpoint cubemap handoff must occur on the first frame with progress >= 0.5", 11, midpointHandoffFrame)
+        assertFalse("Transition must complete by frame 21", state.isTransitioning)
+        assertEquals(1f, state.specularCrossFadeWeight, 1e-5f)
+        val settled = finalRebuild!!
+        assertEquals("roomACube", settled.reflections)
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Final SH[$i] must match target exactly", roomASh[i], settled.sh[i], 1e-5f)
+        }
+
+        // Non-transition 1 Hz environment syncs remain ungated at DynamicSH.SH_FINGERPRINT_QUANTUM (0.002f).
+        val exitSnap = state.planReflectionsUpdate("skyCube", shOverride = null, transitionSeconds = 0f)
+            as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(exitSnap.shFingerprint, exitSnap.reflections, exitSnap.intensity)
+
+        val nudgedSkySh = outdoorSh.copyOf().also { it[0] += DynamicSH.SH_FINGERPRINT_QUANTUM * 2f }
+        val envSync = state.planEnvironmentUpdate(
+            sh = nudgedSkySh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertTrue("Non-transition environment sync must rebuild immediately without cadence delay", envSync is IndirectLightState.UpdateDecision.Rebuild)
+    }
+
+    @Test
+    fun localBoxProbeBindingStateQuantizesIntermediateWeightsAcrossVcurveWithExactEndpoints() {
+        val state = LocalBoxProbeBindingState<String>()
+        val baseUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(100f, 100f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(6f, 5f, 3f),
+            maxMipLevel = 7f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        // Frame 0: initial full bind at settled weight 1f.
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL,
+            state.update("probeA", baseUniforms),
+        )
+
+        var writeWeightDeltas = 0
+        var midpointUnbound = false
+        var finalWeight = -1f
+
+        // 21-frame V-curve (frames 0..20, with exact midpoint at frame 10 and completion at frame 20).
+        for (frame in 1..20) {
+            val rawProgress = frame / 20f
+            val smoothT = rawProgress * rawProgress * (3f - 2f * rawProgress)
+            val distFromMid = kotlin.math.abs(2f * smoothT - 1f)
+            val weight = distFromMid * distFromMid * (3f - 2f * distFromMid)
+            val tex = if (frame < 10) "probeA" else "probeB"
+            val delta = state.update(tex, baseUniforms.copy(weight = weight))
+            if (delta.writeWeight) {
+                writeWeightDeltas++
+            }
+            if (frame == 10) {
+                assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND, delta)
+                assertFalse(state.hasBoundProbe)
+                assertEquals(null, state.currentUniforms)
+                midpointUnbound = true
+            }
+            if (frame == 20) {
+                assertTrue("Final frame must flush exact 1f weight", delta.writeWeight)
+                finalWeight = state.currentUniforms!!.weight
+            }
+        }
+
+        assertTrue("Expected <= 8 writeWeight deltas across 21-frame V-curve, got $writeWeightDeltas", writeWeightDeltas <= 8)
+        assertTrue("Midpoint must unbind to exact 0f weight", midpointUnbound)
+        assertEquals(1f, finalWeight, 1e-5f)
+
+        // Intermediate sub-epsilon weight change is suppressed alone, but flushed when texture or geometry changes.
+        val midState = LocalBoxProbeBindingState<String>()
+        val midUniforms = baseUniforms.copy(weight = 0.50f)
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, midState.update("probeA", midUniforms))
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE,
+            midState.update("probeA", midUniforms.copy(weight = 0.55f)),
+        )
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeMap = true, writeWeight = true),
+            midState.update("probeB", midUniforms.copy(weight = 0.55f)),
+        )
+        assertEquals(
+            LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeGeometry = true, writeWeight = true),
+            midState.update("probeB", midUniforms.copy(center = Vec3(102f, 100f, 30f), weight = 0.60f)),
+        )
+    }
+
+    @Test
+    fun localBoxProbeDispatchSkipsRetiredPoolsOnActiveUpdatesAndSweepsRetiredOnUnbind() {
+        data class FakeMi(val id: String, val alive: Boolean)
+        val activePool = listOf(FakeMi("active1", true), FakeMi("active2", true), FakeMi("activeDead", false))
+        val retiredPool = listOf(FakeMi("retired1", true), FakeMi("retired2", true), FakeMi("retiredDead", false))
+
+        // 1. Active FULL and weight-only updates must touch ONLY alive active instances (zero retired writes).
+        val activeWeightTouched = mutableListOf<String>()
+        val activeCount = LocalBoxProbeBindingLogic.dispatchBoxProbeUpdate(
+            delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true),
+            forEachActive = { action -> activePool.forEach(action) },
+            forEachRetired = { action -> retiredPool.forEach(action) },
+            isInstanceAlive = { it.alive },
+            applyToInstance = { activeWeightTouched += it.id },
+        )
+        assertEquals(2, activeCount)
+        assertEquals(listOf("active1", "active2"), activeWeightTouched)
+
+        // 2. UNBIND delta must sweep BOTH active and retired alive instances.
+        val unbindTouched = mutableListOf<String>()
+        val unbindCount = LocalBoxProbeBindingLogic.dispatchBoxProbeUpdate(
+            delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND,
+            forEachActive = { action -> activePool.forEach(action) },
+            forEachRetired = { action -> retiredPool.forEach(action) },
+            isInstanceAlive = { it.alive },
+            applyToInstance = { unbindTouched += it.id },
+        )
+        assertEquals(4, unbindCount)
+        assertEquals(listOf("active1", "active2", "retired1", "retired2"), unbindTouched)
+
+        // 3. NONE delta touches zero instances.
+        val noneTouched = mutableListOf<String>()
+        val noneCount = LocalBoxProbeBindingLogic.dispatchBoxProbeUpdate(
+            delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE,
+            forEachActive = { action -> activePool.forEach(action) },
+            forEachRetired = { action -> retiredPool.forEach(action) },
+            isInstanceAlive = { it.alive },
+            applyToInstance = { noneTouched += it.id },
+        )
+        assertEquals(0, noneCount)
+        assertTrue(noneTouched.isEmpty())
+    }
+
+    @Test
+    fun probeTransitionMicrobenchmarkVerifiesRebuildAndWeightSetterReduction() {
+        val activeCount = 1_024
+        val retiredCount = 128
+        val activeInstances = List(activeCount) { it }
+        val retiredInstances = List(retiredCount) { activeCount + it }
+
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i -> if (i < 3) floatArrayOf(0.65f, 0.35f, 0.05f)[i] else 0.04f }
+        val baseUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+            center = Vec3(100f, 100f, 30f),
+            rotation = Quat.IDENTITY,
+            halfExtents = Vec3(6f, 5f, 3f),
+            maxMipLevel = 7f,
+            iblIntensity = 1f,
+            weight = 1f,
+        )
+
+        // Baseline model: ungated SH rebuild per frame + 1e-3f weight epsilon + active-and-retired sweep.
+        var baselineRebuilds = 0
+        var baselineWeightSetterCalls = 0
+        var baselinePrevFp = DynamicSH.fingerprint(outdoorSh, 0f)
+        var baselinePrevWeight = 1f
+        val dt = 1f / 60f
+        var baselineElapsed = 0f
+        // Include initial frame + 21 transition frames at 60 Hz across all 1,152 instances.
+        baselineWeightSetterCalls += activeCount + retiredCount
+        for (frame in 1..21) {
+            baselineElapsed += dt
+            val rawProgress = (baselineElapsed / IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS).coerceIn(0f, 1f)
+            val smoothT = rawProgress * rawProgress * (3f - 2f * rawProgress)
+            val blended = FloatArray(DynamicSH.SH_COEFFS) { i ->
+                outdoorSh[i] + (roomASh[i] - outdoorSh[i]) * smoothT
+            }
+            val fp = DynamicSH.fingerprint(blended, 0f)
+            if (fp != baselinePrevFp || frame == 11) {
+                baselineRebuilds++
+                baselinePrevFp = fp
+            }
+            val distFromMid = kotlin.math.abs(2f * smoothT - 1f)
+            val weight = if (rawProgress >= 1f) 1f else distFromMid * distFromMid * (3f - 2f * distFromMid)
+            if (kotlin.math.abs(weight - baselinePrevWeight) > 1e-3f || frame == 11 || rawProgress >= 1f) {
+                baselineWeightSetterCalls += activeCount + retiredCount
+                baselinePrevWeight = weight
+            }
+        }
+
+        // Optimized path: cadence-gated IndirectLightState + coarser LocalBoxProbeBindingState + active-only dispatch.
+        val iblState = IndirectLightState<String>()
+        val initIbl = iblState.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        iblState.onLightBuilt(initIbl.shFingerprint, initIbl.reflections, initIbl.intensity)
+        val _ = iblState.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+
+        val boxState = LocalBoxProbeBindingState<String>()
+        val _ = boxState.update("probeA", baseUniforms)
+
+        var optimizedRebuilds = 0
+        var optimizedWeightSetterCalls = 0
+        var optimizedRetiredActiveWrites = 0
+
+        for (frame in 1..21) {
+            val iblDecision = iblState.stepTransition(dt)
+            if (iblDecision is IndirectLightState.UpdateDecision.Rebuild) {
+                optimizedRebuilds++
+                iblState.onLightBuilt(iblDecision.shFingerprint, iblDecision.reflections, iblDecision.intensity)
+            }
+            val delta = boxState.update("probeA", baseUniforms.copy(weight = iblState.specularCrossFadeWeight))
+            if (delta.writeWeight) {
+                val _ = LocalBoxProbeBindingLogic.dispatchBoxProbeUpdate(
+                    delta = delta,
+                    forEachActive = { action -> activeInstances.forEach(action) },
+                    forEachRetired = { action -> retiredInstances.forEach(action) },
+                    isInstanceAlive = { true },
+                    applyToInstance = { id ->
+                        optimizedWeightSetterCalls++
+                        if (id >= activeCount && delta != LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.UNBIND) {
+                            optimizedRetiredActiveWrites++
+                        }
+                    },
+                )
+            }
+        }
+
+        assertTrue("Baseline rebuilds should be ~21, got $baselineRebuilds", baselineRebuilds >= 20)
+        assertTrue("Baseline weight setter calls should exceed 24,000, got $baselineWeightSetterCalls", baselineWeightSetterCalls > 24_000)
+        assertTrue("Optimized rebuilds must be <= 6, got $optimizedRebuilds", optimizedRebuilds <= 6)
+        assertTrue("Optimized weight setter calls must be <= 8,192, got $optimizedWeightSetterCalls", optimizedWeightSetterCalls <= 8_192)
+        assertEquals("Retired instances must receive zero writes during active updates", 0, optimizedRetiredActiveWrites)
     }
 
     @Test
@@ -1392,7 +1670,7 @@ class ReflectionProbeRenderingTest {
         )
         assertEquals(
             LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(writeWeight = true),
-            directState.update("probeX", baseUniforms.copy(weight = 0.875f)),
+            directState.update("probeX", baseUniforms.copy(weight = 1f - LocalBoxProbeBindingState.WEIGHT_UPDATE_QUANTUM)),
         )
         // Sub-quantum step back up to 0.94f is suppressed, but exact 1f settlement always emits.
         assertEquals(

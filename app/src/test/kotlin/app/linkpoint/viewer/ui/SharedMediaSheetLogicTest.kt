@@ -595,15 +595,30 @@ class SharedMediaSheetLogicTest {
     @Test
     fun canOpenExternalUrlEnforcesGuardBlockStateCredentialsAndParcelMediaPolicy() {
         // Allowed public HTTP and HTTPS parcel media URLs when not blocked by the guard.
-        assertTrue(SharedMediaLogic.canOpenExternalUrl("https://public4.example/kiosk", isBlockedByGuard = false))
-        assertTrue(SharedMediaLogic.canOpenExternalUrl("http://public4.example/stream.mp4", isBlockedByGuard = false))
-        assertTrue(SharedMediaLogic.canOpenExternalUrl("https://secondlife.com/media", isBlockedByGuard = false))
+        val allowed = listOf(
+            "https://public4.example/kiosk",
+            "http://public4.example/stream.mp4",
+            "https://secondlife.com/media",
+            "https://osgrid.org/media",
+            "https://login.osgrid.org/page",
+            "https://kitely.com/media",
+            "https://grid.kitely.com/page",
+            "https://github.com/org/repo",
+            "https://api.github.com/repos",
+            "https://githubusercontent.com/a",
+            "https://raw.githubusercontent.com/org/repo/main/a",
+            "http://evilgithub.com/stream",
+            "http://notosgrid.org/stream",
+        )
+        for (url in allowed) {
+            assertTrue("Expected external launch to allow $url", SharedMediaLogic.canOpenExternalUrl(url, isBlockedByGuard = false))
+        }
 
         // Suppressed whenever the active probe blocked the target (e.g. DNS resolved to private IP).
         assertFalse(SharedMediaLogic.canOpenExternalUrl("https://public4.example/kiosk", isBlockedByGuard = true))
         assertFalse(SharedMediaLogic.canOpenExternalUrl("http://public4.example/stream.mp4", isBlockedByGuard = true))
 
-        // Blocked loopback, private IPs, userinfo credentials, cleartext grid hosts, and non-HTTP schemes.
+        // Blocked loopback, private IPs, userinfo credentials, cleartext HTTPS-only domains, and non-HTTP schemes.
         val disallowed = listOf(
             "http://127.0.0.1/secret",
             "http://localhost/admin",
@@ -614,6 +629,18 @@ class SharedMediaSheetLogicTest {
             "http://user@public4.example/stream",
             "http://secondlife.com/media",
             "http://login.agni.lindenlab.com/page",
+            "http://osgrid.org/media",
+            "http://login.osgrid.org/page",
+            "http://OSGRID.ORG./page",
+            "http://kitely.com/media",
+            "http://grid.kitely.com/page",
+            "http://github.com/org/repo",
+            "http://gist.github.com/a",
+            "http://api.github.com/repos",
+            "http://API.GITHUB.COM./repos",
+            "http://githubusercontent.com/a",
+            "http://raw.githubusercontent.com/org/repo/main/a",
+            "http://RAW.GITHUBUSERCONTENT.COM./a",
             "about:blank",
             "file:///etc/passwd",
             "data:text/html,hi",
@@ -626,10 +653,22 @@ class SharedMediaSheetLogicTest {
 
     @Test
     fun webViewGuardAndProberRejectCredentialsAndCleartextTrustedGridHosts() = runBlocking {
+        val publicIp = listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
         val fakeRecords = mapOf(
-            "public4.example" to listOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34))),
+            "public4.example" to publicIp,
+            "evilgithub.com" to publicIp,
+            "notosgrid.org" to publicIp,
             "secondlife.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 10))),
             "login.agni.lindenlab.com" to listOf(InetAddress.getByAddress(byteArrayOf(216.toByte(), 82, 2, 20))),
+            "osgrid.org" to publicIp,
+            "login.osgrid.org" to publicIp,
+            "kitely.com" to publicIp,
+            "grid.kitely.com" to publicIp,
+            "github.com" to publicIp,
+            "gist.github.com" to publicIp,
+            "api.github.com" to publicIp,
+            "githubusercontent.com" to publicIp,
+            "raw.githubusercontent.com" to publicIp,
         )
         val dns = ParcelMediaHttpGuard.PublicOnlyDns(
             delegate = Dns { host -> fakeRecords[host] ?: throw UnknownHostException(host) },
@@ -640,6 +679,18 @@ class SharedMediaSheetLogicTest {
             "http://user@public4.example/kiosk",
             "http://secondlife.com/media",
             "http://login.agni.lindenlab.com/page",
+            "http://osgrid.org/media",
+            "http://login.osgrid.org/page",
+            "http://OSGRID.ORG./page",
+            "http://kitely.com/media",
+            "http://grid.kitely.com/page",
+            "http://github.com/org/repo",
+            "http://gist.github.com/a",
+            "http://api.github.com/repos",
+            "http://API.GITHUB.COM./repos",
+            "http://githubusercontent.com/a",
+            "http://raw.githubusercontent.com/org/repo/main/a",
+            "http://RAW.GITHUBUSERCONTENT.COM./a",
         )
         for (url in blocked) {
             assertFalse("Expected syntactic guard to reject $url", SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url))
@@ -650,11 +701,27 @@ class SharedMediaSheetLogicTest {
             assertEquals(MediaPlugin.UNKNOWN, probe.plugin)
         }
 
-        // HTTPS to trusted grid hosts and HTTP to third-party public hosts remain allowed.
-        assertTrue(SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl("https://secondlife.com/media"))
-        assertTrue(SharedMediaWebViewGuard.isAllowedPublicHttpUrl("https://secondlife.com/media", dns))
-        assertTrue(SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl("http://public4.example/stream"))
-        assertTrue(SharedMediaWebViewGuard.isAllowedPublicHttpUrl("http://public4.example/stream", dns))
+        // HTTPS to HTTPS-only domains and HTTP to third-party (including suffix-spoofed) public hosts remain allowed.
+        val allowed = listOf(
+            "https://secondlife.com/media",
+            "https://osgrid.org/media",
+            "https://login.osgrid.org/page",
+            "https://kitely.com/media",
+            "https://grid.kitely.com/page",
+            "https://github.com/org/repo",
+            "https://gist.github.com/a",
+            "https://api.github.com/repos",
+            "https://githubusercontent.com/a",
+            "https://raw.githubusercontent.com/org/repo/main/a",
+            "http://public4.example/stream",
+            "http://evilgithub.com/stream",
+            "http://notosgrid.org/stream",
+        )
+        for (url in allowed) {
+            assertTrue("Expected syntactic guard to allow $url", SharedMediaWebViewGuard.isSyntacticallyAllowedNavigationUrl(url))
+            assertTrue("Expected public HTTP guard to allow $url", SharedMediaWebViewGuard.isAllowedPublicHttpUrl(url, dns))
+            assertTrue("Expected intercept guard to allow $url", SharedMediaWebViewGuard.isAllowedInterceptRequestUrl(url, dns))
+        }
     }
 
     @Test

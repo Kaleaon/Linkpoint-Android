@@ -9,8 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +38,7 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -67,6 +67,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     TERRAIN("estate_admin_tab_terrain", R.string.settings_estate_admin_tab_terrain),
     DEBUG("estate_admin_tab_debug", R.string.settings_estate_admin_tab_debug),
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
+    COVENANT("estate_admin_tab_covenant", R.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
 }
 
@@ -173,6 +174,7 @@ fun EstateAdminTabs(
     var returnOthersLandOnly by remember { mutableStateOf(false) }
     var returnAllEstateRegions by remember { mutableStateOf(false) }
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
+    var showEstateMessageDialog by remember { mutableStateOf(false) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -210,6 +212,8 @@ fun EstateAdminTabs(
     var allowVoiceChat by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.allowVoiceChat) }
     var denyAnonymous by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyAnonymous) }
     var denyAgeUnverified by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyAgeUnverified) }
+    var allowAccessOverride by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.allowAccessOverride) }
+    var denyBots by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyBots) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!canManageEstate) {
@@ -408,7 +412,7 @@ fun EstateAdminTabs(
                                             .testTag("estate_access_remove_$id"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Close,
+                                            imageVector = LinkpointIcons.Action.Close,
                                             contentDescription = stringResource(R.string.settings_estate_admin_remove_cd, label),
                                         )
                                     }
@@ -681,6 +685,20 @@ fun EstateAdminTabs(
                             testTag = "estate_setting_deny_age",
                             onCheckedChange = { denyAgeUnverified = it },
                         )
+                        EstateSwitchRow(
+                            label = stringResource(R.string.settings_estate_admin_estate_allow_access_override),
+                            checked = allowAccessOverride,
+                            enabled = canEdit,
+                            testTag = "estate_setting_allow_access_override",
+                            onCheckedChange = { allowAccessOverride = it },
+                        )
+                        EstateSwitchRow(
+                            label = stringResource(R.string.settings_estate_admin_estate_limit_scripted_agents),
+                            checked = denyBots,
+                            enabled = canEdit,
+                            testTag = "estate_setting_deny_bots",
+                            onCheckedChange = { denyBots = it },
+                        )
                         Spacer(Modifier.height(4.dp))
                         ThemedButton(
                             onClick = {
@@ -692,6 +710,8 @@ fun EstateAdminTabs(
                                     allowVoiceChat = allowVoiceChat,
                                     denyAnonymous = denyAnonymous,
                                     denyAgeUnverified = denyAgeUnverified,
+                                    allowAccessOverride = allowAccessOverride,
+                                    denyBots = denyBots,
                                 )
                                 val name = estateSettings.estateName.ifBlank { region?.name.orEmpty() }
                                 scope.launch {
@@ -711,9 +731,34 @@ fun EstateAdminTabs(
                         ) {
                             Text(stringResource(R.string.settings_estate_admin_estate_apply))
                         }
+                        ThemedButton(
+                            onClick = { showEstateMessageDialog = true },
+                            enabled = canEdit,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("estate_setting_message_estate_btn"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Comms.GroupNotice,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_estate_admin_estate_message_btn))
+                        }
                     }
                 }
             }
+
+            EstateAdminTab.COVENANT -> EstateCovenantTabContent(
+                host = host,
+                isConnected = isConnected,
+                canEdit = canEdit,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
 
             EstateAdminTab.EXPERIENCES -> EstateExperiencesTabContent(host, isConnected, canManageEstate)
         }
@@ -873,6 +918,16 @@ fun EstateAdminTabs(
                     onStatus(context.getString(statusRes, request.label))
                 }
             },
+        )
+    }
+
+    if (showEstateMessageDialog) {
+        EstateMessageDialog(
+            host = host,
+            canEdit = canEdit,
+            disconnectedMsg = disconnectedMsg,
+            onDismiss = { showEstateMessageDialog = false },
+            onStatus = onStatus,
         )
     }
 }
@@ -1247,7 +1302,7 @@ private fun parseUuidOrNull(raw: String): UUID? = try {
     null
 }
 
-private fun buildEstateFlags(
+internal fun buildEstateFlags(
     baseFlags: Long,
     publicAccess: Boolean,
     allowDirectTp: Boolean,
@@ -1255,6 +1310,8 @@ private fun buildEstateFlags(
     allowVoiceChat: Boolean,
     denyAnonymous: Boolean,
     denyAgeUnverified: Boolean,
+    allowAccessOverride: Boolean = (baseFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L,
+    denyBots: Boolean = (baseFlags and RegionFlags.DENY_BOTS) != 0L,
 ): Long {
     var flags = baseFlags
     fun setBit(bit: Long, on: Boolean) {
@@ -1266,6 +1323,8 @@ private fun buildEstateFlags(
     setBit(RegionFlags.ALLOW_VOICE, allowVoiceChat)
     setBit(RegionFlags.DENY_ANONYMOUS, denyAnonymous)
     setBit(RegionFlags.DENY_AGEUNVERIFIED, denyAgeUnverified)
+    setBit(RegionFlags.ALLOW_ACCESS_OVERRIDE, allowAccessOverride)
+    setBit(RegionFlags.DENY_BOTS, denyBots)
     return flags
 }
 

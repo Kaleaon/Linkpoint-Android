@@ -142,7 +142,10 @@ class BuildStudioMediaComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioMediaSection(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         liveObject = obj,
                         faceIdx = 0,
                         faceCount = 6,
@@ -150,7 +153,6 @@ class BuildStudioMediaComposeRobolectricTest {
                         capabilities = emptyMap(),
                         isConnected = true,
                         canModifyObject = true,
-                        disconnectedMsg = "Disconnected",
                         readOnlyMsg = "Read-only",
                         onTextureEntryUpdated = { _, _ -> },
                         onStatus = { _, _ -> },
@@ -183,7 +185,10 @@ class BuildStudioMediaComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioMediaSection(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         liveObject = obj,
                         faceIdx = 0,
                         faceCount = 6,
@@ -191,7 +196,6 @@ class BuildStudioMediaComposeRobolectricTest {
                         capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
                         isConnected = true,
                         canModifyObject = true,
-                        disconnectedMsg = "Disconnected",
                         readOnlyMsg = "Read-only",
                         onTextureEntryUpdated = { _, _ -> },
                         onStatus = { _, _ -> },
@@ -286,7 +290,10 @@ class BuildStudioMediaComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioMediaSection(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         liveObject = obj,
                         faceIdx = 0,
                         faceCount = 6,
@@ -294,7 +301,6 @@ class BuildStudioMediaComposeRobolectricTest {
                         capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
                         isConnected = true,
                         canModifyObject = true,
-                        disconnectedMsg = "Disconnected",
                         readOnlyMsg = "Read-only",
                         onTextureEntryUpdated = { _, _ -> },
                         onStatus = { _, _ -> },
@@ -382,7 +388,10 @@ class BuildStudioMediaComposeRobolectricTest {
                         ) {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 BuildStudioMediaSection(
-                                    host = app.host,
+                                    backend = LiveSessionBuildBackend(
+                                        session = app.host.session,
+                                        disconnectedMessage = "Disconnected",
+                                    ),
                                     liveObject = obj,
                                     faceIdx = 0,
                                     faceCount = 6,
@@ -390,7 +399,6 @@ class BuildStudioMediaComposeRobolectricTest {
                                     capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
                                     isConnected = true,
                                     canModifyObject = true,
-                                    disconnectedMsg = "Disconnected",
                                     readOnlyMsg = "Read-only",
                                     onTextureEntryUpdated = { _, _ -> },
                                     onStatus = { _, _ -> },
@@ -483,7 +491,10 @@ class BuildStudioMediaComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     BuildStudioMediaSection(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         liveObject = obj,
                         faceIdx = 0,
                         faceCount = 6,
@@ -491,7 +502,6 @@ class BuildStudioMediaComposeRobolectricTest {
                         capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
                         isConnected = true,
                         canModifyObject = true,
-                        disconnectedMsg = "Disconnected",
                         readOnlyMsg = "Read-only",
                         onTextureEntryUpdated = { _, _ -> },
                         onStatus = { _, _ -> },
@@ -633,7 +643,10 @@ class BuildStudioMediaComposeRobolectricTest {
                     Box(modifier = Modifier.width(320.dp)) {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             BuildStudioMediaSection(
-                                host = app.host,
+                                backend = LiveSessionBuildBackend(
+                                    session = app.host.session,
+                                    disconnectedMessage = "Disconnected",
+                                ),
                                 liveObject = obj,
                                 faceIdx = 0,
                                 faceCount = 6,
@@ -641,7 +654,6 @@ class BuildStudioMediaComposeRobolectricTest {
                                 capabilities = mapOf("ObjectMedia" to "https://sim.example.org/cap/ObjectMedia"),
                                 isConnected = true,
                                 canModifyObject = true,
-                                disconnectedMsg = "Disconnected",
                                 readOnlyMsg = "Read-only",
                                 onTextureEntryUpdated = { _, _ -> },
                                 onStatus = { _, _ -> },
