@@ -133,7 +133,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Box(Modifier.size(width = 840.dp, height = 800.dp)) {
@@ -342,7 +342,7 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     fun compactCyberpunkBar_rendersCleanlyWithoutRailTelemetry() {
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.byKey("neon_cyber"),
+                palette = Palettes.requireByKey("cyber_ice"),
                 layout = LayoutPacks.CYBERPUNK,
             ) {
                 Box(Modifier.size(width = 360.dp, height = 800.dp)) {

@@ -1384,4 +1384,97 @@ class OfflineBuildStudioRendererTest {
         val nearestRemaining = uploadedIds.drop(4)
         assertEquals((1L..346L).toList(), nearestRemaining)
     }
+
+    @Test
+    fun textureLoadQueueDrainsOverlappingBatchesWithoutStrandingEarlierUuids() {
+        val queue = BuildStudioTextureLoadQueue()
+        val texA = UUID.randomUUID()
+        val texB = UUID.randomUUID()
+        val texC = UUID.randomUUID()
+
+        // First edit schedules [texA, texB] and starts batch 1.
+        assertTrue(queue.enqueue(listOf(texA, texB)))
+        assertEquals(setOf(texA, texB), queue.pendingTextureIds)
+        val batch1 = queue.startNextBatch()
+        assertNotNull(batch1)
+        assertEquals(listOf(texA, texB), batch1!!.ids)
+        assertTrue(queue.isBatchRunning)
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertEquals(setOf(texA, texB), queue.inFlightTextureIds)
+        assertTrue(queue.attemptedTextureIds.isEmpty())
+
+        // Overlapping edit schedules [texA, texB, texC] while batch 1 is still decoding:
+        // in-flight UUIDs are neither duplicated nor cancelled, and texC queues in pending.
+        assertTrue(queue.enqueue(listOf(texA, texB, texC)))
+        assertEquals(setOf(texC), queue.pendingTextureIds)
+        assertEquals(setOf(texA, texB), queue.inFlightTextureIds)
+        assertNull("Must not start a second batch while batch 1 is in flight", queue.startNextBatch())
+
+        // Batch 1 completes: texA and texB move to attempted, then pending texC drains as batch 2.
+        assertTrue(queue.completeBatch(batch1, completedIds = listOf(texA, texB)))
+        assertFalse(queue.isBatchRunning)
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertEquals(setOf(texA, texB), queue.attemptedTextureIds)
+        assertTrue(queue.hasPending)
+
+        val batch2 = queue.startNextBatch()
+        assertNotNull(batch2)
+        assertEquals(listOf(texC), batch2!!.ids)
+        assertEquals(setOf(texC), queue.inFlightTextureIds)
+        assertTrue(queue.pendingTextureIds.isEmpty())
+
+        assertTrue(queue.completeBatch(batch2, completedIds = listOf(texC)))
+        assertFalse(queue.isBatchRunning)
+        assertFalse(queue.hasPending)
+        assertEquals(setOf(texA, texB, texC), queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun textureLoadQueueReleasesCancelledAndBudgetSkippedUuidsWhileSkippingCacheMisses() {
+        val queue = BuildStudioTextureLoadQueue()
+        val texA = UUID.randomUUID()
+        val texMiss = UUID.randomUUID()
+        val texBudgetSkipped = UUID.randomUUID()
+
+        // Cancelled batch releases unfinished UUIDs from inFlight without marking them attempted.
+        assertTrue(queue.enqueue(listOf(texA, texMiss)))
+        val cancelledBatch = queue.startNextBatch()!!
+        assertEquals(setOf(texA, texMiss), queue.inFlightTextureIds)
+        queue.releaseBatch(cancelledBatch)
+        assertFalse(queue.isBatchRunning)
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertTrue(queue.attemptedTextureIds.isEmpty())
+
+        // Cancelled UUIDs remain retryable on the next schedule call.
+        assertTrue(queue.enqueue(listOf(texA, texMiss, texBudgetSkipped)))
+        val retryBatch = queue.startNextBatch()!!
+        assertEquals(listOf(texA, texMiss, texBudgetSkipped), retryBatch.ids)
+
+        // Stale release from the earlier cancelled batch must not affect the newer active batch.
+        queue.releaseBatch(cancelledBatch)
+        assertTrue(queue.isActiveBatch(retryBatch))
+        assertEquals(setOf(texA, texMiss, texBudgetSkipped), queue.inFlightTextureIds)
+
+        // texA uploaded and texMiss was a cache miss (both completed); texBudgetSkipped was skipped due to budget.
+        assertTrue(queue.completeBatch(retryBatch, completedIds = listOf(texA, texMiss)))
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertEquals(setOf(texA, texMiss), queue.attemptedTextureIds)
+
+        // Cache miss (and uploaded texA) must not be retried, while budget-skipped UUID remains eligible.
+        assertFalse(queue.enqueue(listOf(texA, texMiss)))
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertTrue(queue.enqueue(listOf(texMiss, texBudgetSkipped)))
+        assertEquals(setOf(texBudgetSkipped), queue.pendingTextureIds)
+
+        // Teardown clear resets pending, in-flight, and attempted sets.
+        val finalBatch = queue.startNextBatch()!!
+        assertEquals(setOf(texBudgetSkipped), queue.inFlightTextureIds)
+        queue.clear()
+        assertFalse(queue.isBatchRunning)
+        assertFalse(queue.hasPending)
+        assertFalse(queue.isActiveBatch(finalBatch))
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertTrue(queue.attemptedTextureIds.isEmpty())
+    }
 }
