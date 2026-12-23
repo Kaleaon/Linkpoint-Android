@@ -1529,28 +1529,14 @@ class LocalGridServer(
 
         synchronized(peer) {
             if (!turning && (!peer.hasPacketYaw || abs(Messages.wrapAngle(packetYaw - peer.lastPacketYaw)) > 1e-4f)) {
-                val seatedId = peer.physics.seatedOnLocalId
-                if (seatedId != 0L) {
-                    val prim = sceneColliders.firstOrNull { it.localId == seatedId }
-                    if (prim != null) {
-                        if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
-                            peer.yawDirty = true
-                        }
-                        peer.physics = peer.physics.copy(
-                            yaw = packetYaw,
-                            sitLocalRotation = LocalSimPhysics.sitLocalRotationFor(prim.rotation, packetYaw),
-                        )
-                        peer.lastPacketYaw = packetYaw
-                        peer.hasPacketYaw = true
-                    }
-                } else {
+                if (!peer.physics.isSeated) {
                     if (abs(Messages.wrapAngle(packetYaw - peer.physics.yaw)) > 1e-4f) {
                         peer.yawDirty = true
                     }
                     peer.physics = peer.physics.copy(yaw = packetYaw)
-                    peer.lastPacketYaw = packetYaw
-                    peer.hasPacketYaw = true
                 }
+                peer.lastPacketYaw = packetYaw
+                peer.hasPacketYaw = true
             }
             // Preserve one-shot SIT_ON_GROUND / STAND_UP bits until the next physics tick consumes them.
             val pendingOneShots = peer.input.controlFlags and (AgentControl.STAND_UP or AgentControl.SIT_ON_GROUND)

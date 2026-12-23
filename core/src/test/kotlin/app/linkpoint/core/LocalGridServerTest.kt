@@ -4680,7 +4680,7 @@ class LocalGridServerTest {
                 assertEquals(LocalGridServer.REGION_X.toLong() * 256L + expectedWorldPos.x.toLong(), reportedMap.globalX)
                 assertEquals(LocalGridServer.REGION_Y.toLong() * 256L + expectedWorldPos.y.toLong(), reportedMap.globalY)
 
-                // 3. Yaw update while seated keeps parent-local rotation synchronized so world facing matches new yaw.
+                // 3. Passive yaw update while seated must not spin the seated avatar on a prim.
                 val turnedYaw = -1.1f
                 sendMsg(
                     Messages.agentUpdate(
@@ -4693,9 +4693,9 @@ class LocalGridServerTest {
                         bodyYaw = turnedYaw,
                     ),
                 )
-                val turnDeadline = System.currentTimeMillis() + 2_000
-                var syncedAfterTurn = false
-                while (System.currentTimeMillis() < turnDeadline && !syncedAfterTurn) {
+                val turnDeadline = System.currentTimeMillis() + 300
+                var spunWhileSeated = false
+                while (System.currentTimeMillis() < turnDeadline) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(dp)
@@ -4704,13 +4704,18 @@ class LocalGridServerTest {
                             val _ = scene.process(Received(p.messageId, p.body))
                             val cur = scene.findByFullId(aid)
                             val wt = cur?.let { scene.worldTransform(it) }
-                            if (cur?.parentId == 10L && wt != null && abs(wt.second.dot(Quat.aroundZ(turnedYaw))) > 0.998f) {
-                                syncedAfterTurn = true
+                            if (cur?.parentId == 10L && wt != null && abs(wt.second.dot(Quat.aroundZ(initialYaw))) < 0.998f) {
+                                spunWhileSeated = true
                             }
                         }
                     } catch (_: java.net.SocketTimeoutException) { }
                 }
-                assertTrue("Expected seated world facing to stay synchronized with updated yaw", syncedAfterTurn)
+                assertFalse("Passive AgentUpdate body rotation must not spin a seated avatar", spunWhileSeated)
+                val stillSeated = requireNotNull(scene.findByFullId(aid))
+                assertEquals(10L, stillSeated.parentId)
+                assertQuatRotationEquals(expectedLocalRot, stillSeated.rotation)
+                val (_, stillWorldRot) = requireNotNull(scene.worldTransform(stillSeated))
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), stillWorldRot)
 
                 // 4. Sit on the pitched+rolled prim and verify all 3 quaternion components round-trip through ObjectUpdate.
                 sendMsg(Messages.agentRequestSit(aid, sid, pitchedPrimId, 0.5f, 0.25f, 1.0f))
@@ -4734,9 +4739,9 @@ class LocalGridServerTest {
                 assertEquals(expectedPitchedPos.x, pitchedWorldPos.x, 0.01f)
                 assertEquals(expectedPitchedPos.y, pitchedWorldPos.y, 0.01f)
                 assertEquals(expectedPitchedPos.z, pitchedWorldPos.z, 0.01f)
-                assertQuatRotationEquals(Quat.aroundZ(turnedYaw), pitchedWorldRot)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), pitchedWorldRot)
 
-                // 5. Stand up resets parentId to 0 and resumes normal world yaw encoding.
+                // 5. Stand up resets parentId to 0 and preserves initialYaw without a stale yaw jump from passive seated packets.
                 sendMsg(
                     Messages.agentUpdate(
                         agentId = aid,
@@ -4763,7 +4768,7 @@ class LocalGridServerTest {
                 assertEquals(0L, stoodAvatar.parentId)
                 assertEquals(0f, stoodAvatar.rotation.x, 1e-4f)
                 assertEquals(0f, stoodAvatar.rotation.y, 1e-4f)
-                assertQuatRotationEquals(Quat.aroundZ(turnedYaw), stoodAvatar.rotation)
+                assertQuatRotationEquals(Quat.aroundZ(initialYaw), stoodAvatar.rotation)
             }
         } finally {
             server.close()
