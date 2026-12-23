@@ -209,7 +209,8 @@ class RetainedGlesDrawCacheTieringBenchmarkTest {
                 suite = "RetainedGlesDrawCacheTieringBenchmarkTest",
                 metric = "transparent_resort_${objectCount}_objs",
                 samplesNanos = transparentStepNs,
-                unit = "ms",
+                unit = "us/pass",
+                scaleDivisor = 1_000.0,
             )
             BenchmarkReporter.recordNanos(
                 suite = "RetainedGlesDrawCacheTieringBenchmarkTest",

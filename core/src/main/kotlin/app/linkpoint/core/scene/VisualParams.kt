@@ -389,6 +389,11 @@ object VisualParams {
             nonShapeSlider(616, "Shoe Height", "Shoes Fit", 0.10f, WearableType.SHOES),
             nonShapeSlider(198, "Heel Height", "Shoes Fit", 0.00f, WearableType.SHOES),
             nonShapeSlider(503, "Platform Height", "Shoes Fit", 0.00f, WearableType.SHOES),
+            // Socks
+            nonShapeSlider(617, "Socks Length", "Socks Fit", 0.35f, WearableType.SOCKS),
+            nonShapeSlider(818, "Tint Red", "Color Tint", 1.00f, WearableType.SOCKS),
+            nonShapeSlider(819, "Tint Green", "Color Tint", 1.00f, WearableType.SOCKS),
+            nonShapeSlider(820, "Tint Blue", "Color Tint", 1.00f, WearableType.SOCKS),
             // Jacket
             nonShapeSlider(606, "Sleeve Length", "Jacket Fit", 0.80f, WearableType.JACKET),
             nonShapeSlider(607, "Collar Front", "Jacket Fit", 0.80f, WearableType.JACKET),
