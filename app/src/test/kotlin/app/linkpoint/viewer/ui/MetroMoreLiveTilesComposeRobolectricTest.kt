@@ -449,10 +449,12 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 MuteEntry(type = MuteType.OBJECT, id = UUID.randomUUID(), name = "Noisy Greeter"),
             )
             val cacheBytes = 12L * 1024L * 1024L
+            val sharedBytes = 8L * 1024L * 1024L
             val populatedCache = previousCacheOverview.copy(
                 totalBytesUsed = cacheBytes,
                 activeGridBytesUsed = cacheBytes,
                 allGridsBytesUsed = cacheBytes,
+                sharedExternalBytesUsed = sharedBytes,
             )
 
             setSessionFlow(host.session, "_inventory", populatedInventory)
@@ -508,11 +510,11 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 .onChild()
                 .assertTextEquals("2")
 
-            // Live CACHE telemetry: formatted byte usage (SYSTEM_AND_ACCOUNT starts expanded).
+            // Live CACHE telemetry: formatted enforced global byte usage (grids + shared external storage).
             val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_cache"))
             val _ = composeRule.onNodeWithTag("more_item_cache")
                 .assertIsDisplayed()
-                .assertTextContains(AssetCacheManager.formatBytes(cacheBytes), substring = true)
+                .assertTextContains(AssetCacheManager.formatBytes(cacheBytes + sharedBytes), substring = true)
 
             // Live INVENTORY tile model & empty fallback.
             assertEquals(4, populatedInventoryModel.badgeCount)
@@ -529,6 +531,7 @@ class MetroMoreLiveTilesComposeRobolectricTest {
                 totalBytesUsed = 0L,
                 activeGridBytesUsed = 0L,
                 allGridsBytesUsed = 0L,
+                sharedExternalBytesUsed = 0L,
             )
             composeRule.waitForIdle()
 

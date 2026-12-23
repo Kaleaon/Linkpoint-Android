@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -417,7 +416,7 @@ internal fun DesktopFloaterFrame(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DragHandle,
+                    imageVector = LinkpointIcons.Layout.DragHandle,
                     contentDescription = null,
                     tint = if (isFocused && controller.focusTarget == FloaterKeyboardFocusTarget.RESIZE_HANDLE) {
                         cs.primary

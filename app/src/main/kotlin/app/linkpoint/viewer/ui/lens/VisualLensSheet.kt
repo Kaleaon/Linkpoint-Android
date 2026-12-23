@@ -536,6 +536,9 @@ private fun VisualLensActionChip(
                 is PairingPayload.McpClient -> payload.endpointUrl
                 is PairingPayload.RoutineTrigger -> payload.routineId
                 is PairingPayload.HopTour -> payload.tour.name
+                is PairingPayload.ResidentPass -> payload.displayName ?: payload.agentId.toString()
+                is PairingPayload.GroupInvite -> payload.groupName ?: payload.groupId.toString()
+                is PairingPayload.PaymentRequest -> payload.recipientName ?: "L$ ${payload.amountLinden}"
             }
             Triple(
                 stringResource(R.string.visual_lens_action_open_pairing, detail.take(32)),
