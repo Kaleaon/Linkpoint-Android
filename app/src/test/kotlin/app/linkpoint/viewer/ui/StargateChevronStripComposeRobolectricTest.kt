@@ -413,16 +413,26 @@ class StargateChevronStripComposeRobolectricTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
             val activeSurface = cs.opaqueContainerColors(ContainerTone.PRIMARY).container
+            val outerSurface = cs.surfaceContainerLow.copy(alpha = 1f)
 
             val railInactiveSurface = cs.surfaceContainer.copy(alpha = 1f)
             val railColors = resolveStargateTabChromeColors(
                 colorScheme = cs,
                 activeSurface = activeSurface,
                 inactiveSurface = railInactiveSurface,
+                outerSurface = outerSurface,
             )
             assertTrue(
-                "Stargate rail active border contrast < 3.0 for ${palette.key}",
-                ColorContrast.contrastRatio(railColors.activeBorder, activeSurface) >= ColorContrast.WCAG_AA_CHROME,
+                "Stargate rail active border inner contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.activeBorder, railColors.activeContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate rail active border outer contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.activeBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate rail active content contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(railColors.activeContent, railColors.activeContainer) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertTrue(
                 "Stargate rail inactive border contrast < 3.0 for ${palette.key}",
@@ -433,15 +443,24 @@ class StargateChevronStripComposeRobolectricTest {
                 ColorContrast.contrastRatio(railColors.inactiveLockBar, railInactiveSurface) >= ColorContrast.WCAG_AA_CHROME,
             )
 
-            val dockInactiveSurface = cs.surfaceContainerLow.copy(alpha = 1f)
+            val dockInactiveSurface = outerSurface
             val dockColors = resolveStargateTabChromeColors(
                 colorScheme = cs,
                 activeSurface = activeSurface,
                 inactiveSurface = dockInactiveSurface,
+                outerSurface = outerSurface,
             )
             assertTrue(
-                "Stargate dock active border contrast < 3.0 for ${palette.key}",
-                ColorContrast.contrastRatio(dockColors.activeBorder, activeSurface) >= ColorContrast.WCAG_AA_CHROME,
+                "Stargate dock active border inner contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.activeBorder, dockColors.activeContainer) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate dock active border outer contrast < 3.0 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.activeBorder, outerSurface) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Stargate dock active content contrast < 4.5 for ${palette.key}",
+                ColorContrast.contrastRatio(dockColors.activeContent, dockColors.activeContainer) >= ColorContrast.WCAG_AA_TEXT,
             )
             assertTrue(
                 "Stargate dock inactive border contrast < 3.0 for ${palette.key}",

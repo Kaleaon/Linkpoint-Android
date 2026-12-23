@@ -36,32 +36,64 @@ internal class LslMacroPreprocessor(
         val file: String,
     )
 
+    private class ExpansionLimitExceededException(
+        val diagnosticMessage: String,
+        val lineNumber: Int,
+        val fileName: String,
+    ) : RuntimeException(diagnosticMessage)
+
     internal data class ExpansionOutput(
         val text: String,
         val diagnostics: List<LslPreprocessorDiagnostic>,
         val resolvedIncludes: List<String>,
+        val aborted: Boolean = false,
     )
 
     private val macros = LinkedHashMap<String, MacroDef>()
     private val diagnostics = ArrayList<LslPreprocessorDiagnostic>()
     private val resolvedIncludes = LinkedHashSet<String>()
     private val includeCache = HashMap<String, LslIncludeResult>()
+    private val maxExpandedChars: Long = if (config.optimizerEnabled) {
+        maxOf(config.maxOutputBytes.toLong() * 4L, MIN_OPTIMIZER_EXPANDED_CHARS)
+    } else {
+        maxOf(config.maxOutputBytes.toLong() * 2L, MIN_EXPANDED_CHARS)
+    }
+    private val maxMacroExpansions: Int = MAX_MACRO_EXPANSIONS
+    private val maxIncludeExpansions: Int = MAX_INCLUDE_EXPANSIONS
+    private var cumulativeExpandedChars: Long = 0L
+    private var macroExpansionCount: Int = 0
+    private var includeExpansionCount: Int = 0
 
     suspend fun expand(source: String): ExpansionOutput {
         seedPredefinedMacros()
-        val output = StringBuilder(source.length)
+        val initialCapacity = minOf(
+            source.length.toLong(),
+            maxExpandedChars,
+        ).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val output = StringBuilder(initialCapacity)
         val normalized = source.replace("\r\n", "\n").replace("\r", "\n")
-        processFile(
-            source = normalized,
-            fileName = context.scriptName,
-            includeStack = ArrayList<String>().apply { add(context.scriptName) },
-            depth = 0,
-            output = output,
-        )
+        var aborted = false
+        try {
+            processFile(
+                source = normalized,
+                fileName = context.scriptName,
+                includeStack = ArrayList<String>().apply { add(context.scriptName) },
+                depth = 0,
+                output = output,
+            )
+        } catch (limitExceeded: ExpansionLimitExceededException) {
+            aborted = true
+            addError(
+                message = limitExceeded.diagnosticMessage,
+                lineNumber = limitExceeded.lineNumber,
+                fileName = limitExceeded.fileName,
+            )
+        }
         return ExpansionOutput(
-            text = output.toString(),
+            text = if (aborted) "" else output.toString(),
             diagnostics = diagnostics.toList(),
             resolvedIncludes = resolvedIncludes.toList(),
+            aborted = aborted,
         )
     }
 
@@ -133,6 +165,8 @@ internal class LslMacroPreprocessor(
                     startInBlockComment = inBlockComment,
                 )
                 inBlockComment = nextInBlockComment
+                val addedChars = expandedLine.length + if (output.isNotEmpty()) 1 else 0
+                recordExpandedChars(addedChars, startLineNumber, fileName)
                 if (output.isNotEmpty()) {
                     output.append('\n')
                 }
@@ -384,6 +418,7 @@ internal class LslMacroPreprocessor(
             )
             return
         }
+        recordIncludeExpansion(normalizedKey, lineNumber, fileName)
 
         val resolved = includeCache[normalizedKey] ?: includeResolver.resolveInclude(normalizedKey).also {
             includeCache[normalizedKey] = it
@@ -391,10 +426,13 @@ internal class LslMacroPreprocessor(
         when (resolved) {
             is LslIncludeResult.Found -> {
                 val _ = resolvedIncludes.add(resolved.resolvedLabel)
+                val includeHeader = "// Included from ${resolved.resolvedLabel}"
+                val addedChars = includeHeader.length + if (output.isNotEmpty()) 1 else 0
+                recordExpandedChars(addedChars, lineNumber, fileName)
                 if (output.isNotEmpty()) {
                     output.append('\n')
                 }
-                output.append("// Included from ").append(resolved.resolvedLabel)
+                output.append(includeHeader)
                 includeStack.add(normalizedKey)
                 try {
                     processFile(
@@ -445,16 +483,18 @@ internal class LslMacroPreprocessor(
         fileName: String,
         startInBlockComment: Boolean,
     ): Pair<String, Boolean> {
-        val out = StringBuilder(line.length)
+        val out = StringBuilder(minOf(line.length.toLong(), maxExpandedChars).toInt())
         var inBlockComment = startInBlockComment
         var i = 0
         while (i < line.length) {
             if (inBlockComment) {
                 val endIdx = line.indexOf("*/", i)
                 if (endIdx < 0) {
+                    checkPendingChars(out.length + (line.length - i), lineNumber, fileName)
                     out.append(line, i, line.length)
                     return out.toString() to true
                 }
+                checkPendingChars(out.length + (endIdx + 2 - i), lineNumber, fileName)
                 out.append(line, i, endIdx + 2)
                 i = endIdx + 2
                 inBlockComment = false
@@ -463,10 +503,12 @@ internal class LslMacroPreprocessor(
 
             val ch = line[i]
             if (ch == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                checkPendingChars(out.length + (line.length - i), lineNumber, fileName)
                 out.append(line, i, line.length)
                 return out.toString() to false
             }
             if (ch == '/' && i + 1 < line.length && line[i + 1] == '*') {
+                checkPendingChars(out.length + 2, lineNumber, fileName)
                 out.append("/*")
                 i += 2
                 inBlockComment = true
@@ -474,6 +516,7 @@ internal class LslMacroPreprocessor(
             }
             if (ch == '"') {
                 val endStr = findStringEnd(line, i)
+                checkPendingChars(out.length + (endStr - i), lineNumber, fileName)
                 out.append(line, i, endStr)
                 i = endStr
                 continue
@@ -488,7 +531,9 @@ internal class LslMacroPreprocessor(
                 i++
             }
             val segment = line.substring(segStart, i)
-            out.append(expandMacrosInText(segment, lineNumber, fileName, emptySet()))
+            val expandedSegment = expandMacrosInText(segment, lineNumber, fileName, emptySet(), chargeChars = false)
+            checkPendingChars(out.length + expandedSegment.length, lineNumber, fileName)
+            out.append(expandedSegment)
         }
         return out.toString() to inBlockComment
     }
@@ -498,13 +543,16 @@ internal class LslMacroPreprocessor(
         lineNumber: Int,
         fileName: String,
         expanding: Set<String>,
+        chargeChars: Boolean,
     ): String {
-        val out = StringBuilder(text.length)
+        val out = StringBuilder(minOf(text.length.toLong(), maxExpandedChars).toInt())
         var i = 0
         while (i < text.length) {
             val ch = text[i]
             if (ch == '"') {
                 val endStr = findStringEnd(text, i)
+                val len = endStr - i
+                accountChars(len, out.length, chargeChars, lineNumber, fileName)
                 out.append(text, i, endStr)
                 i = endStr
                 continue
@@ -516,24 +564,33 @@ internal class LslMacroPreprocessor(
                 }
                 val ident = text.substring(i, j)
                 if (ident == "__LINE__") {
-                    out.append(lineNumber)
+                    val lineText = lineNumber.toString()
+                    accountChars(lineText.length, out.length, chargeChars, lineNumber, fileName)
+                    out.append(lineText)
                     i = j
                     continue
                 }
                 if (ident == "__FILE__") {
-                    out.append('"').append(escapeLslString(fileName)).append('"')
+                    val escapedFile = escapeLslString(fileName)
+                    accountChars(escapedFile.length + 2, out.length, chargeChars, lineNumber, fileName)
+                    out.append('"').append(escapedFile).append('"')
                     i = j
                     continue
                 }
                 val macro = macros[ident]
                 if (macro != null && ident !in expanding) {
                     if (macro.params == null) {
+                        recordMacroExpansion(ident, lineNumber, fileName)
                         val expanded = expandMacrosInText(
                             text = macro.body,
                             lineNumber = lineNumber,
                             fileName = fileName,
                             expanding = expanding + ident,
+                            chargeChars = true,
                         )
+                        if (!chargeChars) {
+                            checkPendingChars(out.length + expanded.length, lineNumber, fileName)
+                        }
                         out.append(expanded)
                         i = j
                         continue
@@ -551,8 +608,11 @@ internal class LslMacroPreprocessor(
                                         lineNumber,
                                         fileName,
                                     )
+                                    val len = afterParen - i
+                                    accountChars(len, out.length, chargeChars, lineNumber, fileName)
                                     out.append(text, i, afterParen)
                                 } else {
+                                    recordMacroExpansion(ident, lineNumber, fileName)
                                     val substituted = substituteFunctionMacro(
                                         macro = macro,
                                         rawArgs = args,
@@ -565,7 +625,11 @@ internal class LslMacroPreprocessor(
                                         lineNumber = lineNumber,
                                         fileName = fileName,
                                         expanding = expanding + ident,
+                                        chargeChars = true,
                                     )
+                                    if (!chargeChars) {
+                                        checkPendingChars(out.length + expanded.length, lineNumber, fileName)
+                                    }
                                     out.append(expanded)
                                 }
                                 i = afterParen
@@ -574,10 +638,12 @@ internal class LslMacroPreprocessor(
                         }
                     }
                 }
+                accountChars(ident.length, out.length, chargeChars, lineNumber, fileName)
                 out.append(ident)
                 i = j
                 continue
             }
+            accountChars(1, out.length, chargeChars, lineNumber, fileName)
             out.append(ch)
             i++
         }
@@ -598,16 +664,17 @@ internal class LslMacroPreprocessor(
             val param = params[idx]
             val rawArg = rawArgs[idx]
             rawByParam[param] = rawArg
-            expandedByParam[param] = expandMacrosInText(rawArg, lineNumber, fileName, expanding)
+            expandedByParam[param] = expandMacrosInText(rawArg, lineNumber, fileName, expanding, chargeChars = true)
         }
 
         val body = macro.body
-        val out = StringBuilder(body.length)
+        val out = StringBuilder(minOf(body.length.toLong(), maxExpandedChars).toInt())
         var i = 0
         while (i < body.length) {
             val ch = body[i]
             if (ch == '"') {
                 val endStr = findStringEnd(body, i)
+                recordExpandedChars(endStr - i, lineNumber, fileName)
                 out.append(body, i, endStr)
                 i = endStr
                 continue
@@ -624,7 +691,9 @@ internal class LslMacroPreprocessor(
                     var j = i + 1
                     while (j < body.length && isIdentPart(body[j])) j++
                     val rhs = body.substring(i, j)
-                    out.append(rawByParam[rhs] ?: rhs)
+                    val pasted = rawByParam[rhs] ?: rhs
+                    recordExpandedChars(pasted.length, lineNumber, fileName)
+                    out.append(pasted)
                     i = j
                 }
                 continue
@@ -639,7 +708,9 @@ internal class LslMacroPreprocessor(
                     val paramName = body.substring(j, k)
                     val rawVal = rawByParam[paramName]
                     if (rawVal != null) {
-                        out.append('"').append(escapeLslString(rawVal.trim())).append('"')
+                        val escaped = escapeLslString(rawVal.trim())
+                        recordExpandedChars(escaped.length + 2, lineNumber, fileName)
+                        out.append('"').append(escaped).append('"')
                         i = k
                         continue
                     }
@@ -654,10 +725,13 @@ internal class LslMacroPreprocessor(
                 while (look < body.length && (body[look] == ' ' || body[look] == '\t')) look++
                 val followedByPaste = look + 1 < body.length && body[look] == '#' && body[look + 1] == '#'
                 val replacement = if (followedByPaste) rawByParam[ident] else expandedByParam[ident]
-                out.append(replacement ?: ident)
+                val resolvedToken = replacement ?: ident
+                recordExpandedChars(resolvedToken.length, lineNumber, fileName)
+                out.append(resolvedToken)
                 i = j
                 continue
             }
+            recordExpandedChars(1, lineNumber, fileName)
             out.append(ch)
             i++
         }
@@ -717,7 +791,7 @@ internal class LslMacroPreprocessor(
             return 0L
         }
         val withDefined = resolveDefinedOperators(expr)
-        val expanded = expandMacrosInText(withDefined, lineNumber, fileName, emptySet())
+        val expanded = expandMacrosInText(withDefined, lineNumber, fileName, emptySet(), chargeChars = true)
         val parser = IfExpressionParser(expanded)
         return try {
             parser.parseExpression()
@@ -762,6 +836,64 @@ internal class LslMacroPreprocessor(
             }
         }
         return out.toString()
+    }
+
+    private fun accountChars(
+        delta: Int,
+        pendingOutLength: Int,
+        chargeChars: Boolean,
+        lineNumber: Int,
+        fileName: String,
+    ) {
+        if (chargeChars) {
+            recordExpandedChars(delta, lineNumber, fileName)
+        } else {
+            checkPendingChars(pendingOutLength + delta, lineNumber, fileName)
+        }
+    }
+
+    private fun recordExpandedChars(chars: Int, lineNumber: Int, fileName: String) {
+        if (chars <= 0) return
+        cumulativeExpandedChars += chars.toLong()
+        if (cumulativeExpandedChars > maxExpandedChars) {
+            throw ExpansionLimitExceededException(
+                diagnosticMessage = "Macro expansion exceeded the $maxExpandedChars-character safety budget",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
+        }
+    }
+
+    private fun checkPendingChars(pendingChars: Int, lineNumber: Int, fileName: String) {
+        if (cumulativeExpandedChars + pendingChars.toLong() > maxExpandedChars) {
+            throw ExpansionLimitExceededException(
+                diagnosticMessage = "Macro expansion exceeded the $maxExpandedChars-character safety budget",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
+        }
+    }
+
+    private fun recordMacroExpansion(macroName: String, lineNumber: Int, fileName: String) {
+        macroExpansionCount++
+        if (macroExpansionCount > maxMacroExpansions) {
+            throw ExpansionLimitExceededException(
+                diagnosticMessage = "Maximum macro expansions ($maxMacroExpansions) exceeded while expanding $macroName",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
+        }
+    }
+
+    private fun recordIncludeExpansion(includeName: String, lineNumber: Int, fileName: String) {
+        includeExpansionCount++
+        if (includeExpansionCount > maxIncludeExpansions) {
+            throw ExpansionLimitExceededException(
+                diagnosticMessage = "Maximum total #include expansions ($maxIncludeExpansions) exceeded while including \"$includeName\"",
+                lineNumber = lineNumber,
+                fileName = fileName,
+            )
+        }
     }
 
     private fun addError(message: String, lineNumber: Int, fileName: String) {
@@ -1020,6 +1152,10 @@ internal class LslMacroPreprocessor(
 
     companion object {
         private val NIL_UUID: UUID = UUID(0L, 0L)
+        private const val MAX_MACRO_EXPANSIONS: Int = 4_096
+        private const val MAX_INCLUDE_EXPANSIONS: Int = 64
+        private const val MIN_EXPANDED_CHARS: Long = 131_072L
+        private const val MIN_OPTIMIZER_EXPANDED_CHARS: Long = 262_144L
 
         internal fun isIdentStart(c: Char): Boolean = c == '_' || c in 'a'..'z' || c in 'A'..'Z'
         internal fun isIdentPart(c: Char): Boolean = isIdentStart(c) || c in '0'..'9'
