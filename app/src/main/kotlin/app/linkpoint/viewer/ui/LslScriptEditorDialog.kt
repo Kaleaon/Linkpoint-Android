@@ -2864,10 +2864,13 @@ internal fun ScriptEditorToolbar(
                 .testTag("lsl_source_label"),
         )
         if (canShowEditorTools) {
-            FlowRow(
+            ThemedFlowActionRow(
                 modifier = Modifier.weight(1f),
+                fillMaxWidth = false,
+                horizontalSpacing = 2.dp,
+                verticalSpacing = 2.dp,
                 horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-                verticalArrangement = Arrangement.Center,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScriptLintStatusBadge(
                     issueCount = lintIssueCount,
