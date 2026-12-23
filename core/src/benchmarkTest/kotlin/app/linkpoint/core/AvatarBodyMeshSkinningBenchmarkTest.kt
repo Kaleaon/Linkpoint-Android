@@ -5,6 +5,7 @@ import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.MeshSkinner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,18 +25,21 @@ class AvatarBodyMeshSkinningBenchmarkTest {
             AvatarRig.computePose(1.8f, idx * 0.3f, motion, phase)
         }
 
+        val scratch = MeshSkinner.CpuSkinScratch()
+
         // Verify bind faces and skinned output sanity before timing.
         val expectedFaceCount = AvatarBodyMesh.FACES.size
-        val sanityFaces = AvatarBodyMesh.skinFor(poses.first())
+        val sanityFaces = AvatarBodyMesh.skinFor(poses.first(), scratch)
         assertEquals(expectedFaceCount, sanityFaces.size)
         assertTrue(sanityFaces.all { it.vertexCount > 20 })
 
         val blackhole = BenchmarkBlackhole()
 
-        // Warmup JIT thoroughly so HotSpot C2 compilation finishes before timed measurement.
+        // Warmup JIT thoroughly on the exact timed skinFor(pose, scratch) path so HotSpot C2
+        // compilation finishes before timed measurement.
         repeat(300) {
             for (pose in poses) {
-                val skinned = AvatarBodyMesh.skinFor(pose)
+                val skinned = AvatarBodyMesh.skinFor(pose, scratch)
                 assertEquals(expectedFaceCount, skinned.size)
                 blackhole.consume(skinned[0].positions[0])
             }
@@ -49,7 +53,7 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
             for (pose in poses) {
-                val skinned = AvatarBodyMesh.skinFor(pose)
+                val skinned = AvatarBodyMesh.skinFor(pose, scratch)
                 val firstPos = skinned[0].positions[0]
                 checksum += firstPos
                 blackhole.consume(firstPos)

@@ -2,14 +2,17 @@ package app.linkpoint.viewer
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -22,6 +25,7 @@ import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
@@ -247,12 +251,14 @@ open class ViewerService : Service() {
     }
 
     private val localBinder = LocalBinder()
+    private var exactAlarmPermissionReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder = localBinder
 
     override fun onCreate() {
         super.onCreate()
         ensureWifiLockController().start()
+        registerExactAlarmPermissionReceiver()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -366,6 +372,7 @@ open class ViewerService : Service() {
 
     override fun onDestroy() {
         val keepHostSessionState = isHostSessionActiveOrReconnecting()
+        unregisterExactAlarmPermissionReceiver()
         cancelBackgroundKeepaliveAlarm()
         cancelDisconnectFallback()
         incomingCallRinging = false
@@ -403,6 +410,35 @@ open class ViewerService : Service() {
         } else {
             BackgroundKeepaliveScheduler.cancelPendingAlarm(this)
         }
+    }
+
+    private fun registerExactAlarmPermissionReceiver() {
+        if (exactAlarmPermissionReceiver != null) return
+        if (currentSdkInt() < Build.VERSION_CODES.S || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+                    resolveHost()?.syncBackgroundKeepalive()
+                }
+            }
+        }
+        val registered = runCatching {
+            val _ = ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.isSuccess
+        if (registered) {
+            exactAlarmPermissionReceiver = receiver
+        }
+    }
+
+    private fun unregisterExactAlarmPermissionReceiver() {
+        val receiver = exactAlarmPermissionReceiver ?: return
+        exactAlarmPermissionReceiver = null
+        val _ = runCatching { unregisterReceiver(receiver) }
     }
 
     internal fun isSessionActive(): Boolean = lastConnectionState != ConnectionState.DISCONNECTED &&

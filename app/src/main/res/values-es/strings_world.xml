@@ -1369,6 +1369,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">Esta parcela no te permite crear objetos aquí.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creación de objetos está restringida actualmente por RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>
@@ -1385,18 +1386,22 @@
     <string name="world_build_rez_studio_plan_close_button">Cerrar</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim tiene un sistema de partículas que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim tiene animación de textura que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1418,6 +1423,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Omitir conflictos</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim se editó en el mundo desde la última sincronización. Elige cómo continuar.</item>
+        <item quantity="many">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
         <item quantity="other">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La estimación orientativa (~%1$d LI) supera la capacidad restante de la parcela (%2$d). Verifica GetObjectCost tras rezzear.</string>
@@ -1472,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versión de esquema .pfs no compatible %1$d (se esperaba %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d material PBR</item>
+        <item quantity="many">%1$d materiales PBR</item>
         <item quantity="other">%1$d materiales PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creación de objetos: Permitida</string>
@@ -1496,6 +1503,7 @@
     <string name="world_build_rez_studio_plan_quoting">Calculando tarifas de subida de texturas…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">%1$d prim sincronizado (%2$d actualizado, %3$d omitido).</item>
+        <item quantity="many">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
         <item quantity="other">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
@@ -2572,6 +2580,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · sombras</string>
     <string name="world_hud_status_drop_requested">Se solicitó soltar %1$s.</string>
+    <string name="world_hud_targets_chip">Objetivos</string>
+    <string name="world_hud_targets_chip_cd">Abrir selector de objetivos</string>
     <string name="world_hud_toggle_cd">Alternar visibilidad de %1$s</string>
     <string name="world_inline_cam_front">FRENTE</string>
     <string name="world_inline_cam_front_cd">Ajustar cámara a vista frontal</string>
@@ -2689,6 +2699,7 @@
     <string name="world_live_face_camera_denied">Se requiere permiso de cámara para la animación facial en vivo. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_camera_error">Cámara de rostro en vivo pausada por un error de cámara. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_paused_battery">Cámara de rostro en vivo pausada con el ahorro de batería activo. La sincronización labial por voz sigue activa.</string>
+    <string name="world_live_face_paused_low_memory">Cámara de rostro en vivo pausada por poca memoria del dispositivo. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_paused_privacy">Cámara de rostro en vivo pausada con el escudo de privacidad activo. La sincronización labial por voz sigue activa.</string>
     <string name="world_live_face_paused_thermal">Cámara de rostro en vivo pausada por temperatura del dispositivo. La sincronización labial por voz sigue activa.</string>
     <string name="world_lsl_preproc_button">Preprocesador</string>
@@ -2723,6 +2734,23 @@
     <string name="world_lsl_script_editor_discard_keep">Sigue editando</string>
     <string name="world_lsl_script_editor_discard_title">¿Discutir cambios sin salvar?</string>
     <string name="world_lsl_script_editor_download_failed">Descarga fallido: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Cargar desde archivo…</string>
+    <string name="world_lsl_script_editor_file_load_binary">El archivo parece contener datos binarios y no se puede cargar como script.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Error al cargar el archivo: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">El archivo no es texto UTF-8 válido y no se puede cargar como script.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">No se pudo abrir el archivo seleccionado.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">El archivo es demasiado grande para cargarlo (máximo %1$d KiB).</string>
+    <string name="world_lsl_script_editor_file_loaded">Cargado %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">Acciones de archivo</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Tus cambios en \"%1$s\" aún no se han guardado. Cargar un archivo reemplazará el contenido actual del editor (aún podrás deshacer).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Cancelar</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Reemplazar</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">¿Reemplazar el script sin guardar?</string>
+    <string name="world_lsl_script_editor_file_save">Guardar en archivo…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Error al guardar el archivo: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">No se pudo abrir el archivo de destino para escritura.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Guardar LSL preprocesado…</string>
+    <string name="world_lsl_script_editor_file_saved">Guardado %1$s</string>
     <string name="world_lsl_script_editor_find_next">Siguiente coincidencia</string>
     <string name="world_lsl_script_editor_find_placeholder">Buscar…</string>
     <string name="world_lsl_script_editor_find_prev">Coincidencia anterior</string>
@@ -3268,6 +3296,9 @@
         <item quantity="other">Error al importar tras %1$d prims: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Desconectado tras %1$d prims, %2$d cargas y %3$d elementos.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Se detectó un archivo heredado de Linkpoint: los prims hijos parecen usar coordenadas locales respecto al padre. Activa la recuperación para componer sus transformaciones con el prim raíz.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Compone las posiciones y rotaciones de los prims hijos en relación con el prim raíz antes de crear.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Recuperar coordenadas locales heredadas</string>
     <string name="world_oxp_import_load_error">No se pudo cargar el archivo .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcela: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creación de objetos: Permitida</string>
@@ -3573,6 +3604,7 @@
     <string name="world_poser_capture_mode_face">Rostro</string>
     <string name="world_poser_capture_no_face">No se detectó ninguna expresión facial. Prueba con mejor luz y mira a la cámara.</string>
     <string name="world_poser_capture_no_pose">No se detectó una pose corporal clara. Prueba con mejor iluminación o una vista más completa del sujeto.</string>
+    <string name="world_poser_capture_paused_low_memory">Captura de cámara en vivo pausada por poca memoria del dispositivo.</string>
     <string name="world_poser_capture_pick_photo">Elegir foto</string>
     <string name="world_poser_capture_pose_action">Capturar pose</string>
     <string name="world_poser_capture_processing">Detectando puntos de pose 3D…</string>
@@ -3633,8 +3665,17 @@
     <string name="world_poser_publish_dialog_title">Publicar animación de pose</string>
     <string name="world_poser_publish_ease_in_label">Entrada suave (s)</string>
     <string name="world_poser_publish_ease_out_label">Salida suave (s)</string>
+    <string name="world_poser_publish_emote_anger">Enfado</string>
+    <string name="world_poser_publish_emote_frown">Ceño fruncido</string>
+    <string name="world_poser_publish_emote_kiss">Beso</string>
     <string name="world_poser_publish_emote_label">Emote clásico alternativo (Opcional)</string>
+    <string name="world_poser_publish_emote_laugh">Risa</string>
     <string name="world_poser_publish_emote_none">Ninguno</string>
+    <string name="world_poser_publish_emote_sad">Triste</string>
+    <string name="world_poser_publish_emote_smile">Sonrisa</string>
+    <string name="world_poser_publish_emote_surprise">Sorpresa</string>
+    <string name="world_poser_publish_emote_tooth_smile">Sonrisa amplia</string>
+    <string name="world_poser_publish_emote_wink">Guiño</string>
     <string name="world_poser_publish_error_compile">No se pudo compilar la carga útil .anim.</string>
     <string name="world_poser_publish_error_quote">No se pudo obtener la tarifa de subida de la cuadrícula.</string>
     <string name="world_poser_publish_error_upload">Error al subir la animación.</string>
@@ -4026,6 +4067,17 @@
     <string name="world_sound_world_master_note">Silencia el sonido 3D, la música y los medios de la parcela. Los tonos de la interfaz siguen independientes.</string>
     <string name="world_sound_world_master_percent">Maestro del mundo %1$d%%</string>
     <string name="world_sound_world_master_volume">Volumen maestro del mundo</string>
+    <string name="world_target_picker_close_cd">Cerrar selector de objetivos</string>
+    <string name="world_target_picker_empty_all">No hay avatares ni objetos cercanos a menos de %1$s.</string>
+    <string name="world_target_picker_empty_avatars">No hay avatares cercanos a menos de %1$s.</string>
+    <string name="world_target_picker_empty_objects">No hay objetos cercanos a menos de %1$s.</string>
+    <string name="world_target_picker_meta_friend">Amigo</string>
+    <string name="world_target_picker_meta_scripted">Con script</string>
+    <string name="world_target_picker_open_area_search">Abrir búsqueda de área completa</string>
+    <string name="world_target_picker_subtitle">Toca, siéntate o envía un MI a lo que elijas</string>
+    <string name="world_target_picker_title">Elegir objetivo</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Objeto</string>
     <string name="world_teleport_destination_fallback">Destino</string>
     <string name="world_teleport_failed_destination">Error al teletransportarse · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Contraer lista de ubicaciones recientes de teletransporte</string>
