@@ -2,12 +2,23 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,7 +31,10 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.HudTapMacroCodec
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
@@ -413,6 +427,101 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         assertEquals(listOf("m1", "m2"), triggered)
         assertEquals(1, recordToggled)
         assertEquals(1, collapsed)
+    }
+
+    @Test
+    fun hudMacroStripStacksVerticallyWithStandButtonAndQuickTouchBannerWithoutOverlap() {
+        val macros = listOf(
+            HudTapMacro(
+                id = "m1",
+                label = "AO Sit",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "AO HUD",
+            ),
+            HudTapMacro(
+                id = "m2",
+                label = "Smile",
+                hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+                hudLabel = "Face HUD",
+            ),
+        )
+        val extraHudPadH = 16.dp
+        val trailingDrawerClearance = 220.dp
+        val startPadding = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
+        val endPadding = maxOf(startPadding, trailingDrawerClearance)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                Box(modifier = Modifier.size(width = 800.dp, height = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = startPadding,
+                                end = endPadding,
+                                top = 12.dp,
+                                bottom = 78.dp,
+                            )
+                            .widthIn(max = 480.dp)
+                            .fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(listSpacing),
+                    ) {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
+                                .testTag("world_stand_up_button"),
+                        ) {
+                            Text("Stand")
+                        }
+                        WorldQuickTouchBanner(
+                            message = "Door: Touch",
+                            onOpenMenu = {},
+                        )
+                        HudMacroStripOverlay(
+                            macros = macros,
+                            canShowHuds = true,
+                            recordModeEnabled = false,
+                            onTriggerMacro = {},
+                            onToggleRecordMode = {},
+                            onCollapse = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val standBounds = composeRule.onNodeWithTag("world_stand_up_button").getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("world_quick_touch_banner").getUnclippedBoundsInRoot()
+        val stripBounds = composeRule.onNodeWithTag("world_hud_macro_strip").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Stand button bottom (${standBounds.bottom}) must stay above quick-touch banner top (${bannerBounds.top})",
+            standBounds.bottom <= bannerBounds.top,
+        )
+        assertTrue(
+            "Quick-touch banner bottom (${bannerBounds.bottom}) must stay above macro strip top (${stripBounds.top})",
+            bannerBounds.bottom <= stripBounds.top,
+        )
+        assertTrue(
+            "Macro strip left (${stripBounds.left}) must clear start padding ($startPadding)",
+            stripBounds.left >= startPadding - 1.dp,
+        )
+        assertTrue(
+            "Macro strip right (${stripBounds.right}) must clear trailing drawer clearance ($endPadding)",
+            stripBounds.right <= 800.dp - endPadding + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("world_hud_macro_chip_m1").assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_macro_strip_add")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("world_hud_macro_strip_collapse")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
