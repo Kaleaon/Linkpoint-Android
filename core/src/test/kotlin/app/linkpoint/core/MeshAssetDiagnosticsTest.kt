@@ -538,4 +538,73 @@ class MeshAssetDiagnosticsTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun scanSceneAndLoadedAssetsBoundsRetainedReportsWithExactSummaryCountsAndHandlesZeroLimit() {
+        val scene = SceneStore()
+        val negativeMeshA = UUID.randomUUID()
+        val negativeMeshB = UUID.randomUUID()
+        val objects = listOf(
+            SimObject(localId = 1L, fullId = UUID.randomUUID(), scale = Vec3(1f, 1f, 1f)),
+            SimObject(localId = 2L, fullId = UUID.randomUUID(), scale = Vec3(1f, 1f, 1f)),
+            SimObject(localId = 3L, fullId = UUID.randomUUID(), scale = Vec3(1f, 1f, 1f)),
+            SimObject(
+                localId = 4L,
+                fullId = UUID.randomUUID(),
+                scale = Vec3(-1f, 1f, 1f),
+                sculpt = SculptInfo(assetId = negativeMeshA, type = 5),
+            ),
+            SimObject(
+                localId = 5L,
+                fullId = UUID.randomUUID(),
+                scale = Vec3(-2f, 1f, 1f),
+                sculpt = SculptInfo(assetId = negativeMeshB, type = 5),
+            ),
+        )
+        val dummyHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val meshFetcher = MeshFetcher(dummyHttp, scope, { null })
+            val sculptFetcher = SculptFetcher(dummyHttp, scope, { null })
+
+            // Bounded top-2 retention keeps both flagged negative-scale meshes first while counting all 6 scanned assets.
+            val top2 = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+                scene = scene,
+                meshFetcher = meshFetcher,
+                sculptFetcher = sculptFetcher,
+                objectNames = mapOf(4L to "Beta Neg Mesh", 5L to "Alpha Neg Mesh"),
+                includePrimsAndAvatar = true,
+                sceneObjects = objects,
+                maxReports = 2,
+            )
+            assertEquals(6, top2.totalAssetsScanned)
+            assertEquals(4, top2.healthyCount)
+            assertEquals(2, top2.flaggedCount)
+            assertEquals(2, top2.negativeScalingCount)
+            assertEquals(2, top2.reports.size)
+            assertEquals(5L, top2.reports[0].localId)
+            assertEquals(4L, top2.reports[1].localId)
+
+            // maxReports = 0 must not allocate a zero-capacity PriorityQueue and must still compute exact counts.
+            val zeroLimit = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
+                scene = scene,
+                meshFetcher = meshFetcher,
+                sculptFetcher = sculptFetcher,
+                includePrimsAndAvatar = true,
+                sceneObjects = objects,
+                maxReports = 0,
+            )
+            assertEquals(6, zeroLimit.totalAssetsScanned)
+            assertEquals(4, zeroLimit.healthyCount)
+            assertEquals(2, zeroLimit.flaggedCount)
+            assertEquals(2, zeroLimit.negativeScalingCount)
+            assertTrue(zeroLimit.reports.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
 }
