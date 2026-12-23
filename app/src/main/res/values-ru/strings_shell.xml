@@ -332,6 +332,8 @@
     <string name="more_inventory_subtitle">Папки, одежда и предметы</string>
     <string name="more_mcp_agent_label">Сервер MCP-агента</string>
     <string name="more_mcp_agent_subtitle">Локальный ИИ-мост, разрешения и аварийная остановка</string>
+    <string name="more_my_land_label">Мои земли</string>
+    <string name="more_my_land_subtitle">Свои участки, лимит площади и взносы в группы</string>
     <string name="more_offline_grid_label">Офлайн-грид</string>
     <string name="more_offline_grid_subtitle">Локальная песочница из одного региона</string>
     <string name="more_outfits_label">Наряды, одежда и фигура</string>

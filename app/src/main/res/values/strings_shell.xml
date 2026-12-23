@@ -319,6 +319,8 @@
     <string name="more_inventory_subtitle">Folders, wearables &amp; items</string>
     <string name="more_mcp_agent_label">MCP Agent Server</string>
     <string name="more_mcp_agent_subtitle">Local AI bridge, permissions &amp; kill switch</string>
+    <string name="more_my_land_label">My Land</string>
+    <string name="more_my_land_subtitle">Owned parcels, tier allowance &amp; group grants</string>
     <string name="more_offline_grid_label">Offline grid</string>
     <string name="more_offline_grid_subtitle">Host local single-region sandbox</string>
     <string name="more_outfits_label">Outfits, wear &amp; shape</string>
