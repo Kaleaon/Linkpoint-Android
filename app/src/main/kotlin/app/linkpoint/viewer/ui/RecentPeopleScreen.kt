@@ -99,6 +99,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -651,8 +652,10 @@ private fun RecentPersonRow(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    Surface(
-        color = rowBg,
+    ThemedSurface(
+        containerColor = rowBg,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -275,10 +276,12 @@ private fun ArViewfinderPillButton(
     val contentColor = if (active) ArViewfinderOnAccent else Color.White
     val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
 
-    Surface(
+    ThemedSurface(
         shape = CircleShape,
-        color = containerColor,
+        containerColor = containerColor,
         border = BorderStroke(1.dp, borderColor),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)

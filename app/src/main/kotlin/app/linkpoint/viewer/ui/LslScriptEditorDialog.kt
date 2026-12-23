@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -132,6 +131,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -2729,10 +2729,11 @@ private fun SymbolAccessoryKey(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        useDefaultBorder = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)

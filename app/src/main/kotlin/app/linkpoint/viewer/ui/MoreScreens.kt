@@ -118,6 +118,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -971,10 +972,12 @@ private fun MoreHubTile(
                 Modifier
             }
         }
-    Surface(
+    ThemedSurface(
         shape = tileShape,
-        color = tileSurfaceColor,
+        containerColor = tileSurfaceColor,
         border = profileAndTileBorder,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         tonalElevation = tileElevation,
         shadowElevation = tileElevation,
         modifier =
@@ -1656,10 +1659,12 @@ private fun MoreProfileCard(
         }
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
-    Surface(
+    ThemedSurface(
         shape = profileShape,
-        color = hubChrome.profileSurfaceColor,
+        containerColor = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =

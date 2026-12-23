@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -531,12 +530,13 @@ private fun AvatarRenderSegmentButton(
     val borderColor = if (selected) accentColor else cs.outlineVariant.copy(alpha = 0.6f)
     val textColor = if (selected) accentColor else cs.onSurfaceVariant
 
-    Surface(
+    ThemedSurface(
         onClick = onClick,
         shape = MaterialTheme.shapes.small,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = textColor,
         border = BorderStroke(1.dp, borderColor),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics {
