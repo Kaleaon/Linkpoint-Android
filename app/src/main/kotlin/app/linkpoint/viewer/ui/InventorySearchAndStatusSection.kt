@@ -68,6 +68,7 @@ internal fun InventorySearchAndStatusSection(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
     wornAttachmentIds: Set<UUID> = emptySet(),
     showSearchAndUtility: Boolean = true,
@@ -126,14 +127,15 @@ internal fun InventorySearchAndStatusSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val unloadedRefreshFolderId = tabContext.unloadedRefreshFolderId
+                val unloadedRefreshFolderIds = tabContext.unloadedRefreshFolderIds
+                val isPersonalCrawlActive = filterState.tab != InventoryTab.LIBRARY && crawlProgress.isCrawling
                 ThemedButton(
                     onClick = {
-                        if (unloadedRefreshFolderId != null) {
-                            triggerManualRefresh(unloadedRefreshFolderId)
+                        if (unloadedRefreshFolderIds.isNotEmpty()) {
+                            triggerUnloadedFoldersRefresh(unloadedRefreshFolderIds)
                         }
                     },
-                    enabled = !loading && !mutationBusy && unloadedRefreshFolderId != null,
+                    enabled = !loading && !mutationBusy && unloadedRefreshFolderIds.isNotEmpty() && !isPersonalCrawlActive,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
