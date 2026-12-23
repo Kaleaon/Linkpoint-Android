@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,7 +71,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.PickHit
@@ -80,6 +78,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1000,7 +999,6 @@ internal fun WorldRadialPieMenuContent(
                             text = slice.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
                             ),
                             color = labelColor,
                             maxLines = 1,
@@ -1037,7 +1035,7 @@ internal fun WorldRadialPieMenuContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MyLocation,
+                        imageVector = LinkpointIcons.World.TargetCrosshair,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),
@@ -1056,7 +1054,6 @@ internal fun WorldRadialPieMenuContent(
                     Text(
                         text = cancelLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.5.sp,
                             fontWeight = FontWeight.Medium,
                         ),
                         color = cs.onSurfaceVariant,

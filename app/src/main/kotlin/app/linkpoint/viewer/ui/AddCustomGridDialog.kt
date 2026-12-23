@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -380,7 +380,7 @@ internal fun AddCustomGridDialog(
                     color = cs.onSurfaceVariant,
                 )
             }
-            Switch(
+            ThemedSwitch(
                 checked = allowCleartextCaps,
                 onCheckedChange = { allowCleartextCaps = it },
                 enabled = !probing,
@@ -404,7 +404,7 @@ internal fun AddCustomGridDialog(
                     color = cs.onSurfaceVariant,
                 )
             }
-            Switch(
+            ThemedSwitch(
                 checked = allowInsecureTls,
                 onCheckedChange = { allowInsecureTls = it },
                 enabled = !probing,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,11 +25,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,10 +46,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -75,11 +75,11 @@ object StatePrimitivesDefaults {
     const val SHIMMER_DURATION_MS: Int = 1_050
 
     fun defaultIcon(kind: StateBlockKind): ImageVector = when (kind) {
-        StateBlockKind.EMPTY -> Icons.Filled.Inbox
+        StateBlockKind.EMPTY -> LinkpointIcons.Comms.Inbox
         StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
         StateBlockKind.ERROR -> Icons.Filled.ErrorOutline
-        StateBlockKind.OFFLINE -> Icons.Filled.CloudOff
-        StateBlockKind.STALE -> Icons.Filled.History
+        StateBlockKind.OFFLINE -> LinkpointIcons.Status.CloudOffline
+        StateBlockKind.STALE -> LinkpointIcons.Nav.History
     }
 
     fun liveRegionMode(kind: StateBlockKind): LiveRegionMode = when (kind) {
@@ -144,11 +144,31 @@ fun LinkpointStateBlock(
         StateBlockKind.EMPTY, StateBlockKind.LOADING -> null
     }
     val clampedProgress = StatePrimitivesDefaults.clampProgress(progress)
+    val compactInline = !scrollable && currentEffectiveFontScale() >= 1.5f
+    val outerHorizontalPadding = if (compactInline) look.densityTokens.listSpacing else 16.dp
+    val outerVerticalPadding = if (compactInline) {
+        (look.densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        12.dp
+    }
+    val contentSpacing = if (compactInline) {
+        (look.densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        look.densityTokens.listSpacing
+    }
+    val compactCardPadding = if (compactInline) {
+        PaddingValues(
+            horizontal = look.densityTokens.cardPadding,
+            vertical = (look.densityTokens.cardPadding / 2).coerceAtLeast(6.dp),
+        )
+    } else {
+        null
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {
         ThemedCard(
@@ -157,6 +177,7 @@ fun LinkpointStateBlock(
             border = borderStroke,
             useDefaultBorder = kind != StateBlockKind.ERROR,
             accentBarColor = accentBarColor,
+            contentPadding = compactCardPadding,
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
@@ -167,18 +188,18 @@ fun LinkpointStateBlock(
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(contentSpacing),
             ) {
                 if (kind == StateBlockKind.LOADING && clampedProgress == null) {
                     CrystalLoader(
-                        size = 40.dp,
+                        size = if (compactInline) 32.dp else 40.dp,
                         variant = CrystalLoaderVariant.Block,
                         bounded = false,
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(if (compactInline) 32.dp else 44.dp)
                             .clip(look.badgeShape)
                             .background(accentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
@@ -187,7 +208,7 @@ fun LinkpointStateBlock(
                             imageVector = icon,
                             contentDescription = null,
                             tint = accentColor,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(if (compactInline) 18.dp else 24.dp),
                         )
                     }
                 }
@@ -199,6 +220,7 @@ fun LinkpointStateBlock(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -207,11 +229,15 @@ fun LinkpointStateBlock(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = if (kind == StateBlockKind.ERROR) {
-                        Modifier.linkpointAssertiveAlert()
-                    } else {
-                        Modifier.linkpointPoliteStatus()
-                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (kind == StateBlockKind.ERROR) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            },
+                        ),
                 )
 
                 if (clampedProgress != null) {
@@ -249,7 +275,7 @@ fun LinkpointStateBlock(
                 ) {
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
+                        verticalSpacing = contentSpacing,
                     ) {
                         if (!actionLabel.isNullOrBlank() && onAction != null) {
                             ThemedButton(

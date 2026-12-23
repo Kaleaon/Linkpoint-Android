@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +66,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -616,13 +616,13 @@ private fun OwnedParcelCard(
         else -> cs.onSurfaceVariant
     }
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_parcel_card_$index"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -656,10 +656,10 @@ private fun OwnedParcelCard(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainerHigh,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("my_land_parcel_type_$index"),
@@ -733,13 +733,13 @@ private fun GroupContributionsSection(
         return
     }
 
-    Surface(
+    ThemedSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my_land_groups_list"),
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        containerColor = cs.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             contributions.forEachIndexed { index, group ->
@@ -797,9 +797,12 @@ private fun MyLandCountPill(
     testTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = cs.surfaceContainerHigh,
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerHigh,
+        useDefaultBorder = false,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .testTag(testTag),

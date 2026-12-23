@@ -1394,7 +1394,7 @@ private fun RoutineBuilderSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("routine_builder_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier
@@ -2158,7 +2158,7 @@ private fun AutomationRuleEditorSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("rule_editor_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         Column(
             modifier = Modifier

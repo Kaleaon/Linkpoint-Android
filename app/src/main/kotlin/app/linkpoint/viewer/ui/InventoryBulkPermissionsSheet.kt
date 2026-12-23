@@ -57,6 +57,8 @@ internal data class BulkPermissionsApplyRequest(
     val nextOwnerMask: Long,
     val groupMask: Long,
     val everyoneMask: Long,
+    val groupEditableBits: Long = InventoryPermissions.PERM_COPY,
+    val everyoneEditableBits: Long = InventoryPermissions.PERM_COPY,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -88,7 +90,11 @@ internal fun InventoryBulkPermissionsSheet(
     val hasValidNextOwner =
         (nextOwnerMask and (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER)) != 0L
     val controlsInteractive = !loadingSubtrees && !applying
-    val canApply = controlsInteractive && matchedItems.isNotEmpty() && hasValidNextOwner
+    val canApply = controlsInteractive &&
+        subtreeLoadError == null &&
+        !resolution.hasUnloadedSubtree &&
+        matchedItems.isNotEmpty() &&
+        hasValidNextOwner
 
     val latestApplying by rememberUpdatedState(applying)
     val sheetState = rememberModalBottomSheetState(
@@ -455,6 +461,8 @@ internal fun InventoryBulkPermissionsSheet(
                                 nextOwnerMask = nextOwnerMask,
                                 groupMask = groupMask,
                                 everyoneMask = everyoneMask,
+                                groupEditableBits = InventoryPermissions.PERM_COPY,
+                                everyoneEditableBits = InventoryPermissions.PERM_COPY,
                             ),
                         )
                     },

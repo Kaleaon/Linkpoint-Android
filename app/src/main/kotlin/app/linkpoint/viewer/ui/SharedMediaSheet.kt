@@ -53,7 +53,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -145,6 +144,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
@@ -1217,7 +1218,7 @@ fun SharedMediaSheet(
         closeTestTag = "shared_media_close",
         scrollableBody = true,
         modifier = modifier.testTag("shared_media_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
@@ -1905,11 +1906,12 @@ private fun SharedMediaAddressBar(
             )
         }
     } else {
+        val look = LocalLinkpointLook.current
         val displayUrl = SharedMediaLogic.formatDisplayUrl(activeUrl)
-        Surface(
-            color = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            shape = look.cardShape,
+            containerColor = cs.surfaceContainerHigh,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2011,6 +2013,7 @@ internal fun SharedMediaStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val isError = status.isError
     val containerColor = if (isError) cs.errorContainer else cs.secondaryContainer
     val contentColor = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
@@ -2019,10 +2022,11 @@ internal fun SharedMediaStatusBanner(
     } else {
         Modifier.linkpointPoliteStatus()
     }
-    Surface(
-        color = containerColor,
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = look.cardShape,
+        containerColor = containerColor,
         contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
         modifier = modifier
             .fillMaxWidth()
             .then(liveRegionModifier)

@@ -46,15 +46,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -147,6 +140,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -2191,7 +2185,7 @@ fun MasterAudioMuteButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                imageVector = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(22.dp),
@@ -2440,7 +2434,7 @@ fun ThemedOverflowActionMenu(
     actions: List<OverflowMenuAction>,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(R.string.inventory_preview_more_actions),
-    icon: ImageVector = Icons.Filled.MoreVert,
+    icon: ImageVector = LinkpointIcons.Action.MoreVertical,
     iconTint: Color = LocalContentColor.current,
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
@@ -3365,7 +3359,7 @@ private fun SteppedSkinSlider(
                         .then(decTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
+                        imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
                         tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3409,7 +3403,7 @@ private fun SteppedSkinSlider(
                         .then(incTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
                         tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3711,7 +3705,7 @@ fun ThemedUndoRedoHeaderActions(
                 .testTag(undoTestTag),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Undo,
+                imageVector = LinkpointIcons.Action.Undo,
                 contentDescription = undoContentDescription,
             )
         }
@@ -3880,7 +3874,7 @@ fun ThemedEntityFilterChip(
         leadingIcon = if (selected && showSelectedCheck) {
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

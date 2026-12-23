@@ -2653,7 +2653,7 @@ object LookResolver {
             )
         }
         val textBtnFg = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
@@ -2767,10 +2767,27 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
+        val frostedChipEnvelope = if (isFrosted) {
+            val frostedChipTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = withPaletteOverlay(chipInactiveBg),
+                alpha = 0.74f,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = frostedChipTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = 0.80f,
+            )
+        } else {
+            emptyList()
+        }
         val chipInactiveFg = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                listOf(chipInactiveBg) + frostedCardEnvelope,
+                listOf(chipInactiveBg) + frostedCardEnvelope + frostedChipEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
 
@@ -2793,15 +2810,21 @@ object LookResolver {
         } else {
             colorScheme.outlineVariant
         }
-        val chipBorderColor = if (isGloss) {
-            ColorContrast.ensureMinContrastAgainstBoth(
+        val chipBorderColor = when {
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                rawChipBorder,
+                listOf(chipInactiveBg) + frostedChipEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+
+            isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.aeroGlossCompositedSurface(chipInactiveBg, glossHighlight),
                 ColorContrast.WCAG_AA_CHROME,
             )
-        } else {
-            ColorContrast.ensureMinContrast(
+
+            else -> ColorContrast.ensureMinContrast(
                 rawChipBorder,
                 chipInactiveBg,
                 ColorContrast.WCAG_AA_CHROME,

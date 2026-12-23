@@ -1649,6 +1649,7 @@ internal fun ConferenceParticipantPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 320.dp)
                         .testTag("conference_picker_list"),
                 ) {

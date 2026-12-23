@@ -1973,6 +1973,151 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun themedDividerStyleEnforcesWcagContrastOnTransparentAndUnspecifiedSurfaces() {
+        val transparentCardPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.SWISS,
+            LayoutPacks.RULE_RAIL,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (layout in transparentCardPacks) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(layout, scheme, extra)
+                assertEquals("$tag must resolve cardSurface to Color.Transparent", Color.Transparent, resolved.cardSurface)
+
+                val opaqueBackdrop = resolved.cardContrastSurface.copy(alpha = 1f)
+                // Synthesize a worst-case 1.0:1 low-contrast divider and content color matching the backdrop.
+                val lowContrastLook = resolved.copy(
+                    cardSurface = Color.Transparent,
+                    headerDividerColor = opaqueBackdrop,
+                    cardContentColor = opaqueBackdrop,
+                )
+
+                for (surfaceOverride in listOf(null, Color.Transparent, Color.Unspecified)) {
+                    val surfaceLabel = surfaceOverride?.toString() ?: "default(cardSurface)"
+                    val single = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.SINGLE)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.SINGLE,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] SINGLE must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        single.color,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] SINGLE divider color",
+                        single.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+
+                    val editorial = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL primary must adjust low-contrast content color",
+                        opaqueBackdrop,
+                        editorial.color,
+                    )
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL secondary must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        editorial.secondaryColor,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL primary color",
+                        editorial.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] DOUBLE_EDITORIAL secondary color",
+                        editorial.secondaryColor,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+
+                    val subtle = if (surfaceOverride == null) {
+                        resolveThemedDividerStyle(lowContrastLook, style = ThemedDividerStyle.SUBTLE)
+                    } else {
+                        resolveThemedDividerStyle(
+                            lowContrastLook,
+                            style = ThemedDividerStyle.SUBTLE,
+                            surfaceColor = surfaceOverride,
+                        )
+                    }
+                    assertNotEquals(
+                        "$tag [$surfaceLabel] SUBTLE must adjust low-contrast divider color",
+                        opaqueBackdrop,
+                        subtle.color,
+                    )
+                    assertMinContrast(
+                        "$tag [$surfaceLabel] SUBTLE divider color",
+                        subtle.color,
+                        opaqueBackdrop,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun themedDividerStylePreservesTranslucentSurfaceBlending() {
+        val palette = Palettes.ALL.first()
+        val layout = LayoutPacks.PRESS
+        val scheme = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val resolved = LookResolver.resolve(layout, scheme, extra)
+
+        val translucentSurface = Color(0xFF406080).copy(alpha = 0.5f)
+        val expectedBlendedBg = ColorContrast.blend(
+            resolved.panelSurface.copy(alpha = 1f),
+            translucentSurface,
+            translucentSurface.alpha,
+        )
+        val lowContrastLook = resolved.copy(
+            headerDividerColor = expectedBlendedBg,
+            cardContentColor = expectedBlendedBg,
+        )
+
+        val single = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.SINGLE,
+            surfaceColor = translucentSurface,
+        )
+        val editorial = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+            surfaceColor = translucentSurface,
+        )
+        val subtle = resolveThemedDividerStyle(
+            lowContrastLook,
+            style = ThemedDividerStyle.SUBTLE,
+            surfaceColor = translucentSurface,
+        )
+
+        assertMinContrast("translucent SINGLE divider", single.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent DOUBLE_EDITORIAL primary", editorial.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent DOUBLE_EDITORIAL secondary", editorial.secondaryColor, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+        assertMinContrast("translucent SUBTLE divider", subtle.color, expectedBlendedBg, ColorContrast.WCAG_AA_CHROME)
+    }
+
+    @Test
     fun densityTokensAndCheckboxShapesScaleAndMatchAcrossAll21Packs() {
         val compact = LookResolver.densityTokensFor(DensityProfile.COMPACT)
         val standard = LookResolver.densityTokensFor(DensityProfile.STANDARD)
