@@ -114,9 +114,9 @@ internal fun filterExperienceItems(
 /**
  * Dedicated **Experiences** management screen under `More -> World & Social`.
  *
- * Lazily syncs `AgentExperiences` on open, enriches entries via the shared session-scoped
+ * Lazily syncs `GetExperiences` on open, enriches entries via the shared session-scoped
  * `GetExperienceInfo` cache, and supports searching, inspecting details, and running
- * `Forget`, `Block`, or `Allow` actions against `UpdateAgentExperiences`.
+ * `Forget`, `Block`, or `Allow` actions against `ExperiencePreferences`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

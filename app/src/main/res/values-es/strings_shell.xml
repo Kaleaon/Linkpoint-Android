@@ -277,7 +277,7 @@
     <string name="experiences_refresh_cd">Actualizar lista de Experiencias</string>
     <string name="experiences_retry">Reintentar</string>
     <string name="experiences_search_label">Buscar por nombre, propietario o UUID</string>
-    <string name="experiences_unsupported_body">Esta cuadrícula no anuncia AgentExperiences ni UpdateAgentExperiences. Las Experiencias de Second Life no están disponibles en OpenSim ni en cuadrículas locales.</string>
+    <string name="experiences_unsupported_body">Esta cuadrícula no anuncia GetExperiences ni ExperiencePreferences. Las Experiencias de Second Life no están disponibles en OpenSim ni en cuadrículas locales.</string>
     <string name="experiences_unsupported_title">Experiencias no compatibles en esta cuadrícula</string>
     <string name="experiences_view_allowed">Mostrar permitidas</string>
     <string name="experiences_view_blocked">Mostrar bloqueadas</string>

@@ -284,7 +284,7 @@
     <string name="experiences_refresh_cd">Обновить список впечатлений</string>
     <string name="experiences_retry">Повторить</string>
     <string name="experiences_search_label">Поиск по названию, владельцу или UUID</string>
-    <string name="experiences_unsupported_body">Эта сеть не предоставляет AgentExperiences или UpdateAgentExperiences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
+    <string name="experiences_unsupported_body">Эта сеть не предоставляет GetExperiences или ExperiencePreferences. Впечатления Second Life недоступны в OpenSim и локальных сетях.</string>
     <string name="experiences_unsupported_title">Впечатления не поддерживаются в этой сети</string>
     <string name="experiences_view_allowed">Показать разрешённые</string>
     <string name="experiences_view_blocked">Показать заблокированные</string>

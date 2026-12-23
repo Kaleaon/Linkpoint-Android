@@ -270,7 +270,7 @@
     <string name="experiences_refresh_cd">Erlebnisliste aktualisieren</string>
     <string name="experiences_retry">Erneut versuchen</string>
     <string name="experiences_search_label">Nach Name, Eigentümer oder UUID suchen</string>
-    <string name="experiences_unsupported_body">Dieses Grid bietet weder AgentExperiences noch UpdateAgentExperiences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
+    <string name="experiences_unsupported_body">Dieses Grid bietet weder GetExperiences noch ExperiencePreferences an. Second Life-Erlebnisse sind auf OpenSim- und lokalen Grids nicht verfügbar.</string>
     <string name="experiences_unsupported_title">Erlebnisse werden in diesem Grid nicht unterstützt</string>
     <string name="experiences_view_allowed">Erlaubte anzeigen</string>
     <string name="experiences_view_blocked">Blockierte anzeigen</string>

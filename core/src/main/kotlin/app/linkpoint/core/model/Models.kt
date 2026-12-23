@@ -5765,7 +5765,7 @@ enum class ExperiencePermissionDecision {
     BLOCK,
 }
 
-/** Management action submitted to the `UpdateAgentExperiences` capability. */
+/** Management action submitted to the `ExperiencePreferences` capability. */
 enum class AgentExperienceAction {
     ALLOW,
     BLOCK,
@@ -5858,8 +5858,9 @@ data class RegionExperiencesState(
 )
 
 /**
- * Incoming Second Life Experience permission request delivered via `EventQueueGet`
- * (`ExperiencePermissionRequest`), optionally enriched asynchronously via `GetExperienceInfo`.
+ * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
+ * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
+ * `GetExperienceInfo`.
  */
 data class ExperiencePermissionPrompt(
     val experienceId: UUID,
@@ -5872,6 +5873,9 @@ data class ExperiencePermissionPrompt(
     val permissionMessage: String = "",
     val summary: ExperienceSummary? = null,
     val receivedAt: Long = System.currentTimeMillis(),
+    val taskId: UUID? = objectId,
+    val itemId: UUID? = null,
+    val questions: Int = 0,
 ) {
     /** Resolved Experience title, falling back to the raw object name or Experience UUID. */
     val displayTitle: String
