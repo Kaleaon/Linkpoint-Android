@@ -3863,6 +3863,9 @@ class ViewerHost(
         wakeAutoReconnect = {
             autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
         },
+        onPauseTransitionDue = {
+            session.completePendingBackgroundPause()
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -5438,6 +5441,8 @@ class ViewerHost(
     val pendingInventoryReveal = MutableStateFlow<PendingInventoryRevealRequest?>(null)
     val pendingWearableEdit = MutableStateFlow<PendingWearableEditRequest?>(null)
     val pendingBuildStudioEdit = MutableStateFlow<PendingBuildStudioEditRequest?>(null)
+    val pendingDesktopBuildCommand = MutableStateFlow<PendingDesktopBuildCommand?>(null)
+    val buildUndoRedoAvailability = MutableStateFlow(BuildUndoRedoAvailability())
     val activeMoreSubscreen = MutableStateFlow<String?>(null)
     val pendingMoreNavigation = MutableStateFlow<Pair<Long, String?>?>(null)
     val pendingGroupLandNavigation = MutableStateFlow<Pair<Long, UUID>?>(null)
@@ -5575,6 +5580,9 @@ class ViewerHost(
     }
 
     init {
+        studioLocalAssetStore.setOnDiskEvictedListener { evictedIds ->
+            localTextureController.handleStudioLocalTexturesDiskEvicted(evictedIds)
+        }
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             releaseResources()
         }
@@ -5805,6 +5813,14 @@ class ViewerHost(
                     inForeground = inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
+                val _ = syncBackgroundPauseWakeLockForState(
+                    state = inputs.state,
+                    inForeground = inputs.inForeground,
+                    agentPaused = inputs.agentPaused,
+                    isOnline = inputs.online,
+                    currentlyHeld = powerAndWifiLocks.isWakeLockReasonHeld(BACKGROUND_PAUSE_WAKE_LOCK_REASON),
+                    locks = powerAndWifiLocks,
+                )
                 backgroundKeepaliveScheduler.sync(
                     state = inputs.state,
                     agentPaused = inputs.agentPaused,
@@ -8988,6 +9004,7 @@ class ViewerHost(
             offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
+            cachedFavoritesRevision.value += 1L
             val _ = appSearchIndexManager.clearGrid(targetKey)
             refreshOutfitLookbookState(syncAppSearch = false)
         } finally {
@@ -9363,6 +9380,8 @@ class ViewerHost(
         inventoryShareFeedback.value = null
         pendingInventoryReveal.value = null
         pendingBuildStudioEdit.value = null
+        pendingDesktopBuildCommand.value = null
+        buildUndoRedoAvailability.value = BuildUndoRedoAvailability()
         abuseReportTarget.value = null
         groupTarget.value = null
         conferenceTarget.value = null
@@ -13304,6 +13323,70 @@ class ViewerHost(
 
     fun consumeBuildStudioEdit(requestId: Long) {
         if (pendingBuildStudioEdit.value?.requestId == requestId) pendingBuildStudioEdit.value = null
+    }
+
+    /**
+     * Queues a one-shot desktop build command for `WorldScreen` / `BuildStudioSheet`.
+     *
+     * `UNDO` and `REDO` are ignored when Build Studio is closed or has no available history so
+     * they never unexpectedly open Build Studio. `TOGGLE_BUILD_TOOLS` only navigates to `WORLD`
+     * when opening Build Studio.
+     */
+    fun requestDesktopBuildCommand(command: DesktopBuildCommand) {
+        val isBuildStudioOpen = activeWorldToolName.value.equals("BUILD_STUDIO", ignoreCase = true)
+        when (command) {
+            DesktopBuildCommand.UNDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canUndo) return
+            }
+
+            DesktopBuildCommand.REDO -> {
+                if (!isBuildStudioOpen || !buildUndoRedoAvailability.value.canRedo) return
+            }
+
+            DesktopBuildCommand.TOGGLE_BUILD_TOOLS -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                if (!isBuildStudioOpen) {
+                    val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                }
+                return
+            }
+
+            DesktopBuildCommand.MODE_FOCUS,
+            DesktopBuildCommand.MODE_MOVE,
+            DesktopBuildCommand.MODE_ROTATE,
+            DesktopBuildCommand.MODE_STRETCH,
+            -> {
+                val requestId = navigationRequestSeq.incrementAndGet()
+                pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+                    requestId = requestId,
+                    command = command,
+                )
+                val _ = requestAppNavigation(tab = "WORLD", clearMoreScreen = true)
+                return
+            }
+        }
+        val requestId = navigationRequestSeq.incrementAndGet()
+        pendingDesktopBuildCommand.value = PendingDesktopBuildCommand(
+            requestId = requestId,
+            command = command,
+        )
+    }
+
+    fun consumeDesktopBuildCommand(requestId: Long) {
+        if (pendingDesktopBuildCommand.value?.requestId == requestId) {
+            pendingDesktopBuildCommand.value = null
+        }
+    }
+
+    fun reportBuildUndoRedoAvailability(canUndo: Boolean, canRedo: Boolean) {
+        val next = BuildUndoRedoAvailability(canUndo = canUndo, canRedo = canRedo)
+        if (buildUndoRedoAvailability.value != next) {
+            buildUndoRedoAvailability.value = next
+        }
     }
 
     fun reportMoreSubscreen(screenName: String?) {
