@@ -629,6 +629,7 @@
     <string name="group_land_parcels_panel_title">Parcelles du groupe</string>
     <string name="group_land_parcels_panel_title_count">Parcelles du groupe (%1$d)</string>
     <string name="group_land_refresh_button">Actualiser</string>
+    <string name="group_land_request_timeout_error">La requête a expiré.</string>
     <string name="group_land_teleport_button">Téléporter</string>
     <string name="group_land_teleport_failed">Impossible de se téléporter vers cette parcelle.</string>
     <string name="group_land_tier_panel_title">Terrain et contribution</string>

@@ -601,6 +601,7 @@
     <string name="group_land_parcels_panel_title">グループ区画</string>
     <string name="group_land_parcels_panel_title_count">グループ区画 (%1$d)</string>
     <string name="group_land_refresh_button">更新</string>
+    <string name="group_land_request_timeout_error">リクエストがタイムアウトしました。</string>
     <string name="group_land_teleport_button">テレポート</string>
     <string name="group_land_teleport_failed">この区画へテレポートできませんでした。</string>
     <string name="group_land_tier_panel_title">土地とティア貢献</string>

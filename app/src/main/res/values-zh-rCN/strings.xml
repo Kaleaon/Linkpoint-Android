@@ -601,6 +601,7 @@
     <string name="group_land_parcels_panel_title">群组地块</string>
     <string name="group_land_parcels_panel_title_count">群组地块 (%1$d)</string>
     <string name="group_land_refresh_button">刷新</string>
+    <string name="group_land_request_timeout_error">请求超时。</string>
     <string name="group_land_teleport_button">传送</string>
     <string name="group_land_teleport_failed">无法传送到此地块。</string>
     <string name="group_land_tier_panel_title">土地与配额贡献</string>

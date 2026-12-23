@@ -643,6 +643,7 @@
     <string name="group_land_parcels_panel_title">Участки группы</string>
     <string name="group_land_parcels_panel_title_count">Участки группы (%1$d)</string>
     <string name="group_land_refresh_button">Обновить</string>
+    <string name="group_land_request_timeout_error">Время ожидания запроса истекло.</string>
     <string name="group_land_teleport_button">Телепорт</string>
     <string name="group_land_teleport_failed">Не удалось телепортироваться на этот участок.</string>
     <string name="group_land_tier_panel_title">Земля и вклад в лимит</string>

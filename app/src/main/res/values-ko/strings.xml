@@ -601,6 +601,7 @@
     <string name="group_land_parcels_panel_title">그룹 구획</string>
     <string name="group_land_parcels_panel_title_count">그룹 구획 (%1$d)</string>
     <string name="group_land_refresh_button">새로고침</string>
+    <string name="group_land_request_timeout_error">요청 시간이 초과되었습니다.</string>
     <string name="group_land_teleport_button">텔레포트</string>
     <string name="group_land_teleport_failed">이 구획으로 텔레포트할 수 없습니다.</string>
     <string name="group_land_tier_panel_title">토지 및 티어 기여</string>
