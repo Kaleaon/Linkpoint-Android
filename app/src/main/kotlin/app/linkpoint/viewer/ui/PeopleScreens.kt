@@ -7,9 +7,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -68,13 +75,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,6 +99,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
@@ -122,6 +133,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -138,6 +150,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -160,8 +173,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -448,11 +463,169 @@ fun PeopleHubScreen(host: ViewerHost) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             saveableStateHolder.SaveableStateProvider(selectedTab.name) {
                 when (selectedTab) {
-                    PeopleHubTab.FRIENDS -> FriendsScreen(host)
-                    PeopleHubTab.NEARBY -> RadarScreen(host)
-                    PeopleHubTab.GROUPS -> GroupsScreen(host)
+                    PeopleHubTab.FRIENDS -> FriendsScreen(host, showSubViewFilterBar = true)
+                    PeopleHubTab.NEARBY -> RadarScreen(host, showSubViewFilterBar = true)
+                    PeopleHubTab.GROUPS -> GroupsScreen(host, showSubViewFilterBar = true)
                     PeopleHubTab.RECENT -> RecentPeopleScreen(host)
-                    PeopleHubTab.CONTACTS -> ContactsScreen(host)
+                    PeopleHubTab.CONTACTS -> ContactsScreen(host, showSubViewFilterBar = true)
+                }
+            }
+        }
+    }
+}
+
+internal fun peopleSubScreenFilterTabTag(screenKey: String, entryId: String): String = when (screenKey) {
+    ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_$entryId"
+    ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_$entryId"
+    ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_$entryId"
+    else -> "subview_tab_${screenKey.lowercase()}_$entryId"
+}
+
+/**
+ * Visually subordinate secondary child filter strip hosted inside People hub sub-screens
+ * ([FriendsScreen], [RadarScreen], [GroupsScreen], and [ContactsScreen]) directly beneath the
+ * anchored parent [PeopleHubTab] bar. Backed by [ViewerHost.subViews] so filter state, deep links,
+ * and canonical test tags (`people_tab_*`, `radar_tab_*`, `subview_tab_groups_*`, `contacts_tab_*`)
+ * stay intact.
+ */
+@Composable
+internal fun PeopleSubScreenFilterStrip(
+    host: ViewerHost,
+    screenKey: String,
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
+    if (entries.isEmpty()) return
+
+    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+    val activeSubId = subViewSelections[screenKey] ?: entries.first().id
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = look.densityTokens
+    val density = LocalDensity.current
+    val adaptiveScroll = rememberShouldScrollCompactNavBar()
+    var measuredWidthDp by remember { mutableStateOf<Dp?>(null) }
+    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+
+    val trackColor = cs.surfaceContainerLow
+    val trackBorder = BorderStroke(
+        width = look.controlBorderWidth,
+        color = cs.outlineVariant.copy(alpha = 0.45f),
+    )
+    val selectedBg = cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+    val selectedFg = ColorContrast.ensureMinContrast(
+        fg = cs.primary,
+        bg = selectedBg,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val selectedBorderColor = ColorContrast.ensureMinContrast(
+        fg = cs.primary.copy(alpha = 0.55f).compositeOver(trackColor),
+        bg = trackColor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val inactiveFg = ColorContrast.ensureMinContrast(
+        fg = cs.onSurfaceVariant,
+        bg = trackColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val trackShape = look.segShape
+    val segmentShape = look.segShape
+
+    ThemedSurface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = densityTokens.listSpacing,
+                vertical = 2.dp,
+            )
+            .testTag("people_subscreen_filter_strip_${screenKey.lowercase()}"),
+        role = ThemedSurfaceRole.BADGE,
+        shape = trackShape,
+        containerColor = trackColor,
+        border = trackBorder,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { size ->
+                    measuredWidthDp = with(density) { size.width.toDp() }
+                },
+        ) {
+            val useScroll = entries.size > 3 ||
+                adaptiveScroll ||
+                (measuredWidthDp?.let { it < SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP } ?: false)
+            val scrollState = rememberScrollState()
+            val rowModifier = if (useScroll) {
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scrollState)
+                    .selectableGroup()
+                    .padding(2.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup()
+                    .padding(2.dp)
+            }
+            Row(
+                modifier = rowModifier,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                entries.forEach { entry ->
+                    val selected = entry.id == activeSubId
+                    val rawLabel = entry.labelRes?.let { stringResource(it) } ?: entry.label
+                    val displayLabel = if (look.uppercaseLabels) {
+                        rawLabel.uppercase(currentLocale)
+                    } else {
+                        rawLabel
+                    }
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val itemBaseModifier = if (useScroll) {
+                        Modifier.defaultMinSize(minWidth = 72.dp, minHeight = densityTokens.minTouchTarget)
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                    }
+                    val activeModifier = if (selected) {
+                        Modifier
+                            .background(selectedBg, segmentShape)
+                            .border(BorderStroke(1.dp, selectedBorderColor), segmentShape)
+                    } else {
+                        Modifier
+                    }
+                    CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
+                        Box(
+                            modifier = itemBaseModifier
+                                .clip(segmentShape)
+                                .then(activeModifier)
+                                .audioSelectable(
+                                    selected = selected,
+                                    interactionSource = interactionSource,
+                                    indication = LocalIndication.current,
+                                    role = Role.Tab,
+                                    sound = UiInteractionSound.TAB_SWITCH,
+                                    onClick = { host.subViews.select(screenKey, entry.id) },
+                                )
+                                .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp)
+                                .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = displayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) selectedFg else inactiveFg,
+                                maxLines = 1,
+                                softWrap = !useScroll,
+                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -461,7 +634,10 @@ fun PeopleHubScreen(host: ViewerHost) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FriendsScreen(host: ViewerHost) {
+fun FriendsScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -580,321 +756,329 @@ fun FriendsScreen(host: ViewerHost) {
     }
 
     val windowLayoutClass = LocalWindowLayoutClass.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
-        val cs = MaterialTheme.colorScheme
-        val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
-            val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-            val defaultLocale = Locale.getDefault()
-            val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
-                filterAndSortFriends(
-                    friends = friends,
-                    activePeopleSubView = activePeopleSubView,
-                    searchQuery = searchQuery,
-                    sortOrder = sortOrder,
-                    activeSet = activeSet,
-                    contactSetState = contactSetState,
-                    locale = defaultLocale,
-                )
-            }
-            val look = LocalLinkpointLook.current
-            Column(listMod) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                            .fillMaxSize()
-                            .testTag("friends_list"),
-                        contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
-                            LocalShellOverlayInsets.current.calculateBottomPadding(),
-                        ),
-                    ) {
-                        item(key = "friends_header_section") {
-                            Column(Modifier.fillMaxWidth()) {
-                                if (!isConnected) {
-                                    SimulatorReconnectingBanner(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        testTag = "people_friends_reconnecting_banner",
-                                    )
-                                }
-                                FriendsHeaderSection(
-                                    host = host,
-                                    friends = friends,
-                                    conferenceSelectMode = conferenceSelectMode,
-                                    onToggleConferenceSelect = {
-                                        conferenceSelectMode = !conferenceSelectMode
-                                        selectedConferenceIds = emptySet()
-                                        if (conferenceSelectMode) selectedFriendId = null
-                                    },
-                                    sortOrder = sortOrder,
-                                    sortMenuExpanded = sortMenuExpanded,
-                                    onSortMenuExpandedChange = { sortMenuExpanded = it },
-                                    onSelectSortOrder = { sortOrder = it },
-                                    searchQuery = searchQuery,
-                                    onSearchQueryChange = { searchQuery = it },
-                                    onAddFriend = {
-                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
-                                        host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
-                                    },
-                                )
-                                ThemedHorizontalDivider()
-                                if (pendingFriendOffers.isNotEmpty()) {
-                                    PendingFriendRequestsBanner(
-                                        pendingOffers = pendingFriendOffers,
-                                        isConnected = isConnected,
-                                        onAccept = { offer ->
-                                            val _ = runConnectedSessionAction(host.session) {
-                                                host.session.acceptOffer(offer)
-                                            }
-                                        },
-                                        onDecline = { offer ->
-                                            val _ = runConnectedSessionAction(host.session) {
-                                                host.session.declineOffer(offer)
-                                            }
-                                        },
-                                    )
-                                }
-                                ContactSetFilterBar(
-                                    sets = contactSetState.sets,
-                                    selectedSetId = selectedSetId,
-                                    friends = friends,
-                                    onSelectSet = { nextId ->
-                                        selectedSetId = nextId
-                                        batchTeleportFeedback = AsyncActionFeedback.Idle
-                                    },
-                                    onOpenManager = { showSetsManager = true },
-                                )
-                                activeRally?.let { rally ->
-                                    TeleportRallyStatusCard(
-                                        rally = rally,
-                                        isConnected = isConnected,
-                                        onExpandDetails = { showRallySheet = true },
-                                        onResendPending = { host.resendTeleportRallyToPending() },
-                                        onStartConference = { launchRallyConference(host, rally) },
-                                        onDismiss = { host.dismissTeleportRally() },
-                                    )
-                                }
-                                activeSet?.let { currentSet ->
-                                    val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
-                                        ContactSets.onlineBatchRecipients(
-                                            set = currentSet,
-                                            friends = friends,
-                                            selfId = host.session.selfId,
-                                        )
-                                    }
-                                    val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
-                                        val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
-                                        ContactSets.offlineBatchRecipients(
-                                            set = currentSet,
-                                            friends = friends,
-                                            selfId = host.session.selfId,
-                                            maxCount = remainingCap,
-                                        )
-                                    }
-                                    ContactSetBatchActionBar(
-                                        set = currentSet,
-                                        onlineRecipients = onlineRecipients,
-                                        isConnected = isConnected,
-                                        feedback = batchTeleportFeedback,
-                                        onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
-                                        onStartConference = {
-                                            val sid = runCatching {
-                                                host.session.startConferenceSession(
-                                                    participantIds = onlineRecipients.map { it.id },
-                                                    title = currentSet.name,
-                                                )
-                                            }.getOrNull()
-                                            if (sid != null) {
-                                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                                host.conferenceTarget.value = sid to title
-                                            }
-                                        },
-                                        onRequestBatchTeleport = {
-                                            if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
-                                                confirmBatchTeleport = PendingBatchTeleport(
-                                                    title = currentSet.name,
-                                                    onlineRecipients = onlineRecipients,
-                                                    offlineRecipients = offlineRecipients,
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        if (visibleFriends.isEmpty()) {
-                            item(key = "friends_empty_state") {
-                                val emptyFriendsMessage = when {
-                                    searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
-
-                                    activeSet != null -> stringResource(
-                                        R.string.social_contact_sets_no_friends_in_set,
-                                        LocaleFormatters.isolateBidi(activeSet.name),
-                                    )
-
-                                    activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
-
-                                    activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
-
-                                    else -> stringResource(R.string.social_people_friends_list_empty)
-                                }
-                                LinkpointStateBlock(
-                                    message = emptyFriendsMessage,
-                                    scrollable = false,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 24.dp),
-                                )
-                            }
-                        } else {
-                            itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
-                                val blocked = f.id in mutedIds
-                                val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
-                                val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
-                                val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
-                                Box(
-                                    modifier = Modifier.padding(
-                                        start = 12.dp,
-                                        end = 12.dp,
-                                        top = if (index == 0) 8.dp else look.listSpacing,
-                                    ),
-                                ) {
-                                    FriendListCard(
-                                        friend = f,
-                                        selfId = host.session.selfId,
-                                        isConnected = isConnected,
-                                        blocked = blocked,
-                                        resolvedSet = resolvedSet,
-                                        conferenceSelectMode = conferenceSelectMode,
-                                        isConferenceSelected = isConferenceSelected,
-                                        isSelected = isSelected,
-                                        onRowClick = {
-                                            if (conferenceSelectMode) {
-                                                if (f.id != host.session.selfId) {
-                                                    selectedConferenceIds = if (f.id in selectedConferenceIds) {
-                                                        selectedConferenceIds - f.id
-                                                    } else {
-                                                        selectedConferenceIds + f.id
-                                                    }
-                                                }
-                                            } else {
-                                                selectedFriendId = f.id
-                                            }
-                                        },
-                                        onQuickMessage = {
-                                            host.imTarget.value = f.id to (f.name ?: "")
-                                        },
-                                        onQuickOfferTeleport = {
-                                            pendingQuickFriendTp = PendingTeleportPrompt(
-                                                targetId = f.id,
-                                                recipientName = f.name.orEmpty(),
-                                                mode = TeleportMessageMode.OFFER,
-                                                isFriend = true,
-                                            )
-                                        },
-                                        onToggleRight = { updatedMask ->
-                                            val _ = runConnectedSessionAction(host.session) {
-                                                host.session.grantFriendRights(f.id, updatedMask)
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (conferenceSelectMode) {
-                    val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
-                    val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
-                        ContactSets.partitionAdHocBatchRecipients(
-                            selectedIds = selectedConferenceIds,
-                            friends = friends,
-                            selfId = host.session.selfId,
-                        )
-                    }
-                    ConferenceSelectionActionBar(
-                        selectedCount = selectedConferenceIds.size,
-                        onStart = {
-                            val sid = runCatching {
-                                host.session.startConferenceSession(selectedConferenceIds)
-                            }.getOrNull()
-                            if (sid != null) {
-                                val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
-                                conferenceSelectMode = false
-                                selectedConferenceIds = emptySet()
-                                host.conferenceTarget.value = sid to title
-                            }
-                        },
-                        onCancel = {
-                            conferenceSelectMode = false
-                            selectedConferenceIds = emptySet()
-                        },
-                        barTestTag = "friends_conference_action_bar",
-                        buttonTestTag = "friends_conference_start_btn",
-                        onTeleport = {
-                            if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
-                                confirmBatchTeleport = PendingBatchTeleport(
-                                    title = adHocTitle,
-                                    onlineRecipients = adHocOnline,
-                                    offlineRecipients = adHocOffline,
-                                )
-                            }
-                        },
-                        teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
-                        teleportButtonTestTag = "friends_conference_teleport_btn",
+    Column(Modifier.fillMaxSize()) {
+        if (showSubViewFilterBar) {
+            PeopleSubScreenFilterStrip(
+                host = host,
+                screenKey = ScreenSubViewRegistry.SCREEN_PEOPLE,
+            )
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val isExpanded = windowLayoutClass.supportsTwoPaneForContainer(maxWidth)
+            val cs = MaterialTheme.colorScheme
+            val friendListColumn: @Composable (Modifier) -> Unit = { listMod ->
+                val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
+                val defaultLocale = Locale.getDefault()
+                val visibleFriends = remember(friends, activePeopleSubView, searchQuery, sortOrder, activeSet, contactSetState, activeLocaleTags, defaultLocale) {
+                    filterAndSortFriends(
+                        friends = friends,
+                        activePeopleSubView = activePeopleSubView,
+                        searchQuery = searchQuery,
+                        sortOrder = sortOrder,
+                        activeSet = activeSet,
+                        contactSetState = contactSetState,
+                        locale = defaultLocale,
                     )
                 }
-            }
-        }
-
-        if (isExpanded) {
-            val activeFriend = selectedFriend
-            if (activeFriend != null) {
-                Row(Modifier.fillMaxSize()) {
-                    friendListColumn(Modifier.weight(1f).fillMaxHeight())
-                    ThemedVerticalDivider()
+                val look = LocalLinkpointLook.current
+                Column(listMod) {
                     Box(
-                        modifier = Modifier
-                            .width(340.dp)
-                            .fillMaxHeight()
-                            .padding(10.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                        LazyColumn(
+                            modifier = Modifier
+                                .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                                .fillMaxSize()
+                                .testTag("friends_list"),
+                            contentPadding = PaddingValues(bottom = 8.dp).withAddedBottom(
+                                LocalShellOverlayInsets.current.calculateBottomPadding(),
+                            ),
+                        ) {
+                            item(key = "friends_header_section") {
+                                Column(Modifier.fillMaxWidth()) {
+                                    if (!isConnected) {
+                                        SimulatorReconnectingBanner(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            testTag = "people_friends_reconnecting_banner",
+                                        )
+                                    }
+                                    FriendsHeaderSection(
+                                        host = host,
+                                        friends = friends,
+                                        conferenceSelectMode = conferenceSelectMode,
+                                        onToggleConferenceSelect = {
+                                            conferenceSelectMode = !conferenceSelectMode
+                                            selectedConferenceIds = emptySet()
+                                            if (conferenceSelectMode) selectedFriendId = null
+                                        },
+                                        sortOrder = sortOrder,
+                                        sortMenuExpanded = sortMenuExpanded,
+                                        onSortMenuExpandedChange = { sortMenuExpanded = it },
+                                        onSelectSortOrder = { sortOrder = it },
+                                        searchQuery = searchQuery,
+                                        onSearchQueryChange = { searchQuery = it },
+                                        onAddFriend = {
+                                            host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
+                                            host.requestAppNavigation(tab = "MORE", moreScreen = "GRID_SEARCH")
+                                        },
+                                    )
+                                    ThemedHorizontalDivider()
+                                    if (pendingFriendOffers.isNotEmpty()) {
+                                        PendingFriendRequestsBanner(
+                                            pendingOffers = pendingFriendOffers,
+                                            isConnected = isConnected,
+                                            onAccept = { offer ->
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.acceptOffer(offer)
+                                                }
+                                            },
+                                            onDecline = { offer ->
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.declineOffer(offer)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    ContactSetFilterBar(
+                                        sets = contactSetState.sets,
+                                        selectedSetId = selectedSetId,
+                                        friends = friends,
+                                        onSelectSet = { nextId ->
+                                            selectedSetId = nextId
+                                            batchTeleportFeedback = AsyncActionFeedback.Idle
+                                        },
+                                        onOpenManager = { showSetsManager = true },
+                                    )
+                                    activeRally?.let { rally ->
+                                        TeleportRallyStatusCard(
+                                            rally = rally,
+                                            isConnected = isConnected,
+                                            onExpandDetails = { showRallySheet = true },
+                                            onResendPending = { host.resendTeleportRallyToPending() },
+                                            onStartConference = { launchRallyConference(host, rally) },
+                                            onDismiss = { host.dismissTeleportRally() },
+                                        )
+                                    }
+                                    activeSet?.let { currentSet ->
+                                        val onlineRecipients = remember(currentSet, friends, host.session.selfId) {
+                                            ContactSets.onlineBatchRecipients(
+                                                set = currentSet,
+                                                friends = friends,
+                                                selfId = host.session.selfId,
+                                            )
+                                        }
+                                        val offlineRecipients = remember(currentSet, friends, host.session.selfId, onlineRecipients.size) {
+                                            val remainingCap = (ContactSets.MAX_BATCH_TELEPORT_RECIPIENTS - onlineRecipients.size).coerceAtLeast(0)
+                                            ContactSets.offlineBatchRecipients(
+                                                set = currentSet,
+                                                friends = friends,
+                                                selfId = host.session.selfId,
+                                                maxCount = remainingCap,
+                                            )
+                                        }
+                                        ContactSetBatchActionBar(
+                                            set = currentSet,
+                                            onlineRecipients = onlineRecipients,
+                                            isConnected = isConnected,
+                                            feedback = batchTeleportFeedback,
+                                            onDismissFeedback = { batchTeleportFeedback = AsyncActionFeedback.Idle },
+                                            onStartConference = {
+                                                val sid = runCatching {
+                                                    host.session.startConferenceSession(
+                                                        participantIds = onlineRecipients.map { it.id },
+                                                        title = currentSet.name,
+                                                    )
+                                                }.getOrNull()
+                                                if (sid != null) {
+                                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                                    host.conferenceTarget.value = sid to title
+                                                }
+                                            },
+                                            onRequestBatchTeleport = {
+                                                if (onlineRecipients.isNotEmpty() || offlineRecipients.isNotEmpty()) {
+                                                    confirmBatchTeleport = PendingBatchTeleport(
+                                                        title = currentSet.name,
+                                                        onlineRecipients = onlineRecipients,
+                                                        offlineRecipients = offlineRecipients,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            if (visibleFriends.isEmpty()) {
+                                item(key = "friends_empty_state") {
+                                    val emptyFriendsMessage = when {
+                                        searchQuery.isNotBlank() -> stringResource(R.string.social_people_friends_search_empty)
+
+                                        activeSet != null -> stringResource(
+                                            R.string.social_contact_sets_no_friends_in_set,
+                                            LocaleFormatters.isolateBidi(activeSet.name),
+                                        )
+
+                                        activePeopleSubView == "online" -> stringResource(R.string.social_people_friends_online_empty)
+
+                                        activePeopleSubView == "offline" -> stringResource(R.string.social_people_friends_offline_empty)
+
+                                        else -> stringResource(R.string.social_people_friends_list_empty)
+                                    }
+                                    LinkpointStateBlock(
+                                        message = emptyFriendsMessage,
+                                        scrollable = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 24.dp),
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(visibleFriends, key = { _, it -> it.id }) { index, f ->
+                                    val blocked = f.id in mutedIds
+                                    val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
+                                    val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
+                                    val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
+                                    Box(
+                                        modifier = Modifier.padding(
+                                            start = 12.dp,
+                                            end = 12.dp,
+                                            top = if (index == 0) 8.dp else look.listSpacing,
+                                        ),
+                                    ) {
+                                        FriendListCard(
+                                            friend = f,
+                                            selfId = host.session.selfId,
+                                            isConnected = isConnected,
+                                            blocked = blocked,
+                                            resolvedSet = resolvedSet,
+                                            conferenceSelectMode = conferenceSelectMode,
+                                            isConferenceSelected = isConferenceSelected,
+                                            isSelected = isSelected,
+                                            onRowClick = {
+                                                if (conferenceSelectMode) {
+                                                    if (f.id != host.session.selfId) {
+                                                        selectedConferenceIds = if (f.id in selectedConferenceIds) {
+                                                            selectedConferenceIds - f.id
+                                                        } else {
+                                                            selectedConferenceIds + f.id
+                                                        }
+                                                    }
+                                                } else {
+                                                    selectedFriendId = f.id
+                                                }
+                                            },
+                                            onQuickMessage = {
+                                                host.imTarget.value = f.id to (f.name ?: "")
+                                            },
+                                            onQuickOfferTeleport = {
+                                                pendingQuickFriendTp = PendingTeleportPrompt(
+                                                    targetId = f.id,
+                                                    recipientName = f.name.orEmpty(),
+                                                    mode = TeleportMessageMode.OFFER,
+                                                    isFriend = true,
+                                                )
+                                            },
+                                            onToggleRight = { updatedMask ->
+                                                val _ = runConnectedSessionAction(host.session) {
+                                                    host.session.grantFriendRights(f.id, updatedMask)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (conferenceSelectMode) {
+                        val adHocTitle = stringResource(R.string.social_batch_teleport_adhoc_title)
+                        val (adHocOnline, adHocOffline) = remember(selectedConferenceIds, friends, host.session.selfId) {
+                            ContactSets.partitionAdHocBatchRecipients(
+                                selectedIds = selectedConferenceIds,
+                                friends = friends,
+                                selfId = host.session.selfId,
+                            )
+                        }
+                        ConferenceSelectionActionBar(
+                            selectedCount = selectedConferenceIds.size,
+                            onStart = {
+                                val sid = runCatching {
+                                    host.session.startConferenceSession(selectedConferenceIds)
+                                }.getOrNull()
+                                if (sid != null) {
+                                    val title = host.session.conferenceSessions.value[sid]?.title.orEmpty()
+                                    conferenceSelectMode = false
+                                    selectedConferenceIds = emptySet()
+                                    host.conferenceTarget.value = sid to title
+                                }
+                            },
+                            onCancel = {
+                                conferenceSelectMode = false
+                                selectedConferenceIds = emptySet()
+                            },
+                            barTestTag = "friends_conference_action_bar",
+                            buttonTestTag = "friends_conference_start_btn",
+                            onTeleport = {
+                                if (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()) {
+                                    confirmBatchTeleport = PendingBatchTeleport(
+                                        title = adHocTitle,
+                                        onlineRecipients = adHocOnline,
+                                        offlineRecipients = adHocOffline,
+                                    )
+                                }
+                            },
+                            teleportEnabled = isConnected && (adHocOnline.isNotEmpty() || adHocOffline.isNotEmpty()),
+                            teleportButtonTestTag = "friends_conference_teleport_btn",
+                        )
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                val activeFriend = selectedFriend
+                if (activeFriend != null) {
+                    Row(Modifier.fillMaxSize()) {
+                        friendListColumn(Modifier.weight(1f).fillMaxHeight())
+                        ThemedVerticalDivider()
+                        Box(
+                            modifier = Modifier
+                                .width(340.dp)
+                                .fillMaxHeight()
+                                .padding(10.dp),
+                        ) {
+                            friendDetailContent(activeFriend, { selectedFriendId = null }, Modifier)
+                        }
+                    }
+                } else {
+                    ResponsiveScreenContainer(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
+                        contentModifier = Modifier.testTag("friends_screen_content"),
+                    ) {
+                        friendListColumn(Modifier.fillMaxSize())
                     }
                 }
             } else {
-                ResponsiveScreenContainer(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: friendListColumn applies section and list padding
-                    contentModifier = Modifier.testTag("friends_screen_content"),
-                ) {
-                    friendListColumn(Modifier.fillMaxSize())
-                }
-            }
-        } else {
-            friendListColumn(Modifier.fillMaxSize())
-            selectedFriend?.let { activeFriend ->
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                val friendPaneTitle = ContactSets.resolve(
-                    contactSetState,
-                    activeFriend.id,
-                    isBlocked = activeFriend.id in mutedIds,
-                ).displayName(activeFriend.name)
-                ThemedBottomSheet(
-                    onDismissRequest = { selectedFriendId = null },
-                    paneTitleText = friendPaneTitle,
-                    sheetState = sheetState,
-                    delegateHeaderFocus = true,
-                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
-                ) {
-                    friendDetailContent(
-                        activeFriend,
-                        { selectedFriendId = null },
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                friendListColumn(Modifier.fillMaxSize())
+                selectedFriend?.let { activeFriend ->
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    val friendPaneTitle = ContactSets.resolve(
+                        contactSetState,
+                        activeFriend.id,
+                        isBlocked = activeFriend.id in mutedIds,
+                    ).displayName(activeFriend.name)
+                    ThemedBottomSheet(
+                        onDismissRequest = { selectedFriendId = null },
+                        paneTitleText = friendPaneTitle,
+                        sheetState = sheetState,
+                        delegateHeaderFocus = true,
+                        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                    ) {
+                        friendDetailContent(
+                            activeFriend,
+                            { selectedFriendId = null },
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1465,8 +1649,14 @@ internal fun rememberRadarObjectSceneTick(
 }
 
 @Composable
-fun RadarScreen(host: ViewerHost) {
-    RadarScreenContent(host = host)
+fun RadarScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
+    RadarScreenContent(
+        host = host,
+        showSubViewFilterBar = showSubViewFilterBar,
+    )
 }
 
 private class RadarUiState {
@@ -1500,6 +1690,7 @@ private fun radarBandColor(
 internal fun RadarScreenContent(
     host: ViewerHost,
     onRadarPlotRecompose: (() -> Unit)? = null,
+    showSubViewFilterBar: Boolean = false,
 ) {
     val uiState = remember { RadarUiState() }
     with(uiState) {
@@ -1950,127 +2141,135 @@ internal fun RadarScreenContent(
             }
         }
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val availW = maxWidth
-            val availH = maxHeight
-            if (availW >= 600.dp) {
-                Row(Modifier.fillMaxSize()) {
-                    val plotSize = minOf(availH, availW * 0.45f)
-                    radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
-                    ThemedVerticalDivider()
-                    nearbyList(Modifier.weight(1f).fillMaxHeight(), false)
-                }
-            } else {
-                val isCompactHeight = availH < 460.dp
-                val showPortraitPlot = portraitPlotExpanded && !isCompactHeight
-                val radarTitle = stringResource(R.string.tab_radar)
-                val toggleStateDesc = stringResource(
-                    if (showPortraitPlot) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+        Column(Modifier.fillMaxSize()) {
+            if (showSubViewFilterBar) {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_RADAR,
                 )
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (showPortraitPlot) {
-                        val plotSize = minOf(availW, availH * 0.30f, 180.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("radar_portrait_plot_container"),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            radarPlot(Modifier.size(plotSize))
-                            ThemedIconButton(
-                                onClick = { portraitPlotExpanded = false },
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { stateDescription = toggleStateDesc }
-                                    .testTag("radar_portrait_plot_toggle"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ExpandLess,
-                                    contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
-                                )
-                            }
-                        }
-                    } else {
-                        val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
-                        val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
-                            RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
-                        }
-                        val collapsedNearestObject = remember(nearbyObjects) {
-                            RadarAccessibility.findNearestObject(nearbyObjects)
-                        }
-                        val collapsedNearestDistMeters: Float? = if (isObjectMode) {
-                            collapsedNearestObject?.distanceMeters
-                        } else {
-                            collapsedNearestAvatar?.let { av ->
-                                av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
-                                    ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
-                            }
-                        }
-                        val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
-                            when (RadarAccessibility.classifyDistanceBand(dist)) {
-                                RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
-                                RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
-                                RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
-                                RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
-                            }
-                        }
-                        val collapsedNearestMeters = collapsedNearestDistMeters?.let {
-                            RadarAccessibility.saturatingRoundedMeters(it)
-                        }
-                        val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
-                            stringResource(
-                                R.string.radar_nearest_readout,
-                                collapsedNearestMeters,
-                                collapsedNearestBandLabel,
-                            )
-                        } else {
-                            stringResource(R.string.radar_nearest_none)
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 2.dp)
-                                .testTag("radar_portrait_collapsed_bar"),
-                            shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer,
-                            borderColor = cs.outlineVariant.copy(alpha = 0.6f),
-                        ) {
-                            Row(
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val availW = maxWidth
+                val availH = maxHeight
+                if (availW >= 600.dp) {
+                    Row(Modifier.fillMaxSize()) {
+                        val plotSize = minOf(availH, availW * 0.45f)
+                        radarPlot(Modifier.size(plotSize).align(Alignment.CenterVertically))
+                        ThemedVerticalDivider()
+                        nearbyList(Modifier.weight(1f).fillMaxHeight(), false)
+                    }
+                } else {
+                    val isCompactHeight = availH < 460.dp
+                    val showPortraitPlot = portraitPlotExpanded && !isCompactHeight
+                    val radarTitle = stringResource(R.string.tab_radar)
+                    val toggleStateDesc = stringResource(
+                        if (showPortraitPlot) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed,
+                    )
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (showPortraitPlot) {
+                            val plotSize = minOf(availW, availH * 0.30f, 180.dp)
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                    .testTag("radar_portrait_plot_container"),
+                                contentAlignment = Alignment.TopCenter,
                             ) {
-                                Text(
-                                    text = "$radarTitle · $collapsedNearestReadoutText",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("radar_nearest_readout"),
-                                )
+                                radarPlot(Modifier.size(plotSize))
                                 ThemedIconButton(
-                                    onClick = { portraitPlotExpanded = true },
-                                    enabled = !isCompactHeight,
+                                    onClick = { portraitPlotExpanded = false },
                                     modifier = Modifier
+                                        .align(Alignment.TopStart)
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .semantics { stateDescription = toggleStateDesc }
                                         .testTag("radar_portrait_plot_toggle"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.ExpandMore,
-                                        contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                        imageVector = Icons.Filled.ExpandLess,
+                                        contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
                                     )
                                 }
                             }
+                        } else {
+                            val collapsedSelfPos = remember(refPos) { floatArrayOf(refPos.x, refPos.y, refPos.z) }
+                            val collapsedNearestAvatar = remember(nearby, collapsedSelfPos) {
+                                RadarAccessibility.findNearestAvatar(nearby, collapsedSelfPos)
+                            }
+                            val collapsedNearestObject = remember(nearbyObjects) {
+                                RadarAccessibility.findNearestObject(nearbyObjects)
+                            }
+                            val collapsedNearestDistMeters: Float? = if (isObjectMode) {
+                                collapsedNearestObject?.distanceMeters
+                            } else {
+                                collapsedNearestAvatar?.let { av ->
+                                    av.distance?.takeIf { it.isFinite() && it >= 0.0 }?.toFloat()
+                                        ?: hypot((av.x - refPos.x).toDouble(), (av.y - refPos.y).toDouble()).toFloat()
+                                }
+                            }
+                            val collapsedNearestBandLabel = collapsedNearestDistMeters?.let { dist ->
+                                when (RadarAccessibility.classifyDistanceBand(dist)) {
+                                    RadarDistanceBand.WHISPER -> stringResource(R.string.radar_band_whisper)
+                                    RadarDistanceBand.CHAT -> stringResource(R.string.radar_band_chat)
+                                    RadarDistanceBand.SHOUT -> stringResource(R.string.radar_band_shout)
+                                    RadarDistanceBand.OUT_OF_RANGE -> stringResource(R.string.radar_band_far)
+                                }
+                            }
+                            val collapsedNearestMeters = collapsedNearestDistMeters?.let {
+                                RadarAccessibility.saturatingRoundedMeters(it)
+                            }
+                            val collapsedNearestReadoutText = if (collapsedNearestMeters != null && collapsedNearestBandLabel != null) {
+                                stringResource(
+                                    R.string.radar_nearest_readout,
+                                    collapsedNearestMeters,
+                                    collapsedNearestBandLabel,
+                                )
+                            } else {
+                                stringResource(R.string.radar_nearest_none)
+                            }
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.TILE,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                                    .testTag("radar_portrait_collapsed_bar"),
+                                shape = MaterialTheme.shapes.small,
+                                containerColor = cs.surfaceContainer,
+                                borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "$radarTitle · $collapsedNearestReadoutText",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("radar_nearest_readout"),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = { portraitPlotExpanded = true },
+                                        enabled = !isCompactHeight,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics { stateDescription = toggleStateDesc }
+                                            .testTag("radar_portrait_plot_toggle"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ExpandMore,
+                                            contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
+                                        )
+                                    }
+                                }
+                            }
                         }
+                        nearbyList(Modifier.weight(1f).fillMaxWidth(), true)
                     }
-                    nearbyList(Modifier.weight(1f).fillMaxWidth(), true)
                 }
             }
         }

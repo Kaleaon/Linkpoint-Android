@@ -181,13 +181,38 @@ internal fun buildDesktopFloatersFromLayout(
         val isMinimized = panelState?.minimised ?: false
         DesktopFloaterEntry(
             id = def.id,
-            titleRes = def.titleRes,
+            titleRes = desktopFloaterTitleRes(def.id).takeIf { it != 0 } ?: def.titleRes,
             shortcutLabel = DesktopShortcutCatalog.floaterShortcutLabel(def.id),
             isOpen = isOpen,
             isMinimized = isMinimized,
             isFocused = isOpen && !isMinimized && focusedFloaterId == def.id,
         )
     }
+}
+
+@StringRes
+internal fun desktopFloaterTitleRes(floaterId: String): Int = when (floaterId) {
+    "radar" -> R.string.shell_desktop_floater_radar
+    "map" -> R.string.shell_desktop_floater_map
+    "teleport" -> R.string.shell_desktop_floater_teleport
+    "parcel" -> R.string.shell_desktop_floater_parcel
+    "objects" -> R.string.shell_desktop_floater_objects
+    "chat" -> R.string.shell_desktop_floater_chat
+    "friends" -> R.string.shell_desktop_floater_friends
+    "groups" -> R.string.shell_desktop_floater_groups
+    "notices" -> R.string.shell_desktop_floater_notices
+    "mute_list" -> R.string.shell_desktop_floater_mute_list
+    "inventory" -> R.string.shell_desktop_floater_inventory
+    "outfits" -> R.string.shell_desktop_floater_outfits
+    "profile" -> R.string.shell_desktop_floater_profile
+    "transactions" -> R.string.shell_desktop_floater_transactions
+    "search" -> R.string.shell_desktop_floater_search
+    "settings" -> R.string.shell_desktop_floater_settings
+    "cache" -> R.string.shell_desktop_floater_cache
+    "diagnostics" -> R.string.shell_desktop_floater_diagnostics
+    "offline_grid" -> R.string.shell_desktop_floater_offline_grid
+    "grid_console" -> R.string.shell_desktop_floater_grid_console
+    else -> 0
 }
 
 internal fun defaultDesktopFloaters(): List<DesktopFloaterEntry> = buildDesktopFloatersFromLayout()
