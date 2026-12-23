@@ -727,6 +727,7 @@ class LocalizedCoreMessagesTest {
         val parseFailures = listOf(
             StudioPlanParseFailure.EmptyFile,
             StudioPlanParseFailure.InvalidJson,
+            StudioPlanParseFailure.InvalidArchive,
             StudioPlanParseFailure.UnsupportedSchemaVersion(version = 2, expectedVersion = 1),
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 1),
             StudioPlanParseFailure.RootIndexOutOfRange(rootIndex = 4, primCount = 3),
@@ -746,6 +747,7 @@ class LocalizedCoreMessagesTest {
 
         val interruptionReasons = listOf(
             StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(textureIndex = 2, totalTextures = 4),
+            StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload(materialIndex = 1, totalMaterials = 3),
             StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(rezzedCount = 1, totalPrims = 1),
             StudioPlanRezInterruptionReason.DisconnectedAfterRezzingPrims(rezzedCount = 2, totalPrims = 5),
             StudioPlanRezInterruptionReason.DisconnectedAwaitingObjectUpdate(primName = "Arch"),
