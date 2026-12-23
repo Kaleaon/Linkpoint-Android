@@ -480,6 +480,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         mcpApprovalPending = mcpPendingApprovals.isNotEmpty(),
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
+        safeArrivalActive = !zenMode && safeArrivalOverride.active,
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
@@ -938,6 +939,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
                     griefPanicShield = griefPanicShield,
+                    safeArrivalOverride = safeArrivalOverride,
                     griefGuardState = griefGuardState,
                     activeQuotaAlert = activeQuotaAlert,
                     onOpenGriefGuardTray = {

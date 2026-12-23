@@ -463,6 +463,7 @@ internal class WorldScreenState(
     var deviceTier by mutableStateOf(host.deviceTierState.value)
     var privacyShield by mutableStateOf(host.privacyShieldState.value)
     var griefPanicShield by mutableStateOf(host.griefPanicShieldState.value)
+    var safeArrivalOverride by mutableStateOf(host.safeArrivalOverrideState.value)
     var griefGuardState by mutableStateOf(host.griefGuardState.value)
     var effectiveShowHoverText by mutableStateOf(true)
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
@@ -1545,9 +1546,13 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
+    val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
     val griefGuardState by host.griefGuardState.collectAsStateWithLifecycle()
     LaunchedEffect(renderer) { renderer.setGriefGuard(host.griefGuard) }
     LaunchedEffect(renderer, griefPanicShield.active) { renderer.setGriefPanicShieldActive(griefPanicShield.active) }
+    LaunchedEffect(renderer, safeArrivalOverride.active) {
+        renderer.setSafeArrivalOverrideActive(safeArrivalOverride.active)
+    }
     val stereoEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, stereoEnabled) { renderer.stereoPreviewEnabled = stereoEnabled }
     val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
@@ -1555,9 +1560,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, drawDistanceMeters) {
-        renderer.drawDistanceMeters = drawDistanceMeters
-        host.session.updateDrawDistance(drawDistanceMeters)
+    LaunchedEffect(renderer, drawDistanceMeters, safeArrivalOverride.active) {
+        val effectiveDrawDistance = safeArrivalOverride.effectiveDrawDistanceMeters(drawDistanceMeters)
+        renderer.drawDistanceMeters = effectiveDrawDistance
+        host.session.updateDrawDistance(effectiveDrawDistance)
     }
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
@@ -1744,6 +1750,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.deviceTier = deviceTier
     this.privacyShield = privacyShield
     this.griefPanicShield = griefPanicShield
+    this.safeArrivalOverride = safeArrivalOverride
     this.griefGuardState = griefGuardState
     this.effectiveShowHoverText = effectiveShowHoverText
     this.avatarPoseState = avatarPoseState
