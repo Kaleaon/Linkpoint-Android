@@ -1337,7 +1337,7 @@ private fun CachePerBucketStoragePanel(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedSwitchRow(
                         title = bucketLabel,

@@ -1907,7 +1907,7 @@ internal fun resolveMoreProfileAvatarBorder(
     PreviewCardChrome.MAC_AQUA_PINSTRIPE,
     -> BorderStroke(1.dp, colorScheme.outlineVariant)
 
-    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: BorderStroke(1.dp, look.liquidGlassRimBorder)
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: look.borderStroke(look.liquidGlassRimBorder, 1.dp)
 
     PreviewCardChrome.LIQUID_GLASS,
     PreviewCardChrome.BEVEL_3D,

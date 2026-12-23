@@ -1320,7 +1320,7 @@ internal fun OfflineOutboxReviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(items, key = { it.id }) { item ->

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +61,9 @@ import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -323,15 +324,16 @@ private fun HopItineraryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
-        border = BorderStroke(
-            width = if (isActive) 1.5.dp else look.controlBorderWidth,
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        border = look.borderStroke(
             color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+            width = if (isActive) 1.5.dp else look.controlBorderWidth,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -341,7 +343,7 @@ private fun HopItineraryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

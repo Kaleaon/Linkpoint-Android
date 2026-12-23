@@ -19,6 +19,15 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
+ * Constructs a semantic [BorderStroke] from a [LayoutPack]'s [LayoutPack.borderWidth] (or an
+ * explicit [width] override) and [color], avoiding raw `BorderStroke(...)` literals at call sites.
+ */
+internal fun LayoutPack.borderStroke(
+    color: Color,
+    width: Dp = borderWidth,
+): BorderStroke = BorderStroke(width, color)
+
+/**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
  */
 enum class SliderTrackStyle {

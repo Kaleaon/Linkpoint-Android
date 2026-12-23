@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -1410,7 +1409,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     textAlign = TextAlign.Center,
@@ -1824,7 +1823,7 @@ internal fun PspXmbShell(
                                                     modifier = Modifier
                                                         .width(if (active) 24.dp else 0.dp)
                                                         .height(2.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(state.look.badgeShape)
                                                         .background(if (active) cs.primary else Color.Transparent)
                                                         .then(if (active) Modifier.testTag("xmb_pivot_active_bar_${dest.testTagKey}") else Modifier),
                                                 )
@@ -1835,7 +1834,10 @@ internal fun PspXmbShell(
                                                 .fillMaxWidth()
                                                 .padding(top = 2.dp, bottom = 4.dp)
                                                 .testTag("shell_psp_xmb_dot_axis"),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                            horizontalArrangement = Arrangement.spacedBy(
+                                                state.look.densityTokens.listSpacing,
+                                                Alignment.CenterHorizontally,
+                                            ),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             NavDestination.COMPACT_PIVOT_ITEMS.forEach { dest ->
@@ -1843,7 +1845,7 @@ internal fun PspXmbShell(
                                                 Box(
                                                     modifier = Modifier
                                                         .size(if (active) 7.dp else 5.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(state.look.badgeShape)
                                                         .background(if (active) cs.primary else cs.onSurfaceVariant)
                                                         .testTag("xmb_pivot_dot_${dest.testTagKey}"),
                                                 )

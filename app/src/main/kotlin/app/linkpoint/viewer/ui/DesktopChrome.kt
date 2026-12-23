@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -245,6 +246,7 @@ internal fun DesktopMenuBar(
                 },
             )
             .testTag("desktop_menu_bar"),
+        role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = if (isGloss) Color.Transparent else cs.surfaceContainer,
         contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
@@ -735,6 +737,7 @@ internal fun DesktopTaskbar(
                 },
             )
             .testTag("desktop_taskbar"),
+        role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = when {
             isGloss -> Color.Transparent

@@ -653,7 +653,7 @@ private fun clampFrostedHeaderTintAlpha(
     panelEnvelope: List<Color>,
     isLight: Boolean,
 ): Color {
-    val anchorInk = if (isLight) Color.Black else Color.White
+    val anchorInk = if (isLight) Color.Black else Color.White // guardrail-allow-hardcoded-color: WCAG contrast anchor
     fun passes(alpha: Float): Boolean {
         val tint = accentColor.copy(alpha = alpha)
         return panelEnvelope.all { bg ->
@@ -2049,7 +2049,9 @@ internal fun hudSurfaceColors(
             val isLight = if (containerColorOverride == null) {
                 extra?.isLight ?: (ColorContrast.relativeLuminance(baseBg) >= 0.35)
             } else {
-                ColorContrast.contrastRatio(Color.Black, baseBg) > ColorContrast.contrastRatio(Color.White, baseBg)
+                val blackAnchor = Color.Black // guardrail-allow-hardcoded-color: WCAG luminance anchor
+                val whiteAnchor = Color.White // guardrail-allow-hardcoded-color: WCAG luminance anchor
+                ColorContrast.contrastRatio(blackAnchor, baseBg) > ColorContrast.contrastRatio(whiteAnchor, baseBg)
             }
             val backgrounds = listOf(baseBg) + frostedPanelCompositeEnvelope(
                 baseSurface = baseBg,
@@ -3658,42 +3660,52 @@ fun ThemedLinearTrack(
             }
         }
     }
-    Box(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = resolvedShape,
+        containerColor = trackFillColor,
+        border = look.borderStroke(borderColor, borderWidth),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .then(semanticsModifier)
             .fillMaxWidth()
-            .height(height)
-            .clip(resolvedShape)
-            .background(trackFillColor)
-            .then(
-                if (recessedWellBrush != null) {
-                    Modifier
-                        .background(recessedWellBrush)
-                        .roundedTactileBevel(
-                            cornerRadius = grooveCornerRadius,
-                            raised = false,
-                            drawRim = false,
-                        )
-                } else {
-                    Modifier
-                },
-            )
-            .border(borderWidth, borderColor, resolvedShape),
+            .height(height),
     ) {
-        if (clamped > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction = clamped)
-                    .background(fillColor)
-                    .then(
-                        if (fillSheenBrush != null) {
-                            Modifier.background(fillSheenBrush)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (recessedWellBrush != null) {
+                        Modifier
+                            .background(recessedWellBrush)
+                            .roundedTactileBevel(
+                                cornerRadius = grooveCornerRadius,
+                                raised = false,
+                                drawRim = false,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            if (clamped > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction = clamped)
+                        .background(fillColor)
+                        .then(
+                            if (fillSheenBrush != null) {
+                                Modifier.background(fillSheenBrush)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            }
         }
     }
 }

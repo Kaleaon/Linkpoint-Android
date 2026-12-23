@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -545,7 +545,8 @@ private fun OxpImportArchiveSummarySection(
     onPickFile: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
 
     ThemedSectionTitle(stringResource(R.string.world_oxp_import_archive_section))
     ThemedCard(
@@ -574,7 +575,7 @@ private fun OxpImportArchiveSummarySection(
                 ) {
                     Row(
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -601,55 +602,63 @@ private fun OxpImportArchiveSummarySection(
                     )
                 }
 
-                Column(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.TILE,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainerLowest,
+                    border = look.borderStroke(cs.outlineVariant.copy(alpha = 0.5f), 1.dp),
+                    useDefaultBorder = false,
+                    applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(cs.surfaceContainerLowest)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.5f), MaterialTheme.shapes.small)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("oxp_import_counts_grid"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_prims, summary.primCount, summary.primCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_textures, summary.textureCount, summary.textureCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.primary,
-                            label = pluralStringResource(R.plurals.world_oxp_count_materials, summary.pbrMaterialCount, summary.pbrMaterialCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_scripts, summary.scriptCount, summary.scriptCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_notecards, summary.notecardCount, summary.notecardCount),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OxpCountCell(
-                            dotColor = cs.onSurfaceVariant,
-                            label = pluralStringResource(R.plurals.world_oxp_count_sounds, summary.soundCount, summary.soundCount),
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_prims, summary.primCount, summary.primCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_textures, summary.textureCount, summary.textureCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.primary,
+                                label = pluralStringResource(R.plurals.world_oxp_count_materials, summary.pbrMaterialCount, summary.pbrMaterialCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_scripts, summary.scriptCount, summary.scriptCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_notecards, summary.notecardCount, summary.notecardCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OxpCountCell(
+                                dotColor = cs.onSurfaceVariant,
+                                label = pluralStringResource(R.plurals.world_oxp_count_sounds, summary.soundCount, summary.soundCount),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -697,15 +706,16 @@ private fun OxpCountCell(
     label: String,
     modifier: Modifier = Modifier,
 ) {
+    val look = LocalLinkpointLook.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(CircleShape)
+                .clip(look.badgeShape)
                 .background(dotColor),
         )
         Text(
@@ -739,7 +749,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -763,7 +773,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -876,7 +886,7 @@ private fun OxpImportCrossGridAssetsSection(
             ) {
                 Row(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(

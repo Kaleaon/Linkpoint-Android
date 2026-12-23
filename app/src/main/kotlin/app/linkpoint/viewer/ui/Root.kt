@@ -4557,7 +4557,9 @@ private fun LcarsSplitFrameShell(
                                                     }
                                                     .padding(horizontal = 6.dp, vertical = if (isCompressed) 0.dp else 4.dp)
                                                     .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    LocalLinkpointLook.current.densityTokens.listSpacing.coerceAtMost(4.dp),
+                                                ),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
