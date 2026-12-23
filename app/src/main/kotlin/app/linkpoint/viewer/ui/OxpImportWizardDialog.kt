@@ -413,7 +413,11 @@ internal fun OxpImportWizardDialog(
                     archive = selectedArchive,
                     fileName = selectedFileName,
                     loadError = loadError,
-                    onPickFile = { filePicker.launch(arrayOf("*/*")) },
+                    onPickFile = {
+                        val _ = filePicker.safeLaunch(arrayOf("*/*")) {
+                            loadError = resources.getString(R.string.picker_file_unavailable)
+                        }
+                    },
                 )
 
                 if (selectedArchive != null && preflight != null) {

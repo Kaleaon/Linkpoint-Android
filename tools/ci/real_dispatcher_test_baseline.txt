@@ -29,7 +29,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ViewerHostRetainedGridRobolectricTest.k
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostServerDmIncrementalMergeTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostStreamingCacheResetRobolectricTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ViewerHostTeardownAndCacheClearTest.kt 4
-app/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendReclaimTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/audio/AudioBusDecouplingTest.kt 4
 app/src/test/kotlin/app/linkpoint/viewer/audio/LocalUiSoundsTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/data/GridWebViewStorageRobolectricTest.kt 4
