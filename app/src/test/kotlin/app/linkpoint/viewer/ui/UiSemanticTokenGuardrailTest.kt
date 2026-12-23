@@ -112,7 +112,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldGesturesSheet.kt" to 1,
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
+        "WorldRadialPieMenu.kt" to 1,
         "components/PipBoyHudPrimitives.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
@@ -456,6 +456,9 @@ class UiSemanticTokenGuardrailTest {
      * - Skin-native circular controls & shells (`components/LiquidGlassShaders.kt`,
      *   `components/SkinNativeControls.kt`, `ClassicAppShells.kt`, `FloaterWindowFrame.kt`,
      *   `components/DesktopChromeControls.kt`, `WorldChatBarSupport.kt`)
+     *
+     * No structural `ThemedClickableSurface`, `Surface`, or `ThemedSurface` CircleShape
+     * exemptions remain.
      */
     private val circularClickableSurfaceAllowlist = emptySet<String>()
     private val circularSurfaceAllowlist = emptySet<String>()
@@ -480,7 +483,7 @@ class UiSemanticTokenGuardrailTest {
     /**
      * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
      * functions and property assignments outside direct composable arguments). Restricted strictly
-     * to the 3 geometric optics files and 7 shell / skin-native / core control files.
+     * to the 3 geometric optics files and 7 shell / skin-native / core shape-inspection files.
      */
     private val circleShapeExpressionAllowlist = setOf(
         // Geometric viewport optics

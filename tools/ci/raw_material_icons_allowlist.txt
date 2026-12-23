@@ -78,7 +78,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryHudPill.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/HopItineraryPanel.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/HudOverlayLayoutControls.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/InboundShareDestinationSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt 47
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt 27
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetHeaderAndClipboard.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryClipboard.kt 3
@@ -133,10 +133,10 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 67
+app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 36
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 19
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 16
-app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 46
+app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt 5
@@ -170,7 +170,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceActionCoordinator.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt 25
 app/src/main/kotlin/app/linkpoint/viewer/ui/WardrobeLayerPickerSheet.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 47
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt 26
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt 3

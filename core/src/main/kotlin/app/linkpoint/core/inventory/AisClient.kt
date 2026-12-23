@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -1110,9 +1111,13 @@ class AisClient(
         if (requests.isEmpty()) return emptyList()
         if (responseBody.isBlank()) return List(requests.size) { null }
 
-        fun isValidLinkId(candidate: String?, targetId: String): Boolean = !candidate.isNullOrBlank() &&
-            !candidate.equals(folderId, ignoreCase = true) &&
-            !candidate.equals(targetId, ignoreCase = true)
+        fun isValidLinkId(candidate: String?, targetId: String): Boolean {
+            val trimmed = candidate?.trim()
+            if (trimmed.isNullOrEmpty()) return false
+            return !trimmed.equals(folderId, ignoreCase = true) &&
+                !trimmed.equals(targetId, ignoreCase = true) &&
+                !trimmed.equals(Messages.NULL_UUID.toString(), ignoreCase = true)
+        }
 
         val trimmed = responseBody.trimStart()
         val parsed = if (trimmed.startsWith("<")) {
@@ -1131,6 +1136,7 @@ class AisClient(
         }
 
         val used = BooleanArray(parsed.size)
+        val matchedInPass1 = BooleanArray(requests.size)
         val matched = arrayOfNulls<String>(requests.size)
 
         // Pass 1: match by target_id / linked_id (case-insensitive)
@@ -1141,16 +1147,17 @@ class AisClient(
             }
             if (matchIdx != null) {
                 used[matchIdx] = true
+                matchedInPass1[i] = true
                 matched[i] = parsed[matchIdx].linkId.takeIf { isValidLinkId(it, wantedTarget) }
             }
         }
 
-        // Pass 2: positional fallback, then next unused entry; never fall back to request.targetId
+        // Pass 2: positional fallback for targetless entries only; never bind entries with a conflicting targetId
         for (i in requests.indices) {
-            if (matched[i] != null) continue
+            if (matchedInPass1[i] || matched[i] != null) continue
             val fallbackIdx = when {
-                i < parsed.size && !used[i] -> i
-                else -> parsed.indices.firstOrNull { !used[it] }
+                i < parsed.size && !used[i] && parsed[i].targetId.isNullOrBlank() -> i
+                else -> parsed.indices.firstOrNull { !used[it] && parsed[it].targetId.isNullOrBlank() }
             }
             if (fallbackIdx != null) {
                 used[fallbackIdx] = true
