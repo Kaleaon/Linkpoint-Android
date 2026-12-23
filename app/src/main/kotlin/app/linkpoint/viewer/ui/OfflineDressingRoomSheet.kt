@@ -27,12 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,6 +78,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -414,7 +411,7 @@ internal fun OfflineDressingRoomSheet(
                                 ThemedInlineStatusBanner(
                                     message = notice.message,
                                     tone = StatusBadgeTone.ERROR,
-                                    icon = Icons.Filled.Warning,
+                                    icon = LinkpointIcons.Status.Warning,
                                     liveRegionMode = LiveRegionMode.Assertive,
                                     modifier = Modifier.testTag("offline_dressing_room_notice"),
                                 )
@@ -529,7 +526,7 @@ private fun DressingRoomHeader(
                 .testTag("offline_dressing_room_close"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.offline_dressing_room_close_cd),
             )
         }
@@ -549,7 +546,7 @@ private fun DressingRoomStatusBanners(
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.offline_dressing_room_no_snapshot_banner),
                 tone = StatusBadgeTone.PRIMARY,
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -559,7 +556,7 @@ private fun DressingRoomStatusBanners(
             ThemedInlineStatusBanner(
                 message = stringResource(R.string.offline_dressing_room_backend_fallback_banner),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Warning,
+                icon = LinkpointIcons.Status.Warning,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -584,7 +581,7 @@ private fun DressingRoomStatusBanners(
                     missingTexturesLabel,
                 ),
                 tone = StatusBadgeTone.WARNING,
-                icon = Icons.Filled.Warning,
+                icon = LinkpointIcons.Status.Warning,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("offline_dressing_room_asset_banner"),
             )
@@ -702,7 +699,7 @@ private fun DressingRoomViewport(
 
             else -> {
                 Icon(
-                    imageVector = Icons.Filled.Checkroom,
+                    imageVector = LinkpointIcons.Avatar.Outfit,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier
