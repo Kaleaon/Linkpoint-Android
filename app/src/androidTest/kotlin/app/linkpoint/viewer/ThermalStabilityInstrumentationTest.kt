@@ -212,21 +212,36 @@ class ThermalStabilityInstrumentationTest {
     @Test
     fun filamentVulkanThermalStabilityAndDiagnosticsExport() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val requireHardwareVulkan = isRequireHardwareVulkanEnabled()
         val isSoftwareEmulator = isSoftwareEmulatorBuild()
-        assumeTrue(
-            "Skipping Filament Vulkan thermal stability test on software emulator / swiftshader_indirect",
-            !isSoftwareEmulator,
-        )
+        if (requireHardwareVulkan) {
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true), " +
+                    "but Filament Vulkan thermal stability test is running on a software emulator / swiftshader_indirect",
+                !isSoftwareEmulator,
+            )
+        } else {
+            assumeTrue(
+                "Skipping Filament Vulkan thermal stability test on software emulator / swiftshader_indirect",
+                !isSoftwareEmulator,
+            )
+        }
         val capability = RenderBackendProbe.detectDeviceVulkanCapability(context)
         val hardwareVulkanSupported = capability.isVulkan11OrHigher &&
             capability.hardwareLevel >= 0 &&
             !RenderBackendProbe.isVulkanDriverDenylisted(capability)
-        assumeTrue(
-            "Skipping Filament Vulkan thermal stability test: hardware Vulkan 1.1+ unavailable or denylisted " +
+        val capabilityMessage =
+            "Hardware Vulkan 1.1+ unavailable or denylisted " +
                 "(vulkan11=${capability.isVulkan11OrHigher}, hwLevel=${capability.hardwareLevel}, " +
-                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})",
-            hardwareVulkanSupported,
-        )
+                "gpu=${capability.gpuRenderer}, model=${capability.deviceModel})"
+        if (requireHardwareVulkan) {
+            assertTrue(
+                "Hardware Vulkan required (linkpoint.requireHardwareVulkan=true): $capabilityMessage",
+                hardwareVulkanSupported,
+            )
+        } else {
+            assumeTrue("Skipping Filament Vulkan thermal stability test: $capabilityMessage", hardwareVulkanSupported)
+        }
         runLiveBackendThermalStability(
             backendName = "filament-vulkan",
             useGles = false,
@@ -1336,6 +1351,13 @@ class ThermalStabilityInstrumentationTest {
             "emulator64",
             "emulator",
         )
+
+        internal const val ARG_REQUIRE_HARDWARE_VULKAN = "linkpoint.requireHardwareVulkan"
+
+        internal fun isRequireHardwareVulkanEnabled(): Boolean = InstrumentationRegistry.getArguments()
+            .getString(ARG_REQUIRE_HARDWARE_VULKAN)
+            ?.trim()
+            .equals("true", ignoreCase = true)
 
         internal fun isSoftwareEmulatorBuild(
             fingerprint: String = Build.FINGERPRINT.orEmpty(),

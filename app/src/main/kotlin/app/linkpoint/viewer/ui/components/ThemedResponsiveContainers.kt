@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.withShellOverlayBottom
 
 /**
  * Semantic look-driven content column that enforces the active layout pack's reading
@@ -155,11 +156,17 @@ fun ResponsiveLazyColumn(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     recessed: Boolean = false,
     highlighted: Boolean = false,
+    applyShellOverlayBottomPadding: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
+    val baseContentPadding = contentPadding ?: densityTokens.screenContentPadding
+    val resolvedContentPadding = if (applyShellOverlayBottomPadding) {
+        baseContentPadding.withShellOverlayBottom()
+    } else {
+        baseContentPadding
+    }
     val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = maxWidth,
