@@ -2524,6 +2524,7 @@ object WorldHudSlotLayout {
         viewportHeightDp: Float,
         joystickDiameterDp: Float? = null,
         desktopCameraHudVisible: Boolean = true,
+        inlineCamGfxOverlayVisible: Boolean = false,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
@@ -2563,17 +2564,37 @@ object WorldHudSlotLayout {
         } else {
             0f
         }
-        val totalChromeArea = topStartArea + topEndArea + joystickArea + toolbarArea + actionClusterArea + chatBarArea + desktopChromeArea
+        val inlineCamGfxArea = if (inlineCamGfxOverlayVisible) {
+            val maxStripWidth = minOf(
+                WORLD_INLINE_STRIP_MAX_WIDTH.value,
+                (viewportWidthDp - 24f).coerceAtLeast(0f),
+            )
+            val pillArea = minOf(WORLD_INLINE_CAM_PILL_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_PILL_HEIGHT_DP
+            val rowArea = minOf(WORLD_INLINE_CAM_ROW_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_ROW_HEIGHT_DP
+            pillArea + rowArea
+        } else {
+            0f
+        }
+        val totalChromeArea = topStartArea +
+            topEndArea +
+            joystickArea +
+            toolbarArea +
+            actionClusterArea +
+            chatBarArea +
+            desktopChromeArea +
+            inlineCamGfxArea
         return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
     }
 
     /**
      * Computes the unobstructed full-width vertical center fraction between the bottom edge of the
-     * top HUD bar and the highest edge of the bottom HUD clusters.
+     * top HUD bar and the highest edge of the bottom HUD clusters (including the opt-in inline
+     * CAM/GFX overlay when [inlineCamGfxOverlayVisible] is `true`).
      */
     fun openVerticalCenterFraction(
         viewportWidthDp: Float,
         viewportHeightDp: Float,
+        inlineCamGfxOverlayVisible: Boolean = false,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 0f
         val top = solveTopSlots(
@@ -2585,7 +2606,29 @@ object WorldHudSlotLayout {
             viewportHeightDp = viewportHeightDp,
         )
         val topBottomEdge = maxOf(top.topStartBounds?.bottom ?: 0f, top.topEndBounds.bottom)
-        val bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+        var bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
+        if (inlineCamGfxOverlayVisible) {
+            val stackedBottomClearance = bottom.chatBarBounds?.let {
+                (viewportHeightDp - it.top + HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(0f)
+            } ?: HUD_HIDDEN_BOTTOM_CLEARANCE.value
+            val inlineBottomPadding = computeBottomCenterBandBottomPadding(
+                hudBottomClearance = stackedBottomClearance.dp,
+                measuredMovementPadHeight = bottom.movementPadBounds.height.dp,
+                measuredActionClusterHeight = bottom.actionClusterBounds.height.dp,
+                isCompactPhone = classifyLinkpointWindowClass(
+                    widthDp = viewportWidthDp,
+                    heightDp = viewportHeightDp,
+                ).isCompactPhone,
+                bottomClustersVisible = true,
+                viewportWidthDp = viewportWidthDp.dp,
+                measuredMovementPadWidth = bottom.movementPadBounds.width.dp,
+                measuredActionClusterWidth = bottom.actionClusterBounds.width.dp,
+                centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
+            ).value
+            val inlineTopEdge = (viewportHeightDp - inlineBottomPadding - WORLD_INLINE_CAM_HEIGHT.value)
+                .coerceAtLeast(0f)
+            bottomTopEdge = minOf(bottomTopEdge, inlineTopEdge)
+        }
         return ((bottomTopEdge - topBottomEdge).coerceAtLeast(0f) / viewportHeightDp).coerceIn(0f, 1f)
     }
 

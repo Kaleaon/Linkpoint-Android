@@ -661,7 +661,7 @@ fun PlanetScreen(
                     .testTag("planet_renderer_unavailable"),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = session.params.name,
@@ -673,7 +673,7 @@ fun PlanetScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -765,7 +765,7 @@ fun PlanetScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -819,7 +819,7 @@ fun PlanetScreen(
                 val flyStateDescription = stringResource(
                     if (fly) R.string.planet_fly_state_on else R.string.planet_fly_state_off,
                 )
-                val pillBorder = BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder)
+                val pillBorder = LocalLinkpointLook.current.borderStroke(color = look.outlinedButtonBorder)
                 val upperPillPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -828,7 +828,7 @@ fun PlanetScreen(
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         val lookUpControl: @Composable (Modifier) -> Unit = { mod ->
                             PlanetHoldAction(
@@ -931,14 +931,14 @@ fun PlanetScreen(
                         if (useTwoRowUpperDock) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 lookUpControl(Modifier.weight(1f))
                                 lookDownControl(Modifier.weight(1f))
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 jumpControl(Modifier.weight(1f))
                                 if (fly) {
@@ -949,7 +949,7 @@ fun PlanetScreen(
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 lookUpControl(Modifier.weight(1f))
                                 lookDownControl(Modifier.weight(1f))
@@ -968,8 +968,8 @@ fun PlanetScreen(
                                 verticalAlignment = Alignment.Bottom,
                             ) {
                                 // Left thumb cluster: 2x2 grid for Turn (top) and Strafe (bottom)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                         PlanetHoldAction(
                                             label = "⟲",
                                             contentDescription = stringResource(R.string.planet_action_turn_left_cd),
@@ -991,7 +991,7 @@ fun PlanetScreen(
                                             inputController.setTurnRight(held)
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                         PlanetHoldAction(
                                             label = "◀",
                                             contentDescription = stringResource(R.string.planet_action_strafe_left_cd),
@@ -1016,7 +1016,7 @@ fun PlanetScreen(
                                 }
 
                                 // Right thumb cluster: vertical stack for Forward and Back
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                     PlanetHoldAction(
                                         label = "▲",
                                         contentDescription = stringResource(R.string.planet_action_forward_cd),
