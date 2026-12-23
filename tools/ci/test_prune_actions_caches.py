@@ -228,6 +228,46 @@ class PruneActionsCachesTest(unittest.TestCase):
         )
         self.assertEqual(reasons[111], "legacy-app-build-config-cache-v2")
 
+    def test_preserves_pr_app_lint_debug_config_caches_and_prunes_older_main_duplicates(self) -> None:
+        caches = [
+            # Active PR-scoped app-lint-debug configuration caches must remain untouched.
+            _cache(
+                201,
+                "gradle-config-cache-v2-Linux-app-lint-debug-pr42oldhash",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                202,
+                "gradle-config-cache-v2-Linux-app-lint-debug-pr42newhash",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-21T00:00:00Z",
+            ),
+            _cache(
+                203,
+                "gradle-config-cache-v2-Linux-app-lint-debug-pr99hash",
+                ref="refs/pull/99/merge",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Duplicate app-lint-debug entries on main: keep newest (205), prune older (204).
+            _cache(
+                204,
+                "gradle-config-cache-v2-Linux-app-lint-debug-mainoldhash",
+                ref=MAIN_REF,
+                created_at="2026-12-21T00:00:00Z",
+            ),
+            _cache(
+                205,
+                "gradle-config-cache-v2-Linux-app-lint-debug-mainnewhash",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        self.assertEqual({c.cache_id for c in candidates}, {204})
+        self.assertEqual(candidates[0].reason, "superseded-gradle-config-cache-v2:app-lint-debug")
+
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)

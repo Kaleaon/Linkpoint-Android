@@ -703,6 +703,7 @@ jobs:
           key: gradle-config-cache-v2-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
       - name: Run Android Debug Lint
+        id: app-lint-debug-run
         run: >-
           ./gradlew
           :app:lintDebug
@@ -720,6 +721,24 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+      - name: Check local Gradle configuration cache (app-lint-debug)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-run.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save Gradle configuration cache (app-lint-debug)
+        if: always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-run.outcome != 'skipped' && steps.check-config-cache.outputs.has_entries == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .gradle/configuration-cache
+          key: gradle-config-cache-v2-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/**/*.kt') }}
 
   app-lint-release:
     name: Android App Release Lint

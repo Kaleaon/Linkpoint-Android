@@ -393,7 +393,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
 
-                if job_id in ("lib-lint-debug", "app-lint-debug"):
+                if job_id == "lib-lint-debug":
                     self.assertEqual(
                         len(config_saves),
                         0,
@@ -430,11 +430,39 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     config_save_if,
                     f"{job_id}: config cache save must not gate on success()",
                 )
-                self.assertIn(
-                    "github.event_name != 'pull_request'",
-                    config_save_if,
-                    f"{job_id}: config cache save must skip pull_request events",
-                )
+                if job_id == "app-lint-debug":
+                    lint_run_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict) and s.get("id") == "app-lint-debug-run"
+                    ]
+                    self.assertEqual(
+                        len(lint_run_steps),
+                        1,
+                        "app-lint-debug: Run Android Debug Lint must define id: app-lint-debug-run",
+                    )
+                    self.assertIn(":app:lintDebug", str(lint_run_steps[0].get("run") or ""))
+                    self.assertNotIn(
+                        "github.event_name != 'pull_request'",
+                        config_save_if,
+                        "app-lint-debug: config cache save runs on same-repo pull requests",
+                    )
+                    self.assertIn(
+                        "github.event.pull_request.head.repo.full_name == github.repository",
+                        config_save_if,
+                        "app-lint-debug: config cache save must gate on same-repo pull requests",
+                    )
+                    self.assertIn(
+                        "steps.app-lint-debug-run.outcome != 'skipped'",
+                        config_save_if,
+                        "app-lint-debug: config cache save must skip when Gradle lint step did not run",
+                    )
+                else:
+                    self.assertIn(
+                        "github.event_name != 'pull_request'",
+                        config_save_if,
+                        f"{job_id}: config cache save must skip pull_request events",
+                    )
                 self.assertIn("steps.restore-config-cache.outcome == 'success'", config_save_if)
                 self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", config_save_if)
                 if job_id == "app-build":
@@ -468,7 +496,15 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     check_if = str(check_step.get("if") or "")
                     self.assertIn("always()", check_if)
                     self.assertIn("!cancelled()", check_if)
-                    self.assertIn("github.event_name != 'pull_request'", check_if)
+                    if job_id == "app-lint-debug":
+                        self.assertNotIn("github.event_name != 'pull_request'", check_if)
+                        self.assertIn(
+                            "github.event.pull_request.head.repo.full_name == github.repository",
+                            check_if,
+                        )
+                        self.assertIn("steps.app-lint-debug-run.outcome != 'skipped'", check_if)
+                    else:
+                        self.assertIn("github.event_name != 'pull_request'", check_if)
                     self.assertIn("steps.restore-config-cache.outcome == 'success'", check_if)
                     self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_if)
                     check_run = str(check_step.get("run") or "")
