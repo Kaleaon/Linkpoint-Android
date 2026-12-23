@@ -181,6 +181,7 @@ class SkinControlProfileComposeRobolectricTest {
             LayoutPacks.ORBITAL.key to "login_header_orbital",
             LayoutPacks.MAC_AQUA.key to "login_header_mac_aqua",
             LayoutPacks.M3_EXPRESSIVE.key to "login_header_m3_expressive",
+            LayoutPacks.SKEUOMORPH.key to "login_header_skeuomorph",
         )
         app.host.setLayout(packToTag.first().first)
 
