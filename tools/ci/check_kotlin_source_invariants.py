@@ -36,6 +36,9 @@ source-scraping unit tests under app/src/test/kotlin/:
  11. ThemedBottomSheet(...) calls under app/src/main/kotlin/ missing an
      explicit archetype argument (preventing unmapped full-width tablet bottom
      sheets).
+ 12. Raw .fontScale reads under app/src/main/kotlin/app/linkpoint/viewer/ui/
+     outside the explicit allowlist (enforcing currentEffectiveFontScale() so
+     in-app Large Type activates responsive reflow guards at 1.0x OS scale).
 """
 
 from __future__ import annotations
@@ -59,6 +62,20 @@ ALLOWED_RAW_DIALOG_FILES = frozenset(
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
     {
         "components/ThemedControls.kt",
+    }
+)
+# Verified non-buggy raw .fontScale call sites under app/src/main/kotlin/app/linkpoint/viewer/ui/:
+# - components/AccessibleControls.kt: singleRow guard checks `fontScale < 1.5f` (above the 1.35f
+#   Large Type floor, so behavior at 1.0x + Large Type is intentionally unchanged).
+# - components/ConfirmDestructiveDialog.kt: buttonMinWidth checks `fontScale >= 1.5f` (above the
+#   1.35f Large Type floor).
+# - VoiceUi.kt: reads MeasureScope.fontScale inside a custom Layout alongside maxIntrinsicWidth
+#   measurement rather than a raw LocalDensity.current.fontScale breakpoint.
+ALLOWED_RAW_FONT_SCALE_FILES = frozenset(
+    {
+        "components/AccessibleControls.kt",
+        "components/ConfirmDestructiveDialog.kt",
+        "VoiceUi.kt",
     }
 )
 
@@ -183,6 +200,7 @@ _COLLECT_AS_STATE_CALL_RE = re.compile(r"\.\s*collectAsState\s*\(")
 
 _THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])ThemedBottomSheet\s*\(")
 _ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=")
+_RAW_FONT_SCALE_READ_RE = re.compile(r"\.\s*fontScale\b")
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
@@ -616,12 +634,28 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
     return violations
 
 
+def find_raw_font_scale_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Find raw .fontScale reads under ui/ outside ALLOWED_RAW_FONT_SCALE_FILES."""
+    if rel_ui_path in ALLOWED_RAW_FONT_SCALE_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for match in _RAW_FONT_SCALE_READ_RE.finditer(masked):
+        line = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line}: "
+            f"raw .fontScale read bypasses in-app Large Type floor; "
+            f"use currentEffectiveFontScale() from app.linkpoint.viewer.theme instead"
+        )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all eleven static Kotlin source invariants.
+    """Run all twelve static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -659,6 +693,7 @@ def check_repo(
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
+        violations.extend(find_raw_font_scale_violations(source, rel_ui))
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui}:{line}: "
@@ -714,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 11 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 12 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
