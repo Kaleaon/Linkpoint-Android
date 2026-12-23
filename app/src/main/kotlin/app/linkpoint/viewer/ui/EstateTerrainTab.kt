@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1179,7 +1176,7 @@ private fun TerrainSurfaceSwatch(
                         modifier = Modifier.padding(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Layers,
+                            imageVector = LinkpointIcons.Layout.Layers,
                             contentDescription = null,
                             tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
@@ -1207,7 +1204,7 @@ private fun TerrainSurfaceSwatch(
                         .audioClickable(role = Role.Button, onClick = onEditClick),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        imageVector = LinkpointIcons.Action.Edit,
                         contentDescription = stringResource(R.string.settings_estate_admin_terrain_edit_slot_cd, slotLabel),
                         tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
@@ -1391,7 +1388,7 @@ private fun InventoryMaterialPickerDialog(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.social_texture_picker_search_placeholder)) },
-                leadingIcon = { Icon(imageVector = Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(imageVector = LinkpointIcons.Action.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
