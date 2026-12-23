@@ -23872,15 +23872,20 @@ class ViewerSession(
     )
 
     /**
-     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
+     * Attach an object/mesh inventory item to [attachmentPt] via `RezSingleAttachmentFromInv`,
      * returning a typed [OutfitActionResult].
+     * Defaults to [Messages.ATTACHMENT_ADD_FLAG] (`0x80`), which stacks additively on the default
+     * point (`0`) without replacing existing attachments or stacked wearable layers, matching
+     * [attachInventoryItem] and [wearItemResult].
      * When [add] is true (or bit `0x80` is set in [attachmentPt]), sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG])
      * to stack without replacing existing attachments on that point, and syncs a link into the Current Outfit Folder.
+     * Passing an explicit [attachmentPt] without bit `0x80` (for example `0` for Default Replace or `2` for Head Replace)
+     * or `add = false` runs in replace mode.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItemResult].
      */
     fun attachInventoryItemResult(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -23895,7 +23900,7 @@ class ViewerSession(
 
     private fun attachInventoryItemResultInternal(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
