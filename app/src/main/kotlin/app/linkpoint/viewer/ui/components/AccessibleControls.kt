@@ -155,6 +155,12 @@ import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -1892,6 +1898,9 @@ fun AccessibleModalOverlayHost(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     playTransitionSound: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -1905,6 +1914,16 @@ fun AccessibleModalOverlayHost(
             transitionAudio.emitCloseOnce()
             currentOnDismiss()
         }
+    }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultOverlayCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultOverlayCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
@@ -1922,6 +1941,11 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
+        RegisterSoftKeys(
+            left = softKeyLeft,
+            center = softKeyCenter,
+            right = resolvedSoftKeyRight,
+        )
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
@@ -1931,6 +1955,7 @@ fun AccessibleModalOverlayHost(
                     focusKey = focusKey,
                 )
 
+                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
                 Box(
                     modifier = modifier
                         .fillMaxSize()
@@ -1938,7 +1963,9 @@ fun AccessibleModalOverlayHost(
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                                true
+                            } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()
                             ) {
                                 true
@@ -1965,7 +1992,21 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
-                    content(headerFocusRequester, handleDismiss)
+                    if (showModalSoftKeyBar) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = contentAlignment,
+                            ) {
+                                content(headerFocusRequester, handleDismiss)
+                            }
+                            ModalSoftKeyBar(applySystemBarPadding = true)
+                        }
+                    } else {
+                        content(headerFocusRequester, handleDismiss)
+                    }
                 }
             }
         }

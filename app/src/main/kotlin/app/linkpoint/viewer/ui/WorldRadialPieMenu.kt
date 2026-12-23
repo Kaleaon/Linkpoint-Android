@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -644,11 +645,29 @@ internal fun WorldRadialPieMenuContent(
     val reducedMotion = rememberReducedMotionEnabled()
     val containerFocusRequester = remember { FocusRequester() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
     val handleDismiss: () -> Unit = {
         transitionAudio.emitCloseOnce()
         currentOnDismiss()
     }
+    val optionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = SoftKeyAction(
+            label = optionsSoftKeyLabel,
+            onInvoke = { currentOnMoreActions() },
+        ),
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = closeSoftKeyLabel,
+            onInvoke = handleDismiss,
+        ),
+    )
 
     val initialFocused = remember(slices) {
         slices.indexOfFirst { it.enabled }.coerceAtLeast(0)

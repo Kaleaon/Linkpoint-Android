@@ -75,6 +75,7 @@ import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 import kotlinx.coroutines.launch
@@ -974,6 +975,7 @@ private fun ThemedBottomSheetImpl(
                             }
                         }
                     }
+                    ModalSoftKeyBar(applySystemBarPadding = false)
                 }
             }
         }
@@ -1064,6 +1066,8 @@ private fun ThemedBottomSheetImpl(
                     playTransitionSound = false,
                     canDismiss = canDismiss,
                     onDismissBlocked = onDismissBlocked,
+                    registerSoftKeys = false,
+                    showSoftKeyBar = false,
                 ) { _ ->
                     HingeSafeModalFrame(
                         paneContentAlignment = Alignment.BottomCenter,
@@ -1112,6 +1116,8 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                registerSoftKeys = false,
+                showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.CenterEnd,
@@ -1170,6 +1176,8 @@ private fun ThemedBottomSheetImpl(
                 playTransitionSound = false,
                 canDismiss = canDismiss,
                 onDismissBlocked = onDismissBlocked,
+                registerSoftKeys = false,
+                showSoftKeyBar = false,
             ) { _ ->
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,

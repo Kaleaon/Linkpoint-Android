@@ -302,6 +302,20 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
+    val planetSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val planetBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = planetSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = planetBackSoftKeyLabel,
+            onInvoke = { showLeaveConfirm = true },
+        ),
+        enabled = !isInPip,
+    )
     var retryNonce by remember(session) { mutableIntStateOf(0) }
     var rendererErrorDetail by remember(session) { mutableStateOf<String?>(null) }
     var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }

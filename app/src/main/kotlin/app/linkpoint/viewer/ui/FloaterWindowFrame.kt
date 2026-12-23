@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -194,6 +195,7 @@ internal fun FloaterWindowFrame(
     }
 
     val effectiveHeightDp = if (shaded) headerHeightDp else clampedRect.heightDp.dp
+    val performUiAudio = rememberUiAudioPerformer()
     val titlebarCd = stringResource(R.string.desktop_floater_titlebar_cd, title)
     val geometryCd = stringResource(R.string.desktop_floater_geometry_cd, title)
     val expandedStateLabel = stringResource(R.string.a11y_state_expanded)

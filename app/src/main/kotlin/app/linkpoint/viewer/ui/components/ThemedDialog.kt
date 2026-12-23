@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +63,12 @@ import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
 
@@ -262,6 +269,11 @@ fun ThemedModalDialog(
     playTransitionSound: Boolean = true,
     canDismiss: Boolean = true,
     onDismissBlocked: (() -> Unit)? = null,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
+    registerSoftKeys: Boolean = true,
+    showSoftKeyBar: Boolean = true,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -279,15 +291,51 @@ fun ThemedModalDialog(
             currentOnDismissBlocked?.invoke()
         }
     }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultDialogCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultDialogCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
+    }
 
     RegisterBackdropBlurOverlay()
     Dialog(
         onDismissRequest = handleDismiss,
         properties = properties,
     ) {
+        if (registerSoftKeys) {
+            RegisterSoftKeys(
+                left = softKeyLeft,
+                center = softKeyCenter,
+                right = resolvedSoftKeyRight,
+            )
+        }
         SyncDialogWindowSystemBars()
         ProvideModalTransitionAudioScope(transitionAudio) {
-            content(handleDismiss)
+            val renderSoftKeyBar = showSoftKeyBar &&
+                LocalKeypadMode.current.isKeypadActive &&
+                !rememberImeVisible()
+            val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true
+            }
+            if (renderSoftKeyBar) {
+                Column(modifier = keyDispatchModifier) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        content(handleDismiss)
+                    }
+                    ModalSoftKeyBar(
+                        applySystemBarPadding = !properties.decorFitsSystemWindows,
+                    )
+                }
+            } else {
+                Box(modifier = keyDispatchModifier) {
+                    content(handleDismiss)
+                }
+            }
         }
     }
 }
@@ -642,6 +690,8 @@ internal fun ThemedDialog(
                                 confirmButton?.invoke(this)
                             }
                         }
+
+                        ModalSoftKeyBar(applySystemBarPadding = false)
                     }
                 }
 
