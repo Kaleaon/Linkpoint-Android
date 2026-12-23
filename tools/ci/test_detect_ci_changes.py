@@ -2775,11 +2775,23 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("--report-dir build/opensim-workload-reports", run_cmd)
         self.assertNotIn("REFRESH_BASELINE", run_cmd)
 
+        gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
+        junit_step = next(
+            (s for s in gate_steps if isinstance(s, dict) and "tools/opensim/report_junit.py" in str(s.get("run") or "")),
+            None,
+        )
+        self.assertIsNotNone(junit_step)
+        assert junit_step is not None
+        junit_cmd = str(junit_step.get("run") or "")
+        self.assertIn("--latency-baseline tools/ci/opensim_live_latency_baseline.json", junit_cmd)
+        self.assertIn("--fail-on-latency-regression", junit_cmd)
+
         cmp_cmd = str(cmp_step.get("run") or "")
         self.assertIn("python3 tools/ci/report_benchmarks.py", cmp_cmd)
         self.assertIn("--baseline tools/ci/opensim_workload_baseline.json", cmp_cmd)
         self.assertIn('--suite "${{ matrix.profile }}"', cmp_cmd)
         self.assertIn("--min-samples 1", cmp_cmd)
+        self.assertIn("--fail-on-new", cmp_cmd)
         self.assertNotIn("REFRESH_BASELINE", cmp_cmd)
 
     def test_opensim_decision_step_handles_api_skip_run_fallback_and_events(self) -> None:
