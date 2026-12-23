@@ -124,18 +124,12 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun splitCockpitPaneSubViewMappingCoversAllEightSubViewBackedPanes() {
+    fun splitCockpitPaneSubViewMappingCoversAllLiveSubViewBackedPanes() {
         assertEquals(ScreenSubViewRegistry.SCREEN_CHAT, resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT))
-        assertEquals(ScreenSubViewRegistry.SCREEN_PEOPLE, resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE))
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_RADAR,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.NEARBY.name),
-        )
-        assertEquals(
-            ScreenSubViewRegistry.SCREEN_GROUPS,
-            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name),
-        )
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE))
+        for (tab in PeopleHubTab.entries) {
+            assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, tab.name))
+        }
         assertEquals(ScreenSubViewRegistry.SCREEN_INVENTORY, resolveSplitCockpitSubViewKey(SplitCockpitPane.INVENTORY))
         assertEquals(ScreenSubViewRegistry.SCREEN_MAP, resolveSplitCockpitSubViewKey(SplitCockpitPane.MAP))
         assertEquals(ScreenSubViewRegistry.SCREEN_SEARCH, resolveSplitCockpitSubViewKey(SplitCockpitPane.SEARCH))

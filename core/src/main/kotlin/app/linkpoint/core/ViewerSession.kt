@@ -14085,6 +14085,113 @@ class ViewerSession(
     }
 
     /**
+     * Update Next Owner, Group, and/or Everyone permission masks across multiple inventory items.
+     *
+     * Runs up to [AIS_BULK_CONCURRENCY] AISv3 `PATCH /item/{itemId}` mutations concurrently with
+     * sequential [UDP_BULK_THROTTLE_MS] UDP fallback, skips read-only targets (Library, links,
+     * Trash, and Current Outfit) without sending grid requests, clamps requested masks per item
+     * against [InventoryItem.effectiveAllowedMask], and preserves Second Life's Next-Owner
+     * Copy-or-Transfer invariant whenever the item allows Copy or Transfer.
+     */
+    suspend fun updateInventoryPermissionsBulkAsync(
+        itemIds: List<UUID>,
+        nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onItemUpdated: (UUID) -> Unit = {},
+    ): BulkInventoryResult {
+        requireConnected()
+        if (nextOwnerMask == null && groupMask == null && everyoneMask == null) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        val initialState = _inventory.value
+        val eligibleItemIds = itemIds.distinct().filter { id ->
+            val item = initialState.findItem(id) ?: return@filter true
+            !isReadOnlyForBulkPermissions(initialState, item)
+        }
+        if (eligibleItemIds.isEmpty()) {
+            return BulkInventoryResult(succeeded = 0, failed = 0)
+        }
+        return runBulkInventoryTargetsAsync(
+            folderIds = emptyList(),
+            itemIds = eligibleItemIds,
+            onProgress = onProgress,
+            folderErrorFallback = "Could not update folder permissions",
+            itemErrorFallback = "Could not update item permissions",
+            folderAction = {},
+            itemAction = { itemId ->
+                val state = _inventory.value
+                val current = state.findItem(itemId)
+                    ?: throw IllegalArgumentException("Item not found: $itemId")
+                if (isReadOnlyForBulkPermissions(state, current)) {
+                    return@runBulkInventoryTargetsAsync
+                }
+                val update = clampBulkPermissionsUpdateForItem(
+                    item = current,
+                    nextOwnerMask = nextOwnerMask,
+                    groupMask = groupMask,
+                    everyoneMask = everyoneMask,
+                )
+                val _ = updateInventoryItemPropertiesAsync(itemId, update)
+                onItemUpdated(itemId)
+            },
+        )
+    }
+
+    private fun isReadOnlyForBulkPermissions(
+        state: InventoryState,
+        item: InventoryItem,
+    ): Boolean = state.isLibraryItem(item) ||
+        item.isLink ||
+        state.isItemInTrash(item) ||
+        state.isItemInCurrentOutfit(item)
+
+    internal fun clampBulkPermissionsUpdateForItem(
+        item: InventoryItem,
+        nextOwnerMask: Long?,
+        groupMask: Long?,
+        everyoneMask: Long?,
+    ): InventoryItemPropertiesUpdate {
+        val allowed = item.effectiveAllowedMask()
+        val copyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
+        val clampedNextOwner = nextOwnerMask?.let { requested ->
+            var clampedCmt = (requested and InventoryPermissions.PERM_CMT) and allowed
+            if ((allowed and copyOrTransfer) != 0L && (clampedCmt and copyOrTransfer) == 0L) {
+                clampedCmt = when {
+                    (allowed and InventoryPermissions.PERM_COPY) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_COPY) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L &&
+                        (item.nextOwnerMask and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    (allowed and InventoryPermissions.PERM_TRANSFER) != 0L ->
+                        clampedCmt or InventoryPermissions.PERM_TRANSFER
+
+                    else ->
+                        clampedCmt or InventoryPermissions.PERM_COPY
+                }
+            }
+            (item.nextOwnerMask and InventoryPermissions.PERM_CMT.inv()) or clampedCmt
+        }
+        val clampedGroup = groupMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.groupMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        val clampedEveryone = everyoneMask?.let { requested ->
+            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
+                (item.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+        }
+        return InventoryItemPropertiesUpdate(
+            nextOwnerMask = clampedNextOwner,
+            groupMask = clampedGroup,
+            everyoneMask = clampedEveryone,
+        )
+    }
+
+    /**
      * Offer [item] from local inventory to [toAgentId] using `ImprovedInstantMessage`
      * with `ImDialog.INVENTORY_OFFERED` and the `[assetType][itemId]` binary bucket.
      *
