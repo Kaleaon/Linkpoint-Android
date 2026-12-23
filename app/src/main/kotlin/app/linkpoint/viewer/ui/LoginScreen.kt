@@ -138,6 +138,7 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -179,6 +180,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -996,6 +998,7 @@ private fun LoginStartupOverlay(
 @Composable
 private fun LoginFormCardContainer(
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LoginCardShell(
@@ -1003,6 +1006,7 @@ private fun LoginFormCardContainer(
         look = LocalLinkpointLook.current,
         glassEnabled = LocalGlassEffectsEnabled.current,
         modifier = modifier,
+        headerContent = headerContent,
         formContent = content,
     )
 }
@@ -1279,9 +1283,9 @@ private fun ColumnScope.LoginBrandHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("login_header_mac_aqua")
                     .macAquaPinstripe()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("login_header_mac_aqua"),
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -4062,10 +4066,21 @@ private fun LoginFormCard(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    LoginFormCardContainer(modifier = modifier.testTag("login_form_card")) {
-        val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
-        LoginBrandHeader(brandHeader = brandHeader)
+    val brandHeader = if (layout.uppercaseHeaders) "LINKPOINT" else "Linkpoint"
+    val hoistMacAquaHeader = look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR
+    LoginFormCardContainer(
+        modifier = modifier.testTag("login_form_card"),
+        headerContent = if (hoistMacAquaHeader) {
+            { LoginBrandHeader(brandHeader = brandHeader) }
+        } else {
+            null
+        },
+    ) {
+        if (!hoistMacAquaHeader) {
+            LoginBrandHeader(brandHeader = brandHeader)
+        }
 
         LoginModeToggleBar(
             isOfflineMode = state.grid.kind == DestinationKind.LINKPOINT_WORLD,
@@ -4663,9 +4678,38 @@ internal fun LoginCardShell(
     look: app.linkpoint.viewer.theme.ResolvedLook,
     glassEnabled: Boolean,
     modifier: Modifier = Modifier,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = modifier.macAquaPorcelainSurface(cornerRadius = layout.cornerLarge),
+            shape = look.cardShape,
+            containerColor = look.cardSurface.copy(alpha = 1f),
+            contentColor = look.cardContentColor,
+            border = look.cardBorder,
+            useDefaultBorder = false,
+            shadowElevation = look.cardElevation,
+            applySurfaceTreatment = false,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (headerContent != null) {
+                    headerContent()
+                    ThemedHorizontalDivider()
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+        return
+    }
     when (look.look.card) {
         CardStyle.FLAT -> {
             Column(
@@ -4800,7 +4844,33 @@ internal fun LoginCardShell(
             }
         }
 
-        CardStyle.BOX, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
+        CardStyle.QUIET -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = modifier,
+                shape = look.cardShape,
+                containerColor = look.cardSurface,
+                contentColor = look.cardContentColor,
+                border = null,
+                useDefaultBorder = true,
+                shadowElevation = look.cardElevation,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 0.dp,
+                            top = 4.dp,
+                            end = 0.dp,
+                            bottom = look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
+            }
+        }
+
+        CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
                 else -> modifier

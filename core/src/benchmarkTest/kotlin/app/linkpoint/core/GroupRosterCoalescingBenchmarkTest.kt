@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.model.GroupMember
@@ -175,10 +176,25 @@ class GroupRosterCoalescingBenchmarkTest {
             }
         }
 
-        // Warmup JIT
-        repeat(3) { runSinglePass() }
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
-        val samples = List(15) { runSinglePass() }
+        // Warmup JIT
+        repeat(3) {
+            val sample = runSinglePass()
+            blackhole.consume(sample.memberEmissions)
+            blackhole.consume(sample.roleMemberEmissions)
+        }
+
+        val samples = List(15) {
+            val sample = runSinglePass()
+            blackhole.consume(sample.memberEmissions)
+            blackhole.consume(sample.roleMemberEmissions)
+            sample
+        }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume roster coalescing results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         val medianMs = samples.map { it.elapsedMs }.sorted()[samples.size / 2]
         val medianAllocMiB = samples.map { it.allocatedBytes }.sorted()[samples.size / 2] / (1024.0 * 1024.0)
         val maxMemberEmissions = samples.maxOf { it.memberEmissions }
