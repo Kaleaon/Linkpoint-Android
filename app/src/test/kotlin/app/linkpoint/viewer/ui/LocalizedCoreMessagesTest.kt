@@ -235,6 +235,13 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.LibraryFolderCannotEmpty("Objects"))
             add(SessionNoticeReason.SystemFolderProtected("Clothing"))
             add(SessionNoticeReason.SystemFolderCannotEmpty("Clothing"))
+            add(SessionNoticeReason.WornItemCannotTrash(null))
+            add(SessionNoticeReason.WornItemCannotTrash("Demo Shirt"))
+            add(SessionNoticeReason.WornItemCannotDelete(null))
+            add(SessionNoticeReason.WornItemCannotDelete("Demo Shirt"))
+            app.linkpoint.core.model.WornItemBlockedAction.entries.forEach { action ->
+                add(SessionNoticeReason.AncestorContainsWornItem("Drafts", "Demo Shirt", action))
+            }
             add(SessionNoticeReason.CurrentOutfitFoldersProtected)
             InventoryCreationKind.entries.forEach { kind ->
                 add(SessionNoticeReason.CannotCreateInLibrary(kind))
