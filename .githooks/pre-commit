@@ -182,6 +182,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:testNativeTexcomp
     :app:testNativeJ2k
     :app:testNativeVorbis
+    :viewer-contracts:testDebugUnitTest
     :world:testDebugUnitTest
     :viewer-data:testDebugUnitTest
     :media-audio:testDebugUnitTest
@@ -189,10 +190,12 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
     :app:checkReleaseAarMetadata
+    :viewer-contracts:lintDebug
     :world:lintDebug
     :viewer-data:lintDebug
     :media-audio:lintDebug
     :app:lintDebug
+    :viewer-contracts:lintRelease
     :world:lintRelease
     :viewer-data:lintRelease
     :media-audio:lintRelease
