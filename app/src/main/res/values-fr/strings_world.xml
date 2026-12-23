@@ -639,10 +639,14 @@
     <string name="render_fallback_vulkan_unsupported">Ce périphérique rapporte Vulkan %1$d.%2$d, alors que Linkpoint nécessite Vulkan 1.1+. Filament est automatiquement passé à OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Taille : %1$d px</string>
     <string name="sketchpad_clear_cd">Effacer la toile d\'esquisse</string>
+    <string name="sketchpad_clear_undo_action">Annuler</string>
+    <string name="sketchpad_cleared_undo_banner">Canevas effacé</string>
     <string name="sketchpad_color_swatch_cd">Sélectionner la couleur de pinceau %1$d</string>
     <string name="sketchpad_opacity_label">Opacité : %1$d%%</string>
     <string name="sketchpad_promote_action">Promouvoir</string>
     <string name="sketchpad_redo_cd">Rétablir le trait</string>
+    <string name="sketchpad_reload_error">Impossible de mettre à jour l\'aperçu en direct de la texture. Vos traits sont sauvegardés — réessayez.</string>
+    <string name="sketchpad_reload_retry_action">Réessayer</string>
     <string name="sketchpad_reset_view_cd">Réinitialiser le zoom et le déplacement</string>
     <string name="sketchpad_resolution_status">Toile : %1$d×%2$d px (plafond %3$d px) · Rechargement en direct L$0</string>
     <string name="sketchpad_status_finger_fallback">Toucher dessine · 2 doigts déplacent/zooment · Rechargements : %1$d</string>
@@ -2820,7 +2824,7 @@
         <item quantity="other">Minimap · Nord vers le haut · résidents %1$d à proximité</item>
     </plurals>
     <string name="world_map_mini_title">Carte Mini · %1$s</string>
-    <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
+    <string name="world_map_navigation_mode_active_state">%1$s · Navigation activée</string>
     <string name="world_map_no_regions_found">Aucune région en ligne ne correspond à \"%1$s\".</string>
     <string name="world_map_offline_water">Hors ligne / Eau</string>
     <string name="world_map_offline_water_unavailable">Hors ligne / Eau (%1$d, %2$d) — téléportation indisponible</string>

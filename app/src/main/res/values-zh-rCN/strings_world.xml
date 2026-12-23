@@ -631,10 +631,14 @@
     <string name="render_fallback_vulkan_unsupported">这个设备报告Vulkan %1$d. %2$d,而Linkpoint则需要Vulkan 1.1+. Filament自动切换到OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">大小：%1$dpx</string>
     <string name="sketchpad_clear_cd">清空画板画布</string>
+    <string name="sketchpad_clear_undo_action">撤销</string>
+    <string name="sketchpad_cleared_undo_banner">画布已清空</string>
     <string name="sketchpad_color_swatch_cd">选择画笔颜色 %1$d</string>
     <string name="sketchpad_opacity_label">不透明度：%1$d%%</string>
     <string name="sketchpad_promote_action">提升</string>
     <string name="sketchpad_redo_cd">重做笔划</string>
+    <string name="sketchpad_reload_error">无法更新实时纹理预览。您的笔触已安全保留 — 请重试。</string>
+    <string name="sketchpad_reload_retry_action">重试</string>
     <string name="sketchpad_reset_view_cd">重置缩放和平移</string>
     <string name="sketchpad_resolution_status">画布：%1$d×%2$d 像素（等级上限 %3$d 像素）· L$0 实时重载</string>
     <string name="sketchpad_status_finger_fallback">触控绘制 · 双指平移/缩放 · 实时重载：%1$d</string>
@@ -3213,7 +3217,7 @@
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_pose_stand_ao_paused">AO 已暂停</string>
     <string name="world_pose_stand_auto_stand">自动站姿</string>
-    <string name="world_pose_stand_hud_ao_default_name">HUD AO</string>
+    <string name="world_pose_stand_hud_ao_default_name">HUD 动画覆盖 (AO)</string>
     <string name="world_pose_stand_hud_ao_hint">脚本化的 HUD AO（%1$s）在暂停前可能会覆盖姿势架。</string>
     <string name="world_pose_stand_local_preview">本地预览 · %1$s</string>
     <string name="world_pose_stand_off">姿势架：关</string>

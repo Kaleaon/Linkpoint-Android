@@ -4005,12 +4005,12 @@ class ViewerSession(
     }
 
     internal fun validateUploaderUrl(uploaderUrl: String) {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(uploaderUrl)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(uploaderUrl)
         val _ = endpointPolicy.validateUrl(uploaderUrl, allowUnresolvedHost = true)
     }
 
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
-        val _ = EndpointPolicy.requireHttpsOrLoopback(base)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(base)
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
         if (!r.ok) throw HttpStatusException(r.status, "ExtEnvironment answered HTTP ${r.status}")
@@ -7371,7 +7371,7 @@ class ViewerSession(
                         publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
                         if (seedResult.droppedCleartextCount > 0) {
                             val detail =
-                                "Remote grids require HTTPS for capabilities; blocked ${seedResult.droppedCleartextCount} insecure capability URL(s)."
+                                "Blocked cleartext capability URL(s) for ${seedResult.droppedCleartextCaps.joinToString(", ").ifEmpty { "${seedResult.droppedCleartextCount} cap(s)" }}: this grid is not enabled for cleartext http:// caps. Enable cleartext for this grid in its grid settings if it is an OpenSim grid that requires it."
                             errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
                             _notices.tryEmit(
                                 ViewerNotice.Error(
@@ -7602,7 +7602,7 @@ class ViewerSession(
                                                         publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
                                                         if (fetchedResult.droppedCleartextCount > 0) {
                                                             val detail =
-                                                                "Remote grids require HTTPS for capabilities; blocked ${fetchedResult.droppedCleartextCount} insecure capability URL(s)."
+                                                                "Blocked cleartext capability URL(s) for ${fetchedResult.droppedCleartextCaps.joinToString(", ").ifEmpty { "${fetchedResult.droppedCleartextCount} cap(s)" }}: this grid is not enabled for cleartext http:// caps. Enable cleartext for this grid in its grid settings if it is an OpenSim grid that requires it."
                                                             errorRecoveryManager?.logTelemetry("caps", "CAPS_CLEARTEXT_DROPPED", detail)
                                                             _notices.tryEmit(
                                                                 ViewerNotice.Error(
@@ -29032,7 +29032,7 @@ class ViewerSession(
         require(EmailValidator.isValidEmail(cleanRecipient)) { "Enter a valid recipient email address." }
         val cap = _capabilities.value["SendPostcard"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("Email postcards are not supported in this region.")
-        val _ = EndpointPolicy.requireHttpsOrLoopback(cap)
+        val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
         val _ = endpointPolicy.validateUrl(cap, allowUnresolvedHost = true)
 
         val resolvedGlobalPos = globalPosition ?: run {
@@ -29692,7 +29692,7 @@ class ViewerSession(
         // The cap URL is region-advertised: never PUT the payload (or the cap
         // path itself) over cleartext to a remote host. Loopback OpenSim caps
         // stay usable.
-        EndpointPolicy.requireHttpsOrLoopback(cap)
+        endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(cap)
         val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
         val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
@@ -39605,7 +39605,7 @@ class ViewerSession(
         val capUrl = _capabilities.value["SendUserReportWithScreenshot"]?.takeIf { it.isNotBlank() }
 
         if (screenshotBytes != null && capUrl != null) {
-            val _ = EndpointPolicy.requireHttpsOrLoopback(capUrl)
+            val _ = endpointPolicy.requireHttpsOrLoopbackOrGridOptIn(capUrl)
             val _ = endpointPolicy.validateUrl(capUrl, allowUnresolvedHost = true)
             val screenshotId = request.screenshotId?.takeUnless { it == Messages.NULL_UUID } ?: UUID.randomUUID()
             val payloadMap = AbuseReportCodec.toLlsdMap(

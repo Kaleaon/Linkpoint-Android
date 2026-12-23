@@ -520,7 +520,7 @@
     <string name="upload_bulk_mesh_not_supported">3D meshes must be uploaded individually</string>
     <string name="upload_bulk_next_owner_label">Next Owner</string>
     <string name="upload_bulk_preparing">Preparing…</string>
-    <string name="upload_bulk_queue_limit_reached">Queue limit reached (%1$d max)</string>
+    <string name="upload_bulk_queue_limit_reached" tools:ignore="PluralsCandidate">Queue limit reached (%1$d max)</string>
     <string name="upload_bulk_queue_subtitle">Bulk Upload Queue</string>
     <string name="upload_bulk_queue_summary" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible, %2$d skipped</string>
     <string name="upload_bulk_queue_summary_compatible_only" tools:ignore="PluralsCandidate">Upload Queue · %1$d compatible</string>
