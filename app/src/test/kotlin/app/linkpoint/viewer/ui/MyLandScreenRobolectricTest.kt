@@ -3,10 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,8 +25,11 @@ import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -240,5 +245,113 @@ class MyLandScreenRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("my_land_screen_content").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("my_land_tier_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun brutalistLayoutAppliesSquareBadgesCompactDensityAndMinTouchTargets() {
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.BRUTALIST) {
+                capturedLook = LocalLinkpointLook.current
+                MyLandScreenContent(
+                    state = sampleState(),
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                )
+            }
+        }
+
+        val look = requireNotNull(capturedLook)
+        assertEquals(RectangleShape, look.badgeShape)
+        assertEquals(RectangleShape, look.cardShape)
+        assertNotNull(look.cardBorder)
+        assertEquals(1.dp, look.cardBorder?.width)
+        assertEquals(8.dp, look.densityTokens.screenPadding)
+        assertEquals(8.dp, look.densityTokens.cardPadding)
+        assertEquals(4.dp, look.densityTokens.listSpacing)
+        assertEquals(6.dp, look.densityTokens.rowVerticalPadding)
+        assertEquals(12.dp, look.densityTokens.sectionSpacing)
+
+        // Compact screenPadding (8.dp) places the tier card closer to the root edge than Default (16.dp).
+        val listBounds = composeRule.onNodeWithTag("my_land_list").getUnclippedBoundsInRoot()
+        val tierCardBounds = composeRule.onNodeWithTag("my_land_tier_card").getUnclippedBoundsInRoot()
+        val horizontalInset = tierCardBounds.left - listBounds.left
+        assertTrue(
+            "Expected Brutalist horizontal screenPadding around 8.dp, got $horizontalInset",
+            horizontalInset in 7.dp..9.dp,
+        )
+
+        // Progress bar, count pills, and land type badge render cleanly in Brutalist mode.
+        val _ = composeRule.onNodeWithTag("my_land_tier_progress").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_refresh_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcels_count"))
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count")
+            .assertIsDisplayed()
+            .assertTextContains("2")
+        val _ = composeRule.onNodeWithTag("my_land_search_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcel_card_0"))
+        val _ = composeRule.onNodeWithTag("my_land_parcel_type_0")
+            .assertIsDisplayed()
+            .assertTextContains("Mainland")
+        val _ = composeRule.onNodeWithTag("my_land_parcel_teleport_0")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("my_land_parcel_map_0")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Group contributions section preserves >= 48.dp (64.dp minHeight) touch targets under compact padding.
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_groups_count"))
+        val _ = composeRule.onNodeWithTag("my_land_groups_count")
+            .assertIsDisplayed()
+            .assertTextContains("2")
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_group_row_0"))
+        val _ = composeRule.onNodeWithTag("my_land_group_row_0")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun brutalistLayoutRendersUnknownTierAndZeroProgressWithoutClipErrors() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.BRUTALIST) {
+                MyLandScreenContent(
+                    state = LandHoldingsState(
+                        tier = LandTierSummary(
+                            allowedSqm = 0,
+                            committedSqm = 0,
+                            hasReceivedTier = false,
+                        ),
+                        hasReceivedReply = true,
+                        complete = true,
+                    ),
+                    onRefresh = {},
+                    onTeleportToParcel = {},
+                    onShowParcelOnMap = {},
+                    onOpenGroupContribution = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("my_land_tier_progress").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("my_land_tier_used_subtitle").assertTextContains("—")
+        val _ = composeRule.onNodeWithTag("my_land_tier_allowed_value").assertTextContains("—")
+        val _ = composeRule.onNodeWithTag("my_land_tier_current_value").assertTextContains("—")
+        val _ = composeRule.onNodeWithTag("my_land_tier_available_value").assertTextContains("—")
+        val _ = composeRule.onNodeWithTag("my_land_list").performScrollToNode(hasTestTag("my_land_parcels_count"))
+        val _ = composeRule.onNodeWithTag("my_land_parcels_count").assertTextContains("0")
     }
 }
