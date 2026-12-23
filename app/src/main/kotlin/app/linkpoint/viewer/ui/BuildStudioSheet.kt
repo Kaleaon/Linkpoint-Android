@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +55,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -110,7 +108,7 @@ internal fun TransformSectionHeader(
             modifier = Modifier.testTag(copyTag),
         ) {
             Icon(
-                imageVector = Icons.Filled.ContentCopy,
+                imageVector = LinkpointIcons.Action.Copy,
                 contentDescription = copyContentDescription,
                 modifier = Modifier.size(18.dp),
             )
@@ -255,9 +253,9 @@ internal fun BuildStudioSizeSection(
             ) {
                 Icon(
                     imageVector = if (transformFields.lockSizeAspectRatio) {
-                        Icons.Filled.Link
+                        LinkpointIcons.Action.LinkSlurl
                     } else {
-                        Icons.Filled.LinkOff
+                        LinkpointIcons.Action.Unlink
                     },
                     contentDescription = stringResource(
                         if (transformFields.lockSizeAspectRatio) {
@@ -1015,6 +1013,7 @@ fun BuildStudioSheet(
         },
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
@@ -1176,9 +1175,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
-                                if (!backend.canMutate) {
-                                    setStatus(disconnectedMsg, isError = true)
-                                } else {
+                                if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(
