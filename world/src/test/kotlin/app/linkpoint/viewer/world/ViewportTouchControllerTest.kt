@@ -881,18 +881,18 @@ class ViewportTouchControllerTest {
     }
 
     @Test
-    fun hudQuickTapAndDragRemainUnchangedBelowLoupeHoldThreshold() {
+    fun hudLoupeModeOffStartsLiveHudGrabImmediatelyWithoutSchedulingLoupeTimer() {
         val rig = CameraRig()
         var loupeStarts = 0
         var loupeCommits = 0
         var hudGrabDowns = 0
         var hudGrabMoves = 0
         var hudGrabUps = 0
+        var hudGrabCancels = 0
         val scheduled = mutableListOf<Runnable>()
         val controller = ViewportTouchController(
             cameraRig = rig,
             touchSlopPx = 16f,
-            hudLoupeLongPressMs = 320L,
             postDelayedAction = { _, _, r -> scheduled += r },
             cancelDelayedAction = { _, r -> scheduled.remove(r) },
             isHudLoupeModeEnabled = { false },
@@ -908,37 +908,89 @@ class ViewportTouchControllerTest {
             },
             onHudGrabMove = { _, _, _ -> hudGrabMoves++ },
             onHudGrabUp = { _, _, _ -> hudGrabUps++ },
+            onHudGrabCancel = { hudGrabCancels++ },
         )
         val view = RecordingView()
 
-        // 1. Quick tap (released before hold timer fires) commits normal HUD grab down + up, never starts loupe.
+        // 1. Quick tap starts live HUD grab immediately on down, schedules zero runnables, and ends on release.
         controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 1_000L)
-        assertEquals(1, scheduled.size)
+        assertTrue("Loupe mode off must schedule zero delayed runnables", scheduled.isEmpty())
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertEquals(0, hudGrabUps)
+        assertTrue(controller.isPointerGestureActive)
         controller.dispatchUp(v = view, pointerId = 0, x = 102f, y = 101f, eventTimeMs = 1_120L)
-        assertTrue(scheduled.isEmpty())
         assertEquals(0, loupeStarts)
         assertEquals(1, hudGrabDowns)
         assertEquals(1, hudGrabUps)
+        assertFalse(controller.isPointerGestureActive)
 
-        // 2. Immediate drag (> touchSlopPx before hold timer fires) cancels timer and falls through to normal HUD grab drag.
+        // 2. HUD drag starts live HUD grab immediately on down, forwards move, and ends on release.
         controller.dispatchDown(v = view, pointerId = 0, x = 100f, y = 100f, eventTimeMs = 2_000L)
-        assertEquals(1, scheduled.size)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(2, hudGrabDowns)
         controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
             if (pid == 0) 140f to 100f else null
         }
-        assertTrue(scheduled.isEmpty())
+        assertEquals(1, hudGrabMoves)
         controller.dispatchUp(v = view, pointerId = 0, x = 140f, y = 100f, eventTimeMs = 2_090L)
         assertEquals(0, loupeStarts)
-        assertEquals(2, hudGrabDowns)
-        assertTrue(hudGrabMoves >= 1)
         assertEquals(2, hudGrabUps)
 
-        // 3. Stationary hold (timer fires) activates loupe and commits on release.
+        // 3. Stationary hold past 320ms stays in live HUD grab until pointer lifts, never opening loupe.
         controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_000L)
-        assertEquals(1, scheduled.size)
-        scheduled.removeAt(0).run()
-        assertEquals(1, loupeStarts)
-        controller.dispatchUp(v = view, pointerId = 0, x = 152f, y = 151f, eventTimeMs = 3_400L)
-        assertEquals(1, loupeCommits)
+        assertTrue(scheduled.isEmpty())
+        assertEquals(3, hudGrabDowns)
+        assertEquals(2, hudGrabUps)
+        assertEquals(0, loupeStarts)
+        assertTrue(controller.isPointerGestureActive)
+        controller.dispatchUp(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 3_600L)
+        assertEquals(0, loupeStarts)
+        assertEquals(0, loupeCommits)
+        assertEquals(3, hudGrabUps)
+        assertFalse(controller.isPointerGestureActive)
+
+        // 4. Stationary hold cancelled invokes onHudGrabCancel and never opens loupe.
+        controller.dispatchDown(v = view, pointerId = 0, x = 150f, y = 150f, eventTimeMs = 4_000L)
+        assertEquals(4, hudGrabDowns)
+        controller.dispatchCancel()
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabCancels)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun hudLoupeModeRespectsCanStartHudLoupeAtGuardAndFallsThroughToNormalTouch() {
+        val rig = CameraRig().apply { yaw = 0.5f }
+        var loupeStarts = 0
+        var hudGrabDowns = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            isHudLoupeModeEnabled = { true },
+            canStartHudLoupeAt = { _, _, _ -> false },
+            onHudLoupeStart = { _, _, _ ->
+                loupeStarts++
+                true
+            },
+            onHudGrabDown = { _, _, _ ->
+                hudGrabDowns++
+                false
+            },
+        )
+        val view = RecordingView()
+
+        controller.dispatchDown(v = view, pointerId = 0, x = 120f, y = 240f, eventTimeMs = 1_000L)
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 200f to 240f else null
+        }
+        controller.dispatchMove(v = view, viewHeight = 1920) { pid ->
+            if (pid == 0) 260f to 240f else null
+        }
+        controller.dispatchUp(v = view, pointerId = 0, x = 260f, y = 240f, eventTimeMs = 1_100L)
+
+        assertEquals(0, loupeStarts)
+        assertEquals(1, hudGrabDowns)
+        assertTrue("Camera orbit must proceed when canStartHudLoupeAt returns false", rig.yaw != 0.5f)
     }
 }
