@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
@@ -855,7 +854,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 }
                 if (currentEffectiveFontScale() >= 1.5f) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("parcel_hero_actions_row"),
@@ -3546,7 +3545,7 @@ private fun ParcelLegendDot(
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .clip(CircleShape)
+                .clip(LocalLinkpointLook.current.statusDotShape)
                 .background(color),
         )
         Text(

@@ -160,10 +160,7 @@ internal fun resolveDesktopCameraHudBorder(
 ): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
     null
 } else {
-    BorderStroke(
-        width = layout.borderWidth.coerceAtLeast(1.dp),
-        color = outlineColor,
-    )
+    LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))
 }
 
 /**

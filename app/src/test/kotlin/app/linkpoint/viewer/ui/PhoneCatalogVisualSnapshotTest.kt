@@ -33,8 +33,8 @@ import java.io.File
 import java.util.TimeZone
 
 /**
- * Shared specification for [PhoneCatalogVisualSnapshotTest] and its completeness guardrail checks
- * in [CatalogVisualSnapshotCompletenessTest].
+ * Shared specification for the phone Roborazzi visual snapshot suite ([PhoneCatalogVisualSnapshotTest])
+ * and its completeness/deduplication guardrail ([CatalogVisualSnapshotCompletenessTest]).
  */
 object PhoneCatalogVisualSnapshotSpec {
     const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
@@ -48,6 +48,12 @@ object PhoneCatalogVisualSnapshotSpec {
     const val BUCKET_FONT_SCALE_200_PHONE_360DP = "fontScale200Phone360dp"
     const val BUCKET_COMPACT_PHONE_360DP_LIGHT = "compactPhone360dpLight"
     const val BUCKET_NAV_CHROME_PACK_PREFIX = "compactPhone360dpShellChromePack"
+
+    val REQUIRED_BUCKETS: List<String> = listOf(
+        BUCKET_STANDARD_PHONE_412DP,
+        BUCKET_LANDSCAPE_PHONE_640DP,
+        BUCKET_FONT_SCALE_150_PHONE_360DP,
+    )
 
     /**
      * Full 23-screen phone snapshot buckets not already owned by [CatalogFormFactorVisualSnapshotTest].
@@ -81,6 +87,16 @@ object PhoneCatalogVisualSnapshotSpec {
     )
 
     const val NAV_CHROME_PACK_SCREEN_ID = "chat"
+
+    fun expectedScreenIdsForBucket(bucket: String): List<String> {
+        val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        return if (bucket == BUCKET_FONT_SCALE_150_PHONE_360DP) {
+            val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+            allIds.filter { it !in representativeIds }
+        } else {
+            allIds
+        }
+    }
 
     fun snapshotFileName(bucket: String, screenId: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
 
