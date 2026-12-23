@@ -364,14 +364,14 @@ class GlesDiagnosticsTelemetryTest {
             auroraSkyActive = false,
         )
         assertEquals("OpenGL ES 2.0", initial.backendLabel)
-        assertFalse(initial.postProcessingEnabled)
+        assertEquals(false, initial.postProcessingEnabled)
         assertEquals("DIRECT", initial.toneMapping)
-        assertFalse(initial.bloomEnabled)
-        assertEquals(0f, initial.bloomStrength, 1e-6f)
+        assertEquals(false, initial.bloomEnabled)
+        assertEquals(0f, initial.bloomStrength!!, 1e-6f)
         assertEquals(0, initial.bloomLevels)
-        assertFalse(initial.godRaysActive)
-        assertEquals(0f, initial.godRaysStrength, 1e-6f)
-        assertFalse(initial.refractionPassActive)
+        assertEquals(false, initial.godRaysActive)
+        assertEquals(0f, initial.godRaysStrength!!, 1e-6f)
+        assertEquals(false, initial.refractionPassActive)
 
         // Broken FBO / ES 2.0 / missing POST_BLOOM / RGBA8 fallback: usePostComposite = false
         snapshot.update(
@@ -391,14 +391,14 @@ class GlesDiagnosticsTelemetryTest {
             auroraSkyActive = true,
         )
         assertEquals("OpenGL ES 3.0", fallback.backendLabel)
-        assertFalse(fallback.postProcessingEnabled)
+        assertEquals(false, fallback.postProcessingEnabled)
         assertEquals("DIRECT", fallback.toneMapping)
-        assertFalse(fallback.bloomEnabled)
-        assertEquals(0f, fallback.bloomStrength, 1e-6f)
+        assertEquals(false, fallback.bloomEnabled)
+        assertEquals(0f, fallback.bloomStrength!!, 1e-6f)
         assertEquals(0, fallback.bloomLevels)
-        assertFalse(fallback.godRaysActive)
-        assertEquals(0f, fallback.godRaysStrength, 1e-6f)
-        assertFalse(fallback.refractionPassActive)
+        assertEquals(false, fallback.godRaysActive)
+        assertEquals(0f, fallback.godRaysStrength!!, 1e-6f)
+        assertEquals(false, fallback.refractionPassActive)
     }
 
     @Test
@@ -423,14 +423,14 @@ class GlesDiagnosticsTelemetryTest {
                 maxRenderScalePercent = 100,
                 auroraSkyActive = true,
             )
-            assertTrue(telemetry.postProcessingEnabled)
+            assertEquals(true, telemetry.postProcessingEnabled)
             assertEquals(FilamentRenderPolicy.toneMappingLabel(curve), telemetry.toneMapping)
-            assertFalse(telemetry.bloomEnabled)
-            assertEquals(0f, telemetry.bloomStrength, 1e-6f)
+            assertEquals(false, telemetry.bloomEnabled)
+            assertEquals(0f, telemetry.bloomStrength!!, 1e-6f)
             assertEquals(0, telemetry.bloomLevels)
-            assertTrue(telemetry.godRaysActive)
-            assertEquals(0.35f, telemetry.godRaysStrength, 1e-6f)
-            assertTrue(telemetry.refractionPassActive)
+            assertEquals(true, telemetry.godRaysActive)
+            assertEquals(0.35f, telemetry.godRaysStrength!!, 1e-6f)
+            assertEquals(true, telemetry.refractionPassActive)
         }
 
         // Bloom + composite actually executed: bloomLevels = 1, applied strength preserved
@@ -450,10 +450,10 @@ class GlesDiagnosticsTelemetryTest {
             maxRenderScalePercent = 100,
             auroraSkyActive = true,
         )
-        assertTrue(bloomTelemetry.postProcessingEnabled)
+        assertEquals(true, bloomTelemetry.postProcessingEnabled)
         assertEquals("AGX_PUNCHY", bloomTelemetry.toneMapping)
-        assertTrue(bloomTelemetry.bloomEnabled)
-        assertEquals(0.42f, bloomTelemetry.bloomStrength, 1e-6f)
+        assertEquals(true, bloomTelemetry.bloomEnabled)
+        assertEquals(0.42f, bloomTelemetry.bloomStrength!!, 1e-6f)
         assertEquals(1, bloomTelemetry.bloomLevels)
     }
 
@@ -791,5 +791,58 @@ class GlesDiagnosticsTelemetryTest {
         setField("ssrTex", 0)
         setField("ssrBytesPerPixel", 0)
         assertEquals(baseSceneBytes, pass.allocatedTargetBytes)
+    }
+
+    @Test
+    fun worldFrameTraceEmitsUnifiedNestedSectionsWhenEnabledAndZeroCallsWhenDisabled() {
+        val prevBridge = app.linkpoint.core.diagnostics.CoreTrace.bridge
+        val events = mutableListOf<String>()
+        var tracingEnabled = true
+        try {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = object : app.linkpoint.core.diagnostics.TraceBridge {
+                override fun isEnabled(): Boolean = tracingEnabled
+                override fun beginSection(label: String) {
+                    events += "begin:$label"
+                }
+
+                override fun endSection() {
+                    events += "end"
+                }
+            }
+
+            val result = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
+                    // render body
+                }
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
+                    "swapped"
+                }
+            }
+            assertEquals("swapped", result)
+            assertEquals(
+                listOf(
+                    "begin:Linkpoint.Frame",
+                    "begin:Linkpoint.Render",
+                    "end",
+                    "begin:Linkpoint.Swap",
+                    "begin:Linkpoint.GpuSubmitSwap",
+                    "end",
+                    "end",
+                    "end",
+                ),
+                events,
+            )
+
+            events.clear()
+            tracingEnabled = false
+            val disabledResult = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {}
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit { "ok" }
+            }
+            assertEquals("ok", disabledResult)
+            assertTrue("Expected zero trace events when tracing is disabled, got $events", events.isEmpty())
+        } finally {
+            app.linkpoint.core.diagnostics.CoreTrace.bridge = prevBridge
+        }
     }
 }

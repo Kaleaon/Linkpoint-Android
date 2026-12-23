@@ -61,6 +61,7 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
             uniform vec4 uSsaoParams;
             uniform float uSsrEnabled;
             uniform float uSsrStrength;
+            uniform float uSsrHdrTarget;
             ${d.outDecl}
 
             ${GlesShaderCatalog.acesFilmSnippet("            ")}
@@ -453,7 +454,11 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                                 }
                             }
                         }
-                        ${d.outAssign} = vec4(hitColor, hitWeight);
+                        vec3 safeHit = max(hitColor, vec3(0.0));
+                        vec3 ssrRgb = (uSsrHdrTarget > 0.5)
+                            ? safeHit
+                            : sqrt(safeHit / (vec3(1.0) + safeHit));
+                        ${d.outAssign} = vec4(ssrRgb * hitWeight, hitWeight);
                     }
                 } else {
                     vec3 sceneCol = decodeSceneInput(${d.texFn}(uSceneTex, vUv).rgb);
@@ -463,7 +468,15 @@ internal fun buildGlesPostBloomShader(isEs3: Boolean): GlesShaderPair {
                     }
                     if (uSsrEnabled > 0.5) {
                         vec4 ssr = ${d.texFn}(uSsrTex, vUv);
-                        sceneCol = mix(sceneCol, ssr.rgb, clamp(ssr.a, 0.0, 0.45));
+                        float ssrAlpha = clamp(ssr.a, 0.0, 0.45);
+                        if (uSsrHdrTarget > 0.5) {
+                            sceneCol = sceneCol * (1.0 - ssrAlpha) + ssr.rgb;
+                        } else if (ssr.a > 1e-4) {
+                            vec3 ssrEncoded = clamp(ssr.rgb / max(ssr.a, 1e-4), 0.0, 0.992);
+                            vec3 ssrSq = ssrEncoded * ssrEncoded;
+                            vec3 ssrLinear = ssrSq / max(vec3(1.0) - ssrSq, vec3(1e-4));
+                            sceneCol = mix(sceneCol, ssrLinear, ssrAlpha);
+                        }
                     }
                     if (uDofEnabled > 0.5) {
                         float coc = computeCoc(vUv);
