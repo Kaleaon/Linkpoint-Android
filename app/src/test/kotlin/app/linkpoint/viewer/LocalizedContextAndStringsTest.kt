@@ -988,6 +988,7 @@ class LocalizedContextAndStringsTest {
             "ui/AvatarHealthSheet.kt",
             "ui/BlockedListScreen.kt",
             "ui/BuildStudioSheet.kt",
+            "ui/BuildStudioSections.kt",
             "ui/BuildStudioControlRows.kt",
             "ui/PeopleScreens.kt",
             "ui/PresenceAndLogsUi.kt",
