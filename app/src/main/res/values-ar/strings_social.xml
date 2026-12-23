@@ -375,6 +375,23 @@
     <string name="inventory_preview_stop">إيقاف</string>
     <string name="inventory_sheet_edit_script">تعديل النص البرمجي</string>
     <string name="inventory_sheet_view_script">عرض النص البرمجي</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="zero">حذف جميع العناصر (%1$d) في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+        <item quantity="one">حذف عنصر واحد (%1$d) في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+        <item quantity="two">حذف عنصرين (%1$d) في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+        <item quantity="few">حذف %1$d عناصر في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+        <item quantity="many">حذف %1$d عنصرًا في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+        <item quantity="other">حذف %1$d عنصر في سلة المهملات نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">سلة المهملات فارغة</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="zero">لا توجد عناصر (%1$d) في سلة المهملات</item>
+        <item quantity="one">عنصر واحد (%1$d) في سلة المهملات</item>
+        <item quantity="two">عنصران (%1$d) في سلة المهملات</item>
+        <item quantity="few">%1$d عناصر في سلة المهملات</item>
+        <item quantity="many">%1$d عنصرًا في سلة المهملات</item>
+        <item quantity="other">%1$d عنصر في سلة المهملات</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">إلغاء</string>
     <string name="mic_permission_recovery_dictation_body">تم إيقاف إذن الميكروفون. افتح إعدادات Android للسماح بالوصول إلى الميكروفون حتى تتمكن من إملاء رسائل الدردشة.</string>
     <string name="mic_permission_recovery_dictation_title">إذن الميكروفون للإملاء</string>
@@ -866,10 +883,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">نقل فوري للمجموعة</string>
     <string name="social_contact_sets_title">مجموعات جهات الاتصال</string>
+    <string name="social_contacts_add_contact">إضافة جهة اتصال</string>
+    <string name="social_contacts_add_dialog_hint">اختر صديقاً غير محفوظ أو مقيماً حديثاً، أو أدخل اسم المقيم ومعرّف UUID.</string>
+    <string name="social_contacts_add_dialog_title">إضافة جهة اتصال</string>
+    <string name="social_contacts_add_error_empty_name">أدخل اسم المقيم.</string>
+    <string name="social_contacts_add_error_invalid_uuid">أدخل معرّف UUID صالحاً للمقيم.</string>
+    <string name="social_contacts_add_manual_section">أو أدخل تفاصيل المقيم</string>
+    <string name="social_contacts_add_name_label">اسم المقيم</string>
+    <string name="social_contacts_add_note_label">ملاحظة (اختياري)</string>
+    <string name="social_contacts_add_pick_section">الأصدقاء والمقيمون الحديثون</string>
+    <string name="social_contacts_add_uuid_label">معرّف UUID للمقيم</string>
+    <string name="social_contacts_blocked_empty">لا يوجد مقيمون أو كائنات أو مجموعات محظورة.</string>
+    <string name="social_contacts_blocked_filter_empty">لا توجد عناصر محظورة تطابق “%1$s”.</string>
+    <string name="social_contacts_clear_search">مسح البحث</string>
     <string name="social_contacts_delete_cd">حذف جهة الاتصال %1$s</string>
-    <string name="social_contacts_empty_hint">احفظ الأصدقاء من تبويب الأشخاص للاحتفاظ بهم هنا.</string>
+    <string name="social_contacts_edit_cd">تعديل جهة الاتصال %1$s</string>
+    <string name="social_contacts_empty_hint">احفظ الملاحظات والروابط الخارجية للمقيمين هنا. اضغط إضافة جهة اتصال لحفظ أول جهة اتصال.</string>
+    <string name="social_contacts_filter_empty">لا توجد جهات اتصال تطابق “%1$s”.</string>
+    <string name="social_contacts_groups_empty">لم تنضم إلى أي مجموعات بعد.</string>
+    <string name="social_contacts_groups_filter_empty">لا توجد مجموعات تطابق “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">لا توجد ملاحظة أو روابط</string>
     <string name="social_contacts_open_profile_cd">فتح ملف %1$s الشخصي</string>
+    <string name="social_contacts_search_label">البحث في الدليل</string>
+    <string name="social_contacts_search_placeholder">ابحث في جهات الاتصال أو الملاحظات أو الروابط</string>
     <string name="social_contacts_send_im_cd">إرسال رسالة فورية إلى %1$s</string>
     <string name="social_display_name_format_display_and_username">الاسم (الاسم المستخدم)</string>
     <string name="social_display_name_format_display_only">الاسم فقط</string>

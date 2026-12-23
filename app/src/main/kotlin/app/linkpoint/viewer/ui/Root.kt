@@ -758,7 +758,7 @@ internal fun Main(
     val backgroundWorldTeardownActive by host.backgroundWorldTeardownActive.collectAsStateWithLifecycle()
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
-    var desktopCameraHudVisible by rememberSaveable { mutableStateOf(true) }
+    val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
     val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
@@ -823,8 +823,8 @@ internal fun Main(
                     },
                     onFirstViewportFrameReady = onFirstViewportFrameReady,
                     desktopCameraHudVisible = desktopCameraHudVisible,
-                    onToggleDesktopCameraHud = { desktopCameraHudVisible = !desktopCameraHudVisible },
-                    onDismissDesktopCameraHud = { desktopCameraHudVisible = false },
+                    onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
+                    onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                 )
             }
         }
@@ -1428,7 +1428,7 @@ internal fun Main(
                                 destination == NavDestination.WORLD &&
                                 isDesktopHudViewport(maxWidth, shellHeight)
                             ) {
-                                { desktopCameraHudVisible = !desktopCameraHudVisible }
+                                host::toggleDesktopCameraHudVisible
                             } else {
                                 null
                             },
@@ -1644,6 +1644,15 @@ private fun BoxScope.RootModalAndStatusOverlays(
             )
         },
     )
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    mediaFilterSnapshot.activePrompt?.let { prompt ->
+        MediaFilterConsentDialog(
+            prompt = prompt,
+            onDecision = { decision ->
+                host.respondToMediaFilterPrompt(prompt.domain, decision)
+            },
+        )
+    }
 }
 
 @Composable
@@ -6328,6 +6337,8 @@ internal fun SubViewBarHost(
 
                 ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
 
+                ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
+
                 ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
 
                 ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
@@ -6369,7 +6380,8 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
-        PeopleHubTab.RECENT.name, PeopleHubTab.CONTACTS.name -> null
+        PeopleHubTab.CONTACTS.name -> ScreenSubViewRegistry.SCREEN_CONTACTS
+        PeopleHubTab.RECENT.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 
