@@ -2875,7 +2875,7 @@ private fun AreaSearchResultRow(
     val leadingIcon = when {
         item.isAvatar -> LinkpointIcons.Avatar.ResidentRound
         item.isLight -> Icons.Filled.Lightbulb
-        item.isScripted -> LinkpointIcons.Action.CodeScript
+        item.isScripted -> LinkpointIcons.Inventory.LslScript
         item.isAttachment -> LinkpointIcons.Inventory.Object
         else -> Icons.Filled.ViewInAr
     }
@@ -3013,7 +3013,7 @@ private fun AreaSearchResultRow(
                         if (item.isScripted) {
                             ThemedStatusBadge(
                                 label = scriptedTagLabel,
-                                icon = LinkpointIcons.Action.CodeScript,
+                                icon = LinkpointIcons.Inventory.LslScript,
                                 tone = StatusBadgeTone.PRIMARY,
                                 modifier = Modifier.testTag("area_search_scripted_badge_${item.localId}"),
                             )
@@ -3095,7 +3095,7 @@ private fun AreaSearchResultRow(
                                     text = { Text(profileLabel) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = LinkpointIcons.Avatar.ResidentRound,
+                                            imageVector = LinkpointIcons.Avatar.Profile,
                                             contentDescription = null,
                                         )
                                     },
