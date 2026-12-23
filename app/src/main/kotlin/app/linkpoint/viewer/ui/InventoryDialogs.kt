@@ -150,8 +150,9 @@ internal fun ResidentPickerDialog(
     val friendOnlineLabel = stringResource(R.string.inventory_share_friend_status_online)
     val friendOfflineLabel = stringResource(R.string.inventory_share_friend_status_offline)
     val friendOptions =
-        remember(friends, knownNames, query, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
+        remember(friends, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale, friendOnlineLabel, friendOfflineLabel) {
             friends
+                .filter { it.id != host.session.selfId }
                 .map { f ->
                     val name = f.name?.takeIf { it.isNotBlank() } ?: knownNames[f.id] ?: "—"
                     val status =
@@ -171,8 +172,9 @@ internal fun ResidentPickerDialog(
         }
 
     val nearbyOptions =
-        remember(nearby, knownNames, query, activeLocaleTags, defaultLocale) {
+        remember(nearby, knownNames, query, host.session.selfId, activeLocaleTags, defaultLocale) {
             nearby
+                .filter { it.id != host.session.selfId }
                 .map { n ->
                     val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
                     val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m") } ?: "—"

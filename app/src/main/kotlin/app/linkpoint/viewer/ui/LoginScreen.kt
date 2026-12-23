@@ -170,6 +170,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -1098,6 +1099,7 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1117,9 +1119,9 @@ private fun ColumnScope.LoginBrandHeader(
                                 .clip(ChamferedCornerShape(layout.cornerSmall / 2))
                                 .background(
                                     if (idx == 0 || idx == 3 || idx == 6) {
-                                        cs.primary
+                                        stargateColors.chevronActive
                                     } else {
-                                        cs.secondary.copy(alpha = 0.55f)
+                                        stargateColors.chevronIdle
                                     },
                                 ),
                         )
@@ -1128,7 +1130,7 @@ private fun ColumnScope.LoginBrandHeader(
                 Text(
                     text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = stargateColors.labelColor,
                 )
             }
         }
