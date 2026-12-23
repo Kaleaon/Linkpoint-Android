@@ -1914,7 +1914,7 @@ internal fun PipBoyInventoryTerminalBody(
             } else if (filterState.tab != InventoryTab.ALL) {
                 host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                 onPathChange(inv.navigationPathTo(folder.id))
-                onFilterQueryChange("")
+                clearSearchAndFilters()
             } else if (visible.isGlobalSearch) {
                 onPathChange(inv.navigationPathTo(folder.id))
                 clearSearchAndFilters()
