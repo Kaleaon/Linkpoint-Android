@@ -991,6 +991,7 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+        renderer.cancelActiveTouchGestures()
     }
 
     fun setTouchFirePressedWithHaptic(pressed: Boolean) {

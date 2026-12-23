@@ -131,6 +131,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
     LaunchedEffect(isActive, isInPip, anyOverlayOpen) {
         if (!isActive || isInPip || anyOverlayOpen) {
             dragAndStylusState.clearStylusHover()
+            if (!hudLoupeActive) {
+                renderer.cancelActiveTouchGestures()
+            }
         }
     }
 
