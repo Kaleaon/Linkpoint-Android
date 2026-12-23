@@ -4783,6 +4783,10 @@ private fun MetroPivotShell(
                     }
                 } else {
                     // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
+                    val windowClass = currentLinkpointWindowClass()
+                    val balanceFoldedIntoHeaderOverflow =
+                        state.isUltraCompactWidth ||
+                            shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
@@ -4795,10 +4799,15 @@ private fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         MetroCompactAppBarRow(
-                            statusText = "${localizedTabLabel(
-                                state.selectedDestination,
-                                ShellTabLabelCasing.LOWERCASE,
-                            )}  ·  ${state.balance}",
+                            statusText = formatMetroCompactAppBarStatusText(
+                                destinationLabel = localizedTabLabel(
+                                    state.selectedDestination,
+                                    ShellTabLabelCasing.LOWERCASE,
+                                ),
+                                balance = state.balance,
+                                compactWorldMode = compactWorldMode,
+                                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                            ),
                             actions = overflowActions,
                         )
                     }
