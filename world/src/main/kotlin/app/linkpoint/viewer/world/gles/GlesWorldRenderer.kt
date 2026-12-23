@@ -196,6 +196,7 @@ import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
 import app.linkpoint.viewer.world.shouldAllowStereoPreviewForRenderer
+import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1952,7 +1953,14 @@ class GlesWorldRenderer(
         if (!glContext.hasWindowSurface) {
             framePacing.resetPresentedTimestamp()
             presentationPacing.reset()
-            if (backgroundWarmupEnabled && !effectiveBatterySaver) {
+            if (
+                shouldRunHeadlessBackgroundWarmup(
+                    backgroundWarmupEnabled = backgroundWarmupEnabled,
+                    effectiveBatterySaver = effectiveBatterySaver,
+                    hasVisibleAttachedSurface = false,
+                    pocketModeEnabled = pocketModeEnabled,
+                )
+            ) {
                 if (lastBackgroundWarmupNanos == 0L ||
                     frameTimeNanos - lastBackgroundWarmupNanos >= BACKGROUND_WARMUP_INTERVAL_NS
                 ) {
@@ -4628,6 +4636,9 @@ class GlesWorldRenderer(
             isFilamentBackend = false,
             capturingPanorama = activeFrameCubemapToken.pose != null,
             isGles3PostProcessSupported = useEs3Pipeline && post?.isFboBroken != true,
+            deviceTier = deviceTier,
+            gpuOverloadedOrConserve = framePacing.isGpuOverloaded ||
+                currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
         )
         val resolvedGrade = resolveEffectiveGlesCinematicGrade(
             look = lookSnap,
