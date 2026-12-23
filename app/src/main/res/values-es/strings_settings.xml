@@ -26,7 +26,11 @@
     <string name="avatar_render_settings_always_show_friends_title">Mostrar siempre a los amigos normalmente</string>
     <string name="avatar_render_settings_clear_all">Borrar todo</string>
     <string name="avatar_render_settings_clear_all_confirm">Borrar todo</string>
-    <string name="avatar_render_settings_clear_all_message">¿Eliminar las %1$d anulaciones de renderizado por residente guardadas para esta red?</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="one">¿Eliminar %1$d excepción de renderizado por residente guardada para esta cuadrícula?</item>
+        <item quantity="many">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+        <item quantity="other">¿Eliminar las %1$d excepciones de renderizado por residente guardadas para esta cuadrícula?</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">¿Borrar todas las anulaciones de renderizado de avatares?</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">Prueba con otro nombre, UUID o filtro.</string>
     <string name="avatar_render_settings_empty_filtered_title">No hay residentes coincidentes</string>
@@ -41,7 +45,11 @@
     <string name="avatar_render_settings_open_button">Ajustes de renderizado de avatares</string>
     <string name="avatar_render_settings_open_button_with_count">Ajustes de renderizado de avatares (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">Buscar nombre de residente o UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">Actualizado hace %1$d días</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="one">Actualizado hace %1$d día</item>
+        <item quantity="many">Actualizado hace %1$d días</item>
+        <item quantity="other">Actualizado hace %1$d días</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">Actualizado la semana pasada</string>
     <string name="avatar_render_settings_updated_on">Actualizado el %1$s</string>
     <string name="avatar_render_settings_updated_today">Actualizado hoy</string>
@@ -1605,6 +1613,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s, Batería: %3$s)</string>
     <string name="settings_lovense_trusted_owners_header">Propietarios confiados (%1$d)</string>
     <string name="settings_lovense_unreachable">inaccesible</string>
+    <string name="settings_lsl_preproc_clear_folder">Quitar carpeta</string>
+    <string name="settings_lsl_preproc_enable_summary">Expandir #include, macros y sintaxis de Firestorm al previsualizar, compilar o recompilar scripts LSL en lote.</string>
+    <string name="settings_lsl_preproc_enable_title">Activar preprocesador LSL</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">Convertir lecturas y asignaciones list[index] en llamadas estándar de listas LSL.</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">Listas perezosas</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">Sin definir (resolviendo solo desde el inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_title">Carpeta local de #include</string>
+    <string name="settings_lsl_preproc_optimizer_summary">Eliminar variables globales y funciones de usuario sin usar antes de subir.</string>
+    <string name="settings_lsl_preproc_optimizer_title">Optimizador de código muerto</string>
+    <string name="settings_lsl_preproc_panel_title">Construcción y preprocesador LSL</string>
+    <string name="settings_lsl_preproc_pick_folder">Elegir carpeta</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">Desactivado</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">Activado</string>
+    <string name="settings_lsl_preproc_switch_summary">Convertir bloques switch() de Firestorm en condicionales estándar de LSL.</string>
+    <string name="settings_lsl_preproc_switch_title">Sentencia switch()</string>
     <string name="settings_manage_auto_replace_lists_button">Gestionar listas de autorreemplazo (%1$d)</string>
     <string name="settings_maturity_desc_adult">Regiones y resultados de búsqueda General, Moderado y Adulto.</string>
     <string name="settings_maturity_desc_general">Solo regiones, parcelas y resultados de búsqueda con clasificación General.</string>
@@ -2233,6 +2256,7 @@
     <string name="settings_search_keywords_language">idioma lengua configuración regional traducción región español</string>
     <string name="settings_search_keywords_local_region">región local entorno pruebas simulador servidor red</string>
     <string name="settings_search_keywords_lovense">háptico juguete bluetooth intensidad pulso remoto red local</string>
+    <string name="settings_search_keywords_lsl_preprocessor">construcción script preprocesador incluir listas perezosas optimizador</string>
     <string name="settings_search_keywords_maturity">madurez clasificación general moderado adulto cuenta teletransporte edad</string>
     <string name="settings_search_keywords_notifications">notificaciones alertas mensajes grupo voz burbujas sonido radar canales</string>
     <string name="settings_search_keywords_security">seguridad biométrico huella pago desbloquear cuenta</string>
@@ -2351,7 +2375,7 @@
     <string name="settings_theme_pack_skeuomorph_name">Esqueumórfico</string>
     <string name="settings_theme_pack_skeuomorph_subtitle">Contorno táctil redondeado, controles rellenos y profundidad física</string>
     <string name="settings_theme_pack_stargate_name">Comando Stargate</string>
-    <string name="settings_theme_pack_stargate_subtitle">Telemetría de 7 chevrón, marcos biselados y dock táctico</string>
+    <string name="settings_theme_pack_stargate_subtitle">Telemetría de 7 chevrones, marcos biselados y dock táctico</string>
     <string name="settings_theme_pack_swiss_name">Retícula suiza</string>
     <string name="settings_theme_pack_swiss_subtitle">Carril izquierdo estricto, radio 0dp, tipografía grotesca y líneas finas</string>
     <string name="settings_theme_pack_terminal_name">Terminal</string>

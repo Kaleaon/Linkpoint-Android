@@ -78,9 +78,9 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -947,6 +947,11 @@ internal fun StargateCommandShell(
                 )
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                val railTabChromeColors = resolveStargateTabChromeColors(
+                    colorScheme = cs,
+                    activeSurface = activeTabColors.container,
+                    inactiveSurface = cs.surfaceContainer,
+                )
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     ShellTabSurface(
@@ -955,7 +960,7 @@ internal fun StargateCommandShell(
                         color = if (active) activeTabColors.container else cs.surfaceContainer,
                         border = BorderStroke(
                             width = if (active) (chromeRuleWidth * 1.25f).coerceAtLeast(1.5.dp) else chromeRuleWidth,
-                            color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
+                            color = if (active) railTabChromeColors.activeBorder else railTabChromeColors.inactiveBorder,
                         ),
                         onClick = { state.onSelectDestination(dest) },
                         modifier = Modifier
@@ -973,7 +978,7 @@ internal fun StargateCommandShell(
                                 StargateChevronLockBar(
                                     active = active,
                                     activeColor = activeTabColors.content,
-                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 Row(
@@ -1009,7 +1014,7 @@ internal fun StargateCommandShell(
                                 StargateChevronLockBar(
                                     active = active,
                                     activeColor = activeTabColors.content,
-                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
@@ -1138,6 +1143,11 @@ internal fun StargateCommandShell(
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
                         val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                        val dockTabChromeColors = resolveStargateTabChromeColors(
+                            colorScheme = cs,
+                            activeSurface = activeTabColors.container,
+                            inactiveSurface = cs.surfaceContainerLow,
+                        )
                         Box(
                             modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
@@ -1145,7 +1155,7 @@ internal fun StargateCommandShell(
                                 .background(if (active) activeTabColors.container else Color.Transparent)
                                 .border(
                                     width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.6f).coerceAtLeast(0.75.dp),
-                                    color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
+                                    color = if (active) dockTabChromeColors.activeBorder else dockTabChromeColors.inactiveBorder,
                                     shape = navShape,
                                 )
                                 .shellTabSelectable(
@@ -1164,7 +1174,7 @@ internal fun StargateCommandShell(
                                 StargateChevronLockBar(
                                     active = active,
                                     activeColor = activeTabColors.content,
-                                    inactiveColor = cs.outlineVariant.copy(alpha = 0.45f),
+                                    inactiveColor = dockTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
                                 ShellBadgedTabIcon(
@@ -1209,10 +1219,43 @@ private fun StargateChevronLockBar(
 }
 
 @Immutable
+internal data class StargateTabChromeColors(
+    val activeBorder: Color,
+    val inactiveBorder: Color,
+    val inactiveLockBar: Color,
+)
+
+internal fun resolveStargateTabChromeColors(
+    colorScheme: ColorScheme,
+    activeSurface: Color,
+    inactiveSurface: Color,
+): StargateTabChromeColors {
+    val activeBg = activeSurface.copy(alpha = 1f)
+    val inactiveBg = inactiveSurface.copy(alpha = 1f)
+    val activeBorder = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = activeBg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val inactiveStroke = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = inactiveBg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateTabChromeColors(
+        activeBorder = activeBorder,
+        inactiveBorder = inactiveStroke,
+        inactiveLockBar = inactiveStroke,
+    )
+}
+
+@Immutable
 internal data class StargateChevronStripColors(
     val active: Color,
     val engaged: Color,
     val idle: Color,
+    val activeHighlight: Color,
+    val engagedHighlight: Color,
 )
 
 internal fun resolveStargateChevronStripColors(
@@ -1226,10 +1269,24 @@ internal fun resolveStargateChevronStripColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val activeHighlight = ColorContrast.bestOnColor(
+        container = tactical.chevronActive,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val engagedHighlight = ColorContrast.bestOnColor(
+        container = tactical.chevronIdle,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.onSurface,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     return StargateChevronStripColors(
         active = tactical.chevronActive,
         engaged = tactical.chevronIdle,
         idle = idle,
+        activeHighlight = activeHighlight,
+        engagedHighlight = engagedHighlight,
     )
 }
 
@@ -1290,6 +1347,7 @@ internal fun StargateChevronStrip(
         }
     }
     val chevronPath = remember { Path() }
+    val segmentCache = remember { StargateChevronSegmentCache() }
     Canvas(
         modifier = modifier
             .clipToBounds()
@@ -1300,7 +1358,7 @@ internal fun StargateChevronStrip(
     ) {
         val count = StargateChevronSector.CHEVRON_COUNT
         if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val segments = resolveStargateChevronSegments(
+        val segments = segmentCache.getOrCompute(
             totalWidth = size.width,
             count = count,
             preferredGapPx = 6.dp.toPx(),
@@ -1327,8 +1385,13 @@ internal fun StargateChevronStrip(
                 val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
                 val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
                 if (insetSpan > 0f && highlightHeight > 0f) {
+                    val highlightBase = if (i == activeChevron) {
+                        stripColors.activeHighlight
+                    } else {
+                        stripColors.engagedHighlight
+                    }
                     drawRect(
-                        color = cs.onPrimary.copy(alpha = 0.35f * progress),
+                        color = highlightBase.copy(alpha = 0.35f * progress),
                         topLeft = Offset(highlightLeft, 0f),
                         size = Size(insetSpan, highlightHeight),
                     )
@@ -1380,11 +1443,22 @@ internal fun LiquidGlassShell(
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
 
+    val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
+        rememberErrorRecoveryBannerActive(state.host)
+    } else {
+        false
+    }
+
     var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var mergedErrorBannerHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
 
-    val topOverlayInsetDp = if (compactPolicy.mergeHeaderIntoRail) 0.dp else with(density) { topBarHeightPx.toDp() }
+    val topOverlayInsetDp = when {
+        !compactPolicy.mergeHeaderIntoRail -> with(density) { topBarHeightPx.toDp() }
+        mergedHeaderErrorBannerActive -> with(density) { mergedErrorBannerHeightPx.toDp() }
+        else -> 0.dp
+    }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val startOverlayInsetDp = if (compactPolicy.useStartRail) with(density) { startRailWidthPx.toDp() } else 0.dp
 
@@ -1416,6 +1490,18 @@ internal fun LiquidGlassShell(
     }
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
+    var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
+    if (topOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Top
+    }
+    if (bottomOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Bottom
+    }
+    if (startOverlayInsetDp <= 0.dp) {
+        uncoveredSafeAreaSides += WindowInsetsSides.Start
+    }
+    val uncoveredSafeAreaInsets = safeAreaChromeInsets().only(uncoveredSafeAreaSides)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1423,14 +1509,24 @@ internal fun LiquidGlassShell(
     ) {
         // Full-bleed destination content layer underneath floating glass chrome.
         // WorldScreen renders edge-to-edge without any opaque shell background bands;
-        // non-World screens keep cs.background behind scrollable content passing beneath glass.
+        // non-World screens keep cs.background edge-to-edge behind translucent system bars
+        // while padding and consuming uncovered safe-area edges before imePadding().
         // Consume only the safe-area chrome edges already included in LocalShellOverlayInsets so
         // downstream consumers combining WindowInsets.safeDrawing or safeBottomBarPadding() with
         // LocalShellOverlayInsets do not double-count system bar or cutout padding.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!isWorldDestination) Modifier.background(cs.background) else Modifier)
+                .then(
+                    if (!isWorldDestination) {
+                        Modifier
+                            .background(cs.background)
+                            .windowInsetsPadding(uncoveredSafeAreaInsets)
+                            .consumeWindowInsets(uncoveredSafeAreaInsets)
+                    } else {
+                        Modifier
+                    },
+                )
                 .imePadding()
                 .then(
                     if (coveredSafeAreaInsets != null) {
@@ -1569,10 +1665,11 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = false,
+                applyStatusBarsPadding = mergedHeaderErrorBannerActive,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(start = startOverlayInsetDp),
+                    .padding(start = startOverlayInsetDp)
+                    .onSizeChanged { mergedErrorBannerHeightPx = it.height },
             ) {}
         } else {
             ShellTopBarFrame(
@@ -1633,18 +1730,22 @@ internal fun LiquidGlassShell(
             }
         }
 
-        // Floating snackbar host positioned cleanly above the floating bottom dock (or IME)
+        // Floating snackbar host positioned cleanly above the floating bottom dock, navigation bar, or IME
+        val snackbarHorizontalSides = if (startOverlayInsetDp > 0.dp) {
+            WindowInsetsSides.End
+        } else {
+            WindowInsetsSides.Horizontal
+        }
+        val snackbarWindowInsets = safeSnackbarInsets()
+            .only(WindowInsetsSides.Bottom)
+            .union(WindowInsets(bottom = bottomOverlayInsetDp))
+            .union(safeAreaChromeInsets().only(snackbarHorizontalSides))
         LinkpointSnackbarHost(
             hostState = state.snack,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(
-                    start = startOverlayInsetDp,
-                    bottom = bottomOverlayInsetDp,
-                ),
-            windowInsets = WindowInsets.ime
-                .exclude(safeAreaChromeInsets())
-                .only(WindowInsetsSides.Bottom),
+                .padding(start = startOverlayInsetDp),
+            windowInsets = snackbarWindowInsets,
         )
 
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)
