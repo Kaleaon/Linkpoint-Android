@@ -2492,6 +2492,7 @@
     <string name="world_hud_panel_title">Worn HUDs</string>
     <string name="world_hud_quick_chip">Quick</string>
     <string name="world_hud_quick_prefs_restore_cd">Open Quick Prefs and HUD visibility controls</string>
+    <string name="world_hud_reattach_loading">Checking inventory…</string>
     <string name="world_hud_reattach_unavailable">Re-attach unavailable (not in inventory)</string>
     <string name="world_hud_recenter_xr_chip">Recenter XR</string>
     <string name="world_hud_restore_chip">Show HUD</string>

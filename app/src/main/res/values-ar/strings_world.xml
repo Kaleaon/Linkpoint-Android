@@ -2848,6 +2848,7 @@
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
     <string name="world_hud_quick_chip">سريع</string>
     <string name="world_hud_quick_prefs_restore_cd">فتح التفضيلات السريعة وعناصر التحكم في رؤية HUD</string>
+    <string name="world_hud_reattach_loading">جارٍ التحقق من المخزون…</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
     <string name="world_hud_restore_chip">إظهار HUD</string>
