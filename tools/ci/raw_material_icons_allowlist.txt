@@ -133,7 +133,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 67
+app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 36
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 19
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 16
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 14
