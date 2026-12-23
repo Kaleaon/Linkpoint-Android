@@ -760,7 +760,7 @@ class ThemedModalChromeContractTest {
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMapSimInfoCard.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 1),
         "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
+        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),

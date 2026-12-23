@@ -306,6 +306,8 @@ class HudOverlayContrastAndSafeAreaTest {
             LayoutPacks.METRO,
             LayoutPacks.CYBERPUNK,
             LayoutPacks.LCARS,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
         )
         val chatPacks = LayoutPacks.ALL.filter {
             it.navChrome != NavChrome.LIQUID_GLASS &&
@@ -362,6 +364,14 @@ class HudOverlayContrastAndSafeAreaTest {
                     val tooltipStyle = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
                     if (tooltipStyle.fillColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                         failures += "$tag/HoverTooltip(${pack.key}): alpha ${tooltipStyle.fillColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    if (pack == LayoutPacks.WIN95) {
+                        if (tooltipStyle.fillColor.alpha < 1f) {
+                            failures += "$tag/HoverTooltip(${pack.key}): must be opaque (alpha=${tooltipStyle.fillColor.alpha})"
+                        }
+                        if (tooltipStyle.cornerStyle != HudOverlayCornerStyle.SHARP) {
+                            failures += "$tag/HoverTooltip(${pack.key}): expected SHARP corners, got ${tooltipStyle.cornerStyle}"
+                        }
                     }
                     val calloutChrome = resolveMinimapResidentCalloutChrome(pack, look, cs)
                     if (calloutChrome.containerColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {

@@ -1514,6 +1514,7 @@ internal data class ResolvedThemedDividerStyle(
     val secondaryColor: Color,
     val secondaryThickness: Dp,
     val doubleRuleGap: Dp = 2.dp,
+    val isEtchedBevel: Boolean = false,
 )
 
 internal fun resolveThemedDividerStyle(
@@ -1542,6 +1543,7 @@ internal fun resolveThemedDividerStyle(
             thickness = baseThickness,
             secondaryColor = verifiedColor,
             secondaryThickness = baseThickness,
+            isEtchedBevel = look.usesRetroBevelChrome(),
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
@@ -1579,7 +1581,9 @@ internal fun resolveThemedDividerStyle(
  * Pack-tokenized horizontal divider driven by [LocalLinkpointLook] for border thickness
  * (`controlBorderWidth`, `1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`,
  * supporting [ThemedDividerStyle.SINGLE], [ThemedDividerStyle.DOUBLE_EDITORIAL], and
- * [ThemedDividerStyle.SUBTLE] variants.
+ * [ThemedDividerStyle.SUBTLE] variants. Under retro bevel packs (`WIN95_CLASSIC`,
+ * `WINAMP_CLASSIC`), default [ThemedDividerStyle.SINGLE] dividers render a 2-layer
+ * etched 3D groove (shadow rule followed by highlight rule).
  */
 @Composable
 fun ThemedHorizontalDivider(
@@ -1591,8 +1595,11 @@ fun ThemedHorizontalDivider(
     val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
-    when (style) {
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
+    val useEtchedBevel = resolvedStyle.isEtchedBevel &&
+        color == Color.Unspecified &&
+        thickness == Dp.Unspecified
+    when {
+        style == ThemedDividerStyle.DOUBLE_EDITORIAL -> {
             Column(modifier = modifier) {
                 HorizontalDivider(
                     thickness = effectiveThickness,
@@ -1606,9 +1613,29 @@ fun ThemedHorizontalDivider(
             }
         }
 
-        ThemedDividerStyle.SINGLE,
-        ThemedDividerStyle.SUBTLE,
-        -> HorizontalDivider(
+        useEtchedBevel -> {
+            val lp = LocalLinkpoint.current
+            val cs = MaterialTheme.colorScheme
+            val bevelColors = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
+            Column(modifier = modifier) {
+                HorizontalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerDark,
+                )
+                HorizontalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerLight,
+                )
+            }
+        }
+
+        else -> HorizontalDivider(
             modifier = modifier,
             thickness = effectiveThickness,
             color = effectiveColor,
@@ -1620,7 +1647,9 @@ fun ThemedHorizontalDivider(
  * Pack-tokenized vertical divider driven by [LocalLinkpointLook] for border thickness
  * (`controlBorderWidth`, `1.dp` or `1.5.dp`) and WCAG-verified `headerDividerColor`,
  * supporting [ThemedDividerStyle.SINGLE], [ThemedDividerStyle.DOUBLE_EDITORIAL], and
- * [ThemedDividerStyle.SUBTLE] variants.
+ * [ThemedDividerStyle.SUBTLE] variants. Under retro bevel packs (`WIN95_CLASSIC`,
+ * `WINAMP_CLASSIC`), default [ThemedDividerStyle.SINGLE] dividers render a 2-layer
+ * etched 3D groove (shadow rule followed by highlight rule).
  */
 @Composable
 fun ThemedVerticalDivider(
@@ -1632,8 +1661,11 @@ fun ThemedVerticalDivider(
     val resolvedStyle = resolveThemedDividerStyle(LocalLinkpointLook.current, style = style)
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
     val effectiveColor = if (color != Color.Unspecified) color else resolvedStyle.color
-    when (style) {
-        ThemedDividerStyle.DOUBLE_EDITORIAL -> {
+    val useEtchedBevel = resolvedStyle.isEtchedBevel &&
+        color == Color.Unspecified &&
+        thickness == Dp.Unspecified
+    when {
+        style == ThemedDividerStyle.DOUBLE_EDITORIAL -> {
             Row(modifier = modifier) {
                 VerticalDivider(
                     thickness = effectiveThickness,
@@ -1647,9 +1679,29 @@ fun ThemedVerticalDivider(
             }
         }
 
-        ThemedDividerStyle.SINGLE,
-        ThemedDividerStyle.SUBTLE,
-        -> VerticalDivider(
+        useEtchedBevel -> {
+            val lp = LocalLinkpoint.current
+            val cs = MaterialTheme.colorScheme
+            val bevelColors = resolveBevel3DColors(
+                isLight = lp.isLight,
+                specularHighlight = lp.specularHighlight,
+                surfaceBright = cs.surfaceBright,
+                scrim = cs.scrim,
+            )
+            val layerThickness = (effectiveThickness / 2f).coerceAtLeast(1.dp)
+            Row(modifier = modifier) {
+                VerticalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerDark,
+                )
+                VerticalDivider(
+                    thickness = layerThickness,
+                    color = bevelColors.outerLight,
+                )
+            }
+        }
+
+        else -> VerticalDivider(
             modifier = modifier,
             thickness = effectiveThickness,
             color = effectiveColor,
