@@ -8,7 +8,10 @@ import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -247,11 +250,39 @@ class LocalTextureHotReloadBomTest {
     }
 
     @Test
-    fun `ViewerSession applyLocalBomOverride and clearLocalBomOverride bump appearanceRevision client-only`() {
+    fun `SceneStore notifyAppearanceRevision bumps appearanceRevision structuralVersion and version without mutating avatarStates`() {
+        val scene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val serverTex = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val teBytes = TextureEntry(
+            default = FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            faces = mapOf(
+                AvatarTextureSlots.HEAD_BAKED to FaceAppearance(serverTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+            ),
+        ).serialize()
+        assertTrue(scene.applyAvatarAppearance(avatarId, teBytes, ByteArray(0), 1, 1, Vec3.ZERO))
+        val stateBefore = scene.avatarAppearance(avatarId)
+
+        val appearanceBefore = scene.appearanceRevision.value
+        val structuralBefore = scene.structuralVersion
+        val structuralRevBefore = scene.structuralRevision.value
+        val versionBefore = scene.version
+
+        scene.notifyAppearanceRevision()
+
+        assertEquals(appearanceBefore + 1L, scene.appearanceRevision.value)
+        assertEquals(structuralBefore + 1L, scene.structuralVersion)
+        assertEquals(structuralRevBefore + 1L, scene.structuralRevision.value)
+        assertEquals(versionBefore + 1L, scene.version)
+        assertEquals(stateBefore, scene.avatarAppearance(avatarId))
+    }
+
+    @Test
+    fun `ViewerSession local BoM bind clear remove trim clearAll and hot-reload bump appearanceRevision structuralVersion and version`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val session = createTestViewerSession(http = noopHttp(), scope = scope)
-            val (entry, _) = session.localTextures.register(
+            val (entry1, _) = session.localTextures.register(
                 displayName = "Lower Tattoo",
                 width = 32,
                 height = 32,
@@ -259,15 +290,134 @@ class LocalTextureHotReloadBomTest {
                 hasAlpha = true,
                 pngBytes = byteArrayOf(1, 2),
             )
-            val revBefore = session.scene.appearanceRevision.value
-            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.LOWER_BAKED, entry.id))
-            assertTrue(session.scene.appearanceRevision.value > revBefore)
-            assertEquals(entry.id, session.localTextures.resolveBomOverride(AvatarTextureSlots.LOWER_BAKED))
 
-            val revAfterBind = session.scene.appearanceRevision.value
+            // 1. Bind local BoM override.
+            val revBeforeBind = session.scene.appearanceRevision.value
+            val structBeforeBind = session.scene.structuralVersion
+            val verBeforeBind = session.scene.version
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.LOWER_BAKED, entry1.id))
+            assertTrue(session.scene.appearanceRevision.value > revBeforeBind)
+            assertTrue(session.scene.structuralVersion > structBeforeBind)
+            assertTrue(session.scene.version > verBeforeBind)
+            assertEquals(entry1.id, session.localTextures.resolveBomOverride(AvatarTextureSlots.LOWER_BAKED))
+
+            // 2. Hot-reload local texture bound to BoM channel and verify FilamentRenderPolicy triggers sync at MIN_SCENE_SYNC_INTERVAL_MS.
+            val lastSyncedStructural = session.scene.structuralVersion
+            val syncCheckMs = 1_000L + FilamentRenderPolicy.MIN_SCENE_SYNC_INTERVAL_MS
+            assertFalse(
+                FilamentRenderPolicy.shouldRunSceneSync(
+                    nowMs = syncCheckMs,
+                    lastSyncMs = 1_000L,
+                    sceneVersionChanged = session.scene.structuralVersion != lastSyncedStructural,
+                    forceSync = false,
+                    gpuOverloaded = false,
+                    batterySaver = false,
+                ),
+            )
+            val updated = session.localTextures.updatePixels(
+                localTextureId = entry1.id,
+                width = 32,
+                height = 32,
+                rgbaBottomUp = solidRgba(32, 32, r = 10, g = 220, b = 30, a = 255),
+                hasAlpha = false,
+                pngBytes = byteArrayOf(3, 4),
+            )
+            assertNotNull(updated)
+            assertTrue(session.localTextures.bomBindingsForTexture(entry1.id).isNotEmpty())
+            val revBeforeReload = session.scene.appearanceRevision.value
+            val structBeforeReload = session.scene.structuralVersion
+            val verBeforeReload = session.scene.version
+            session.scene.notifyAppearanceRevision()
+            assertTrue(session.scene.appearanceRevision.value > revBeforeReload)
+            assertTrue(session.scene.structuralVersion > structBeforeReload)
+            assertTrue(session.scene.version > verBeforeReload)
+            assertTrue(
+                "Filament must schedule immediate scene sync after local BoM hot-reload",
+                FilamentRenderPolicy.shouldRunSceneSync(
+                    nowMs = syncCheckMs,
+                    lastSyncMs = 1_000L,
+                    sceneVersionChanged = session.scene.structuralVersion != lastSyncedStructural,
+                    forceSync = false,
+                    gpuOverloaded = false,
+                    batterySaver = false,
+                ),
+            )
+
+            // 3. Clear local BoM override.
+            val revBeforeClear = session.scene.appearanceRevision.value
+            val structBeforeClear = session.scene.structuralVersion
+            val verBeforeClear = session.scene.version
             assertTrue(session.clearLocalBomOverride(AvatarTextureSlots.LOWER_BAKED))
-            assertTrue(session.scene.appearanceRevision.value > revAfterBind)
+            assertTrue(session.scene.appearanceRevision.value > revBeforeClear)
+            assertTrue(session.scene.structuralVersion > structBeforeClear)
+            assertTrue(session.scene.version > verBeforeClear)
             assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.LOWER_BAKED))
+
+            // 4. Remove local texture bound to a BoM channel.
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.HEAD_BAKED, entry1.id))
+            val revBeforeRemove = session.scene.appearanceRevision.value
+            val structBeforeRemove = session.scene.structuralVersion
+            val verBeforeRemove = session.scene.version
+            session.removeLocalTexture(entry1.id)
+            assertTrue(session.scene.appearanceRevision.value > revBeforeRemove)
+            assertTrue(session.scene.structuralVersion > structBeforeRemove)
+            assertTrue(session.scene.version > verBeforeRemove)
+            assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.HEAD_BAKED))
+
+            // 5. Trim local textures aggressively when a BoM override is active.
+            val (entry2, _) = session.localTextures.register(
+                displayName = "Upper Tattoo",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = solidRgba(32, 32),
+                hasAlpha = true,
+                pngBytes = byteArrayOf(5, 6),
+            )
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.UPPER_BAKED, entry2.id))
+            val revBeforeTrim = session.scene.appearanceRevision.value
+            val structBeforeTrim = session.scene.structuralVersion
+            val verBeforeTrim = session.scene.version
+            val evicted = session.trimLocalTextures(aggressive = true)
+            assertTrue(entry2.id in evicted)
+            assertTrue(session.scene.appearanceRevision.value > revBeforeTrim)
+            assertTrue(session.scene.structuralVersion > structBeforeTrim)
+            assertTrue(session.scene.version > verBeforeTrim)
+            assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.UPPER_BAKED))
+
+            // 6. Clear all local textures when a BoM override is active.
+            val (entry3, _) = session.localTextures.register(
+                displayName = "Eyes Makeup",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = solidRgba(32, 32),
+                hasAlpha = true,
+                pngBytes = byteArrayOf(7, 8),
+            )
+            assertTrue(session.applyLocalBomOverride(AvatarTextureSlots.EYES_BAKED, entry3.id))
+            val revBeforeClearAll = session.scene.appearanceRevision.value
+            val structBeforeClearAll = session.scene.structuralVersion
+            val verBeforeClearAll = session.scene.version
+            val cleared = session.clearLocalTextures()
+            assertTrue(entry3.id in cleared)
+            assertTrue(session.scene.appearanceRevision.value > revBeforeClearAll)
+            assertTrue(session.scene.structuralVersion > structBeforeClearAll)
+            assertTrue(session.scene.version > verBeforeClearAll)
+            assertNull(session.localTextures.resolveBomOverride(AvatarTextureSlots.EYES_BAKED))
+
+            // 7. Removing or clearing local textures with no BoM binding does not bump appearanceRevision or structuralVersion.
+            val (unboundEntry, _) = session.localTextures.register(
+                displayName = "Unbound",
+                width = 16,
+                height = 16,
+                rgbaBottomUp = solidRgba(16, 16),
+                hasAlpha = false,
+                pngBytes = byteArrayOf(9),
+            )
+            val revUnbound = session.scene.appearanceRevision.value
+            val structUnbound = session.scene.structuralVersion
+            session.removeLocalTexture(unboundEntry.id)
+            assertEquals(revUnbound, session.scene.appearanceRevision.value)
+            assertEquals(structUnbound, session.scene.structuralVersion)
         } finally {
             scope.cancel()
         }

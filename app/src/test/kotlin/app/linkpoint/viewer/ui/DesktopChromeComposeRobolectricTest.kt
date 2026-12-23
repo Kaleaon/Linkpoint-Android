@@ -11,8 +11,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
@@ -20,9 +29,15 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -39,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -443,6 +459,330 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun desktopMenuBar_headersExposeExpandableSemanticsAndTelemetryTargetsMeet24dpMinimum() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(state = makeDesktopState())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        DesktopMenuId.entries.forEach { menu ->
+            val menuLabel = appContext.getString(menu.labelRes)
+            val node = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}")
+            val semantics = node.fetchSemanticsNode().config
+            assertEquals(Role.Button, semantics.getOrNull(SemanticsProperties.Role))
+            assertEquals("Collapsed", semantics.getOrNull(SemanticsProperties.StateDescription))
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("$menuLabel header width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
+            assertTrue("$menuLabel header height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expanded",
+            composeRule.onNodeWithTag("desktop_menu_header_view")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            "Collapsed",
+            composeRule.onNodeWithTag("desktop_menu_header_file")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        listOf("desktop_status_balance", "desktop_status_theme_trigger").forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertEquals(Role.Button, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+            assertTrue("$tag width must be >= 24.dp, got ${bounds.width}", bounds.width >= 24.dp)
+            assertTrue("$tag height must be >= 24.dp, got ${bounds.height}", bounds.height >= 24.dp)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuBar_dropdownItemsExposeCheckboxAndButtonRolesAndSyncFocusWithArrowKeys() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. All 20 View items expose Role.Checkbox and ToggleableState matching visibility.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(20, floaters.size)
+        floaters.forEach { floater ->
+            val itemNode = composeRule.onNodeWithTag("desktop_menu_item_view_floater_${floater.id}")
+            val config = itemNode.fetchSemanticsNode().config
+            assertEquals(
+                "View floater ${floater.id} must expose Role.Checkbox",
+                Role.Checkbox,
+                config.getOrNull(SemanticsProperties.Role),
+            )
+            val expectedState = if (floater.isVisibleInViewMenu) ToggleableState.On else ToggleableState.Off
+            assertEquals(
+                "View floater ${floater.id} toggleableState mismatch",
+                expectedState,
+                config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+        }
+
+        // 2. Open File menu and verify action items expose Role.Button and arrow keys move Compose focus.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+
+        val uploadNode = composeRule.onNodeWithTag("desktop_menu_item_file_upload")
+        val snapshotNode = composeRule.onNodeWithTag("desktop_menu_item_file_snapshot")
+        val logoutNode = composeRule.onNodeWithTag("desktop_menu_item_file_logout")
+
+        listOf(uploadNode, snapshotNode, logoutNode).forEach { node ->
+            val semanticsNode = node.fetchSemanticsNode()
+            assertEquals(Role.Button, semanticsNode.config.getOrNull(SemanticsProperties.Role))
+            assertNull(semanticsNode.config.getOrNull(SemanticsProperties.ToggleableState))
+            val hasFocusRing = semanticsNode.layoutInfo
+                .getModifierInfo()
+                .any { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
+            assertTrue("Dropdown menu item must attach LinkpointFocusRingElement", hasFocusRing)
+        }
+
+        val _ = uploadNode.assertIsFocused()
+
+        val dropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_file")
+        val _ = dropdown.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val _ = snapshotNode.assertIsFocused()
+
+        val _ = dropdown.performKeyInput { pressKey(Key.MoveEnd) }
+        composeRule.waitForIdle()
+        val _ = logoutNode.assertIsFocused()
+
+        val _ = dropdown.performKeyInput { pressKey(Key.MoveHome) }
+        composeRule.waitForIdle()
+        val _ = uploadNode.assertIsFocused()
+
+        val _ = dropdown.performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.waitForIdle()
+        val _ = logoutNode.assertIsFocused()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopTaskbar_chatInputRetainsLabelAndFocusRingAndControlsExposeStatesAndDescriptions() {
+        val sentMessages = mutableListOf<String>()
+        var camHudActive by mutableStateOf(false)
+        val activeDockIds = setOf(DesktopDockButtonId.FLY, DesktopDockButtonId.INV)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val host = testHost()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                                dockButtons = defaultDesktopDockButtons(activeIds = activeDockIds),
+                                camHudActive = camHudActive,
+                                onSendNearbyChat = { sentMessages += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Chat input retains persistent accessible label before & after typing, and form attaches focus ring.
+        val chatFormNode = composeRule.onNodeWithTag("desktop_taskbar_chat_form")
+        val formHasFocusRing = chatFormNode.fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .any { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
+        assertTrue("desktop_taskbar_chat_form must attach LinkpointFocusRingElement", formHasFocusRing)
+
+        val chatInputNode = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        assertEquals(
+            listOf("Nearby chat message"),
+            chatInputNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val _ = chatInputNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        assertTrue("worldInput.textInputFocused must be true when chat input is focused", host.worldInput.textInputFocused)
+
+        chatInputNode.performTextInput("Hello Ahern")
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf("Nearby chat message"),
+            chatInputNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val _ = chatInputNode.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Hello Ahern"), sentMessages)
+
+        // 2. Floater pills expose Role.Button, selection state, localized stateDescription, and >= 24.dp targets.
+        val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active")
+        assertEquals(Role.Button, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Active window", activePill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        assertTrue(activePill.getUnclippedBoundsInRoot().height >= 24.dp)
+
+        val openPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused")
+        assertEquals(Role.Button, openPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, openPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Open", openPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+
+        val minimizedPill = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized")
+        assertEquals(Role.Button, minimizedPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, minimizedPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Minimized", minimizedPill.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+
+        // 3. CAM HUD exposes full descriptive name, ToggleableState, non-color checkmark when active, and >= 24.dp bounds.
+        val camHudNode = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle")
+        assertEquals(
+            listOf("Camera HUD controls"),
+            camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertEquals(Role.Button, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals(ToggleableState.Off, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
+        composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().width >= 24.dp)
+        assertTrue(camHudNode.getUnclippedBoundsInRoot().height >= 24.dp)
+
+        val _ = camHudNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToggleableState.On, camHudNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
+
+        // 4. All 8 default dock buttons expose DesktopDockButtonId.contentDescriptionRes, ToggleableState, and non-color cues.
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { dockId ->
+            val btnNode = composeRule.onNodeWithTag("desktop_dock_btn_${dockId.id}")
+            val config = btnNode.fetchSemanticsNode().config
+            assertEquals(
+                "Dock button ${dockId.id} must expose full contentDescription",
+                listOf(appContext.getString(dockId.contentDescriptionRes)),
+                config.getOrNull(SemanticsProperties.ContentDescription),
+            )
+            assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
+            val isActive = dockId in activeDockIds
+            assertEquals(
+                if (isActive) ToggleableState.On else ToggleableState.Off,
+                config.getOrNull(SemanticsProperties.ToggleableState),
+            )
+            if (isActive) {
+                val _ = composeRule.onNodeWithTag("desktop_dock_active_${dockId.id}", useUnmergedTree = true).assertExists()
+            } else {
+                composeRule.onNodeWithTag("desktop_dock_active_${dockId.id}", useUnmergedTree = true).assertDoesNotExist()
+            }
+            val bounds = btnNode.getUnclippedBoundsInRoot()
+            assertTrue("Dock button ${dockId.id} width must be >= 24.dp", bounds.width >= 24.dp)
+            assertTrue("Dock button ${dockId.id} height must be >= 24.dp", bounds.height >= 24.dp)
+        }
+    }
+
+    @Test
+    fun win95ClassicShell_exposesExpandableMenuSemanticsAndMinTargetsInDesktopAndClassicModes() {
+        var desktopMode by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = desktopMode,
+                            desktopChrome = DesktopChromeState(enabled = desktopMode),
+                        ),
+                    ) {
+                        Text("Win95 Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Desktop mode: DesktopMenuButtonsRow headers are >= 24.dp tall and expose expanded/collapsed semantics.
+        val desktopWorldHeader = composeRule.onNodeWithTag("desktop_menu_header_world")
+        assertEquals(Role.Button, desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals("Collapsed", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        val desktopHeaderBounds = desktopWorldHeader.getUnclippedBoundsInRoot()
+        assertTrue("Win95 desktop menu header height must be >= 24.dp, got ${desktopHeaderBounds.height}", desktopHeaderBounds.height >= 24.dp)
+        val _ = desktopWorldHeader.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expanded", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertEquals(
+            listOf(appContext.getString(DesktopDockButtonId.FLY.contentDescriptionRes)),
+            composeRule.onNodeWithTag("desktop_dock_btn_fly")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription),
+        )
+
+        // Classic non-desktop mode: Win95MenuBarStrip headers expose Role.Button and expanded/collapsed stateDescription.
+        desktopMode = false
+        composeRule.waitForIdle()
+        assertFalse(desktopMode)
+        val classicFileHeader = composeRule.onNodeWithTag("win95_menu_file")
+        assertEquals(Role.Button, classicFileHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        assertEquals("Collapsed", classicFileHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        val classicBounds = classicFileHeader.getUnclippedBoundsInRoot()
+        assertTrue("Win95 classic menu header must be >= 48.dp tall, got ${classicBounds.height}", classicBounds.height >= 48.dp)
+        val _ = classicFileHeader.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Expanded", classicFileHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
         val toggledFloaters = mutableListOf<String>()
         val sentMessages = mutableListOf<String>()
@@ -667,5 +1007,99 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(0.dp, adaptation.cameraHud.shadow.blurRadius)
             assertEquals(0.dp, adaptation.sweep.titleCapRadius)
         }
+    }
+
+    @Test
+    fun terminalPackDesktopChrome_usesJetBrainsMonoAnd12SpMetadataFloor() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Telemetry strip labels use Terminal's JETBRAINS_MONO and stay >= 12.sp
+        for (tag in listOf("desktop_status_balance", "desktop_status_fps", "desktop_status_clock")) {
+            val style = readTextStyle(composeRule.onNodeWithTag(tag), tag)
+            assertEquals("$tag fontFamily", PackFontRegistry.JETBRAINS_MONO, style.fontFamily)
+            assertTrue("$tag fontSize must be >= 12.sp, got ${style.fontSize}", style.fontSize.value >= 12f)
+        }
+
+        // Dock buttons use Terminal's JETBRAINS_MONO and clamp 10.sp up to 12.sp
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("dock button fontFamily", PackFontRegistry.JETBRAINS_MONO, dockStyle.fontFamily)
+        assertTrue("dock button fontSize must be >= 12.sp, got ${dockStyle.fontSize}", dockStyle.fontSize.value >= 12f)
+
+        // Open View menu and verify shortcut label uses JETBRAINS_MONO and clamps 10.sp up to 12.sp
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "shortcut $inventoryShortcut",
+        )
+        assertEquals("shortcut fontFamily", PackFontRegistry.JETBRAINS_MONO, shortcutStyle.fontFamily)
+        assertTrue(
+            "shortcut fontSize must be >= 12.sp, got ${shortcutStyle.fontSize}",
+            shortcutStyle.fontSize.value >= 12f,
+        )
+    }
+
+    @Test
+    fun defaultPackDesktopChrome_keeps10SpShortcutAndDockLabelsWithDefaultMonoFont() {
+        val inventoryShortcut = requireNotNull(DesktopShortcutCatalog.floaterShortcutLabel("inventory"))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopWorkspaceShell(
+                        state = makeDesktopState(),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBtnTag = "desktop_dock_btn_${DesktopDockButtonId.entries.first().id}"
+        val dockStyle = readTextStyle(composeRule.onNodeWithTag(dockBtnTag), dockBtnTag)
+        assertEquals("default dock fontFamily", LayoutPacks.DEFAULT.monoFontFamily, dockStyle.fontFamily)
+        assertEquals("default dock fontSize", 10f, dockStyle.fontSize.value, 1e-3f)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val shortcutStyle = readTextStyle(
+            composeRule.onNodeWithText(inventoryShortcut, useUnmergedTree = true),
+            "default shortcut $inventoryShortcut",
+        )
+        assertEquals("default shortcut fontFamily", LayoutPacks.DEFAULT.monoFontFamily, shortcutStyle.fontFamily)
+        assertEquals("default shortcut fontSize", 10f, shortcutStyle.fontSize.value, 1e-3f)
+    }
+
+    private fun readTextStyle(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ): TextStyle {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        return results.first().layoutInput.style
     }
 }

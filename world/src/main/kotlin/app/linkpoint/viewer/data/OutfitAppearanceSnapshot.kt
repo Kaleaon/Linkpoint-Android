@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -13,7 +15,10 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.wireOverrideSlot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -87,6 +92,7 @@ data class SnapshotAttachment(
     val sculptType: Int = 0,
     val textureEntryBytes: ByteArray = ByteArray(0),
     val materialIds: List<UUID> = emptyList(),
+    val materialOverrides: Map<Int, MaterialOverride> = emptyMap(),
     val primParams: PrimParams = PrimParams(),
     val isAnimesh: Boolean = false,
 ) {
@@ -106,6 +112,7 @@ data class SnapshotAttachment(
         sculptType == other.sculptType &&
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
         materialIds == other.materialIds &&
+        materialOverridesEquals(materialOverrides, other.materialOverrides) &&
         primParams == other.primParams &&
         isAnimesh == other.isAnimesh
 
@@ -122,10 +129,79 @@ data class SnapshotAttachment(
         h = 31 * h + sculptType
         h = 31 * h + textureEntryBytes.contentHashCode()
         h = 31 * h + materialIds.hashCode()
+        h = 31 * h + materialOverridesHashCode(materialOverrides)
         h = 31 * h + primParams.hashCode()
         h = 31 * h + isAnimesh.hashCode()
         return h
     }
+}
+
+private fun copyMaterialOverride(override: MaterialOverride): MaterialOverride = override.copy(
+    baseColor = override.baseColor?.copyOf(),
+    emissive = override.emissive?.copyOf(),
+    textures = override.textures.toList(),
+    transforms = if (override.transforms.isEmpty()) emptyMap() else LinkedHashMap(override.transforms),
+    specularColorFactor = override.specularColorFactor?.copyOf(),
+)
+
+private fun copyMaterialOverrides(overrides: Map<Int, MaterialOverride>): Map<Int, MaterialOverride> {
+    if (overrides.isEmpty()) return emptyMap()
+    val copy = LinkedHashMap<Int, MaterialOverride>(overrides.size)
+    for ((faceIdx, ov) in overrides) {
+        if (faceIdx >= 0) {
+            copy[faceIdx] = copyMaterialOverride(ov)
+        }
+    }
+    return copy
+}
+
+private fun materialOverrideEquals(a: MaterialOverride, b: MaterialOverride): Boolean = a.baseColor.contentEquals(b.baseColor) &&
+    a.emissive.contentEquals(b.emissive) &&
+    a.metallicFactor == b.metallicFactor &&
+    a.roughnessFactor == b.roughnessFactor &&
+    a.alphaMode == b.alphaMode &&
+    a.alphaCutoff == b.alphaCutoff &&
+    a.doubleSided == b.doubleSided &&
+    a.textures == b.textures &&
+    a.transforms == b.transforms &&
+    a.ior == b.ior &&
+    a.specularFactor == b.specularFactor &&
+    a.specularColorFactor.contentEquals(b.specularColorFactor)
+
+private fun materialOverridesEquals(
+    a: Map<Int, MaterialOverride>,
+    b: Map<Int, MaterialOverride>,
+): Boolean {
+    if (a.size != b.size) return false
+    for ((faceIdx, ovA) in a) {
+        val ovB = b[faceIdx] ?: return false
+        if (!materialOverrideEquals(ovA, ovB)) return false
+    }
+    return true
+}
+
+private fun materialOverrideHashCode(o: MaterialOverride): Int {
+    var h = o.baseColor?.contentHashCode() ?: 0
+    h = 31 * h + (o.emissive?.contentHashCode() ?: 0)
+    h = 31 * h + (o.metallicFactor?.hashCode() ?: 0)
+    h = 31 * h + (o.roughnessFactor?.hashCode() ?: 0)
+    h = 31 * h + (o.alphaMode?.hashCode() ?: 0)
+    h = 31 * h + (o.alphaCutoff?.hashCode() ?: 0)
+    h = 31 * h + (o.doubleSided?.hashCode() ?: 0)
+    h = 31 * h + o.textures.hashCode()
+    h = 31 * h + o.transforms.hashCode()
+    h = 31 * h + (o.ior?.hashCode() ?: 0)
+    h = 31 * h + (o.specularFactor?.hashCode() ?: 0)
+    h = 31 * h + (o.specularColorFactor?.contentHashCode() ?: 0)
+    return h
+}
+
+private fun materialOverridesHashCode(map: Map<Int, MaterialOverride>): Int {
+    var h = 0
+    for ((faceIdx, ov) in map) {
+        h += faceIdx.hashCode() xor materialOverrideHashCode(ov)
+    }
+    return h
 }
 
 /**
@@ -137,6 +213,7 @@ data class OutfitReferencedAssets(
     val textureIds: Set<UUID>,
     val materialIds: Set<UUID>,
     val animationIds: Set<UUID>,
+    val auxiliaryPbrTextureIds: Set<UUID> = emptySet(),
 )
 
 /**
@@ -177,11 +254,12 @@ data class OutfitAppearanceSnapshot(
     fun referencedAssets(): OutfitReferencedAssets {
         val meshIds = LinkedHashSet<UUID>()
         val sculptIds = LinkedHashSet<UUID>()
-        val textureIds = LinkedHashSet<UUID>()
+        val primaryTextureIds = LinkedHashSet<UUID>()
+        val auxOverrideTextureIds = LinkedHashSet<UUID>()
         val materialIds = LinkedHashSet<UUID>()
         val animationIds = LinkedHashSet<UUID>()
 
-        fun addTextureIfConcrete(id: UUID?) {
+        fun addTextureIfConcrete(target: MutableSet<UUID>, id: UUID?) {
             if (id == null ||
                 id == FaceAppearance.NULL_ID ||
                 id == FaceAppearance.BLANK_ID ||
@@ -191,7 +269,7 @@ data class OutfitAppearanceSnapshot(
             ) {
                 return
             }
-            val _ = textureIds.add(id)
+            val _ = target.add(id)
         }
 
         val parsedAvatarTe = if (textureEntryBytes.isNotEmpty()) {
@@ -211,12 +289,20 @@ data class OutfitAppearanceSnapshot(
             authoritativeAppearanceReceived = true,
             persistedVisualParams = persistedVisualParams,
         )
+        val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
+            null
+        } else {
+            { slot -> bakedSlotTextures[slot] }
+        }
 
         for ((_, texId) in bakedSlotTextures) {
-            addTextureIfConcrete(texId)
+            addTextureIfConcrete(primaryTextureIds, texId)
         }
         for (slot in AvatarTextureSlots.BAKED_INDEX_TO_SLOT) {
-            addTextureIfConcrete(AvatarAppearanceResolver.bakedTextureFor(slot, synthAppearance, parsedAvatarTe))
+            addTextureIfConcrete(
+                primaryTextureIds,
+                AvatarAppearanceResolver.bakedTextureFor(slot, synthAppearance, parsedAvatarTe, localBomOverride),
+            )
         }
 
         for (att in attachments) {
@@ -241,14 +327,49 @@ data class OutfitAppearanceSnapshot(
             if (att.textureEntryBytes.isNotEmpty()) {
                 val te = runCatching { TextureEntry.parse(att.textureEntryBytes) }.getOrNull()
                 if (te != null) {
-                    val resolvedDefault = AvatarAppearanceResolver.resolveTexture(te.default.textureId, synthAppearance, parsedAvatarTe)
-                    addTextureIfConcrete(resolvedDefault.textureId)
+                    val resolvedDefault = AvatarAppearanceResolver.resolveTexture(
+                        id = te.default.textureId,
+                        state = synthAppearance,
+                        avatarObjectTextures = parsedAvatarTe,
+                        localBomOverride = localBomOverride,
+                    )
+                    addTextureIfConcrete(primaryTextureIds, resolvedDefault.textureId)
                     for (faceIdx in te.explicitFaces) {
-                        val resolvedFace = AvatarAppearanceResolver.resolveTexture(te.face(faceIdx).textureId, synthAppearance, parsedAvatarTe)
-                        addTextureIfConcrete(resolvedFace.textureId)
+                        val resolvedFace = AvatarAppearanceResolver.resolveTexture(
+                            id = te.face(faceIdx).textureId,
+                            state = synthAppearance,
+                            avatarObjectTextures = parsedAvatarTe,
+                            localBomOverride = localBomOverride,
+                        )
+                        addTextureIfConcrete(primaryTextureIds, resolvedFace.textureId)
                     }
                 }
             }
+            for (override in att.materialOverrides.values) {
+                override.textures.forEachIndexed { wireIdx, rawTexId ->
+                    val slot = wireOverrideSlot(wireIdx) ?: return@forEachIndexed
+                    val resolved = AvatarAppearanceResolver.resolveTexture(
+                        id = rawTexId,
+                        state = synthAppearance,
+                        avatarObjectTextures = parsedAvatarTe,
+                        localBomOverride = localBomOverride,
+                    )
+                    val target = if (slot == TextureSlot.BASE_COLOR) primaryTextureIds else auxOverrideTextureIds
+                    addTextureIfConcrete(target, resolved.textureId)
+                }
+            }
+        }
+
+        val auxiliaryPbrTextureIds = LinkedHashSet<UUID>(auxOverrideTextureIds.size).apply {
+            for (texId in auxOverrideTextureIds) {
+                if (texId !in primaryTextureIds) {
+                    val _ = add(texId)
+                }
+            }
+        }
+        val textureIds = LinkedHashSet<UUID>(primaryTextureIds.size + auxiliaryPbrTextureIds.size).apply {
+            addAll(primaryTextureIds)
+            addAll(auxiliaryPbrTextureIds)
         }
 
         for (animId in animations) {
@@ -263,6 +384,7 @@ data class OutfitAppearanceSnapshot(
             textureIds = textureIds,
             materialIds = materialIds,
             animationIds = animationIds,
+            auxiliaryPbrTextureIds = auxiliaryPbrTextureIds,
         )
     }
 
@@ -340,6 +462,13 @@ data class OutfitAppearanceSnapshot(
                 isAnimesh = att.isAnimesh,
             )
             scene.putObject(simObj)
+            if (att.materialOverrides.isNotEmpty()) {
+                for ((faceIdx, override) in att.materialOverrides) {
+                    if (faceIdx >= 0) {
+                        scene.setLocalFaceOverride(mappedLocalId, faceIdx, copyMaterialOverride(override))
+                    }
+                }
+            }
             val _ = insertedIds.add(mappedLocalId)
         }
 
@@ -467,6 +596,10 @@ data class OutfitAppearanceSnapshot(
                         sculptType = obj.sculpt?.type ?: 0,
                         textureEntryBytes = serializedTe,
                         materialIds = obj.materialIds,
+                        materialOverrides = scene.overridesFor(obj.localId)
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let(::copyMaterialOverrides)
+                            ?: emptyMap(),
                         primParams = obj.params,
                         isAnimesh = obj.isAnimesh,
                     )
@@ -534,6 +667,31 @@ object OutfitAppearanceSnapshotCodec {
     )
 
     @Serializable
+    private data class TextureTransformOverrideDto(
+        val ou: Double? = null,
+        val ov: Double? = null,
+        val su: Double? = null,
+        val sv: Double? = null,
+        val r: Double? = null,
+    )
+
+    @Serializable
+    private data class MaterialOverrideDto(
+        val bc: List<Double>? = null,
+        val ec: List<Double>? = null,
+        val mf: Double? = null,
+        val rf: Double? = null,
+        val am: String? = null,
+        val ac: Double? = null,
+        val ds: Boolean? = null,
+        val tex: List<String?>? = null,
+        val ti: Map<String, TextureTransformOverrideDto>? = null,
+        val ior: Double? = null,
+        val sf: Double? = null,
+        val sc: List<Double>? = null,
+    )
+
+    @Serializable
     private data class AttachmentDto(
         val localId: Long,
         val parentId: Long,
@@ -547,6 +705,7 @@ object OutfitAppearanceSnapshotCodec {
         val sculptType: Int? = null,
         val te: String? = null,
         val mats: List<String>? = null,
+        val matOverrides: Map<String, MaterialOverrideDto>? = null,
         val prim: PrimParamsDto? = null,
         val animesh: Boolean? = null,
     )
@@ -617,6 +776,14 @@ object OutfitAppearanceSnapshotCodec {
                         mats = att.materialIds
                             .takeIf { it.isNotEmpty() }
                             ?.map { it.toString() },
+                        matOverrides = att.materialOverrides
+                            .takeIf { it.isNotEmpty() }
+                            ?.entries
+                            ?.filter { (faceIdx, _) -> faceIdx >= 0 }
+                            ?.associateTo(LinkedHashMap()) { (faceIdx, ov) ->
+                                faceIdx.toString() to encodeMaterialOverride(ov)
+                            }
+                            ?.takeIf { it.isNotEmpty() },
                         prim = if (att.primParams != PrimParams()) encodePrimParams(att.primParams) else null,
                         animesh = if (att.isAnimesh) true else null,
                     )
@@ -700,6 +867,7 @@ object OutfitAppearanceSnapshotCodec {
                                 }
                             }
                         }
+                        val matOverrides = (o["matOverrides"] as? JsonObject)?.let(::decodeMaterialOverrides) ?: emptyMap()
                         val primParams = (o["prim"] as? JsonObject)?.let(::decodePrimParams) ?: PrimParams()
                         val isAnimesh = o.optBoolean("animesh", false)
                         add(
@@ -716,6 +884,7 @@ object OutfitAppearanceSnapshotCodec {
                                 sculptType = sculptType,
                                 textureEntryBytes = teBytes,
                                 materialIds = mats,
+                                materialOverrides = matOverrides,
                                 primParams = primParams,
                                 isAnimesh = isAnimesh,
                             ),
@@ -830,6 +999,145 @@ object OutfitAppearanceSnapshotCodec {
         profileHollow = o.optDouble("prh", 0.0).toFloat(),
     )
 
+    private fun encodeMaterialOverride(o: MaterialOverride): MaterialOverrideDto {
+        fun encodeFloatArray(arr: FloatArray?, expectedSize: Int): List<Double>? {
+            if (arr == null || arr.size < expectedSize) return null
+            val out = ArrayList<Double>(expectedSize)
+            for (i in 0 until expectedSize) {
+                val v = arr[i]
+                if (!v.isFinite()) return null
+                val _ = out.add(v.toDouble())
+            }
+            return out
+        }
+
+        val encodedTransforms = o.transforms
+            .entries
+            .mapNotNull { (slot, xform) ->
+                if (xform.isEmpty) {
+                    null
+                } else {
+                    val dto = TextureTransformOverrideDto(
+                        ou = xform.offsetU?.takeIf { it.isFinite() }?.toDouble(),
+                        ov = xform.offsetV?.takeIf { it.isFinite() }?.toDouble(),
+                        su = xform.scaleU?.takeIf { it.isFinite() }?.toDouble(),
+                        sv = xform.scaleV?.takeIf { it.isFinite() }?.toDouble(),
+                        r = xform.rotation?.takeIf { it.isFinite() }?.toDouble(),
+                    )
+                    if (dto.ou == null && dto.ov == null && dto.su == null && dto.sv == null && dto.r == null) {
+                        null
+                    } else {
+                        slot.name to dto
+                    }
+                }
+            }
+            .associateTo(LinkedHashMap()) { it }
+            .takeIf { it.isNotEmpty() }
+
+        return MaterialOverrideDto(
+            bc = encodeFloatArray(o.baseColor, 4),
+            ec = encodeFloatArray(o.emissive, 3),
+            mf = o.metallicFactor?.takeIf { it.isFinite() }?.toDouble(),
+            rf = o.roughnessFactor?.takeIf { it.isFinite() }?.toDouble(),
+            am = o.alphaMode?.name,
+            ac = o.alphaCutoff?.takeIf { it.isFinite() }?.toDouble(),
+            ds = o.doubleSided,
+            tex = o.textures.takeIf { it.isNotEmpty() }?.map { it?.toString() },
+            ti = encodedTransforms,
+            ior = o.ior?.takeIf { it.isFinite() }?.toDouble(),
+            sf = o.specularFactor?.takeIf { it.isFinite() }?.toDouble(),
+            sc = encodeFloatArray(o.specularColorFactor, 3),
+        )
+    }
+
+    private fun decodeMaterialOverrides(obj: JsonObject): Map<Int, MaterialOverride> {
+        if (obj.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<Int, MaterialOverride>(obj.size)
+        for ((key, value) in obj) {
+            val faceIdx = key.toIntOrNull()?.takeIf { it >= 0 } ?: continue
+            val ovObj = value as? JsonObject ?: continue
+            result[faceIdx] = decodeMaterialOverride(ovObj)
+        }
+        return result
+    }
+
+    private fun decodeMaterialOverride(o: JsonObject): MaterialOverride {
+        fun decodeFloatArray(key: String, expectedSize: Int): FloatArray? {
+            val arr = o[key] as? JsonArray ?: return null
+            if (arr.size < expectedSize) return null
+            val out = FloatArray(expectedSize)
+            for (i in 0 until expectedSize) {
+                val d = (arr[i] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull ?: return null
+                val f = d.toFloat()
+                if (!f.isFinite()) return null
+                out[i] = f
+            }
+            return out
+        }
+
+        val alphaMode = (o["am"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { prim ->
+            if (prim.isString) {
+                when (prim.content) {
+                    "OPAQUE" -> AlphaMode.OPAQUE
+                    "BLEND" -> AlphaMode.BLEND
+                    "MASK" -> AlphaMode.MASK
+                    else -> null
+                }
+            } else {
+                when (prim.intOrNull) {
+                    0 -> AlphaMode.OPAQUE
+                    1 -> AlphaMode.BLEND
+                    2 -> AlphaMode.MASK
+                    else -> null
+                }
+            }
+        }
+
+        val textures = (o["tex"] as? JsonArray)?.let { texArr ->
+            List(texArr.size) { idx ->
+                val el = texArr[idx] as? JsonPrimitive
+                if (el == null || el is JsonNull || !el.isString) {
+                    null
+                } else {
+                    runCatching { UUID.fromString(el.content) }.getOrNull()
+                }
+            }
+        } ?: emptyList()
+
+        val transforms = LinkedHashMap<TextureSlot, TextureTransformOverride>()
+        (o["ti"] as? JsonObject)?.let { tiObj ->
+            for ((slotName, value) in tiObj) {
+                val slot = runCatching { TextureSlot.valueOf(slotName) }.getOrNull() ?: continue
+                val xObj = value as? JsonObject ?: continue
+                val xform = TextureTransformOverride(
+                    offsetU = xObj.optNullableFloat("ou"),
+                    offsetV = xObj.optNullableFloat("ov"),
+                    scaleU = xObj.optNullableFloat("su"),
+                    scaleV = xObj.optNullableFloat("sv"),
+                    rotation = xObj.optNullableFloat("r"),
+                )
+                if (!xform.isEmpty) {
+                    transforms[slot] = xform
+                }
+            }
+        }
+
+        return MaterialOverride(
+            baseColor = decodeFloatArray("bc", 4),
+            emissive = decodeFloatArray("ec", 3),
+            metallicFactor = o.optNullableFloat("mf"),
+            roughnessFactor = o.optNullableFloat("rf"),
+            alphaMode = alphaMode,
+            alphaCutoff = o.optNullableFloat("ac"),
+            doubleSided = o.optNullableBoolean("ds"),
+            textures = textures,
+            transforms = transforms,
+            ior = o.optNullableFloat("ior"),
+            specularFactor = o.optNullableFloat("sf"),
+            specularColorFactor = decodeFloatArray("sc", 3),
+        )
+    }
+
     private fun JsonArray.optDouble(index: Int, default: Double): Double = (this[index] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull ?: default
 
     private fun JsonObject.optInt(key: String, default: Int): Int = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull ?: default
@@ -838,7 +1146,15 @@ object OutfitAppearanceSnapshotCodec {
 
     private fun JsonObject.optDouble(key: String, default: Double): Double = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull ?: default
 
+    private fun JsonObject.optNullableFloat(key: String): Float? = (this[key] as? JsonPrimitive)
+        ?.takeIf { it !is JsonNull }
+        ?.doubleOrNull
+        ?.toFloat()
+        ?.takeIf { it.isFinite() }
+
     private fun JsonObject.optBoolean(key: String, default: Boolean): Boolean = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.booleanOrNull ?: default
+
+    private fun JsonObject.optNullableBoolean(key: String): Boolean? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.booleanOrNull
 
     private fun JsonObject.optString(key: String, default: String): String = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content ?: default
 

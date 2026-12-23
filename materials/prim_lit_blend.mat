@@ -8,15 +8,12 @@
 material {
     name : prim_lit_blend,
     shadingModel : lit,
-    reflections : screenspace,
     blending : transparent,
     depthWrite : false,
     transparency : default,
     doubleSided : false,
     postLightingBlending : add,
     specularAntiAliasing : true,
-    specularAmbientOcclusion : bentNormals,
-    multiBounceAmbientOcclusion : true,
     variantFilter : [ stereo ],
     parameters : [
 //!include pbr_water_fog_params.glsl
@@ -27,7 +24,9 @@ material {
 
 fragment {
 //!include pbr_lit_helpers.glsl
+//!include pbr_ibl_sh_helpers.glsl
 //!include pbr_water_fog_helpers.glsl
+//!include pbr_projector_helper.glsl
 
     void material(inout MaterialInputs material) {
 //!include pbr_lit_base_sample.glsl

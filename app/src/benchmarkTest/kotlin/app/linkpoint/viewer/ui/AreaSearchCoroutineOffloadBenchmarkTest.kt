@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
@@ -175,6 +176,9 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
             flushCompose()
             val searchesBeforeMovement = searchCalls.get()
 
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
             val movementSamples = 50
             val movementFrameTimesNanos = LongArray(movementSamples)
             for (step in 0 until movementSamples) {
@@ -182,6 +186,7 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
                 agentPositionFlow.value = Vec3(128.00f + (step + 1) * 0.01f, 128.00f, 30.00f)
                 Snapshot.sendApplyNotifications()
                 advanceTimeBy(16L)
+                blackhole.consume(latestResults.size)
                 movementFrameTimesNanos[step] = System.nanoTime() - start
             }
             assertEquals(
@@ -214,8 +219,13 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
                 knownNames = HashMap(names)
                 Snapshot.sendApplyNotifications()
                 advanceTimeBy(16L)
+                blackhole.consume(latestResults.size)
                 nameBurstFrameTimesNanos[step] = System.nanoTime() - start
             }
+
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume area search frame results", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
             movementFrameTimesNanos.sort()
             nameBurstFrameTimesNanos.sort()
