@@ -328,8 +328,6 @@
     <string name="more_outfits_subtitle">Образы, аксессуары и фигура</string>
     <string name="more_parcel_label">Земля и управление участком</string>
     <string name="more_parcel_subtitle">Сведения об участке, медиа и права доступа</string>
-    <string name="more_places_label">Места</string>
-    <string name="more_places_subtitle">Избранное, закладки, история, SLurl и направления</string>
     <string name="more_report_abuse_label">Пожаловаться на нарушение</string>
     <string name="more_report_abuse_subtitle">Сообщить о домогательствах, грифинге и нарушении правил</string>
     <string name="more_section_social_and_grid">Общение и грид</string>
@@ -925,12 +923,14 @@
 • Отрицательный масштаб / определитель Bind-Shape: %3$d</string>
     <string name="shell_bug_report_mesh_asset_detail">ID ресурса: %1$s
 Масштаб: (%2$s, %3$s, %4$s)%5$s</string>
+    <string name="shell_bug_report_mesh_bind_shape_det">Определитель матрицы привязки: %1$s</string>
     <plurals name="shell_bug_report_mesh_face_detail">
         <item quantity="one">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="few">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="many">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
         <item quantity="other">%1$sГрань %2$d: %3$dv/%4$dt (выр=%5$d) · инвНорм=%6$s (расх=%7$d, внутр=%8$d) · инвUV=%9$s (%10$d треуг) · UV=[%11$s,%12$s]..[%13$s,%14$s]</item>
     </plurals>
+    <string name="shell_bug_report_mesh_negative_inv_bind_joints">Суставы с отрицательной обратной привязкой: %1$s</string>
     <string name="shell_bug_report_mesh_scan_clipboard_label">Проверка целостности 3D-сеток Linkpoint</string>
     <string name="shell_bug_report_mesh_scan_copied">Диагностический отчёт 3D-меша скопирован в буфер обмена.</string>
     <string name="shell_bug_report_mesh_scan_github_opened">Открыт предзаполненный GitHub issue со сканом метаданных 3D-меша.</string>
@@ -948,6 +948,22 @@
         <item quantity="other">Проверено: %1$d · помечено: %2$d · нормали: %3$d · UV: %4$d · масштаб: %5$d</item>
     </plurals>
     <string name="shell_bug_report_mesh_scanner_title">Сканер 3D-метаданных и целостности мешей</string>
+    <string name="shell_bug_report_mesh_scanning">Сканирование 3D-ресурсов…</string>
+    <string name="shell_bug_report_mesh_show_all">Показать все (%1$d)</string>
+    <plurals name="shell_bug_report_mesh_show_more">
+        <item quantity="one">Показать ещё %1$d ресурс</item>
+        <item quantity="few">Показать ещё %1$d ресурса</item>
+        <item quantity="many">Показать ещё %1$d ресурсов</item>
+        <item quantity="other">Показать ещё %1$d ресурса</item>
+    </plurals>
+    <plurals name="shell_bug_report_mesh_showing_count">
+        <item quantity="one">Показано %1$d из %2$d подходящего ресурса</item>
+        <item quantity="few">Показано %1$d из %2$d подходящих ресурсов</item>
+        <item quantity="many">Показано %1$d из %2$d подходящих ресурсов</item>
+        <item quantity="other">Показано %1$d из %2$d подходящего ресурса</item>
+    </plurals>
+    <string name="shell_bug_report_mesh_upload_error_unknown">Неизвестная ошибка</string>
+    <string name="shell_bug_report_mesh_upload_failed_fallback">Не удалось отправить отчёт о 3D-сетке: %1$s</string>
     <string name="shell_bug_report_meshes_only">Только меши</string>
     <string name="shell_bug_report_metadata">Метаданные</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Кэш %2$d КБ</string>

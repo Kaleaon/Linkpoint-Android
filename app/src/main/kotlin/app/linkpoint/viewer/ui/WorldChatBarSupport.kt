@@ -59,7 +59,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> look.inputShape
     }
     val containerColor = when {
-        isFrostedGlassBarActive -> Color.Transparent
+        isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
         navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
         else -> look.panelSurface.copy(alpha = 0.90f)
     }

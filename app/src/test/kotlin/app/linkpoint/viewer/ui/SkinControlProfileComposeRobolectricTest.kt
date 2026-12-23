@@ -20,14 +20,21 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -58,6 +65,7 @@ import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import org.junit.Assert.assertEquals
@@ -220,14 +228,21 @@ class SkinControlProfileComposeRobolectricTest {
                         currentChecked = checked
                     }
                     composeRule.waitForIdle()
-                    for ((_, tag, resPair) in textBearingStyles) {
+                    for ((style, tag, resPair) in textBearingStyles) {
                         val expectedText = expectedCtx.getString(if (checked) resPair.first else resPair.second)
                         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                         val _ = node.assertExists()
-                        val _ = node.assert(
-                            hasText(expectedText, substring = true) or
-                                hasAnyDescendant(hasText(expectedText, substring = true)),
-                        )
+                        if (style == SwitchControlStyle.LCARS_PILL) {
+                            val _ = node.assert(
+                                !hasText(expectedText, substring = true) and
+                                    !hasAnyDescendant(hasText(expectedText, substring = true)),
+                            )
+                        } else {
+                            val _ = node.assert(
+                                hasText(expectedText, substring = true) or
+                                    hasAnyDescendant(hasText(expectedText, substring = true)),
+                            )
+                        }
                         val bounds = node.getBoundsInRoot()
                         assertTrue(
                             "Expected non-zero width for $tag in $localeTag at ${scale}x (got ${bounds.right - bounds.left})",
@@ -657,6 +672,87 @@ class SkinControlProfileComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("skin_radio_lcars_indicator", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun lcarsThemedSwitchClearsDecorativeLabelSemanticsWhileKeepingToggleRole() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val onLabel = app.getString(R.string.shell_skin_switch_on)
+        val offLabel = app.getString(R.string.shell_skin_switch_off)
+        var checked by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                ThemedSwitch(
+                    checked = checked,
+                    onCheckedChange = { checked = it },
+                    modifier = Modifier.testTag("lcars_themed_switch"),
+                )
+            }
+        }
+
+        val switchNode = composeRule.onNodeWithTag("lcars_themed_switch")
+        val indicatorNode = composeRule.onNodeWithTag("skin_switch_lcars", useUnmergedTree = true)
+        val noDecorativeText = !hasText(onLabel, substring = true) and
+            !hasText(offLabel, substring = true) and
+            !hasAnyDescendant(hasText(onLabel, substring = true)) and
+            !hasAnyDescendant(hasText(offLabel, substring = true))
+
+        composeRule.waitForIdle()
+        val _ = switchNode
+            .assertExists()
+            .assert(isToggleable())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOff()
+            .assert(noDecorativeText)
+        val _ = indicatorNode.assertExists().assert(noDecorativeText)
+
+        val _ = switchNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected clicking LCARS ThemedSwitch to toggle checked state on", checked)
+
+        val _ = switchNode
+            .assert(isToggleable())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOn()
+            .assert(noDecorativeText)
+        val _ = indicatorNode.assertExists().assert(noDecorativeText)
+    }
+
+    @Test
+    fun lcarsSliderRendersTaggedPillThumbWithNonZeroBounds() {
+        assertEquals(
+            SliderThumbStyle.LCARS_PILL,
+            LookResolver.controlProfileFor(LayoutPacks.LCARS).sliderThumbStyle,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LCARS) {
+                Box(modifier = Modifier.width(200.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        modifier = Modifier.testTag("lcars_slider"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("lcars_slider").assertExists()
+        val thumbNode = composeRule.onNodeWithTag("skin_slider_thumb_lcars", useUnmergedTree = true)
+        val _ = thumbNode.assertExists()
+        val thumbBounds = thumbNode.getBoundsInRoot()
+        val thumbWidth = thumbBounds.right - thumbBounds.left
+        val thumbHeight = thumbBounds.bottom - thumbBounds.top
+        assertTrue(
+            "Expected non-zero LCARS slider thumb width (got $thumbWidth)",
+            thumbWidth > 0.dp,
+        )
+        assertTrue(
+            "Expected non-zero LCARS slider thumb height (got $thumbHeight)",
+            thumbHeight > 0.dp,
+        )
     }
 
     @Test
