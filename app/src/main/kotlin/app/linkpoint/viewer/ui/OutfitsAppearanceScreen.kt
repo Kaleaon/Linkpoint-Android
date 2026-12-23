@@ -248,6 +248,7 @@ private fun OutfitsAndWornTab(
     val isConnected = connState == ConnectionState.CONNECTED
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var loading by remember { mutableStateOf(false) }
@@ -595,6 +596,14 @@ private fun OutfitsAndWornTab(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (tryOnSession != null) {
+                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                    )
+                }
+            }
             item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
                 ActiveOutfitHeroCard(
                     host = host,

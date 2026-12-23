@@ -95,11 +95,13 @@ internal fun InventoryActionBottomSheet(
     onNewClothes: (UUID) -> Unit = {},
     onNewBodyParts: (UUID) -> Unit = {},
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
+    onTryOnFolderOutfit: (InventoryFolder) -> Unit = {},
     onRemoveFolderOutfit: (InventoryFolder) -> Unit = {},
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
     onOutfitError: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
+    onUnpackAndTryOnBox: (InventoryItem) -> Unit = {},
     onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
@@ -274,6 +276,16 @@ internal fun InventoryActionBottomSheet(
                                 .alpha(outfitMutationAlpha)
                                 .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onWearFolderOutfit(target.folder, false) }
                                 .testTag("inventory_sheet_add_folder"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.try_on_action_try_on_folder)) },
+                            supportingContent = { Text(stringResource(R.string.try_on_action_try_on_folder_desc)) },
+                            leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .alpha(outfitMutationAlpha)
+                                .audioClickable(enabled = canMutateOutfit, role = Role.Button) { onTryOnFolderOutfit(target.folder) }
+                                .testTag("inventory_sheet_try_on_folder"),
                         )
                         val removeFolderLabel = stringResource(R.string.social_info_remove_from_current_outfit)
                         SafeListItem(
@@ -720,6 +732,26 @@ internal fun InventoryActionBottomSheet(
                                         .alpha(if (unpackEnabled) 1f else 0.5f)
                                         .audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
+                                )
+                                val unpackTryOnEnabled = unpackEnabled && canMutateOutfit
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.try_on_action_unpack_and_try_on)) },
+                                    supportingContent = {
+                                        Text(
+                                            if (!rlvaAllowsRez) {
+                                                stringResource(R.string.core_notice_rlva_rez_restricted)
+                                            } else {
+                                                workingUnpack?.stepLabel?.asString()
+                                                    ?: stringResource(R.string.try_on_action_unpack_and_try_on_desc)
+                                            },
+                                        )
+                                    },
+                                    leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .alpha(if (unpackTryOnEnabled) 1f else 0.5f)
+                                        .audioClickable(enabled = unpackTryOnEnabled, role = Role.Button) { onUnpackAndTryOnBox(resolved) }
+                                        .testTag("inventory_sheet_unpack_and_try_on_box"),
                                 )
                             }
                         }

@@ -633,6 +633,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
             val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
+            val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
             val activeTopBanner = WorldHudBannerQueue.selectHighestPriority(
                 hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
                 hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -645,6 +646,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
                 captureStatusVisible = !zenMode && !captureStatus.isNullOrBlank(),
                 worldFrozen = freezeFrameEnabled && !capturingPhoto && !capturing360 && !retakingSnapshotPreview,
+                tryOnSandboxActive = !zenMode && tryOnSession != null,
                 hopItineraryActive = !zenMode && hopItineraryState.isHudVisible,
                 cameraDecoupled = !zenMode && isCameraDecoupled,
             )
