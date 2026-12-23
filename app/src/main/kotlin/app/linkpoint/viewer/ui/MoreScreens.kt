@@ -398,6 +398,12 @@ internal enum class MoreScreen(
         icon = Icons.Filled.VisibilityOff,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
+    AVATAR_RENDER_SETTINGS(
+        labelRes = R.string.more_avatar_render_settings_label,
+        subtitleRes = R.string.more_avatar_render_settings_subtitle,
+        icon = Icons.Filled.AccountCircle,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
     PROFILE(
         labelRes = R.string.more_profile_label,
         subtitleRes = R.string.more_profile_subtitle,
@@ -576,11 +582,6 @@ fun MoreScreen(
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
                 when (target) {
-                    MoreScreen.TELEPORT -> {
-                        backStack = emptyList()
-                        host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                    }
-
                     MoreScreen.DESTINATIONS -> {
                         backStack = emptyList()
                         host.openPlacesDrawer(PlacesTab.DESTINATIONS)
@@ -646,8 +647,6 @@ fun MoreScreen(
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
-
-                MoreScreen.TELEPORT -> host.openPlacesDrawer(PlacesTab.LANDMARKS)
 
                 MoreScreen.DESTINATIONS -> host.openPlacesDrawer(PlacesTab.DESTINATIONS)
 
@@ -1170,12 +1169,10 @@ private fun MoreSubscreenContent(
 
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
-        MoreScreen.TELEPORT -> {
-            LaunchedEffect(Unit) {
-                host.openPlacesDrawer(PlacesTab.LANDMARKS)
-                navigateBack()
-            }
-        }
+        MoreScreen.TELEPORT -> TeleportScreen(
+            host = host,
+            onOpenMaturitySettings = { openRoute(MoreScreen.SETTINGS, true) },
+        )
 
         MoreScreen.DESTINATIONS -> {
             LaunchedEffect(Unit) {
@@ -1192,6 +1189,8 @@ private fun MoreSubscreenContent(
 
         MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
 
+        MoreScreen.AVATAR_RENDER_SETTINGS -> AvatarRenderSettingsScreen(host)
+
         MoreScreen.CALENDAR -> CalendarScreen(host = host)
 
         MoreScreen.SETTINGS -> SettingsScreen(
@@ -1200,6 +1199,7 @@ private fun MoreSubscreenContent(
             onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, true) },
             onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, true) },
             onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, true) },
+            onOpenAvatarRenderSettings = { openRoute(MoreScreen.AVATAR_RENDER_SETTINGS, true) },
         )
 
         MoreScreen.CACHE -> CacheScreen(host)

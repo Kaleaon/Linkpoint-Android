@@ -13,6 +13,7 @@ if _TOOLS_CI_DIR not in sys.path:
 
 from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
+    COMPOSE_STABILITY_CONF_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     UI_KOTLIN_REL_PATH,
@@ -20,6 +21,7 @@ from check_kotlin_source_invariants import (
     check_repo,
     find_android10_version_code_violations,
     find_collect_as_state_violations,
+    find_compose_stability_config_violations,
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
@@ -33,6 +35,7 @@ from check_kotlin_source_invariants import (
     find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
+    is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_raw_material_icons_allowlist,
 )
@@ -793,6 +796,100 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertTrue(any("decorFitsSystemWindows = false" in v for v in violations))
             self.assertTrue(any("contentWindowInsets" in v for v in violations))
             self.assertTrue(any("ThemedBottomSheet" in v and "archetype" in v for v in violations))
+
+    # --- Invariant 14: compose_stability.conf hygiene & :world coverage ---
+
+    def test_is_package_level_wildcard_distinguishes_package_and_nested_type_wildcards(self) -> None:
+        self.assertTrue(is_package_level_wildcard("app.linkpoint.core.model.*"))
+        self.assertTrue(is_package_level_wildcard("app.linkpoint.viewer.world.*"))
+        self.assertTrue(is_package_level_wildcard("app.linkpoint.viewer.**"))
+        self.assertTrue(is_package_level_wildcard("*"))
+        self.assertFalse(is_package_level_wildcard("app.linkpoint.core.model.AppearanceSyncState.*"))
+        self.assertFalse(is_package_level_wildcard("app.linkpoint.core.model.AppearanceUploadStage.*"))
+        self.assertFalse(is_package_level_wildcard("app.linkpoint.viewer.world.WorldStats"))
+
+    def test_compose_stability_rejects_package_wildcards_and_excluded_mutable_classes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            world_dir = root / WORLD_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/world"
+            world_dir.mkdir(parents=True)
+            (world_dir / "Models.kt").write_text(
+                "package app.linkpoint.viewer.world\n"
+                "data class ReplayMicroVideoClip(val mp4Bytes: ByteArray, val durationMs: Long)\n"
+                "data class MutableCameraRig(var yaw: Float)\n"
+                "class WorldRenderer { var active: Boolean = false }\n"
+                "data class WorldStats(val fps: Float)\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "// comment\n"
+                "app.linkpoint.viewer.world.*\n"
+                "app.linkpoint.core.model.TerrainInfo\n"
+                "app.linkpoint.viewer.world.ReplayMicroVideoClip\n"
+                "app.linkpoint.viewer.world.MutableCameraRig\n"
+                "app.linkpoint.viewer.world.WorldRenderer\n"
+                "app.linkpoint.viewer.world.WorldStats\n"
+                "app.linkpoint.core.model.AppearanceSyncState.*\n",
+                encoding="utf-8",
+            )
+
+            violations = find_compose_stability_config_violations(root, main_sources={})
+            self.assertEqual(len(violations), 5)
+            self.assertTrue(any("forbidden package-level wildcard" in v and "world.*" in v for v in violations))
+            self.assertTrue(any("TerrainInfo" in v for v in violations))
+            self.assertTrue(any("ReplayMicroVideoClip" in v for v in violations))
+            self.assertTrue(any("MutableCameraRig" in v for v in violations))
+            self.assertTrue(any("WorldRenderer" in v for v in violations))
+
+    def test_compose_stability_enforces_immutable_world_composable_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            world_dir = root / WORLD_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/world"
+            world_dir.mkdir(parents=True)
+            (world_dir / "WorldModels.kt").write_text(
+                "package app.linkpoint.viewer.world\n"
+                "data class WorldStats(val fps: Float)\n"
+                "data class HudOption(val id: String)\n"
+                "data class ReplayMicroVideoClip(val mp4Bytes: ByteArray)\n"
+                "data class SavedVideoClip(val displayName: String)\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "HudOverlay.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.world.HudOption\n"
+                "import app.linkpoint.viewer.world.ReplayMicroVideoClip\n"
+                "import app.linkpoint.viewer.world.SavedVideoClip\n"
+                "import app.linkpoint.viewer.world.WorldStats\n"
+                "@Composable\n"
+                "fun HudOverlay(\n"
+                "    stats: WorldStats,\n"
+                "    options: List<HudOption>,\n"
+                "    clip: ReplayMicroVideoClip?,\n"
+                "    onShare: (SavedVideoClip) -> Unit = {},\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.world.WorldStats\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("missing immutable :world model 'app.linkpoint.viewer.world.HudOption'", violations[0])
+            self.assertIn("HudOverlay.kt:9", violations[0])
+
+            # Adding HudOption clears the violation; ReplayMicroVideoClip (array-backed) and
+            # SavedVideoClip (only in lambda parameter) are not required.
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.world.WorldStats\n"
+                "app.linkpoint.viewer.world.HudOption\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
 
     def test_check_repo_scans_world_main_tree_for_android10_version_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
