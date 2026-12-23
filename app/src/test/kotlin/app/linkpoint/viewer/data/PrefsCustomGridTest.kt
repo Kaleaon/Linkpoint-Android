@@ -444,6 +444,7 @@ class PrefsCustomGridTest {
                 "key": "custom-unsafe-abcdef01",
                 "label": "Unsafe Grid",
                 "loginUrl": "https://unsafe.example.org:8002/",
+                "termsUrl": "javascript:alert(0)",
                 "registerUrl": "javascript:alert(1)",
                 "passwordUrl": "file:///etc/passwd",
                 "helpUrl": "ftp://unsafe.example.org/help"
@@ -452,9 +453,61 @@ class PrefsCustomGridTest {
         """.trimIndent()
         val decodedUnsafe = Grid.decodeCustomList(unsafeJson)
         assertEquals(1, decodedUnsafe.size)
+        assertEquals("", decodedUnsafe[0].termsUrl)
         assertEquals("", decodedUnsafe[0].registerUrl)
         assertEquals("", decodedUnsafe[0].passwordUrl)
         assertEquals("", decodedUnsafe[0].helpUrl)
+
+        // Remote cleartext HTTP and embedded userInfo URLs are rejected for account/terms/help links,
+        // while HTTPS and loopback URLs remain supported.
+        val cleartextAndUserInfoJson = """
+            [
+              {
+                "key": "custom-cleartext-11111111",
+                "label": "Cleartext Grid",
+                "loginUrl": "http://cleartext.example.org:8002/",
+                "termsUrl": "http://cleartext.example.org/terms",
+                "registerUrl": "http://cleartext.example.org/register",
+                "passwordUrl": "http://cleartext.example.org/password",
+                "helpUrl": "http://cleartext.example.org/help"
+              },
+              {
+                "key": "custom-userinfo-22222222",
+                "label": "UserInfo Grid",
+                "loginUrl": "https://userinfo.example.org:8002/",
+                "termsUrl": "https://user:pass@userinfo.example.org/terms",
+                "registerUrl": "https://user:pass@userinfo.example.org/register",
+                "passwordUrl": "http://user:pass@127.0.0.1:9000/password",
+                "helpUrl": "https://user@userinfo.example.org/help"
+              },
+              {
+                "key": "custom-loopback-33333333",
+                "label": "Loopback Grid",
+                "loginUrl": "http://127.0.0.1:9000/",
+                "termsUrl": "http://127.0.0.1:9000/terms",
+                "registerUrl": "http://localhost:9000/register",
+                "passwordUrl": "http://127.0.0.1:9000/password",
+                "helpUrl": "https://help.example.org/support"
+              }
+            ]
+        """.trimIndent()
+        val decodedPolicy = Grid.decodeCustomList(cleartextAndUserInfoJson)
+        assertEquals(3, decodedPolicy.size)
+
+        assertEquals("", decodedPolicy[0].termsUrl)
+        assertEquals("", decodedPolicy[0].registerUrl)
+        assertEquals("", decodedPolicy[0].passwordUrl)
+        assertEquals("", decodedPolicy[0].helpUrl)
+
+        assertEquals("", decodedPolicy[1].termsUrl)
+        assertEquals("", decodedPolicy[1].registerUrl)
+        assertEquals("", decodedPolicy[1].passwordUrl)
+        assertEquals("", decodedPolicy[1].helpUrl)
+
+        assertEquals("http://127.0.0.1:9000/terms", decodedPolicy[2].termsUrl)
+        assertEquals("http://localhost:9000/register", decodedPolicy[2].registerUrl)
+        assertEquals("http://127.0.0.1:9000/password", decodedPolicy[2].passwordUrl)
+        assertEquals("https://help.example.org/support", decodedPolicy[2].helpUrl)
     }
 
     @Test

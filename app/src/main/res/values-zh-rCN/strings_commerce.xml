@@ -495,6 +495,7 @@
     <string name="upload_bulk_edit_done">完成</string>
     <string name="upload_bulk_edit_name_label">资源名称</string>
     <string name="upload_bulk_empty_queue">上传队列中没有资源</string>
+    <string name="upload_bulk_error_spool_missing">缓存的上传数据缺失。请重新添加文件以继续上传。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d 项 · 余额 %2$s</item>
     </plurals>
@@ -505,6 +506,7 @@
     <string name="upload_bulk_mesh_not_supported">3D 网格必须单独上传</string>
     <string name="upload_bulk_next_owner_label">下一所有者</string>
     <string name="upload_bulk_preparing">正在准备…</string>
+    <string name="upload_bulk_queue_limit_reached">已达到队列上限（最多 %1$d）</string>
     <string name="upload_bulk_queue_subtitle">批量上传队列</string>
     <string name="upload_bulk_queue_summary">上传队列 · %1$d 个兼容，%2$d 个跳过</string>
     <string name="upload_bulk_queue_summary_compatible_only">上传队列 · %1$d 个兼容</string>
@@ -518,6 +520,8 @@
     </plurals>
     <string name="upload_bulk_skip_item">跳过</string>
     <string name="upload_bulk_skipped_prefix">已跳过 · %1$s</string>
+    <string name="upload_bulk_spool_budget_exceeded">已超出批量缓存上限（最多 %1$s）</string>
+    <string name="upload_bulk_spool_low_storage">可用存储空间不足，无法准备文件</string>
     <string name="upload_bulk_status_failed">失败 · %1$s</string>
     <string name="upload_bulk_status_uploaded">已上传</string>
     <string name="upload_bulk_status_uploading">正在上传…</string>
