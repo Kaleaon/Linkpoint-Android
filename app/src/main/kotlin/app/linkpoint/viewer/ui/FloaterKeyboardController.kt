@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -37,7 +36,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -47,7 +45,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 
 internal const val FLOATER_KEY_STEP_DP: Float = 10f
 internal const val FLOATER_KEY_FINE_STEP_DP: Float = 1f
@@ -379,7 +379,7 @@ internal fun DesktopFloaterFrame(
                     hasOpenModal = hasOpenModal,
                 )
             }
-            .focusable()
+            .linkpointFocusable(shape = shape)
             .then(
                 if (layout.shadowPolicy == ShadowPolicy.BEVEL) {
                     Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -387,7 +387,7 @@ internal fun DesktopFloaterFrame(
                     Modifier
                 },
             )
-            .semantics { paneTitle = title }
+            .accessibleOverlayPane(title)
             .testTag("desktop_floater_frame_$id"),
         role = ThemedSurfaceRole.PANEL,
         shape = shape,
@@ -413,7 +413,7 @@ internal fun DesktopFloaterFrame(
                             controller.focusFloater(id, FloaterKeyboardFocusTarget.RESIZE_HANDLE)
                         }
                     }
-                    .focusable()
+                    .linkpointFocusable(shape = MaterialTheme.shapes.small)
                     .padding(6.dp)
                     .semantics { contentDescription = resizeCd }
                     .testTag("desktop_floater_resize_handle_$id"),

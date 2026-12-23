@@ -9,11 +9,14 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -24,6 +27,11 @@ import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 
+internal fun shouldDrawWorldZenToggleExplicitBorder(
+    surfaceTreatment: SurfaceTreatment,
+    glassEnabled: Boolean,
+): Boolean = !(surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled)
+
 @Composable
 internal fun WorldZenToggleButton(
     zenMode: Boolean,
@@ -33,23 +41,32 @@ internal fun WorldZenToggleButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val hostWindowView = LocalView.current
     val performUiAudio = rememberUiAudioPerformer()
+    val drawExplicitBorder = shouldDrawWorldZenToggleExplicitBorder(
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val borderColor = resolveHudFloatingButtonBorderColor(
         active = zenMode,
         accent = cs.primary,
         navChrome = look.navChrome,
         colorScheme = cs,
     )
+    val containerColor = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
+        cs.surface.copy(alpha = 1f)
+    } else {
+        cs.surface.copy(alpha = 0.94f)
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
-        containerColor = cs.surface.copy(alpha = 0.94f),
+        containerColor = Color.Transparent,
         contentColor = cs.onSurface,
-        border = look.borderStroke(borderColor, 1.5.dp),
+        border = if (drawExplicitBorder) look.borderStroke(borderColor, 1.5.dp) else null,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
-        modifier = modifier,
     ) {
         ThemedFilledTonalIconButton(
             onClick = {
@@ -60,10 +77,10 @@ internal fun WorldZenToggleButton(
             },
             shape = look.buttonShape,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = cs.surface.copy(alpha = 0.94f),
+                containerColor = containerColor,
                 contentColor = cs.onSurface,
             ),
-            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             playInteractionSound = false,
         ) {
             Icon(

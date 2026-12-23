@@ -205,6 +205,14 @@ class UiSemanticTokenGuardrailTest {
                 "ThemedHudChip",
                 "ThemedToolPanel",
                 "ThemedDockedSheetSurface",
+                "ThemedTextField",
+                "ThemedAlertDialog",
+                "ThemedDropdownMenu",
+                "ThemedDialog",
+                "ThemedHoldActionButton",
+                "ThemedSelectionActionBar",
+                "ThemedLinearTrack",
+                "ThemedStackedTrack",
                 "Surface",
                 "Box",
                 "Row",
@@ -328,7 +336,6 @@ class UiSemanticTokenGuardrailTest {
         "QuickRoutinesSection.kt",
         "ReportAbuseDialog.kt",
         "ResourceInfoComponents.kt",
-        "SavedOutfitContentsList.kt",
         "ScriptDialogInteractionContent.kt",
         "SellLandModal.kt",
         "SharedMediaSheet.kt",
@@ -419,7 +426,7 @@ class UiSemanticTokenGuardrailTest {
         "ControllerMappingDiagram.kt" to 20,
         "ControlsSettingsScreen.kt" to 10,
         "CustomThemeStudioSection.kt" to 17,
-        "DesignPackShells.kt" to 16,
+        "DesignPackShells.kt" to 15,
         "DestinationScreens.kt" to 12,
         "DeveloperSettingsScreen.kt" to 4,
         "EepCameraLightingCaptureDialog.kt" to 1,
@@ -974,6 +981,8 @@ class UiSemanticTokenGuardrailTest {
         val args = StringBuilder()
         var parenDepth = 0
         var started = false
+        var skipLambdaBraceDepth = 0
+        var lastNonWhitespaceChar: Char? = null
         var lineIdx = startLine
         var col = startCol
         loop@ while (lineIdx < lines.size && lineIdx < startLine + maxLines) {
@@ -986,6 +995,15 @@ class UiSemanticTokenGuardrailTest {
             }
             while (col < cur.length) {
                 val ch = cur[col]
+                if (skipLambdaBraceDepth > 0) {
+                    if (ch == '{') {
+                        skipLambdaBraceDepth++
+                    } else if (ch == '}') {
+                        skipLambdaBraceDepth--
+                    }
+                    col++
+                    continue
+                }
                 when (ch) {
                     '(' -> {
                         parenDepth++
@@ -999,15 +1017,22 @@ class UiSemanticTokenGuardrailTest {
                         if (started) args.append(ch)
                     }
 
+                    '{' if started && parenDepth == 1 && lastNonWhitespaceChar == '=' -> {
+                        skipLambdaBraceDepth = 1
+                    }
+
                     else -> {
                         if (started && parenDepth >= 1) {
                             args.append(ch)
                         }
                     }
                 }
+                if (started && !ch.isWhitespace()) {
+                    lastNonWhitespaceChar = ch
+                }
                 col++
             }
-            if (started && parenDepth >= 1) {
+            if (started && parenDepth >= 1 && skipLambdaBraceDepth == 0) {
                 args.append(' ')
             }
             lineIdx++
@@ -3243,18 +3268,32 @@ class UiSemanticTokenGuardrailTest {
             "ThemedHudChip(shape = CircleShape) {}",
             "ThemedToolPanel(shape = CircleShape) {}",
             "ThemedDockedSheetSurface(shape = CircleShape) {}",
+            "ThemedTextField(value = \"\", onValueChange = {}, shape = CircleShape)",
+            "ThemedAlertDialog(onDismissRequest = {}, confirmButton = {}, shape = CircleShape)",
+            "ThemedDropdownMenu(expanded = true, onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedDialog(onDismissRequest = {}, shape = CircleShape) {}",
+            "ThemedHoldActionButton(onPressStart = {}, onPressEnd = {}, shape = CircleShape) {}",
+            "ThemedSelectionActionBar(shape = CircleShape) {}",
+            "ThemedLinearTrack(progress = 0.5f, shape = CircleShape)",
+            "ThemedStackedTrack(segments = emptyList(), shape = CircleShape)",
             "ThemedIconButton(onClick = {}, activeContainer = isOpen) {}",
+            "ThemedAlertDialog(onDismissRequest = {}, title = { Box(modifier = Modifier.clip(CircleShape)) }, confirmButton = {})",
             "// ThemedIconButton(onClick = {}, modifier = Modifier.clip(CircleShape)) {}",
         )
         val violations = findAdHocCircleShapeViolations(
             relPath = "SampleScreen.kt",
             lines = sampleLines,
             allowFileAllowlist = false,
+            includeCircularBox = false,
         )
         assertEquals(
-            "Expected exactly 9 ad-hoc CircleShape violations across all newly guarded themed controls, got: $violations",
-            9,
+            "Expected exactly 17 ad-hoc CircleShape violations across all guarded themed controls without blaming slot lambdas, got: $violations",
+            17,
             violations.size,
+        )
+        assertTrue(
+            "Expected ThemedTextField CircleShape violation, got: $violations",
+            violations.any { it.contains("(ThemedTextField CircleShape)") },
         )
     }
 

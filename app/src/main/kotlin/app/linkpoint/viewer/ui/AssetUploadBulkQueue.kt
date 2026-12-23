@@ -578,7 +578,7 @@ internal object BulkUploadRunner {
     }
 }
 
-/** Dual pill picker action bar matching the approved Material 3 Bulk Upload Studio mockup. */
+/** Dual picker action bar matching the Bulk Upload Studio layout. */
 @Composable
 internal fun BulkUploadActionBar(
     busy: Boolean,
