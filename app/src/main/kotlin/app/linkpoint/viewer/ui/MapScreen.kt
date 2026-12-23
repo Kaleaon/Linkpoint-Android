@@ -121,6 +121,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -2707,6 +2709,13 @@ internal fun WorldMapDirectionalPanBar(
 private val MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH = 420.dp
 private const val MAP_DESTINATION_BAR_STACK_FONT_SCALE = 1.3f
 
+internal fun shouldStackMapDestinationBar(
+    maxWidth: Dp,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
+    effectiveFontScale(fontScale, largeTypeEnabled) >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+
 @Composable
 internal fun MapDestinationBar(
     destination: String,
@@ -2721,7 +2730,7 @@ internal fun MapDestinationBar(
     modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
 ) {
-    val fontScale = LocalDensity.current.fontScale
+    val fontScale = currentEffectiveFontScale()
     val destinationField: @Composable (Modifier) -> Unit = { fieldModifier ->
         ThemedTextField(
             value = destination,
@@ -2784,9 +2793,10 @@ internal fun MapDestinationBar(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val stackActions =
-            maxWidth < MAP_DESTINATION_BAR_SINGLE_ROW_MIN_WIDTH ||
-                fontScale >= MAP_DESTINATION_BAR_STACK_FONT_SCALE
+        val stackActions = shouldStackMapDestinationBar(
+            maxWidth = maxWidth,
+            fontScale = fontScale,
+        )
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
