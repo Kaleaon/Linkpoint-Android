@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,6 +32,9 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -36,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -586,5 +593,369 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_layout_mode_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun inspectorDisablesRemoveAndShowsNoticeForWornMandatoryBodyPart() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val shapeItem = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000010"),
+            parentId = outfitsFolderId,
+            name = "Vault Dweller Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "Default avatar shape",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000010"),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY,
+            flags = 0,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+            ),
+            items = linkedMapOf(outfitsFolderId to listOf(shapeItem)),
+            loaded = setOf(rootId, outfitsFolderId),
+        )
+        val wornShape = WornWearable(
+            wearableType = WearableType.SHAPE,
+            itemId = shapeItem.id,
+            assetId = shapeItem.assetId!!,
+        )
+        val expectedNotice = app.getString(R.string.social_info_required_body_part_cannot_be)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = InventoryTarget.Item(shapeItem),
+                    inv = inv,
+                    host = host,
+                    wornWearables = mapOf(WearableType.SHAPE to listOf(wornShape)),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_action_remove")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expectedNotice))
+        composeRule.onNodeWithTag("inventory_pipboy_mandatory_body_part_notice")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(expectedNotice).assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    @Test
+    fun inspectorEnablesRemoveWithoutMandatoryNoticeForWornNonMandatoryWearable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val wornJacket = WornWearable(
+            wearableType = WearableType.JACKET,
+            itemId = jacketItem.id,
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = InventoryTarget.Item(jacketItem),
+                    inv = sampleState(),
+                    host = host,
+                    wornWearables = mapOf(WearableType.JACKET to listOf(wornJacket)),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_action_remove")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_pipboy_mandatory_body_part_notice")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorHidesTeleportForTrashedLandmarkAndLinkToTrashedLandmarkWhileKeepingMore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val trashedLandmark = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000020"),
+            parentId = trashFolderId,
+            name = "Discarded Vault",
+            assetType = InventoryActionLogic.ASSET_LANDMARK,
+            invType = 3,
+            description = "Old landmark in trash",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000020"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val linkToTrashedLandmark = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000021"),
+            parentId = outfitsFolderId,
+            name = "Discarded Vault Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 3,
+            description = "",
+            assetId = trashedLandmark.id,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+                trashFolderId to InventoryFolder(
+                    trashFolderId,
+                    rootId,
+                    "Trash",
+                    InventoryActionLogic.FOLDER_TYPE_TRASH,
+                    1,
+                ),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(landmarkItem, linkToTrashedLandmark),
+                trashFolderId to listOf(trashedLandmark),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, trashFolderId),
+        )
+        var targetItem: InventoryItem = trashedLandmark
+        var teleportedItem: InventoryItem? = null
+        var moreClicks = 0
+        val currentTarget = androidx.compose.runtime.mutableStateOf<InventoryTarget>(InventoryTarget.Item(targetItem))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = currentTarget.value,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = { teleportedItem = it },
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = { moreClicks++ },
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Direct trashed landmark hides TELEPORT and preserves MORE.
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, moreClicks)
+
+        // Link targeting a trashed landmark also hides TELEPORT and preserves MORE.
+        composeRule.runOnIdle {
+            targetItem = linkToTrashedLandmark
+            currentTarget.value = InventoryTarget.Item(targetItem)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Non-trashed landmark still exposes TELEPORT and invokes callback.
+        composeRule.runOnIdle {
+            targetItem = landmarkItem
+            currentTarget.value = InventoryTarget.Item(targetItem)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_teleport")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(landmarkItem, teleportedItem)
+    }
+
+    @Test
+    fun inspectorHidesOpenForTrashedDocumentsAndFolderLinksWhileKeepingMore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val trashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000198")
+        val activeNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000030"),
+            parentId = outfitsFolderId,
+            name = "Field Manual",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Active notecard",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000030"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val trashedNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000031"),
+            parentId = trashFolderId,
+            name = "Shredded Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "Trashed notecard",
+            assetId = UUID.fromString("30000000-0000-4000-8000-000000000031"),
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val linkToTrashedNotecard = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000032"),
+            parentId = outfitsFolderId,
+            name = "Shredded Note Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 7,
+            description = "",
+            assetId = trashedNotecard.id,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val trashedFolderLink = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000033"),
+            parentId = trashFolderId,
+            name = "Trashed Folder Shortcut",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 25,
+            description = "",
+            assetId = trashedSubfolderId,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1),
+                trashFolderId to InventoryFolder(
+                    trashFolderId,
+                    rootId,
+                    "Trash",
+                    InventoryActionLogic.FOLDER_TYPE_TRASH,
+                    1,
+                ),
+                trashedSubfolderId to InventoryFolder(trashedSubfolderId, trashFolderId, "Old Outfit", -1, 1),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(activeNotecard, linkToTrashedNotecard),
+                trashFolderId to listOf(trashedNotecard, trashedFolderLink),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, trashFolderId, trashedSubfolderId),
+        )
+        var openedItem: InventoryItem? = null
+        val currentTarget = androidx.compose.runtime.mutableStateOf<InventoryTarget>(InventoryTarget.Item(trashedNotecard))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = currentTarget.value,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = { openedItem = it },
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Trashed notecard hides OPEN and keeps MORE.
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Link targeting a trashed notecard hides OPEN and keeps MORE.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(linkToTrashedNotecard)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Trashed folder link hides OPEN and keeps MORE.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(trashedFolderLink)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more").assertIsDisplayed().assertIsEnabled()
+
+        // Non-trashed notecard still shows OPEN and invokes callback.
+        composeRule.runOnIdle {
+            currentTarget.value = InventoryTarget.Item(activeNotecard)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_action_open")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(activeNotecard, openedItem)
     }
 }
