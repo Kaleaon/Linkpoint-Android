@@ -1471,6 +1471,16 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_taskbar").assertDoesNotExist()
 
+        // In the 480-559dp compact-height desktop band (1440x520dp), DesktopWorkspaceShell mounts
+        // and keeps both DesktopMenuBar and DesktopTaskbar visible.
+        composeRule.runOnIdle {
+            viewportWidth = 1440.dp
+            viewportHeight = 520.dp
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
             viewportWidth = 1440.dp
@@ -1478,6 +1488,68 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
+        var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
+
+        composeRule.setContent {
+            val (palette, layout) = when (activeShell) {
+                NavChrome.WINAMP_CLASSIC -> Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP
+                NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
+                else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
+            }
+            val windowClass = classifyLinkpointWindowClass(
+                widthDp = 1440f,
+                heightDp = 520f,
+                posture = WindowPostureState.FLAT,
+                desktopFloatersEnabled = true,
+            )
+            val splitMode = resolveSplitCockpitMode(
+                windowClass = windowClass,
+                desktopFloatersEnabled = true,
+            )
+            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeShell,
+                        state = makeDesktopState(
+                            isWide = windowClass.useWideRail,
+                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                clockText = "14:25",
+                            ),
+                            splitMode = splitMode,
+                        ),
+                    ) {
+                        Text("Compact Desktop 1440x520")
+                    }
+                }
+            }
+        }
+
+        // 1. DesktopWorkspaceShell (BOTTOM_DOCK)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 2. WinampClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WINAMP_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 3. Win95ClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WIN95_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
     }
 
