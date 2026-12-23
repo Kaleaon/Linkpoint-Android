@@ -1710,6 +1710,8 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_mask",
                 "prim_blend",
                 "prim_blend_2pass",
+                -> UNLIT_SKINNED_VARIANT_MASK or vsmBit
+
                 "avatar_silhouette",
                 -> UNLIT_SKINNED_VARIANT_MASK
 

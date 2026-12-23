@@ -644,12 +644,29 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
         }
 
+        val litOnlyWithoutVsmBits =
+            Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
+                Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
+                Material.UserVariantFilterBit.SHADOW_RECEIVER or
+                Material.UserVariantFilterBit.SSR
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass")) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = true)
-            assertEquals("Unlit skinned prim $unlitSkinnedName must warm FOG | SKINNING only", expectedUnlitSkinnedMask, mask)
-            assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadow/SSR/VSM bits", 0, mask and litOnlyBits)
-            assertEquals("Unlit skinned prim $unlitSkinnedName must omit unused bits", 0, mask and alwaysUnusedBits)
+            val maskNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = false)
+            assertEquals("Unlit skinned prim $unlitSkinnedName must warm FOG | SKINNING when VSM disabled", expectedUnlitSkinnedMask, maskNoVsm)
+            assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadow/SSR/VSM bits when VSM disabled", 0, maskNoVsm and litOnlyBits)
+            assertEquals("Unlit skinned prim $unlitSkinnedName must omit unused bits", 0, maskNoVsm and alwaysUnusedBits)
+
+            val maskVsm = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Unlit skinned prim $unlitSkinnedName must add VSM when PCSS/VSM is enabled for shadow casting (issue #3979)",
+                expectedUnlitSkinnedMask or Material.UserVariantFilterBit.VSM,
+                maskVsm,
+            )
+            assertEquals("Unlit skinned prim $unlitSkinnedName must omit lit/shadowReceiver/SSR bits", 0, maskVsm and litOnlyWithoutVsmBits)
+            assertEquals("Unlit skinned prim $unlitSkinnedName must omit unused bits", 0, maskVsm and alwaysUnusedBits)
         }
+        val silhouetteMask = MaterialVariantWarmupCoordinator.variantMaskFor("avatar_silhouette", ssrEnabled = true, vsmEnabled = true)
+        assertEquals("avatar_silhouette never casts shadows and must warm FOG | SKINNING only", expectedUnlitSkinnedMask, silhouetteMask)
+        assertEquals("avatar_silhouette must omit lit/shadow/SSR/VSM bits", 0, silhouetteMask and litOnlyBits)
 
         for (domeName in listOf("sky", "clouds", "stars", "aurora_sky", "god_rays", "underwater", "probe_ggx_prefilter")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(domeName, ssrEnabled = true, vsmEnabled = true)
@@ -742,13 +759,23 @@ class AsyncMaterialPreloadAndStagedInitTest {
         }
 
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
+            val noShadows = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = unlitSkinnedName,
+                vsmEnabled = true,
+                allowShadows = false,
+                allowSkinning = true,
+            )
+            assertEquals("$unlitSkinnedName must strip VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
+            assertTrue("$unlitSkinnedName must preserve SKINNING when allowSkinning=true", (noShadows and skinningBit) != 0)
+
             val noSkinning = MaterialVariantWarmupCoordinator.variantMaskFor(
                 name = unlitSkinnedName,
+                vsmEnabled = true,
                 allowShadows = false,
                 allowSkinning = false,
             )
             assertEquals("$unlitSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
-            assertEquals("$unlitSkinnedName must keep FOG only when allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
+            assertEquals("$unlitSkinnedName must keep FOG only when allowShadows=false and allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
         }
     }
 

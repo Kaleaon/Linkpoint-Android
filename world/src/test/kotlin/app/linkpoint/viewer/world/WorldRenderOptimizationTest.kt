@@ -1991,6 +1991,7 @@ class WorldRenderOptimizationTest {
             "prim.mat",
             "prim_mask.mat",
             "prim_blend.mat",
+            "prim_blend_2pass.mat",
         )
         for (name in corePrimNames) {
             val expanded = readExpanded(name)
@@ -2003,17 +2004,10 @@ class WorldRenderOptimizationTest {
                 "$name must strip unused stereo variants via variantFilter",
                 parsed.variantFilter.any { it.equals("stereo", ignoreCase = true) },
             )
-            if (name in litCorePrimNames) {
-                assertFalse(
-                    "$name must retain vsm variants so PCSS soft shadows do not fail with missing variants",
-                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-                )
-            } else {
-                assertTrue(
-                    "$name must strip unused vsm variants via variantFilter",
-                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-                )
-            }
+            assertFalse(
+                "$name must retain vsm variants so PCSS shadow casting does not fail with missing (MNT | DEP) variants (issue #3979)",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
             assertEquals(name.removeSuffix(".mat"), parsed.name)
             assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
             assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })

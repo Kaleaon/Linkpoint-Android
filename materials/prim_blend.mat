@@ -7,7 +7,7 @@ material {
     blending : transparent,
     depthWrite : false,
     doubleSided : false,
-    variantFilter : [ shadowReceiver, vsm, stereo ],
+    variantFilter : [ shadowReceiver, stereo ],
     variables : [
         worldNrm
     ],
