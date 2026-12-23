@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -944,7 +943,7 @@ private fun FloaterStandardCaptionButtons(
     if (canMinimise) {
         FloaterCaptionButton(
             chrome = chrome,
-            icon = Icons.Filled.Remove,
+            icon = LinkpointIcons.Action.Decrease,
             contentDescription = minimiseCd,
             chromeTestTag = "floater_minimise_chrome_$panelId",
             sound = UiInteractionSound.DRAWER_CLOSE,

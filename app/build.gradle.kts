@@ -883,6 +883,7 @@ if (!isImportBuild) {
             "Runs self-tests for SkinContractsVerifier covering exact chrome enum sets and upstream sourceContentHash provenance."
         snapshotFile.set(canonicalTokensSnapshot)
         skinContractsFile.set(skinContractsSnapshot)
+        iconRegistryFile.set(iconRegistrySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

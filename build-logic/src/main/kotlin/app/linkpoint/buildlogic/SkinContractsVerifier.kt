@@ -206,7 +206,8 @@ object SkinContractsVerifier {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun loadUpstreamSkinContractsJson(
+    internal fun loadUpstreamDesignJson(
+        repoRelativePath: String,
         sourceCommit: String,
         upstreamDesignRepoDir: File?,
         verifyUpstreamRemote: Boolean,
@@ -224,7 +225,7 @@ object SkinContractsVerifier {
                         "-C",
                         upstreamDesignRepoDir.absolutePath,
                         "show",
-                        "$sourceCommit:docs/skin-contracts.v1.json",
+                        "$sourceCommit:$repoRelativePath",
                     ).redirectErrorStream(false)
                         .start()
                 } catch (e: Exception) {
@@ -236,25 +237,25 @@ object SkinContractsVerifier {
             val exitCode = process.waitFor()
             if (exitCode != 0) {
                 errors +=
-                    "upstream linkpoint-design commit '$sourceCommit' does not contain docs/skin-contracts.v1.json " +
+                    "upstream linkpoint-design commit '$sourceCommit' does not contain $repoRelativePath " +
                     "in '${upstreamDesignRepoDir.path}' (git exit $exitCode: ${stderr.trim()}). " +
-                    "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                    "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
                 return null
             }
             return try {
                 JsonSlurper().parseText(stdout) as? Map<String, Any?>
             } catch (e: Exception) {
-                errors += "failed to parse upstream docs/skin-contracts.v1.json at commit '$sourceCommit': ${e.message}"
+                errors += "failed to parse upstream $repoRelativePath at commit '$sourceCommit': ${e.message}"
                 null
             }
         }
         if (verifyUpstreamRemote) {
-            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/docs/skin-contracts.v1.json"
+            val url = "$UPSTREAM_DESIGN_RAW_BASE_URL/$sourceCommit/$repoRelativePath"
             val connection =
                 try {
                     URI(url).toURL().openConnection() as HttpURLConnection
                 } catch (e: Exception) {
-                    errors += "failed to open upstream skin-contracts URL '$url': ${e.message}"
+                    errors += "failed to open upstream design URL '$url': ${e.message}"
                     return null
                 }
             connection.requestMethod = "GET"
@@ -264,7 +265,7 @@ object SkinContractsVerifier {
                 try {
                     connection.responseCode
                 } catch (e: Exception) {
-                    errors += "failed to fetch upstream skin-contracts at '$url': ${e.message}"
+                    errors += "failed to fetch upstream design contract at '$url': ${e.message}"
                     connection.disconnect()
                     return null
                 }
@@ -274,8 +275,8 @@ object SkinContractsVerifier {
                         connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     } else {
                         errors +=
-                            "upstream skin-contracts fetch failed with HTTP $statusCode for '$url'. " +
-                            "Update linkpoint-design/docs/skin-contracts.v1.json first and sync sourceCommit."
+                            "upstream design contract fetch failed with HTTP $statusCode for '$url'. " +
+                            "Update linkpoint-design/$repoRelativePath first and sync sourceCommit."
                         null
                     }
                 } finally {
@@ -285,12 +286,26 @@ object SkinContractsVerifier {
             return try {
                 JsonSlurper().parseText(body) as? Map<String, Any?>
             } catch (e: Exception) {
-                errors += "failed to parse upstream docs/skin-contracts.v1.json from '$url': ${e.message}"
+                errors += "failed to parse upstream $repoRelativePath from '$url': ${e.message}"
                 null
             }
         }
         return null
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun loadUpstreamSkinContractsJson(
+        sourceCommit: String,
+        upstreamDesignRepoDir: File?,
+        verifyUpstreamRemote: Boolean,
+        errors: MutableList<String>,
+    ): Map<String, Any?>? = loadUpstreamDesignJson(
+        repoRelativePath = "docs/skin-contracts.v1.json",
+        sourceCommit = sourceCommit,
+        upstreamDesignRepoDir = upstreamDesignRepoDir,
+        verifyUpstreamRemote = verifyUpstreamRemote,
+        errors = errors,
+    )
 
     @Suppress("UNCHECKED_CAST")
     fun verify(
@@ -543,6 +558,10 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val skinContractsFile: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iconRegistryFile: RegularFileProperty
+
     @get:OutputFile
     abstract val resultFile: RegularFileProperty
 
@@ -551,6 +570,7 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
     fun runSelfTests() {
         val canonicalSnapshot = snapshotFile.get().asFile
         val liveSkinContracts = skinContractsFile.get().asFile
+        val liveIconRegistry = iconRegistryFile.get().asFile
         val marker = resultFile.get().asFile
         marker.delete()
         val tempRoot = Files.createTempDirectory("skin-contracts-verifier-test-").toFile()
@@ -688,6 +708,80 @@ abstract class TestSkinContractsVerifierTask : DefaultTask() {
                 SkinContractsVerifier.verify(
                     skinContractsFile = driftedAndroidFile,
                     canonicalTokensFile = canonicalSnapshot,
+                    upstreamDesignRepoDir = mockUpstreamRepo,
+                )
+            }
+
+            // 5. Icon registry provenance self-tests (offline, tampered, and mock upstream git repo).
+            IconRegistryCodegen.verifyProvenance(liveIconRegistry)
+
+            fun cloneLiveIcons(): MutableMap<String, Any?> {
+                val raw = liveIconRegistry.readText(Charsets.UTF_8)
+                return JsonSlurper().parseText(raw) as MutableMap<String, Any?>
+            }
+
+            val tamperedIconMap = cloneLiveIcons()
+            val iconList = tamperedIconMap["icons"] as List<MutableMap<String, Any?>>
+            iconList.first()["description"] = "Tampered local icon description"
+            val tamperedIconFile = File(tempRoot, "tampered-icon-registry.json")
+            writeJson(tamperedIconFile, tamperedIconMap)
+            expectFailure("tampered icon registry contentHash", "contentHash mismatch") {
+                IconRegistryCodegen.verifyProvenance(tamperedIconFile)
+            }
+
+            val mismatchedIconSourceMap = cloneLiveIcons()
+            val iconList2 = mismatchedIconSourceMap["icons"] as List<MutableMap<String, Any?>>
+            iconList2.first()["description"] = "Local edit without upstream sync"
+            mismatchedIconSourceMap["contentHash"] = SkinContractsVerifier.computeContentHash(mismatchedIconSourceMap)
+            val mismatchedIconSourceFile = File(tempRoot, "mismatched-icon-source-hash.json")
+            writeJson(mismatchedIconSourceFile, mismatchedIconSourceMap)
+            expectFailure("mismatched icon sourceContentHash", "sourceContentHash mismatch") {
+                IconRegistryCodegen.verifyProvenance(mismatchedIconSourceFile)
+            }
+
+            val upstreamIconPayload =
+                cloneLiveIcons().apply {
+                    remove("sourceCommit")
+                    remove("sourceContentHash")
+                }
+            val upstreamIconsFile = File(mockUpstreamRepo, "docs/icon-registry.v1.json")
+            writeJson(upstreamIconsFile, upstreamIconPayload)
+            runGit(mockUpstreamRepo, "add", "docs/icon-registry.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "matching upstream icon registry")
+            val matchingIconCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val syncedIconAndroid =
+                cloneLiveIcons().apply {
+                    put("sourceCommit", matchingIconCommit)
+                }
+            val syncedIconAndroidFile = File(tempRoot, "synced-icon-android.json")
+            writeJson(syncedIconAndroidFile, syncedIconAndroid)
+            IconRegistryCodegen.verifyProvenance(
+                iconRegistryFile = syncedIconAndroidFile,
+                upstreamDesignRepoDir = mockUpstreamRepo,
+            )
+
+            val driftedUpstreamIcons =
+                cloneLiveIcons().apply {
+                    remove("sourceCommit")
+                    remove("contentHash")
+                    remove("sourceContentHash")
+                    (get("metadata") as MutableMap<String, Any?>)["version"] = "1.0.9"
+                }
+            writeJson(upstreamIconsFile, driftedUpstreamIcons)
+            runGit(mockUpstreamRepo, "add", "docs/icon-registry.v1.json")
+            runGit(mockUpstreamRepo, "commit", "-m", "drifted upstream icon registry")
+            val driftedIconCommit = runGit(mockUpstreamRepo, "rev-parse", "HEAD")
+
+            val driftedIconAndroid =
+                cloneLiveIcons().apply {
+                    put("sourceCommit", driftedIconCommit)
+                }
+            val driftedIconAndroidFile = File(tempRoot, "drifted-icon-android.json")
+            writeJson(driftedIconAndroidFile, driftedIconAndroid)
+            expectFailure("upstream icon provenance mismatch", "upstream provenance mismatch") {
+                IconRegistryCodegen.verifyProvenance(
+                    iconRegistryFile = driftedIconAndroidFile,
                     upstreamDesignRepoDir = mockUpstreamRepo,
                 )
             }

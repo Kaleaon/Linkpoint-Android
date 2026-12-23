@@ -778,6 +778,50 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertIn("NewScreen.kt:1:", violations[0])
             self.assertIn("LinkpointIcons", violations[0])
 
+    def test_raw_material_icons_rejects_registered_icons_even_in_allowlisted_files(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+        source = "val a = Icons.Filled.Folder\nval b = Icons.Filled.UnmappedCustom\n"
+        registered = frozenset({"Folder"})
+
+        violations, count = find_raw_material_icons_violations(
+            source, rel_path, {rel_path: 2}, registered
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("Icons.Filled.Folder", violations[0])
+        self.assertIn("icon-registry.v1.json", violations[0])
+
+        unmapped_only = "val b = Icons.Filled.UnmappedCustom\n"
+        ok_violations, count = find_raw_material_icons_violations(
+            unmapped_only, rel_path, {rel_path: 1}, registered
+        )
+        self.assertEqual(count, 1)
+        self.assertEqual(ok_violations, [])
+
+    def test_check_repo_rejects_registered_icon_from_icon_registry_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (root / "tools/ci").mkdir(parents=True)
+            (root / "app/src/main/design-tokens").mkdir(parents=True)
+            (root / "app/src/main/design-tokens/icon-registry.v1.json").write_text(
+                '{"icons": [{"key": "inventory.folder", "androidMaterial": {"name": "Folder"}}]}\n',
+                encoding="utf-8",
+            )
+            (root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH).write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 2\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = Icons.Filled.Folder\nval b = Icons.Filled.UnmappedCustom\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("Icons.Filled.Folder", violations[0])
+            self.assertIn("icon-registry.v1.json", violations[0])
+
     # --- End-to-end check_repo on temporary directory ---
 
     def test_check_repo_scans_ui_and_main_trees(self) -> None:

@@ -62,7 +62,8 @@ under app/src/test/kotlin/:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+import json
 import re
 import sys
 from pathlib import Path
@@ -91,6 +92,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
 EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
@@ -1384,12 +1386,28 @@ def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, i
     return allowlist, errors
 
 
+def load_registered_material_icon_names(icon_registry_path: Path) -> frozenset[str]:
+    """Load canonical androidMaterial.name values from icon-registry.v1.json."""
+    data = json.loads(icon_registry_path.read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for entry in data.get("icons", []):
+        mat = entry.get("androidMaterial") if isinstance(entry, dict) else None
+        name = mat.get("name") if isinstance(mat, dict) else None
+        if isinstance(name, str) and name:
+            names.add(name)
+    return frozenset(names)
+
+
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
+    registered_icon_names: Collection[str] | None = None,
 ) -> tuple[list[str], int]:
     """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+
+    Rejects any raw Icons.* call whose icon name already exists in icon-registry.v1.json,
+    even inside allowlisted files.
 
     Returns (violations, observed_ref_count).
     """
@@ -1399,25 +1417,42 @@ def find_raw_material_icons_violations(
     if count == 0:
         return [], 0
 
+    registered = registered_icon_names or ()
+    violations: list[str] = []
     budget = allowlist.get(repo_rel_path) if allowlist is not None else None
     if budget is None:
-        violations: list[str] = []
         for match in matches:
             line = source.count("\n", 0, match.start()) + 1
-            violations.append(
-                f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
-                f"'{match.group(0)}'"
-            )
+            icon_name = match.group(3)
+            if icon_name in registered:
+                violations.append(
+                    f"{repo_rel_path}:{line}: raw '{match.group(0)}' is already mapped in "
+                    f"icon-registry.v1.json; use LinkpointIcons instead"
+                )
+            else:
+                violations.append(
+                    f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
+                    f"'{match.group(0)}'"
+                )
         return violations, count
+
+    for match in matches:
+        icon_name = match.group(3)
+        if icon_name in registered:
+            line = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{repo_rel_path}:{line}: raw '{match.group(0)}' is already mapped in "
+                f"icon-registry.v1.json; use LinkpointIcons instead (even in allowlisted files)"
+            )
 
     if count > budget:
         first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
+        violations.append(
             f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
             f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        ], count
+        )
 
-    return [], count
+    return violations, count
 
 
 def find_stale_raw_material_icons_allowlist_entries(
@@ -1442,6 +1477,7 @@ def check_repo(
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
+    registered_material_icon_names: Collection[str] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all fourteen static Kotlin source invariants.
 
@@ -1489,6 +1525,16 @@ def check_repo(
         else:
             effective_raw_icons_allowlist = {}
 
+    effective_registered_icons: Collection[str]
+    if registered_material_icon_names is not None:
+        effective_registered_icons = registered_material_icon_names
+    else:
+        icon_registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        if icon_registry_path.is_file():
+            effective_registered_icons = load_registered_material_icon_names(icon_registry_path)
+        else:
+            effective_registered_icons = frozenset()
+
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(ui_dir).as_posix(),
@@ -1505,7 +1551,10 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source, rel_repo, effective_raw_icons_allowlist
+            source,
+            rel_repo,
+            effective_raw_icons_allowlist,
+            effective_registered_icons,
         )
         violations.extend(raw_icon_violations)
         if raw_icon_count > 0:

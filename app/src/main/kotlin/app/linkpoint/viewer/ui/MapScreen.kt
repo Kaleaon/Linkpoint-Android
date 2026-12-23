@@ -18,8 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1794,7 +1792,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.Person,
+                                imageVector = LinkpointIcons.Avatar.Profile,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2004,7 +2002,7 @@ private fun WorldMapCanvasPanel(
                                 .testTag("map_pan_pad_toggle"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.OpenWith,
+                                imageVector = LinkpointIcons.Action.MoveObject,
                                 contentDescription = stringResource(R.string.enum_movement_control_style_dpad),
                                 tint = if (showPanPad) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),

@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -496,7 +495,7 @@ private fun InventoryHeaderToolbarActions(
                     .testTag("inventory_protected_folders_button"),
             ) {
                 Icon(
-                    Icons.Filled.Shield,
+                    LinkpointIcons.System.PermissionsShield,
                     contentDescription = stringResource(R.string.inventory_protected_folders_title),
                     tint = MaterialTheme.colorScheme.primary,
                 )
@@ -655,7 +654,7 @@ private fun InventoryHeaderToolbarActions(
                         ThemedHorizontalDivider()
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_protected_folders_title)) },
-                            leadingIcon = { Icon(Icons.Filled.Shield, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 showProtectedFoldersSheet = true
