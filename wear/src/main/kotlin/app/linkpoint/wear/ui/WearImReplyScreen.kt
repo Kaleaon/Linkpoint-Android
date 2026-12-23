@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -25,12 +24,13 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ListHeader
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TitleCard
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CardDefaults
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -120,9 +120,11 @@ internal fun WearImReplyScreen(
                 TitleCard(
                     onClick = {},
                     enabled = false,
-                    backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                    contentColor = WearStatusPalette.TextSecondary,
-                    titleColor = WearStatusPalette.TextPrimary,
+                    colors = CardDefaults.cardColors(
+                        containerColor = WearStatusPalette.CardSurface,
+                        contentColor = WearStatusPalette.TextSecondary,
+                        titleColor = WearStatusPalette.TextPrimary,
+                    ),
                     title = {
                         Text(
                             text = selectedThread.peerName,
@@ -142,7 +144,7 @@ internal fun WearImReplyScreen(
 
             item {
                 val prompt = stringResource(R.string.wear_im_reply_prompt, selectedThread.peerName)
-                Chip(
+                Button(
                     onClick = {
                         dictateUnavailable = false
                         val launched = runCatching {
@@ -153,7 +155,7 @@ internal fun WearImReplyScreen(
                         }
                     },
                     enabled = !isSending,
-                    colors = ChipDefaults.primaryChipColors(),
+                    colors = ButtonDefaults.buttonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_im_reply_dictate),
@@ -179,7 +181,7 @@ internal fun WearImReplyScreen(
             }
 
             items(cannedReplies) { replyText ->
-                Chip(
+                Button(
                     onClick = {
                         onSendReply(
                             WearCommand.SendImReply(
@@ -190,7 +192,7 @@ internal fun WearImReplyScreen(
                         )
                     },
                     enabled = !isSending,
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = replyText,
@@ -205,12 +207,12 @@ internal fun WearImReplyScreen(
             }
 
             item {
-                CompactChip(
+                CompactButton(
                     onClick = {
                         selectedPeerId = null
                         dictateUnavailable = false
                     },
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_back),
@@ -240,10 +242,12 @@ internal fun WearImReplyScreen(
                     TitleCard(
                         onClick = { selectedPeerId = thread.peerId },
                         enabled = !isSending,
-                        backgroundPainter = ColorPainter(WearStatusPalette.CardSurface),
-                        contentColor = WearStatusPalette.TextSecondary,
-                        titleColor = WearStatusPalette.TextPrimary,
-                        timeColor = WearStatusPalette.Online,
+                        colors = CardDefaults.cardColors(
+                            containerColor = WearStatusPalette.CardSurface,
+                            contentColor = WearStatusPalette.TextSecondary,
+                            titleColor = WearStatusPalette.TextPrimary,
+                            timeColor = WearStatusPalette.Online,
+                        ),
                         title = {
                             Text(
                                 text = thread.peerName,
@@ -271,9 +275,9 @@ internal fun WearImReplyScreen(
             }
 
             item {
-                CompactChip(
+                CompactButton(
                     onClick = onBack,
-                    colors = ChipDefaults.secondaryChipColors(),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
                         Text(
                             text = stringResource(R.string.wear_action_back),

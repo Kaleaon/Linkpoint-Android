@@ -371,10 +371,6 @@ object OxpArchiveCodec {
             ZipInputStream(input).use { zis ->
                 while (true) {
                     val entry = zis.nextEntry ?: break
-                    if (entry.isDirectory) {
-                        zis.closeEntry()
-                        continue
-                    }
                     entryCount++
                     if (entryCount > limits.maxEntries) {
                         throw OxpCodecException(OxpParseFailure.ZipEntryLimitExceeded(limits.maxEntries))
@@ -388,7 +384,9 @@ object OxpArchiveCodec {
                         maxTotalBytes = limits.maxTotalUncompressedBytes,
                     )
                     totalBytes += entryBytes.size.toLong()
-                    entries[normalizedPath] = entryBytes
+                    if (!entry.isDirectory) {
+                        entries[normalizedPath] = entryBytes
+                    }
                     zis.closeEntry()
                 }
             }

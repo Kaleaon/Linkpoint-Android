@@ -233,6 +233,10 @@ data class RegionInfo(
     /** Hard simulator limits from `RegionInfo2`. */
     val hardMaxAgents: Int = 0,
     val hardMaxObjects: Int = 0,
+    /** Region X dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    val regionSizeX: Float = DEFAULT_REGION_SIZE_METERS,
+    /** Region Y dimension in metres (256m on standard regions; larger on OpenSim varregions). */
+    val regionSizeY: Float = DEFAULT_REGION_SIZE_METERS,
 ) {
     /** Region grid coordinates (region index, not metres) from the region handle. */
     val gridX: Int get() = ((handle ushr 32) / 256).toInt()
@@ -252,6 +256,11 @@ data class RegionInfo(
     val disableScripts: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_SCRIPTS) != 0L
     val disableCollisions: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_COLLISIONS) != 0L
     val disablePhysics: Boolean get() = (effectiveRegionFlags and RegionFlags.DISABLE_PHYSICS) != 0L
+
+    companion object {
+        /** Standard Second Life / OpenSim region edge length in metres. */
+        const val DEFAULT_REGION_SIZE_METERS: Float = 256f
+    }
 }
 
 /** Reactive estate access lists populated from incoming `EstateOwnerMessage` replies. */
@@ -4012,16 +4021,104 @@ object GroupPowers {
     /** Subdivide and join group-owned land parcels (`GP_LAND_DIVIDE_JOIN = 0x1 << 15`). */
     const val GP_LAND_DIVIDE_JOIN: Long = 1L shl 15
 
+    /** Join group chat sessions (`GP_SESSION_JOIN = 0x1 << 16`). */
+    const val GP_SESSION_JOIN: Long = 1L shl 16
+
+    /** Toggle "Show in Find Places" and set search category (`GP_LAND_FIND_PLACES = 0x1 << 17`). */
+    const val GP_LAND_FIND_PLACES: Long = 1L shl 17
+
+    /** Change parcel name, description, and publish settings (`GP_LAND_CHANGE_IDENTITY = 0x1 << 18`). */
+    const val GP_LAND_CHANGE_IDENTITY: Long = 1L shl 18
+
+    /** Set landing point and routing (`GP_LAND_SET_LANDING_POINT = 0x1 << 19`). */
+    const val GP_LAND_SET_LANDING_POINT: Long = 1L shl 19
+
+    /** Change parcel music and media settings (`GP_LAND_CHANGE_MEDIA = 0x1 << 20`). */
+    const val GP_LAND_CHANGE_MEDIA: Long = 1L shl 20
+
+    /** Toggle "Edit Terrain" on group land (`GP_LAND_EDIT = 0x1 << 21`). */
+    const val GP_LAND_EDIT: Long = 1L shl 21
+
+    /** Toggle About Land > Options settings (`GP_LAND_OPTIONS = 0x1 << 22`). */
+    const val GP_LAND_OPTIONS: Long = 1L shl 22
+
+    /** Always allow "Edit Terrain" (`GP_LAND_ALLOW_EDIT_LAND = 0x1 << 23`). */
+    const val GP_LAND_ALLOW_EDIT_LAND: Long = 1L shl 23
+
+    /** Always allow "Fly" (`GP_LAND_ALLOW_FLY = 0x1 << 24`). */
+    const val GP_LAND_ALLOW_FLY: Long = 1L shl 24
+
+    /** Always allow "Build" (`GP_LAND_ALLOW_CREATE = 0x1 << 25`). */
+    const val GP_LAND_ALLOW_CREATE: Long = 1L shl 25
+
+    /** Always allow "Create Landmarks" (`GP_LAND_ALLOW_LANDMARK = 0x1 << 26`). */
+    const val GP_LAND_ALLOW_LANDMARK: Long = 1L shl 26
+
+    /** Join group voice chat sessions (`GP_SESSION_VOICE = 0x1 << 27`). */
+    const val GP_SESSION_VOICE: Long = 1L shl 27
+
+    /** Allow "Set Home to Here" on group land (`GP_LAND_ALLOW_SET_HOME = 0x1 << 28`). */
+    const val GP_LAND_ALLOW_SET_HOME: Long = 1L shl 28
+
+    /** Manage parcel allowed access list (`GP_LAND_MANAGE_ALLOWED = 0x1 << 29`). */
+    const val GP_LAND_MANAGE_ALLOWED: Long = 1L shl 29
+
+    /** Manage parcel ban list (`GP_LAND_MANAGE_BANNED = 0x1 << 30`). */
+    const val GP_LAND_MANAGE_BANNED: Long = 1L shl 30
+
+    /** Change parcel pass settings (`GP_LAND_MANAGE_PASSES = 0x1 << 31`). */
+    const val GP_LAND_MANAGE_PASSES: Long = 1L shl 31
+
+    /** Eject and freeze residents on parcels (`GP_LAND_ADMIN = 0x1 << 32`). */
+    const val GP_LAND_ADMIN: Long = 1L shl 32
+
+    /** Return objects set to group (`GP_LAND_RETURN_GROUP_SET = 0x1 << 33`). */
+    const val GP_LAND_RETURN_GROUP_SET: Long = 1L shl 33
+
+    /** Return non-group objects (`GP_LAND_RETURN_NON_GROUP = 0x1 << 34`). */
+    const val GP_LAND_RETURN_NON_GROUP: Long = 1L shl 34
+
+    /** Landscape using Linden plants (`GP_LAND_GARDENING = 0x1 << 35`). */
+    const val GP_LAND_GARDENING: Long = 1L shl 35
+
     /** Deed objects to group (`GP_OBJECT_DEED = 0x1 << 36`). */
     const val GP_OBJECT_DEED: Long = 1L shl 36
 
     /** Moderate group chat and voice sessions (`GP_SESSION_MODERATOR = 0x1 << 37`). */
     const val SESSION_MODERATE: Long = 1L shl 37
 
+    /** Manipulate group-owned objects (`GP_OBJECT_MANIPULATE = 0x1 << 38`). */
+    const val GP_OBJECT_MANIPULATE: Long = 1L shl 38
+
+    /** Set group-owned objects for sale (`GP_OBJECT_SET_SALE = 0x1 << 39`). */
+    const val GP_OBJECT_SET_SALE: Long = 1L shl 39
+
     /** View group L$ accounting summary, details, and sales/transaction logs (`GP_ACCOUNTING_ACCOUNTABLE = 0x1 << 40`). */
     const val GP_ACCOUNTING_ACCOUNTABLE: Long = 1L shl 40
+
+    /** Host events on group land (`GP_LAND_ALLOW_HOLD_EVENT = 0x1 << 41`). */
+    const val GP_LAND_ALLOW_HOLD_EVENT: Long = 1L shl 41
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
+
+    /** Change parcel environment settings (`GP_LAND_ALLOW_ENVIRONMENT = 0x1 << 46`). */
+    const val GP_LAND_ALLOW_ENVIRONMENT: Long = 1L shl 46
+
+    /**
+     * Member is visible in the public group directory (`GP_MEMBER_VISIBLE_IN_DIR = 0x1LL << 47`).
+     * Internal visibility flag; kept distinct from [GROUP_BAN_ACCESS] (bit 51) and excluded from
+     * the 49 editable role abilities.
+     */
+    const val GP_MEMBER_VISIBLE_IN_DIR: Long = 1L shl 47
+
+    /** Return objects owned by group (`GP_LAND_RETURN_GROUP_OWNED = 0x1 << 48`). */
+    const val GP_LAND_RETURN_GROUP_OWNED: Long = 1L shl 48
+
+    /** Experience Admin (`GP_EXPERIENCE_ADMIN = 0x1 << 49`). */
+    const val GP_EXPERIENCE_ADMIN: Long = 1L shl 49
+
+    /** Experience Creator (`GP_EXPERIENCE_CREATOR = 0x1 << 50`). */
+    const val GP_EXPERIENCE_CREATOR: Long = 1L shl 50
 
     /**
      * Manage the group ban list (`GP_GROUP_BAN_ACCESS = 0x1LL << 51` in
@@ -4029,6 +4126,62 @@ object GroupPowers {
      * which must not read as ban access).
      */
     const val GROUP_BAN_ACCESS: Long = 1L shl 51
+
+    /** Post links in group chat (`GP_SESSION_POST_LINKS = 0x1 << 52`). */
+    const val GP_SESSION_POST_LINKS: Long = 1L shl 52
+
+    /** Bitwise OR of all 49 standard editable role abilities from `role_actions.xml`. */
+    const val ALL_EDITABLE_POWERS_MASK: Long =
+        MEMBER_INVITE or
+            MEMBER_EJECT or
+            MEMBER_OPTIONS or
+            ROLE_CREATE or
+            ROLE_DELETE or
+            ROLE_PROPERTIES or
+            ROLE_ASSIGN_MEMBER_LIMITED or
+            ROLE_ASSIGN_MEMBER or
+            ROLE_REMOVE_MEMBER or
+            ROLE_CHANGE_ACTIONS or
+            GROUP_CHANGE_IDENTITY or
+            GP_LAND_DEED or
+            GP_LAND_RELEASE or
+            GP_LAND_SET_SALE_INFO or
+            GP_LAND_DIVIDE_JOIN or
+            GP_SESSION_JOIN or
+            GP_LAND_FIND_PLACES or
+            GP_LAND_CHANGE_IDENTITY or
+            GP_LAND_SET_LANDING_POINT or
+            GP_LAND_CHANGE_MEDIA or
+            GP_LAND_EDIT or
+            GP_LAND_OPTIONS or
+            GP_LAND_ALLOW_EDIT_LAND or
+            GP_LAND_ALLOW_FLY or
+            GP_LAND_ALLOW_CREATE or
+            GP_LAND_ALLOW_LANDMARK or
+            GP_SESSION_VOICE or
+            GP_LAND_ALLOW_SET_HOME or
+            GP_LAND_MANAGE_ALLOWED or
+            GP_LAND_MANAGE_BANNED or
+            GP_LAND_MANAGE_PASSES or
+            GP_LAND_ADMIN or
+            GP_LAND_RETURN_GROUP_SET or
+            GP_LAND_RETURN_NON_GROUP or
+            GP_LAND_GARDENING or
+            GP_OBJECT_DEED or
+            SESSION_MODERATE or
+            GP_OBJECT_MANIPULATE or
+            GP_OBJECT_SET_SALE or
+            GP_ACCOUNTING_ACCOUNTABLE or
+            GP_LAND_ALLOW_HOLD_EVENT or
+            NOTICES_SEND or
+            NOTICES_RECEIVE or
+            GP_LAND_ALLOW_ENVIRONMENT or
+            GP_LAND_RETURN_GROUP_OWNED or
+            GP_EXPERIENCE_ADMIN or
+            GP_EXPERIENCE_CREATOR or
+            GROUP_BAN_ACCESS or
+            GP_SESSION_POST_LINKS
+
     const val ALL_POWERS: Long = -1L
 
     fun hasPower(
@@ -7044,6 +7197,17 @@ data class LandTierSummary(
         get() = if (allowedSqm > 0) (committedSqm.toFloat() / allowedSqm.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+/** Typed error state for personal land holdings and group land/accounting requests. */
+sealed interface LandRequestError {
+    /** The simulator did not reply before the request timeout expired. */
+    data object TimedOut : LandRequestError
+
+    /** Caller-supplied localized or custom error message (for example offline dispatch failures). */
+    data class Custom(
+        val message: String,
+    ) : LandRequestError
+}
+
 /**
  * Aggregated My Land overview state combining:
  * - personal owned parcels (`PlacesQuery` / `PlacesReply` with `DFQ_AGENT_OWNED = 0x08`)
@@ -7060,7 +7224,7 @@ data class LandHoldingsState(
     val loading: Boolean = false,
     val complete: Boolean = false,
     val hasReceivedReply: Boolean = false,
-    val error: String? = null,
+    val error: LandRequestError? = null,
 )
 
 /** Per-group parcel listing state assembled from `PlacesQuery` / `PlacesReply` (Low 29/30). */
@@ -7071,7 +7235,7 @@ data class GroupParcelsState(
     val loading: Boolean = false,
     val complete: Boolean = false,
     val hasReceivedReply: Boolean = false,
-    val error: String? = null,
+    val error: LandRequestError? = null,
 )
 
 /** Sub-views inside the Group L$ Accounting section. */
@@ -7175,9 +7339,9 @@ data class GroupAccountingState(
     val loadingSummary: Boolean = false,
     val loadingDetails: Boolean = false,
     val loadingTransactions: Boolean = false,
-    val summaryError: String? = null,
-    val detailsError: String? = null,
-    val transactionsError: String? = null,
+    val summaryError: LandRequestError? = null,
+    val detailsError: LandRequestError? = null,
+    val transactionsError: LandRequestError? = null,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */

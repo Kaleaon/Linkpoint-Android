@@ -703,6 +703,27 @@ class RlvaStandTeleportTest {
                 placeSelfStanding(session, sim.agent, Vec3(140f, 140f, 30f))
                 assertFalse("pendingGroundSitAfterStand must be cancelled when standtp fires", session.isGroundSitting.value)
                 assertEquals(0L, session.sitOnGroundLatchUntilMs)
+
+                // 4. @sitground=force while object-seated with @standtp=n also lets return teleport take precedence.
+                sim.teleportRequests.clear()
+                placeSelfStanding(session, sim.agent, preSitPos)
+                assertTrue(session.sitOn(seatId))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000L, what = "AgentSit 3 sent") {
+                    sim.agentSitCount.get() == 3
+                }
+                placeSeatAndParentSelf(session, sim.agent, 601L, seatId, Vec3(140f, 140f, 30f))
+
+                sim.sendOwnerSay(controllerId, "Chair", "@sitground=force")
+                val forcedTp = sim.activitySignal.awaitValue(timeoutMs = 5_000L, what = "forced sitground standtp return teleport") {
+                    sim.teleportRequests.firstOrNull()
+                }
+                assertEquals(preSitPos.x, forcedTp.x, 1e-3f)
+                assertEquals(preSitPos.y, forcedTp.y, 1e-3f)
+                assertEquals(preSitPos.z, forcedTp.z, 1e-3f)
+
+                placeSelfStanding(session, sim.agent, Vec3(140f, 140f, 30f))
+                assertFalse("forced pendingGroundSitAfterStand must be cancelled when standtp fires", session.isGroundSitting.value)
+                assertEquals(0L, session.sitOnGroundLatchUntilMs)
             } finally {
                 session.logout()
                 scope.cancel()
