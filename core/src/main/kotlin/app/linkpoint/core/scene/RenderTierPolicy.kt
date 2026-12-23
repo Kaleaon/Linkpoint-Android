@@ -43,6 +43,8 @@ data class RenderTierPolicy(
     val skyCubemapSize: Int = STANDARD_SKY_CUBEMAP_SIZE,
     /** Whether dedicated offscreen planar mirror passes are permitted on this tier. */
     val allowPlanarMirrors: Boolean = allowWaterRefraction,
+    /** Whether dedicated offscreen planar water reflection passes are permitted on this tier. */
+    val allowWaterPlanarReflection: Boolean = allowPlanarMirrors,
     /** Whether MSAA (> 1x), TAA, SSAO, and SSR are permitted on this tier. */
     val allowHeavyPostAndAa: Boolean,
     /** Whether optional post-FX (bloom, depth of field, weather precipitation) are capped off. */
@@ -92,6 +94,12 @@ data class RenderTierPolicy(
      * before tier-1 nearby avatars and attachments consume remaining draw slots (`0f` = disabled).
      */
     val minWorldGeometryShare: Float = UNRESTRICTED_MIN_WORLD_GEOMETRY_SHARE,
+    /**
+     * Maximum Avatar Rendering Cost (ARC) safety ceiling for exempt avatars (`ALWAYS_RENDER` or
+     * `alwaysShowFriends` matches) on this tier ([UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY] =
+     * unrestricted up to the crasher spike threshold).
+     */
+    val exemptMaxAvatarComplexity: Int = UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
 ) {
     /** Total bounded `MaterialInstance` slots across all four `Materials` caches. */
     val totalMaterialCacheSlots: Int
@@ -178,6 +186,32 @@ data class RenderTierPolicy(
         val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
         val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
         return maxOf(tierShare, safeFloor)
+    }
+
+    /**
+     * Resolve the active ARC safety ceiling for exempt avatars (`ALWAYS_RENDER` and
+     * `alwaysShowFriends` matches) by scaling [exemptMaxAvatarComplexity] with [scale] (from
+     * `AdaptiveFrameGovernor`) and clamping to [ceiling], preserving
+     * [UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY] (`0`) when both tier and governor are
+     * unrestricted.
+     */
+    fun resolveEffectiveExemptMaxAvatarComplexity(
+        scale: Float = 1.0f,
+        ceiling: Int = UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        minCap: Int = MIN_CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+    ): Int {
+        val hasCeiling = ceiling > 0
+        if (exemptMaxAvatarComplexity <= 0) {
+            return if (hasCeiling) ceiling else UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY
+        }
+        val safeScale = if (scale.isFinite()) scale.coerceIn(0.1f, 1.0f) else 1.0f
+        val scaled = if (safeScale >= 0.999f) {
+            exemptMaxAvatarComplexity
+        } else {
+            val floor = minOf(exemptMaxAvatarComplexity, minCap.coerceAtLeast(1))
+            (exemptMaxAvatarComplexity * safeScale).roundToInt().coerceAtLeast(floor)
+        }
+        return if (hasCeiling) minOf(scaled, ceiling) else scaled
     }
 
     /**
@@ -307,6 +341,11 @@ data class RenderTierPolicy(
         const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
         const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2
 
+        const val UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 0
+        const val CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 100_000
+        const val MIN_CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 70_000
+        const val CONSERVE_EXEMPT_MAX_AVATAR_COMPLEXITY: Int = 150_000
+
         private fun resolveScaledCrowdCap(
             baseCap: Int,
             scale: Float,
@@ -374,6 +413,7 @@ data class RenderTierPolicy(
             maxNonImpostorAvatars = CONSTRAINED_MAX_NON_IMPOSTOR_AVATARS,
             maxActiveWorldAnimesh = CONSTRAINED_MAX_ACTIVE_WORLD_ANIMESH,
             minWorldGeometryShare = CONSTRAINED_MIN_WORLD_GEOMETRY_SHARE,
+            exemptMaxAvatarComplexity = CONSTRAINED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         )
 
         val STANDARD: RenderTierPolicy = RenderTierPolicy(

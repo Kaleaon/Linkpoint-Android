@@ -1322,7 +1322,7 @@
     <string name="world_beacons_highlights_subtitle">Подсветка прозрачных граней и поиск объектов со скриптами, физикой, звуком, частицами и медиа в 3D</string>
     <plurals name="world_build_align_all_locked">
         <item quantity="one">Пропущен %1$d заблокированный набор</item>
-        <item quantity="few">Пропущено %1$d заблокированных наборов</item>
+        <item quantity="few">Пропущено %1$d заблокированных набора</item>
         <item quantity="many">Пропущено %1$d заблокированных наборов</item>
         <item quantity="other">Пропущено %1$d заблокированных наборов</item>
     </plurals>
@@ -1349,43 +1349,43 @@
     <string name="world_build_align_mode_stack">Встык</string>
     <plurals name="world_build_align_redo_applied">
         <item quantity="one">Выравнивание повторено (%1$d набор обновлён)</item>
-        <item quantity="few">Выравнивание повторено (%1$d наборов обновлено)</item>
+        <item quantity="few">Выравнивание повторено (%1$d набора обновлено)</item>
         <item quantity="many">Выравнивание повторено (%1$d наборов обновлено)</item>
         <item quantity="other">Выравнивание повторено (%1$d наборов обновлено)</item>
     </plurals>
     <plurals name="world_build_align_result_distribute">
         <item quantity="one">Распределён %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_distribute_skipped">
         <item quantity="one">Распределён %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Распределено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Распределено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_flush">
         <item quantity="one">Выровнен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_flush_skipped">
         <item quantity="one">Выровнен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Выровнено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Выровнено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
     <plurals name="world_build_align_result_stack">
         <item quantity="one">Сложен %1$d набор по %2$s · Отменить для возврата</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Отменить для возврата</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Отменить для возврата</item>
     </plurals>
     <plurals name="world_build_align_result_stack_skipped">
         <item quantity="one">Сложен %1$d набор по %2$s · Пропущено %3$d</item>
-        <item quantity="few">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
+        <item quantity="few">Сложено %1$d набора по %2$s · Пропущено %3$d</item>
         <item quantity="many">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
         <item quantity="other">Сложено %1$d наборов по %2$s · Пропущено %3$d</item>
     </plurals>
@@ -1393,7 +1393,7 @@
     <string name="world_build_align_select_two_hint">Выберите 2 или более примов для выравнивания.</string>
     <plurals name="world_build_align_undo_applied">
         <item quantity="one">Выравнивание отменено (%1$d набор восстановлен)</item>
-        <item quantity="few">Выравнивание отменено (%1$d наборов восстановлено)</item>
+        <item quantity="few">Выравнивание отменено (%1$d набора восстановлено)</item>
         <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
         <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
     </plurals>
@@ -1437,25 +1437,25 @@
     <string name="world_build_rez_studio_plan_change_file">Сменить план</string>
     <string name="world_build_rez_studio_plan_close_button">Закрыть</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
-        <item quantity="one">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
+        <item quantity="one">У %1$d прима есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="few">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
-        <item quantity="one">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
-        <item quantity="one">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+        <item quantity="one">У %1$d прима есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -3700,7 +3700,7 @@
     <string name="world_poser_capture_frame_action">Захватить кадр</string>
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="one">Обнаружена %1$d ключевая точка · %2$s</item>
-        <item quantity="few">Обнаружено %1$d ключевых точек · %2$s</item>
+        <item quantity="few">Обнаружены %1$d ключевые точки · %2$s</item>
         <item quantity="many">Обнаружено %1$d ключевых точек · %2$s</item>
         <item quantity="other">Обнаружено %1$d ключевых точек · %2$s</item>
     </plurals>
@@ -3774,8 +3774,17 @@
     <string name="world_poser_publish_dialog_title">Опубликовать анимацию позы</string>
     <string name="world_poser_publish_ease_in_label">Плавный вход (с)</string>
     <string name="world_poser_publish_ease_out_label">Плавный выход (с)</string>
+    <string name="world_poser_publish_emote_anger">Злость</string>
+    <string name="world_poser_publish_emote_frown">Хмурый взгляд</string>
+    <string name="world_poser_publish_emote_kiss">Поцелуй</string>
     <string name="world_poser_publish_emote_label">Классическая эмоция (необязательно)</string>
+    <string name="world_poser_publish_emote_laugh">Смех</string>
     <string name="world_poser_publish_emote_none">Нет</string>
+    <string name="world_poser_publish_emote_sad">Грусть</string>
+    <string name="world_poser_publish_emote_smile">Улыбка</string>
+    <string name="world_poser_publish_emote_surprise">Удивление</string>
+    <string name="world_poser_publish_emote_tooth_smile">Широкая улыбка</string>
+    <string name="world_poser_publish_emote_wink">Подмигивание</string>
     <string name="world_poser_publish_error_compile">Не удалось скомпилировать данные .anim.</string>
     <string name="world_poser_publish_error_quote">Не удалось получить расчёт стоимости загрузки от сетки.</string>
     <string name="world_poser_publish_error_upload">Не удалось загрузить анимацию.</string>

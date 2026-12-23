@@ -3387,8 +3387,17 @@
     <string name="world_poser_publish_dialog_title">포즈 애니메이션 게시</string>
     <string name="world_poser_publish_ease_in_label">이즈 인 (초)</string>
     <string name="world_poser_publish_ease_out_label">이즈 아웃 (초)</string>
+    <string name="world_poser_publish_emote_anger">화남</string>
+    <string name="world_poser_publish_emote_frown">찡그림</string>
+    <string name="world_poser_publish_emote_kiss">키스</string>
     <string name="world_poser_publish_emote_label">클래식 이모트 대체 (선택 사항)</string>
+    <string name="world_poser_publish_emote_laugh">웃음</string>
     <string name="world_poser_publish_emote_none">없음</string>
+    <string name="world_poser_publish_emote_sad">슬픔</string>
+    <string name="world_poser_publish_emote_smile">미소</string>
+    <string name="world_poser_publish_emote_surprise">놀람</string>
+    <string name="world_poser_publish_emote_tooth_smile">환한 미소</string>
+    <string name="world_poser_publish_emote_wink">윙크</string>
     <string name="world_poser_publish_error_compile">.anim 페이로드를 컴파일하지 못했습니다.</string>
     <string name="world_poser_publish_error_quote">그리드에서 업로드 수수료 견적을 가져올 수 없습니다.</string>
     <string name="world_poser_publish_error_upload">애니메이션 업로드에 실패했습니다.</string>
