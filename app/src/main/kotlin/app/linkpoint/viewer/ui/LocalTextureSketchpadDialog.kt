@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -572,7 +570,7 @@ internal fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_zoom_out_btn"),
                 ) {
                     Icon(
-                        Icons.Filled.ZoomOut,
+                        LinkpointIcons.Action.Decrease,
                         contentDescription = stringResource(R.string.sketchpad_zoom_out_cd),
                     )
                 }
@@ -587,7 +585,7 @@ internal fun LocalTextureSketchpadDialog(
                         .testTag("sketchpad_zoom_in_btn"),
                 ) {
                     Icon(
-                        Icons.Filled.ZoomIn,
+                        LinkpointIcons.Action.Add,
                         contentDescription = stringResource(R.string.sketchpad_zoom_in_cd),
                     )
                 }
