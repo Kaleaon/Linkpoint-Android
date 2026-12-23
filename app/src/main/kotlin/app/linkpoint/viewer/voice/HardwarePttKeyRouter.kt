@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.voice
 
+import android.content.Intent
 import android.view.KeyEvent
 import android.view.View
+import androidx.core.content.IntentCompat
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -84,6 +86,7 @@ data class HardwarePttRoutingContext(
 class HardwarePttKeyRouter {
     private val lock = Any()
     private var heldKeyCode: Int? = null
+    private var sawToggleDownKeyCode: Int? = null
 
     /** Whether a bound hardware key is currently holding Push-to-Talk open. */
     val isHoldingKey: Boolean
@@ -147,6 +150,9 @@ class HardwarePttKeyRouter {
                     // re-triggering PTT transitions or spamming haptic feedback.
                     HardwarePttKeyResult(consumed = true, hapticCue = HardwarePttHapticCue.NONE)
                 } else if (context.pttToggleMode) {
+                    synchronized(lock) {
+                        sawToggleDownKeyCode = keyCode
+                    }
                     val wasActive = isPttActive()
                     onToggleUserPttState()
                     val nowActive = isPttActive()
@@ -159,6 +165,7 @@ class HardwarePttKeyRouter {
                 } else {
                     synchronized(lock) {
                         heldKeyCode = keyCode
+                        sawToggleDownKeyCode = null
                     }
                     val wasActive = isPttActive()
                     onSetUserPttState(true)
@@ -173,9 +180,34 @@ class HardwarePttKeyRouter {
             }
 
             HardwareKeyAction.UP -> {
-                // Consume the matching bound key-up in toggle mode (or after a focus-loss release)
-                // so Android does not trigger volume UI on release.
-                HardwarePttKeyResult(consumed = true, hapticCue = HardwarePttHapticCue.NONE)
+                if (context.pttToggleMode) {
+                    val hadMatchingDown = synchronized(lock) {
+                        if (sawToggleDownKeyCode == keyCode) {
+                            sawToggleDownKeyCode = null
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (!hadMatchingDown && keyCode == HardwarePttBinding.KEYCODE_HEADSETHOOK) {
+                        // Some Bluetooth headsets deliver only ACTION_UP for KEYCODE_HEADSETHOOK.
+                        val wasActive = isPttActive()
+                        onToggleUserPttState()
+                        val nowActive = isPttActive()
+                        val cue = when {
+                            !wasActive && nowActive -> HardwarePttHapticCue.MIC_OPEN
+                            wasActive && !nowActive -> HardwarePttHapticCue.MIC_CLOSE
+                            else -> HardwarePttHapticCue.NONE
+                        }
+                        HardwarePttKeyResult(consumed = true, hapticCue = cue)
+                    } else {
+                        HardwarePttKeyResult(consumed = true, hapticCue = HardwarePttHapticCue.NONE)
+                    }
+                } else {
+                    // Consume the matching bound key-up after a focus-loss release
+                    // so Android does not trigger volume UI on release.
+                    HardwarePttKeyResult(consumed = true, hapticCue = HardwarePttHapticCue.NONE)
+                }
             }
         }
     }
@@ -191,6 +223,7 @@ class HardwarePttKeyRouter {
         val wasHeld = synchronized(lock) {
             val hadHeld = heldKeyCode != null
             heldKeyCode = null
+            sawToggleDownKeyCode = null
             hadHeld
         }
         if (wasHeld || isHoldModePttActive) {
@@ -256,4 +289,53 @@ internal fun dispatchHardwarePttKeyEvent(
         HardwarePttHapticCue.NONE -> Unit
     }
     return result.consumed
+}
+
+/**
+ * Headless helper bridging an Android [Intent.ACTION_MEDIA_BUTTON] intent (e.g. from a background
+ * Media3 [androidx.media3.session.MediaSession.Callback.onMediaButtonEvent]) to
+ * [HardwarePttKeyRouter] and [VoiceController] without requiring a foreground [View].
+ *
+ * Only routes [KeyEvent.KEYCODE_HEADSETHOOK]; all other media button key codes pass through
+ * unchanged so parcel audio transport controls keep working.
+ */
+internal fun dispatchHardwarePttMediaButtonEvent(
+    mediaButtonIntent: Intent?,
+    router: HardwarePttKeyRouter,
+    binding: HardwarePttBinding,
+    voice: VoiceController,
+): Boolean {
+    if (mediaButtonIntent == null || mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
+        return false
+    }
+    val event = IntentCompat.getParcelableExtra(
+        mediaButtonIntent,
+        Intent.EXTRA_KEY_EVENT,
+        KeyEvent::class.java,
+    ) ?: return false
+    if (event.keyCode != KeyEvent.KEYCODE_HEADSETHOOK) {
+        return false
+    }
+    val action = when (event.action) {
+        KeyEvent.ACTION_DOWN -> HardwareKeyAction.DOWN
+        KeyEvent.ACTION_UP -> HardwareKeyAction.UP
+        else -> return false
+    }
+    val context = HardwarePttRoutingContext(
+        binding = binding,
+        spatialVoiceConnected = voice.state.value == VoiceSessionState.CONNECTED &&
+            voice.isSpatialChannel.value,
+        pttEnabled = voice.pttEnabled.value,
+        pttToggleMode = voice.pttToggleMode.value,
+        suppressForUi = false,
+    )
+    return router.onKeyEvent(
+        keyCode = event.keyCode,
+        action = action,
+        repeatCount = event.repeatCount,
+        context = context,
+        isPttActive = { voice.pttActive.value },
+        onSetUserPttState = voice::setUserPttState,
+        onToggleUserPttState = voice::toggleUserPttState,
+    ).consumed
 }

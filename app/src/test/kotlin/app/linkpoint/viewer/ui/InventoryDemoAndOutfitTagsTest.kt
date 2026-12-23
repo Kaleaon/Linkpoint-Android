@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
 import org.junit.Assert.assertEquals
@@ -282,5 +284,179 @@ class InventoryDemoAndOutfitTagsTest {
             selectedTag = maitreyaBody,
         )
         assertEquals(listOf(casualId), bySelectedAndQuery.map { it.id })
+    }
+
+    @Test
+    fun planBulkDemoTrashSkipsWornWearablesAttachmentsCofTargetsAndAncestorFolders() {
+        val wornWearableItem = makeItem(
+            parentId = demoNestedFolderId,
+            name = "Mesh Shirt DEMO",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+        )
+        val unwornSiblingInWornFolder = makeItem(
+            parentId = demoNestedFolderId,
+            name = "Unused HUD DEMO",
+        )
+        val wornAttachmentItem = makeItem(
+            parentId = clothingId,
+            name = "Demo Hair Attachment",
+        )
+        val cofTargetOriginal = makeItem(
+            parentId = regularFolderId,
+            name = "Demo Boots Original",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+        )
+        val cofLinkToBoots = makeItem(
+            parentId = currentOutfitId,
+            name = "Demo Boots Original",
+            assetType = InventoryActionLogic.ASSET_LINK,
+        ).copy(assetId = cofTargetOriginal.id)
+        val safeDemoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000199")
+        val safeDemoItem = makeItem(parentId = clothingId, name = "Unworn Dress DEMO")
+
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(demoFolderId, clothingId, "Worn Outfit [DEMO]", -1, 1),
+            InventoryFolder(demoNestedFolderId, demoFolderId, "Nested Sizes DEMO", -1, 1),
+            InventoryFolder(regularFolderId, clothingId, "Boots [DEMO]", -1, 1),
+            InventoryFolder(safeDemoFolderId, clothingId, "Safe Box [DEMO]", -1, 1),
+        ).associateBy { it.id }
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(wornAttachmentItem, safeDemoItem),
+                demoNestedFolderId to listOf(wornWearableItem, unwornSiblingInWornFolder),
+                regularFolderId to listOf(cofTargetOriginal),
+                currentOutfitId to listOf(cofLinkToBoots),
+            ),
+            loaded = folders.keys,
+        )
+
+        val wornWearables = mapOf(
+            WearableType.SHIRT to listOf(
+                WornWearable(
+                    wearableType = WearableType.SHIRT,
+                    itemId = wornWearableItem.id,
+                    assetId = wornWearableItem.assetId ?: UUID.randomUUID(),
+                ),
+            ),
+        )
+        val activeWorn = state.activeWornItemIds(
+            wornWearables = wornWearables,
+            wornAttachmentIds = setOf(wornAttachmentItem.id),
+        )
+
+        assertTrue(wornWearableItem.id in activeWorn)
+        assertTrue(wornAttachmentItem.id in activeWorn)
+        assertTrue(cofTargetOriginal.id in activeWorn)
+        assertFalse(safeDemoItem.id in activeWorn)
+
+        val targets = listOf(
+            InventoryTarget.Folder(folders.getValue(demoFolderId)),
+            InventoryTarget.Folder(folders.getValue(demoNestedFolderId)),
+            InventoryTarget.Folder(folders.getValue(regularFolderId)),
+            InventoryTarget.Folder(folders.getValue(safeDemoFolderId)),
+            InventoryTarget.Item(wornWearableItem),
+            InventoryTarget.Item(unwornSiblingInWornFolder),
+            InventoryTarget.Item(wornAttachmentItem),
+            InventoryTarget.Item(cofTargetOriginal),
+            InventoryTarget.Item(safeDemoItem),
+        )
+
+        val plan = InventoryActionLogic.planBulkDemoTrash(
+            state = state,
+            targets = targets,
+            activeWornItemIds = activeWorn,
+        )
+
+        assertEquals(listOf(safeDemoFolderId), plan.folderIds)
+        assertEquals(
+            setOf(unwornSiblingInWornFolder.id, safeDemoItem.id),
+            plan.itemIds.toSet(),
+        )
+        assertEquals(3, plan.totalTrashableCount)
+        assertEquals(6, plan.skippedCount)
+        assertEquals(6, plan.skippedWornCount)
+    }
+
+    @Test
+    fun shouldShowBulkDemoTrashActionHidesChipOnWornAndLibraryTabs() {
+        assertFalse(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.WORN, demosOnly = true),
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.LIBRARY, demosOnly = true),
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = false),
+                isConnected = true,
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+                isConnected = false,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+                isConnected = true,
+            ),
+        )
+        assertTrue(
+            InventoryActionLogic.shouldShowBulkDemoTrashAction(
+                filterState = InventoryFilterState(tab = InventoryTab.RECENT, demosOnly = true),
+                isConnected = true,
+            ),
+        )
+    }
+
+    @Test
+    fun wornTabDemoFilterStillDisplaysWornDemoItemsForInspection() {
+        val wornDemoShirt = makeItem(
+            parentId = clothingId,
+            name = "Summer Top [DEMO]",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+        )
+        val wornFullShirt = makeItem(
+            parentId = clothingId,
+            name = "Full Perm Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+        )
+        val folders = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+        ).associateBy { it.id }
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(clothingId to listOf(wornDemoShirt, wornFullShirt)),
+            loaded = folders.keys,
+        )
+
+        val entries = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN, demosOnly = true),
+            wornAttachmentIds = setOf(wornDemoShirt.id, wornFullShirt.id),
+        )
+
+        assertEquals(listOf(wornDemoShirt.id), entries.items.map { it.id })
     }
 }

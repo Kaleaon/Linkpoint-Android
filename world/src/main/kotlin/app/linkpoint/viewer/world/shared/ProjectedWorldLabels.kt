@@ -249,6 +249,7 @@ object WorldLabelProjector {
         showComplexityXRay = showComplexityXRay,
         avatarComplexityProvider = avatarComplexityProvider,
         maxAvatarComplexity = maxAvatarComplexity,
+        localTypingPeerIds = session.localTypingPeers.value.keys,
     )
 
     /**
@@ -288,6 +289,7 @@ object WorldLabelProjector {
         showComplexityXRay: Boolean = false,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+        localTypingPeerIds: Set<UUID> = emptySet(),
     ): List<ProjectedWorldLabel> {
         val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
@@ -357,11 +359,20 @@ object WorldLabelProjector {
                             val severity = complexityReport?.let {
                                 AvatarComplexity.classifySeverity(it, maxAvatarComplexity)
                             }
+                            val distanceText = formatDistanceMeters(distMeters)
+                            val isTyping = allowAvatarNames &&
+                                avatar.fullId != null &&
+                                avatar.fullId in localTypingPeerIds
+                            val secondaryText = if (isTyping) {
+                                "$distanceText · typing…"
+                            } else {
+                                distanceText
+                            }
                             candidates += ProjectedWorldLabel(
                                 localId = avatar.localId,
                                 kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
                                 text = resolvedName,
-                                secondaryText = formatDistanceMeters(distMeters),
+                                secondaryText = secondaryText,
                                 textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
                                 screenX = projected.x,
                                 screenY = projected.y,

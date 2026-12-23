@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -75,6 +77,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -87,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -159,6 +163,10 @@ private fun bucketAccentColor(
 @Composable
 private fun CacheStackedUsageChart(
     buckets: List<BucketStats>,
+    activeGridExternalBytes: Long,
+    inactiveGridsBytes: Long,
+    sharedAppStorageBytes: Long,
+    totalUsedBytes: Long,
     totalLimitBytes: Long,
     modifier: Modifier = Modifier,
 ) {
@@ -167,16 +175,60 @@ private fun CacheStackedUsageChart(
         remember(cs) {
             CacheBucket.entries.associateWith { bucketAccentColor(it, cs) }
         }
-    val totalUsed = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
-    val denom = maxOf(totalLimitBytes, totalUsed, 1L).toDouble()
-    val segments = remember(buckets, denom, segmentColors, cs) {
-        buckets.mapNotNull { stat ->
-            if (stat.bytesUsed <= 0L) {
-                null
-            } else {
-                TrackSegment(
-                    fraction = (stat.bytesUsed.toDouble() / denom).toFloat(),
-                    color = segmentColors[stat.bucket] ?: cs.primary,
+    val activeGridExternalColor = cs.inversePrimary
+    val inactiveGridsColor = cs.outline
+    val sharedStorageColor = cs.onSurfaceVariant
+    val bucketBytes = buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
+    val plottedTotal = maxOf(
+        bucketBytes +
+            activeGridExternalBytes.coerceAtLeast(0L) +
+            inactiveGridsBytes.coerceAtLeast(0L) +
+            sharedAppStorageBytes.coerceAtLeast(0L),
+        totalUsedBytes.coerceAtLeast(0L),
+    )
+    val denom = maxOf(totalLimitBytes, plottedTotal, 1L).toDouble()
+    val segments = remember(
+        buckets,
+        activeGridExternalBytes,
+        inactiveGridsBytes,
+        sharedAppStorageBytes,
+        denom,
+        segmentColors,
+        cs,
+    ) {
+        buildList {
+            for (stat in buckets) {
+                if (stat.bytesUsed > 0L) {
+                    add(
+                        TrackSegment(
+                            fraction = (stat.bytesUsed.toDouble() / denom).toFloat(),
+                            color = segmentColors[stat.bucket] ?: cs.primary,
+                        ),
+                    )
+                }
+            }
+            if (activeGridExternalBytes > 0L) {
+                add(
+                    TrackSegment(
+                        fraction = (activeGridExternalBytes.toDouble() / denom).toFloat(),
+                        color = activeGridExternalColor,
+                    ),
+                )
+            }
+            if (inactiveGridsBytes > 0L) {
+                add(
+                    TrackSegment(
+                        fraction = (inactiveGridsBytes.toDouble() / denom).toFloat(),
+                        color = inactiveGridsColor,
+                    ),
+                )
+            }
+            if (sharedAppStorageBytes > 0L) {
+                add(
+                    TrackSegment(
+                        fraction = (sharedAppStorageBytes.toDouble() / denom).toFloat(),
+                        color = sharedStorageColor,
+                    ),
                 )
             }
         }
@@ -184,7 +236,7 @@ private fun CacheStackedUsageChart(
 
     val breakdownChartCd = stringResource(
         R.string.settings_cache_breakdown_chart_cd,
-        AssetCacheManager.formatBytes(totalUsed),
+        AssetCacheManager.formatBytes(plottedTotal),
         AssetCacheManager.formatBytes(totalLimitBytes),
     )
     ThemedStackedTrack(
@@ -360,21 +412,21 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
             ThemedToolPanel(
                 title = stringResource(R.string.settings_cache_storage_panel_title),
                 subtitle =
-                if (overview.cachedGridCount > 1 || overview.allGridsBytesUsed > overview.activeGridBytesUsed) {
+                if (overview.cachedGridCount > 1 || overview.enforcedGlobalBytesUsed > overview.activeGridBytesUsed) {
                     pluralStringResource(
                         R.plurals.settings_cache_storage_panel_subtitle_multigrid,
                         overview.cachedGridCount,
                         activeGridLabel,
-                        AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
+                        AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
                         AssetCacheManager.formatMbBudget(sliderMb),
-                        AssetCacheManager.formatBytes(overview.allGridsBytesUsed),
+                        AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
                         overview.cachedGridCount,
                     )
                 } else {
                     stringResource(
                         R.string.settings_cache_storage_panel_subtitle,
                         activeGridLabel,
-                        AssetCacheManager.formatBytes(overview.activeGridBytesUsed),
+                        AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
                         AssetCacheManager.formatMbBudget(sliderMb),
                     )
                 },
@@ -431,7 +483,10 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                 )
             }
 
-            if (showCache && (overview.sharedExternalBytesUsed > 0L || overview.sharedExternalContributorBytes.isNotEmpty())) {
+            val hasSharedAppStorage =
+                overview.sharedExternalBytesUsed > 0L ||
+                    overview.sharedExternalContributorBytes.values.any { it > 0L }
+            if (showCache && hasSharedAppStorage) {
                 CacheSharedAppStoragePanel(
                     overview = overview,
                     storageAccent = storageAccent,
@@ -581,6 +636,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS ->
         stringResource(R.string.settings_cache_shared_notecard_drafts_label)
 
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
+        stringResource(R.string.settings_cache_shared_inventory_snapshots_label)
+
     AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS ->
         stringResource(R.string.settings_cache_shared_snapshot_journal_thumbnails_label)
 
@@ -592,6 +650,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX ->
         stringResource(R.string.settings_cache_shared_offline_outbox_label)
+
+    AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL ->
+        stringResource(R.string.settings_cache_shared_track_journal_label)
 
     AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS ->
         stringResource(R.string.settings_cache_shared_build_studio_projects_label)
@@ -609,13 +670,51 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 }
 
 @Composable
+private fun CacheUsageLegendItem(
+    label: String,
+    bytes: Long,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier =
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = "$label: ${AssetCacheManager.formatBytes(bytes)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun CacheUsageOverviewSection(
     overview: CacheOverview,
     totalLimitBytes: Long,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeBucketBytes = overview.buckets.sumOf { it.bytesUsed.coerceAtLeast(0L) }
+    val activeGridExternalBytes =
+        (overview.activeGridBytesUsed.coerceAtLeast(0L) - activeBucketBytes).coerceAtLeast(0L)
+    val inactiveGridsBytes =
+        (overview.allGridsBytesUsed.coerceAtLeast(0L) - overview.activeGridBytesUsed.coerceAtLeast(0L)).coerceAtLeast(0L)
+    val sharedAppStorageBytes = overview.sharedExternalBytesUsed.coerceAtLeast(0L)
     CacheStackedUsageChart(
         buckets = overview.buckets,
+        activeGridExternalBytes = activeGridExternalBytes,
+        inactiveGridsBytes = inactiveGridsBytes,
+        sharedAppStorageBytes = sharedAppStorageBytes,
+        totalUsedBytes = overview.enforcedGlobalBytesUsed,
         totalLimitBytes = totalLimitBytes,
     )
     FlowRow(
@@ -624,23 +723,35 @@ private fun CacheUsageOverviewSection(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (stat in overview.buckets) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Box(
-                    modifier =
-                    Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(bucketAccentColor(stat.bucket, cs)),
-                )
-                Text(
-                    text = "${stringResource(stat.bucket.labelRes())}: ${AssetCacheManager.formatBytes(stat.bytesUsed)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurface,
-                )
-            }
+            CacheUsageLegendItem(
+                label = stringResource(stat.bucket.labelRes()),
+                bytes = stat.bytesUsed,
+                color = bucketAccentColor(stat.bucket, cs),
+            )
+        }
+        if (activeGridExternalBytes > 0L) {
+            CacheUsageLegendItem(
+                label = stringResource(R.string.settings_cache_chart_active_grid_external_label),
+                bytes = activeGridExternalBytes,
+                color = cs.inversePrimary,
+                modifier = Modifier.testTag("settings_cache_legend_active_grid_external"),
+            )
+        }
+        if (inactiveGridsBytes > 0L) {
+            CacheUsageLegendItem(
+                label = stringResource(R.string.settings_cache_chart_inactive_grids_label),
+                bytes = inactiveGridsBytes,
+                color = cs.outline,
+                modifier = Modifier.testTag("settings_cache_legend_inactive_grids"),
+            )
+        }
+        if (sharedAppStorageBytes > 0L) {
+            CacheUsageLegendItem(
+                label = stringResource(R.string.settings_cache_shared_storage_title),
+                bytes = sharedAppStorageBytes,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_cache_legend_shared_storage"),
+            )
         }
     }
 }
@@ -712,23 +823,19 @@ private fun CacheBudgetAndLocationControls(
         onValueChangeFinished = { host.setCacheTotalLimitMb(sliderMb) },
         sliderTestTag = "settings_cache_budget_slider",
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val limitErrorMessage =
-            if (inputInvalid) {
-                stringResource(
-                    if (inputInGb) {
-                        R.string.settings_cache_limit_error_gb
-                    } else {
-                        R.string.settings_cache_limit_error_mb
-                    },
-                )
-            } else {
-                null
-            }
+    val limitErrorMessage =
+        if (inputInvalid) {
+            stringResource(
+                if (inputInGb) {
+                    R.string.settings_cache_limit_error_gb
+                } else {
+                    R.string.settings_cache_limit_error_mb
+                },
+            )
+        } else {
+            null
+        }
+    val cacheLimitField: @Composable (Modifier) -> Unit = { fieldModifier ->
         ThemedTextField(
             value = limitInput,
             onValueChange = { limitInput = it },
@@ -755,35 +862,73 @@ private fun CacheBudgetAndLocationControls(
                 imeAction = ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(onDone = { applyTypedLimit() }),
-            modifier = Modifier.weight(1f).testTag("settings_cache_limit_input"),
+            modifier = fieldModifier.testTag("settings_cache_limit_input"),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                ThemedChip(
-                    selected = inputInGb,
-                    onClick = {
-                        inputInGb = true
-                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
-                    },
-                    label = { Text(stringResource(R.string.settings_cache_unit_gb)) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
-                )
-                ThemedChip(
-                    selected = !inputInGb,
-                    onClick = {
-                        inputInGb = false
-                        limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
-                    },
-                    label = { Text(stringResource(R.string.settings_cache_unit_mb)) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
-                )
-            }
-            ThemedButton(
-                onClick = applyTypedLimit,
-                enabled = parsedInputMb != null && parsedInputMb != limitMb,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+    }
+    val gbUnitChip: @Composable () -> Unit = {
+        ThemedChip(
+            selected = inputInGb,
+            onClick = {
+                inputInGb = true
+                limitInput = CacheLimitInputCodec.formatForInput(sliderMb, true)
+            },
+            label = { Text(stringResource(R.string.settings_cache_unit_gb)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_gb"),
+        )
+    }
+    val mbUnitChip: @Composable () -> Unit = {
+        ThemedChip(
+            selected = !inputInGb,
+            onClick = {
+                inputInGb = false
+                limitInput = CacheLimitInputCodec.formatForInput(sliderMb, false)
+            },
+            label = { Text(stringResource(R.string.settings_cache_unit_mb)) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_unit_mb"),
+        )
+    }
+    val applyLimitButton: @Composable () -> Unit = {
+        ThemedButton(
+            onClick = applyTypedLimit,
+            enabled = parsedInputMb != null && parsedInputMb != limitMb,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_cache_limit_apply"),
+        ) {
+            Text(stringResource(R.string.settings_cache_settings_apply))
+        }
+    }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (isCompactActionBarSpace(maxWidth = maxWidth, fontScale = fontScale)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.settings_cache_settings_apply))
+                cacheLimitField(Modifier.fillMaxWidth())
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    gbUnitChip()
+                    mbUnitChip()
+                    applyLimitButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cacheLimitField(Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        gbUnitChip()
+                        mbUnitChip()
+                    }
+                    applyLimitButton()
+                }
             }
         }
     }
@@ -902,13 +1047,15 @@ private fun CacheSharedAppStoragePanel(
     storageAccent: Color,
 ) {
     val cs = MaterialTheme.colorScheme
-    val sharedRows = overview.sharedExternalContributorBytes.entries.map { (contributorId, bytes) ->
-        Triple(
-            contributorId,
-            sharedContributorLabel(contributorId),
-            bytes.coerceAtLeast(0L),
-        )
-    }
+    val sharedRows = overview.sharedExternalContributorBytes.entries
+        .filter { (_, bytes) -> bytes > 0L }
+        .map { (contributorId, bytes) ->
+            Triple(
+                contributorId,
+                sharedContributorLabel(contributorId),
+                bytes,
+            )
+        }
     ThemedToolPanel(
         title = stringResource(R.string.settings_cache_shared_storage_title),
         subtitle = stringResource(

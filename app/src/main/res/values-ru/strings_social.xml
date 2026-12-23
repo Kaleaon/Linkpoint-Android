@@ -277,6 +277,12 @@
         <item quantity="other">Переместить %1$d демо-объектов в корзину? Текущий наряд, библиотека и системные папки пропускаются. Ничего не удаляется безвозвратно.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Переместить в корзину</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d надетый предмет или папка с надетым предметом будет пропущена.</item>
+        <item quantity="few">%1$d надетых предмета или папки с надетыми предметами будут пропущены.</item>
+        <item quantity="many">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
+        <item quantity="other">%1$d надетых предметов или папок с надетыми предметами будут пропущены.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Переместить демо в корзину?</string>
     <string name="inventory_filter_more_types_helper">Выбор дополнительного типа сбрасывает фильтр категории.</string>
     <string name="inventory_filter_section_category">Категория (один выбор)</string>
@@ -702,6 +708,12 @@
     <string name="social_chat_logs_chip">Журналы</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
     <string name="social_chat_lure_from">От %1$s</string>
+    <plurals name="social_chat_many_typing">
+        <item quantity="one">%1$s и ещё %2$d человек печатают…</item>
+        <item quantity="few">%1$s и ещё %2$d человека печатают…</item>
+        <item quantity="many">%1$s и ещё %2$d человек печатают…</item>
+        <item quantity="other">%1$s и ещё %2$d человек печатают…</item>
+    </plurals>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>
@@ -733,6 +745,7 @@
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_show_original">Показать оригинал</string>
     <string name="social_chat_show_translation">Показать перевод</string>
+    <string name="social_chat_someone_is_typing">Кто-то печатает…</string>
     <string name="social_chat_switch_range_action">Переключиться на дальность %1$s</string>
     <string name="social_chat_tap_to_open_conversation">Нажмите, чтобы открыть переписку</string>
     <string name="social_chat_teleport_offer">Предложение телепорта</string>
@@ -748,6 +761,7 @@
     <string name="social_chat_translation_error_translation_failed">Не удалось перевести</string>
     <string name="social_chat_translation_pack_required">Требуется языковой пакет</string>
     <string name="social_chat_translation_retry">Повторить</string>
+    <string name="social_chat_two_typing">%1$s и %2$s печатают…</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_conference_cancel">Отмена</string>
     <string name="social_conference_select">Конференция</string>
