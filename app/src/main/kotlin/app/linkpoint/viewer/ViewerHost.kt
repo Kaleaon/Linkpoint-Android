@@ -2444,6 +2444,7 @@ class ViewerHost(
                 effect = effect,
                 channel = channel,
                 cooldownBucket = cooldownBucket,
+                bypassDnd = !respectDoNotDisturb,
             )
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
@@ -2554,6 +2555,7 @@ class ViewerHost(
         },
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
+        isVipFriend = { it in vipFriendIds.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
