@@ -946,6 +946,8 @@
     <string name="inventory_marketplace_error_invalid_response">Marketplace から無効な応答を受信しました。</string>
     <string name="inventory_marketplace_error_load_failed">Marketplace の出品を読み込めませんでした。</string>
     <string name="inventory_marketplace_error_missing_capability">このリージョンでは Direct Delivery を利用できません。</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">この出品には同期する在庫フォルダーがありません。</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">出品の在庫フォルダーを取得できませんでした。もう一度お試しください。</string>
     <string name="inventory_marketplace_error_unsupported_grid">このグリッドでは Direct Delivery Marketplace に対応していません。</string>
     <string name="inventory_marketplace_fallback_listing_title">出品 #%1$d</string>
     <string name="inventory_marketplace_filter_active">公開中</string>

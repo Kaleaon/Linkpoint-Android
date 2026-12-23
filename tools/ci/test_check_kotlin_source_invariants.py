@@ -15,6 +15,7 @@ from check_kotlin_source_invariants import (
     COLLECT_AS_STATE_ALLOWLIST_REL_PATH,
     COMPOSE_STABILITY_CONF_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
+    RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     UI_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
@@ -24,15 +25,19 @@ from check_kotlin_source_invariants import (
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
+    find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
+    find_raw_material_icons_violations,
     find_scaffold_insets_violations,
     find_stale_collect_as_state_allowlist_entries,
+    find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
+    load_raw_material_icons_allowlist,
 )
 
 
@@ -627,6 +632,119 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
+    # --- Invariant 12: Non-AutoMirrored directional icons & non-Filled families ---
+
+    def test_material_icon_guardrail_rejects_non_automirrored_directional_and_non_filled(self) -> None:
+        source = (
+            "import androidx.compose.material.icons.outlined.StarBorder\n"
+            "fun Sample() {\n"
+            "    val a = Icons.Filled.ChevronRight\n"
+            "    val b = Icons.Default.Close\n"
+            "    val c = Icons.Outlined.StarBorder\n"
+            "    val d = Icons.Filled.Undo\n"
+            "}\n"
+        )
+        violations = find_material_icon_family_and_direction_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 5)
+        self.assertIn("SampleScreen.kt:1:", violations[0])
+        self.assertIn("Icons.Filled.ChevronRight", violations[1])
+        self.assertIn("Icons.Default.Close", violations[2])
+        self.assertIn("Icons.Outlined.StarBorder", violations[3])
+        self.assertIn("Icons.Filled.Undo", violations[4])
+
+    def test_material_icon_guardrail_allows_automirrored_filled_and_ltr_spatial_controls(self) -> None:
+        source = (
+            "// Icons.Filled.ChevronRight\n"
+            'val note = "Icons.Outlined.StarBorder"\n'
+            "fun Safe() {\n"
+            "    val a = LinkpointIcons.Nav.ChevronRight\n"
+            "    val b = Icons.AutoMirrored.Filled.KeyboardArrowRight\n"
+            "    val c = Icons.Filled.KeyboardDoubleArrowLeft\n"
+            "    val d = Icons.Filled.KeyboardDoubleArrowRight\n"
+            "    val e = Icons.Filled.SwapHoriz\n"
+            "    val f = Icons.Filled.Folder\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_material_icon_family_and_direction_violations(source, "SafeScreen.kt"),
+            [],
+        )
+
+    # --- Invariant 13: Shrinking raw Icons.* allowlist ---
+
+    def test_raw_material_icons_allowlist_blocks_unlisted_and_over_budget_and_stale(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+        source_two = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Star\n"
+
+        unlisted_violations, count = find_raw_material_icons_violations(source_two, rel_path, {})
+        self.assertEqual(count, 2)
+        self.assertEqual(len(unlisted_violations), 2)
+        self.assertIn("LinkpointIcons", unlisted_violations[0])
+
+        within_violations, count = find_raw_material_icons_violations(
+            source_two, rel_path, {rel_path: 2}
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(within_violations, [])
+
+        over_violations, count = find_raw_material_icons_violations(
+            source_two, rel_path, {rel_path: 1}
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(over_violations), 1)
+        self.assertIn("exceeds allowlist budget (1)", over_violations[0])
+
+        stale = find_stale_raw_material_icons_allowlist_entries({}, {rel_path: 1})
+        self.assertEqual(len(stale), 1)
+        self.assertIn("stale raw Icons.* allowlist entry", stale[0])
+
+    def test_load_raw_material_icons_allowlist_rejects_zero_or_invalid_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            allowlist_file = Path(tmp) / "raw_material_icons_allowlist.txt"
+            allowlist_file.write_text(
+                "# Comment\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n"
+                "bad-line\n"
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 1\n",
+                encoding="utf-8",
+            )
+            parsed, errors = load_raw_material_icons_allowlist(allowlist_file)
+            self.assertEqual(parsed, {"app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2})
+            self.assertEqual(len(errors), 3)
+
+    def test_check_repo_enforces_raw_material_icons_allowlist_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (root / "tools/ci").mkdir(parents=True)
+            allowlist_file = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+            allowlist_file.write_text(
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "LegacyScreen.kt").write_text(
+                "val a = Icons.Filled.Folder\n",
+                encoding="utf-8",
+            )
+            (ui_dir / "NewScreen.kt").write_text(
+                "val a = LinkpointIcons.Nav.ChevronRight\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            # Adding raw Icons.* in a new unlisted file fails
+            (ui_dir / "NewScreen.kt").write_text(
+                "val a = Icons.Filled.Folder\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("NewScreen.kt:1:", violations[0])
+            self.assertIn("LinkpointIcons", violations[0])
+
     # --- End-to-end check_repo on temporary directory ---
 
     def test_check_repo_scans_ui_and_main_trees(self) -> None:
@@ -679,7 +797,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertTrue(any("contentWindowInsets" in v for v in violations))
             self.assertTrue(any("ThemedBottomSheet" in v and "archetype" in v for v in violations))
 
-    # --- Invariant 12: compose_stability.conf hygiene & :world coverage ---
+    # --- Invariant 14: compose_stability.conf hygiene & :world coverage ---
 
     def test_is_package_level_wildcard_distinguishes_package_and_nested_type_wildcards(self) -> None:
         self.assertTrue(is_package_level_wildcard("app.linkpoint.core.model.*"))
