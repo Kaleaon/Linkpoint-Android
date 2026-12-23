@@ -24,7 +24,6 @@ import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
 import app.linkpoint.core.group.GroupLandAccountingController
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.inventory.AisCapabilityUnavailableException
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
@@ -32,7 +31,6 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.DirectDeliverySessionDelegate
 import app.linkpoint.core.inventory.DirectDeliveryTransport
 import app.linkpoint.core.inventory.HttpAisTransport
-import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryLinkManagerCoordinator
 import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
@@ -110,11 +108,7 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureAsset
-import app.linkpoint.core.tools.GestureAuthoringError
-import app.linkpoint.core.tools.GestureAuthoringIoException
-import app.linkpoint.core.tools.GestureAuthoringValidationException
 import app.linkpoint.core.tools.GestureEngine
-import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.LovenseConfig
@@ -150,25 +144,11 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
 import java.net.InetSocketAddress
-import java.nio.ByteBuffer
 import java.util.PriorityQueue
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -352,6 +332,8 @@ class ViewerSession(
     initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
     initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
+    private val onBeforeInventoryReset: ((InventoryState) -> Unit)? = null,
+    private val onNotecardCached: ((assetId: UUID) -> Unit)? = null,
 ) {
     @Volatile
     private var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -778,12 +760,16 @@ class ViewerSession(
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
     val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
+    private data class HeartbeatLoopProgress(val completed: Long = 0L, val active: Boolean = false)
+
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private val watchdogWake = Channel<Unit>(Channel.CONFLATED)
     private val _watchdogWakeCount = MutableStateFlow(0L)
     internal val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
+    private val _watchdogCycleProgress = MutableStateFlow(HeartbeatLoopProgress())
     private val _agentUpdateLoopWakeCount = MutableStateFlow(0L)
     internal val agentUpdateLoopWakeCount: StateFlow<Long> = _agentUpdateLoopWakeCount
+    private val _agentUpdateCycleProgress = MutableStateFlow(HeartbeatLoopProgress())
 
     @Volatile private var currentSeedCapability: String = ""
 
@@ -2103,6 +2089,15 @@ class ViewerSession(
     val typingPeers: StateFlow<Set<UUID>> = _typingPeers
     private val typingPeerTracker = TypingPeerTracker()
 
+    internal val _localTypingPeers = MutableStateFlow<Map<UUID, String>>(emptyMap())
+
+    /**
+     * Nearby residents currently typing in local chat (`ChatType.START_TYPING` / `STOP_TYPING`),
+     * keyed by resident UUID with their display name.
+     */
+    val localTypingPeers: StateFlow<Map<UUID, String>> = _localTypingPeers
+    private val localTypingPeerTracker = TypingPeerTracker()
+
     /**
      * Records an inbound 1-to-1 IM typing signal. A start (or a repeated
      * start, which some clients send while typing continues) refreshes
@@ -2129,9 +2124,35 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Records an inbound local-chat typing signal (`ChatType.START_TYPING` / `STOP_TYPING`) for a
+     * nearby avatar. Refreshes the 20-second TTL deadline on start and clears immediately on stop,
+     * delivered local chat, mute purge, or session disconnect/region clear.
+     */
+    internal fun noteLocalTypingPeer(from: UUID, fromName: String, typing: Boolean) {
+        if (from == Messages.NULL_UUID || from == agentIdBacking) return
+        if (!typing) {
+            localTypingPeerTracker.noteStop(from)
+            _localTypingPeers.update { current -> if (from in current) current - from else current }
+            return
+        }
+        val resolvedName = fromName.trim().ifEmpty { names[from]?.trim().orEmpty() }
+        val deadline = localTypingPeerTracker.noteStart(from, clock())
+        _localTypingPeers.update { it + (from to resolvedName) }
+        scope.launch {
+            delay((deadline - clock()).coerceAtLeast(1L))
+            val expired = localTypingPeerTracker.expireDue(clock())
+            if (expired.isNotEmpty()) {
+                _localTypingPeers.update { it - expired }
+            }
+        }
+    }
+
     internal fun clearTypingPeers() {
         typingPeerTracker.clear()
         _typingPeers.value = emptySet()
+        localTypingPeerTracker.clear()
+        _localTypingPeers.value = emptyMap()
     }
     private val outgoingTypingLock = Any()
     private var localTypingIndicatorSent = false
@@ -3790,6 +3811,10 @@ class ViewerSession(
         _activeOutfitOperationFolderId.value = null
         _isOutfitMutationBusy.value = false
         resetPresenceState()
+        val snapshotBeforeReset = _inventory.value
+        if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+            onBeforeInventoryReset?.invoke(snapshotBeforeReset)
+        }
         updateInventoryState { _, index ->
             index.clear()
             folderChildrenIndex.clear()
@@ -5484,8 +5509,18 @@ class ViewerSession(
             } else if (initialSync.triggerDeferredWearablesSync) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
-            addSessionJob(scope.launch { agentUpdateLoop() })
-            addSessionJob(scope.launch { watchdog() })
+            _agentUpdateCycleProgress.update { it.copy(active = true) }
+            val agentUpdateJob = scope.launch { agentUpdateLoop() }
+            val _ = agentUpdateJob.invokeOnCompletion {
+                _agentUpdateCycleProgress.update { it.copy(active = false) }
+            }
+            addSessionJob(agentUpdateJob)
+            _watchdogCycleProgress.update { it.copy(active = true) }
+            val watchdogJob = scope.launch { watchdog() }
+            val _ = watchdogJob.invokeOnCompletion {
+                _watchdogCycleProgress.update { it.copy(active = false) }
+            }
+            addSessionJob(watchdogJob)
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
             replayPresenceAnimationsIfNeeded()
@@ -8413,7 +8448,20 @@ class ViewerSession(
             return
         }
         when (val m = Messages.parse(rx.id, rx.body)) {
-            is Incoming.ChatFromSimulator -> if (m.message.isNotBlank()) {
+            is Incoming.ChatFromSimulator -> {
+                if (m.sourceType == 1 && (m.chatType == ChatType.START_TYPING || m.chatType == ChatType.STOP_TYPING)) {
+                    if (m.chatType == ChatType.STOP_TYPING) {
+                        noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
+                    } else {
+                        val exemptLinden = MuteListCodec.isLinden(m.fromName)
+                        val senderMuted = !exemptLinden && isMuted(m.sourceId, m.fromName, MuteFlags.TEXT_CHAT)
+                        if (!senderMuted && rlva.canReceiveChat()) {
+                            noteLocalTypingPeer(m.sourceId, m.fromName, typing = true)
+                        }
+                    }
+                    return
+                }
+                if (m.message.isBlank()) return
                 // Never filter simulator system alerts (ChatSourceType == 0, CHAT_SOURCE_SYSTEM).
                 if (m.sourceType != 0) {
                     val exemptLinden = m.sourceType != 2 && MuteListCodec.isLinden(m.fromName)
@@ -8456,6 +8504,10 @@ class ViewerSession(
                     }
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (!rlva.canReceiveChat() && _localTypingPeers.value.isNotEmpty()) {
+                        localTypingPeerTracker.clear()
+                        _localTypingPeers.value = emptyMap()
+                    }
                     if (runStateCleared || !effectiveRunAllowed) {
                         syncSimulatorAlwaysRun()
                     }
@@ -8514,6 +8566,9 @@ class ViewerSession(
                     return
                 }
                 if (m.sourceType != 2 && m.sourceType != 0 && !rlva.canReceiveChat()) return
+                if (m.sourceType == 1) {
+                    noteLocalTypingPeer(m.sourceId, m.fromName, typing = false)
+                }
                 val chatEntryId = nextId()
                 val chatTimestampMs = clock()
                 if (m.sourceType != 0 &&
@@ -12269,6 +12324,51 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Returns the union of actively worn inventory item IDs across live [wornWearables],
+     * live [wornAttachmentIds], and resolved `AT_LINK` targets inside the Current Outfit folder.
+     */
+    fun activeWornItemIds(inv: InventoryState = _inventory.value): Set<UUID> = inv.activeWornItemIds(
+        wornWearables = wornWearables.value,
+        wornAttachmentIds = wornAttachmentIds.value,
+    )
+
+    private fun requireItemNotActivelyWornForTrash(itemId: UUID, item: InventoryItem?) {
+        val state = _inventory.value
+        if (itemId in activeWornItemIds(state)) {
+            val msg = if (item != null && item.name.isNotBlank()) {
+                "\"${item.name}\" is currently worn and cannot be moved to Trash. Take off or detach it first."
+            } else {
+                "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+            }
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.WornItemCannotTrash(item?.name?.takeIf { it.isNotBlank() }),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
+    private fun requireFolderHasNoWornDescendantForTrash(folder: InventoryFolder) {
+        val state = _inventory.value
+        val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
+        if (wornDescendant != null) {
+            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be moved to Trash. Take off or detach it first."
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.AncestorContainsWornItem(
+                        folderName = folder.name,
+                        wornItemName = wornDescendant.name,
+                    ),
+                ),
+            )
+            throw IllegalArgumentException(msg)
+        }
+    }
+
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
 
     /** Resolve the `Favorites` system folder (`typeDefault == 23`), if present in inventory. */
@@ -12663,6 +12763,9 @@ class ViewerSession(
     ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        if (allowTrash) {
+            requireFolderHasNoWornDescendantForTrash(existing)
+        }
         requireValidInventoryDestination(
             destinationFolderId = newParentId,
             movingFolderId = folderId,
@@ -13084,6 +13187,9 @@ class ViewerSession(
                     if (allowTrash) CurrentOutfitItemAction.MOVE_TO_TRASH else CurrentOutfitItemAction.MOVE,
                 ),
             )
+        }
+        if (allowTrash) {
+            requireItemNotActivelyWornForTrash(itemId, source)
         }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
@@ -14271,13 +14377,16 @@ class ViewerSession(
     }
 
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        requireConnected()
         if (assetId == Messages.NULL_UUID) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
         val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        if (cached != null) return cached
+        if (cached != null) {
+            onNotecardCached?.invoke(assetId)
+            return cached
+        }
+        requireConnected()
         val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
             ?: throw java.io.IOException("This region does not offer the ViewerAsset capability.")
         val expectedDirGen = assetDiskCache?.dirGeneration()
@@ -14290,6 +14399,7 @@ class ViewerSession(
         withContext(Dispatchers.IO) {
             assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
         }
+        onNotecardCached?.invoke(assetId)
         return r.body
     }
 
@@ -15518,7 +15628,7 @@ class ViewerSession(
                 (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
                     (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
             if (isOptimisticallyDetached) return
-            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 root.attachItemId?.let { lockedItemIds += it }
                 root.fullId?.let { lockedItemIds += it }
                 return
@@ -15591,7 +15701,7 @@ class ViewerSession(
                 return
             }
 
-            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName).isAllowed) {
+            if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
                 lockedItemIds += rawId
                 lockedItemIds += targetId
                 return
@@ -15739,7 +15849,7 @@ class ViewerSession(
                         current.keys.filter { slot ->
                             !slot.isMandatoryBodyPart &&
                                 !slot.isBodyPart &&
-                                rlva.canRemoveOutfit(slot.rlvaName) &&
+                                rlva.canRemoveOutfitLayer(slot.rlvaName) &&
                                 current[slot].orEmpty().isNotEmpty()
                         }
                     } else {
@@ -15747,7 +15857,7 @@ class ViewerSession(
                         if (targetSlot == null ||
                             targetSlot.isMandatoryBodyPart ||
                             targetSlot.isBodyPart ||
-                            !rlva.canRemoveOutfit(targetSlot.rlvaName) ||
+                            !rlva.canRemoveOutfitLayer(targetSlot.rlvaName) ||
                             current[targetSlot].orEmpty().isEmpty()
                         ) {
                             emptyList()
@@ -23645,6 +23755,7 @@ class ViewerSession(
             r.body
         }
         val text = ToolsNotecardParser.parseText(bytes)
+        onNotecardCached?.invoke(assetId)
         return text to ToolsNotecardParser.extractSlurls(text)
     }
 
@@ -28614,6 +28725,15 @@ class ViewerSession(
         overheadChatBuffer.purgeMuted { speakerId, speakerName, ownerId ->
             isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                 (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
+        }
+        val mutedLocalTypers = _localTypingPeers.value
+            .filter { (peerId, peerName) ->
+                !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+            }
+            .keys
+        if (mutedLocalTypers.isNotEmpty()) {
+            mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
+            _localTypingPeers.update { it - mutedLocalTypers }
         }
     }
 
@@ -38408,6 +38528,9 @@ class ViewerSession(
         /** Default upper bound (ms) when awaiting initial server `AgentWearablesUpdate` sync. */
         const val DEFAULT_WEARABLES_SYNC_TIMEOUT_MS = 8_000L
 
+        /** Default upper bound (ms) for awaiting post-wake keepalive loops and UDP send-queue drain. */
+        const val DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS = 3_500L
+
         /** Shared disk cache key prefix for LSL script text assets (`lsltext_id_<uuid>`). */
         internal const val LSL_SCRIPT_CACHE_KEY_PREFIX = "lsltext_id_"
 
@@ -38673,6 +38796,97 @@ class ViewerSession(
         activeEventQueue?.wakeBackoff()
     }
 
+    /**
+     * Suspending counterpart to [onBackgroundHeartbeat] for wake-lock-guarded alarms: signals
+     * `agentUpdateLoop()`, `watchdog()`, root and child `Circuit.maintenanceLoop()`, and any
+     * backed-off `EventQueue`, awaits one completed post-wake iteration across active loops, and
+     * drains queued UDP datagrams through `Circuit.sendLoop()` within [timeoutMs].
+     *
+     * Exits early if the session disconnects, tears down, closes its circuits, or the caller is
+     * cancelled. Does not wait for remote simulator replies or long-poll HTTP responses.
+     */
+    suspend fun onBackgroundHeartbeatAndFlush(
+        timeoutMs: Long = DEFAULT_BACKGROUND_HEARTBEAT_TIMEOUT_MS,
+    ) {
+        val st = _state.value
+        if (tearingDown || (st != ConnectionState.CONNECTED && st != ConnectionState.RECONNECTING)) {
+            return
+        }
+        if (timeoutMs <= 0L) {
+            onBackgroundHeartbeat()
+            return
+        }
+        val agentBefore = _agentUpdateCycleProgress.value
+        val watchdogBefore = _watchdogCycleProgress.value
+        val root = circuit
+        val initialCircuits = buildList {
+            if (root != null) add(root)
+            for (child in children.values) {
+                add(child.circuit)
+            }
+        }
+        val eventQueue = activeEventQueue
+        val _ = withTimeoutOrNull(timeoutMs) {
+            coroutineScope {
+                val _ = launch {
+                    immediateAgentUpdateWake.set(true)
+                    val _ = agentUpdateWake.trySend(Unit)
+                    if (agentBefore.active) {
+                        val target = agentBefore.completed + 1L
+                        val _ = combine(_agentUpdateCycleProgress, _state) { progress, connState ->
+                            progress.completed >= target ||
+                                !progress.active ||
+                                tearingDown ||
+                                (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
+                        }.first { it }
+                    }
+                }
+                val _ = launch {
+                    val _ = watchdogWake.trySend(Unit)
+                    if (watchdogBefore.active) {
+                        val target = watchdogBefore.completed + 1L
+                        val _ = combine(_watchdogCycleProgress, _state) { progress, connState ->
+                            progress.completed >= target ||
+                                !progress.active ||
+                                tearingDown ||
+                                (connState != ConnectionState.CONNECTED && connState != ConnectionState.RECONNECTING)
+                        }.first { it }
+                    }
+                }
+                for (c in initialCircuits) {
+                    val _ = launch {
+                        val _ = c.wakeMaintenanceAndAwait(timeoutMs)
+                    }
+                }
+                if (eventQueue != null) {
+                    val _ = launch {
+                        val _ = eventQueue.wakeBackoffAndAwaitRetryStart(timeoutMs)
+                    }
+                }
+            }
+            val postWakeState = _state.value
+            if (tearingDown || (postWakeState != ConnectionState.CONNECTED && postWakeState != ConnectionState.RECONNECTING)) {
+                return@withTimeoutOrNull
+            }
+            coroutineScope {
+                val circuitsToDrain = buildSet {
+                    addAll(initialCircuits)
+                    circuit?.let { add(it) }
+                    for (child in children.values) {
+                        add(child.circuit)
+                    }
+                }
+                for (c in circuitsToDrain) {
+                    if (!c.isClosed) {
+                        val _ = launch {
+                            val _ = c.awaitSendQueueDrain(timeoutMs)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
 
     private fun sendActiveThrottleToAllCircuits() {
@@ -38909,57 +39123,70 @@ class ViewerSession(
     }
 
     private suspend fun agentUpdateLoop() {
-        while (currentCoroutineContext().isActive) {
-            followOwnAvatar()
-            stepAutoPilot()
-            if (_state.value == ConnectionState.CONNECTED) {
-                sendAgentUpdate()
+        try {
+            while (currentCoroutineContext().isActive) {
+                followOwnAvatar()
+                stepAutoPilot()
+                if (_state.value == ConnectionState.CONNECTED) {
+                    sendAgentUpdate()
+                }
+                _agentUpdateCycleProgress.update { it.copy(completed = it.completed + 1L) }
+                val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
+                val immediate = immediateAgentUpdateWake.getAndSet(false)
+                _agentUpdateLoopWakeCount.update { it + 1L }
+                if (woken && !immediate) {
+                    delay(AGENT_UPDATE_ACTIVE_MS)
+                }
             }
-            val woken = withTimeoutOrNull(agentUpdateDelayMs()) { agentUpdateWake.receive() } != null
-            val immediate = immediateAgentUpdateWake.getAndSet(false)
-            _agentUpdateLoopWakeCount.update { it + 1L }
-            if (woken && !immediate) {
-                delay(AGENT_UPDATE_ACTIVE_MS)
-            }
+        } finally {
+            _agentUpdateCycleProgress.update { it.copy(active = false) }
         }
     }
 
     private suspend fun watchdog() {
-        while (currentCoroutineContext().isActive) {
-            val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
-                select<Circuit?> {
-                    circuitTimeoutSignal.onReceive { it }
-                    watchdogWake.onReceive { null }
+        try {
+            while (currentCoroutineContext().isActive) {
+                val timedOutCircuit = withTimeoutOrNull(activeWatchdogIntervalMs()) {
+                    select<Circuit?> {
+                        circuitTimeoutSignal.onReceive { it }
+                        watchdogWake.onReceive { null }
+                    }
+                }
+                _watchdogWakeCount.update { it + 1L }
+                try {
+                    if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
+                        val _ = errorRecoveryManager?.logTelemetry(
+                            "session",
+                            "ORPHANED_RECONNECTING_ESCALATED",
+                            "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
+                        )
+                        teardown(preserveVoiceIntent = true)
+                        _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
+                        return
+                    }
+                    val c = circuit ?: continue
+                    val handshakeInProgress = movementDone?.isCompleted == false
+                    val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
+                    val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
+                    if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
+                        recoverFromUnresponsiveCircuit(c)
+                        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return
+                        }
+                        continue
+                    }
+                    if (_state.value == ConnectionState.CONNECTED) {
+                        checkEventQueueLiveness()
+                        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return
+                        }
+                    }
+                } finally {
+                    _watchdogCycleProgress.update { it.copy(completed = it.completed + 1L) }
                 }
             }
-            _watchdogWakeCount.update { it + 1L }
-            if (_state.value == ConnectionState.RECONNECTING && !isTransportRecoveryRunning()) {
-                val _ = errorRecoveryManager?.logTelemetry(
-                    "session",
-                    "ORPHANED_RECONNECTING_ESCALATED",
-                    "Session stuck in RECONNECTING without an active recovery worker; escalating to disconnect",
-                )
-                teardown(preserveVoiceIntent = true)
-                _notices.tryEmit(ViewerNotice.Disconnected("The simulator stopped responding"))
-                return
-            }
-            val c = circuit ?: continue
-            val handshakeInProgress = movementDone?.isCompleted == false
-            val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
-            val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
-            if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
-                recoverFromUnresponsiveCircuit(c)
-                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
-                    return
-                }
-                continue
-            }
-            if (_state.value == ConnectionState.CONNECTED) {
-                checkEventQueueLiveness()
-                if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
-                    return
-                }
-            }
+        } finally {
+            _watchdogCycleProgress.update { it.copy(active = false) }
         }
     }
 

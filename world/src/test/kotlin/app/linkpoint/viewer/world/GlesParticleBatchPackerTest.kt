@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.CategoryBeacon
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.ParticleSprite
@@ -914,5 +917,166 @@ class GlesParticleBatchPackerTest {
         assertEquals(GLES20.GL_ZERO, GlesEnvironmentPasses.resolveParticleBlendDstFactor(multiplyMode))
         assertEquals(GLES20.GL_ONE, GlesEnvironmentPasses.resolveParticleBlendSrcFactor(screenMode))
         assertEquals(GLES20.GL_ONE_MINUS_SRC_COLOR, GlesEnvironmentPasses.resolveParticleBlendDstFactor(screenMode))
+    }
+
+    @Test
+    fun packFrameSkipsInvisibleParticleTexturesEvenWithoutCustomPredicate() {
+        val packer = GlesParticleBatchPacker(maxParticles = 16, maxBeacons = 4)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val visibleTex = UUID(0L, 42L)
+        val batches = batchSetOf(
+            (AvatarTextureSlots.IMG_INVISIBLE to ParticleParams.DEFAULT_BLEND_MODE) to listOf(
+                sprite(x = 30f),
+                sprite(x = 25f),
+            ),
+            (AvatarTextureSlots.IMG_TRANSPARENT to ParticleParams.DEFAULT_BLEND_MODE) to listOf(
+                sprite(x = 20f),
+            ),
+            (visibleTex to ParticleParams.DEFAULT_BLEND_MODE) to listOf(
+                sprite(x = 10f),
+            ),
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = batches,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+        )
+
+        assertEquals(1, totalQuads)
+        assertEquals(1, packer.particleBatchCount)
+        assertEquals(visibleTex, packer.batchTextureId(0))
+        assertEquals(1, packer.batchQuadCount(0))
+
+        val sink = RecordingDrawSink()
+        packer.dispatch(buffer, sink)
+        assertEquals(1, sink.particleDraws.size)
+        assertEquals(visibleTex, sink.particleDraws[0].textureId)
+    }
+
+    @Test
+    fun packFrameSuppressesPendingCustomTexturesWhilePreservingResidentAndUntexturedBatches() {
+        val packer = GlesParticleBatchPacker(maxParticles = 16, maxBeacons = 4)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val pendingTex = UUID(0L, 1001L)
+        val residentTex = UUID(0L, 1002L)
+        val residentSet = setOf(residentTex)
+        val readinessPredicate: (UUID) -> Boolean = { texId ->
+            !AvatarTextureSlots.isInvisibleTexture(texId) &&
+                FilamentRenderPolicy.shouldRenderParticleBatch(
+                    hasRequestedTexture = texId != FaceAppearance.NULL_ID && texId != FaceAppearance.BLANK_ID,
+                    textureResident = texId in residentSet,
+                )
+        }
+        val batches = batchSetOf(
+            (pendingTex to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 40f), sprite(x = 35f)),
+            (FaceAppearance.NULL_ID to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 30f)),
+            (FaceAppearance.BLANK_ID to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 20f)),
+            (residentTex to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 10f)),
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = batches,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            shouldRenderTexture = readinessPredicate,
+        )
+
+        assertEquals(3, totalQuads)
+        assertEquals(3, packer.particleBatchCount)
+        val sink = RecordingDrawSink()
+        packer.dispatch(buffer, sink)
+        assertEquals(
+            listOf(FaceAppearance.NULL_ID, FaceAppearance.BLANK_ID, residentTex),
+            sink.particleDraws.map { it.textureId },
+        )
+    }
+
+    @Test
+    fun skippedInvisibleAndPendingBatchesDoNotConsumeSpriteBudget() {
+        val packer = GlesParticleBatchPacker(maxParticles = 8, maxBeacons = 2)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val pendingTex = UUID(0L, 2001L)
+        val readyTex = UUID(0L, 2002L)
+        val batches = batchSetOf(
+            (AvatarTextureSlots.IMG_INVISIBLE to ParticleParams.DEFAULT_BLEND_MODE) to List(5) { sprite(x = (50 + it).toFloat()) },
+            (pendingTex to ParticleParams.DEFAULT_BLEND_MODE) to List(5) { sprite(x = (40 + it).toFloat()) },
+            (readyTex to ParticleParams.DEFAULT_BLEND_MODE) to List(4) { sprite(x = (10 + it).toFloat()) },
+        )
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = batches,
+            beacon = null,
+            categoryBeacons = emptyList(),
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            maxSpritesTotal = 4,
+            shouldRenderTexture = { it == readyTex },
+        )
+
+        assertEquals(4, totalQuads)
+        assertEquals(1, packer.particleBatchCount)
+        assertEquals(readyTex, packer.batchTextureId(0))
+        assertEquals(4, packer.batchQuadCount(0))
+    }
+
+    @Test
+    fun beaconsStillPackAndDispatchWhenAllParticleBatchesAreSkipped() {
+        val packer = GlesParticleBatchPacker(maxParticles = 8, maxBeacons = 4)
+        val buffer = ByteBuffer.allocateDirect(packer.vertexBufferCapacityBytes).order(ByteOrder.nativeOrder())
+        val pendingTex = UUID(0L, 3001L)
+        val batches = batchSetOf(
+            (AvatarTextureSlots.IMG_INVISIBLE to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 20f)),
+            (pendingTex to ParticleParams.DEFAULT_BLEND_MODE) to listOf(sprite(x = 15f)),
+        )
+        val worldBeacon = WorldBeacon(label = "Destination", position = Vec3(10f, 20f, 30f))
+        val categoryBeacons = listOf(categoryBeacon(id = 1L), categoryBeacon(id = 2L))
+
+        val totalQuads = packer.packFrame(
+            outBuffer = buffer,
+            particleBatches = batches,
+            beacon = worldBeacon,
+            categoryBeacons = categoryBeacons,
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            shouldRenderTexture = { false },
+        )
+
+        assertEquals(3, totalQuads)
+        assertEquals(0, packer.particleBatchCount)
+        assertEquals(0, packer.beaconFirstQuad)
+        assertEquals(3, packer.beaconQuadCount)
+
+        val sink = RecordingDrawSink()
+        packer.dispatch(buffer, sink)
+        assertEquals(1, sink.orphanCalls)
+        assertEquals(1, sink.uploadCalls)
+        assertTrue(sink.particleDraws.isEmpty())
+        assertEquals(1, sink.beaconDraws.size)
+        assertEquals(3 * 6, sink.beaconDraws[0].indexCount)
+        assertEquals(0, sink.beaconDraws[0].indexByteOffset)
     }
 }
