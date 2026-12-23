@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -9,10 +12,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -20,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -39,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1024dp-h768dp-land")
@@ -53,11 +62,15 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     private fun makeState(
         isWide: Boolean,
         telemetry: ShellTelemetrySummary?,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
     ): ShellChromeState = ShellChromeState(
         title = "Ahern",
         subtitle = "Resident",
         balance = "L$ 1,200",
         isWide = isWide,
+        isCompactHeight = isCompactHeight,
+        viewportWidthDp = viewportWidthDp,
         snack = SnackbarHostState(),
         host = testHost(),
         onOpenBalance = {},
@@ -226,5 +239,87 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
                 panelElevation.shadow > shellChromeElevation && shellChromeElevation > 0.dp,
             )
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun wideCompactLandscapeCyberpunkRail_rendersContrastVerifiedRailDividerWhenHeaderMerged() {
+        val regressionPaletteKeys = listOf("noir", "cyberv", "vaporwave", "solarpunk", "aero", "liquid_glass")
+        var activePaletteKey by mutableStateOf(regressionPaletteKeys.first())
+        var compactHeight by mutableStateOf(true)
+        var composeView: View? = null
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            val palette = Palettes.byKey(activePaletteKey)
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.CYBERPUNK,
+                        state = makeState(
+                            isWide = true,
+                            telemetry = null,
+                            isCompactHeight = compactHeight,
+                            viewportWidthDp = 800.dp,
+                        ),
+                    ) {
+                        Text("Cyberpunk Wide Compact")
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in regressionPaletteKeys) {
+            composeRule.runOnUiThread {
+                activePaletteKey = paletteKey
+                compactHeight = true
+            }
+            composeRule.waitForIdle()
+
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val expectedDivider = resolveCyberpunkShellChromeColors(cs).railDivider
+
+            val dividerNode = composeRule.onNodeWithTag("shell_cyberpunk_compact_rail_divider")
+            val _ = dividerNode.assertExists()
+
+            val railBounds = composeRule.onNodeWithTag("shell_cyberpunk_rail").getUnclippedBoundsInRoot()
+            val dividerBounds = dividerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$paletteKey: compact rail divider must stay within rail bounds",
+                dividerBounds.left >= railBounds.left && dividerBounds.right <= railBounds.right,
+            )
+            assertTrue("$paletteKey: compact rail divider must have positive height", dividerBounds.height > 0.dp)
+
+            val hostView = requireNotNull(composeView) { "$paletteKey: compose host view must be attached" }
+            val dividerPx = dividerNode.fetchSemanticsNode().boundsInRoot
+            val bitmap = Bitmap.createBitmap(hostView.width, hostView.height, Bitmap.Config.ARGB_8888)
+            composeRule.runOnUiThread {
+                hostView.draw(Canvas(bitmap))
+            }
+            val sampleX = ((dividerPx.left + dividerPx.right) / 2f).toInt().coerceIn(0, bitmap.width - 1)
+            val sampleY = ((dividerPx.top + dividerPx.bottom) / 2f).toInt().coerceIn(0, bitmap.height - 1)
+            val centerPixel = bitmap.getPixel(sampleX, sampleY)
+            bitmap.recycle()
+
+            assertEquals(
+                "$paletteKey: compact rail header divider must render cyberpunkChrome.railDivider",
+                expectedDivider.toArgb(),
+                centerPixel,
+            )
+            val renderedContrast = ColorContrast.contrastRatio(Color(centerPixel), cs.surfaceContainerLowest.copy(alpha = 1f))
+            assertTrue(
+                "$paletteKey: rendered compact rail divider contrast ${"%.2f".format(renderedContrast)}:1 must be >= 3.0:1",
+                renderedContrast >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+
+        // When mergeHeaderIntoRail is inactive (non-compact wide viewport), compact rail divider is omitted.
+        composeRule.runOnUiThread { compactHeight = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_cyberpunk_compact_rail_divider").assertDoesNotExist()
     }
 }
