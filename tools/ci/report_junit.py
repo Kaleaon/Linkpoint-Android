@@ -993,6 +993,7 @@ def render_markdown(
     log_name="log file",
     latency_reports=None,
     latency_comparison=None,
+    latency_comparison_skipped=False,
 ):
     lines = [f"## {title}", ""]
     if step_outcome:
@@ -1015,6 +1016,12 @@ def render_markdown(
             f"| {totals['tests']} | {totals['passed']} | {totals['failures']} | {totals['errors']} | {totals['skipped']} |",
             "",
         ])
+
+    if latency_comparison_skipped:
+        lines.append(
+            "Live latency baseline comparison was skipped because the test step did not succeed and produced no reports."
+        )
+        lines.append("")
 
     slowest = totals.get("slowest") or []
     if slowest:
@@ -1311,7 +1318,6 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 1
-
     if args.write_latency_baseline:
         try:
             candidate_doc = build_latency_baseline_document(
@@ -1338,7 +1344,17 @@ def main(argv=None):
             )
             return 1
 
-    latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
+    latency_comparison_skipped = bool(
+        latency_baseline
+        and args.step_outcome
+        and args.step_outcome != "success"
+        and totals["files"] == 0
+        and not latency_reports
+    )
+    if latency_comparison_skipped:
+        latency_comparison = []
+    else:
+        latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
     emit_latency_baseline_annotations(latency_comparison, fail_on_new=args.fail_on_new)
 
@@ -1361,6 +1377,7 @@ def main(argv=None):
         log_name=log_name,
         latency_reports=latency_reports,
         latency_comparison=latency_comparison,
+        latency_comparison_skipped=latency_comparison_skipped,
     )
 
     if args.summary_file:

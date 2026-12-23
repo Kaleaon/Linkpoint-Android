@@ -386,15 +386,22 @@ jobs:
         timeout-minutes: 40
         env:
           OPENSIM_BUDGET_MODE: strict
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           BUDGET_FLAGS=()
           if [ "$OPENSIM_BUDGET_MODE" = "strict" ]; then
             BUDGET_FLAGS+=(--strict-budgets)
           fi
+          WORKLOAD_SAMPLES=1
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            WORKLOAD_SAMPLES=3
+          fi
+          echo "samples=${WORKLOAD_SAMPLES}" >> "$GITHUB_OUTPUT"
           python3 tools/opensim/live.py \
             --profile "${{ matrix.profile }}" \
-            --report-dir build/opensim-workload-reports \
+            --samples "${WORKLOAD_SAMPLES}" \
+            --report-dir "build/opensim-workload-reports/${{ matrix.profile }}" \
             "${BUDGET_FLAGS[@]}"
 
       - name: Save OpenSim 0.9.3.0 distribution
@@ -409,12 +416,13 @@ jobs:
         if: steps.select.outputs.run_profile == 'true'
         run: |
           set -euo pipefail
+          WORKLOAD_SAMPLES="${{ steps.run-workload.outputs.samples || '1' }}"
           python3 tools/ci/report_benchmarks.py \
             --title "OpenSim Workload Benchmark (${{ matrix.profile }})" \
-            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}.json" \
+            --results-dir "build/opensim-workload-reports/${{ matrix.profile }}" \
             --baseline tools/ci/opensim_workload_baseline.json \
             --suite "${{ matrix.profile }}" \
-            --min-samples 1 \
+            --min-samples "${WORKLOAD_SAMPLES}" \
             --fail-on-new
 
       - name: Upload workload benchmark JSON report

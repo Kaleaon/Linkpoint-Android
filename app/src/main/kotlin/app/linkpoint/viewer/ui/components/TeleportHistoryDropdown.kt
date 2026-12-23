@@ -20,14 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +51,7 @@ import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -167,7 +163,7 @@ fun SearchableTeleportHistoryDropdown(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.History,
+                        imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
                         tint = if (isExpanded) expandedColors.content else cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -250,7 +246,7 @@ fun SearchableTeleportHistoryDropdown(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Search,
+                                    imageVector = LinkpointIcons.Action.Search,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -300,7 +296,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .testTag("teleport_history_close"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.world_tp_history_close_recent_cd),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -346,7 +342,7 @@ fun SearchableTeleportHistoryDropdown(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.SearchOff,
+                                    imageVector = LinkpointIcons.Status.NoResults,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
@@ -426,7 +422,7 @@ fun SearchableTeleportHistoryDropdown(
                                             testTag = "teleport_region_health_badge",
                                         )
                                         Icon(
-                                            imageVector = Icons.Filled.NorthEast,
+                                            imageVector = LinkpointIcons.World.TxOutgoing,
                                             contentDescription = stringResource(R.string.world_tp_history_teleport_to_cd, entry.displayLabel),
                                             tint = cs.primary,
                                             modifier = Modifier.size(16.dp),

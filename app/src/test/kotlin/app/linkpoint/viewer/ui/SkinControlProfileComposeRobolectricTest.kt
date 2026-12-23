@@ -54,13 +54,18 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MotionProfile
+import app.linkpoint.viewer.theme.MotionResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
 import app.linkpoint.viewer.ui.components.PanelLeadingDecoration
@@ -75,8 +80,10 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
+import app.linkpoint.viewer.ui.components.resolveSkeuomorphHighlightColor
 import app.linkpoint.viewer.ui.components.resolveSkeuomorphRecessedLighting
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -792,6 +799,7 @@ class SkinControlProfileComposeRobolectricTest {
                 capturedLighting = resolveSkeuomorphRecessedLighting(
                     isLight = lp.isLight,
                     scrim = cs.scrim,
+                    surfaceContainerLowest = cs.surfaceContainerLowest,
                     specularHighlight = lp.specularHighlight,
                 )
                 capturedBaseFills = listOf(
@@ -892,6 +900,193 @@ class SkinControlProfileComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun skeuomorphHighlightsPreserveTopLitShadingAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val lightPalettes = Palettes.ALL.filter { it.light }
+        val darkPalettes = Palettes.ALL.filter { !it.light }
+        assertTrue("Expected at least one light palette", lightPalettes.isNotEmpty())
+        assertTrue("Expected at least one dark palette", darkPalettes.isNotEmpty())
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val highlight = resolveSkeuomorphHighlightColor(
+                isLight = lp.isLight,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val lighting = resolveSkeuomorphRecessedLighting(
+                isLight = lp.isLight,
+                scrim = cs.scrim,
+                surfaceContainerLowest = cs.surfaceContainerLowest,
+                specularHighlight = lp.specularHighlight,
+            )
+            val ctx = "${palette.key} (light=${lp.isLight})"
+
+            assertTrue("$ctx top shadow alpha must be positive", lighting.topShadowColor.alpha > 0f)
+            assertTrue("$ctx bottom catchlight alpha must be positive", lighting.bottomCatchlightColor.alpha > 0f)
+            assertTrue(
+                "$ctx top shadow stop must be darker than bottom catchlight stop",
+                lighting.topShadowColor.luminance() < lighting.bottomCatchlightColor.luminance(),
+            )
+
+            if (lp.isLight) {
+                assertEquals(
+                    "$ctx light palette highlight must use surfaceContainerLowest",
+                    cs.surfaceContainerLowest,
+                    highlight,
+                )
+                assertTrue(
+                    "$ctx raised thumb top stop luminance (${highlight.luminance()}) must be >= bottom stop (${cs.surfaceContainerHigh.luminance()})",
+                    highlight.luminance() >= cs.surfaceContainerHigh.luminance(),
+                )
+                assertTrue(
+                    "$ctx recessed catchlight luminance (${lighting.bottomCatchlightColor.luminance()}) must be >= trackFill (${lp.trackFill.luminance()})",
+                    lighting.bottomCatchlightColor.luminance() >= lp.trackFill.luminance(),
+                )
+                val topComposite = lighting.topShadowColor.compositeOver(lp.trackFill)
+                val bottomComposite = lighting.bottomCatchlightColor.compositeOver(lp.trackFill)
+                assertTrue(
+                    "$ctx composited catchlight luminance (${bottomComposite.luminance()}) must be >= trackFill (${lp.trackFill.luminance()})",
+                    bottomComposite.luminance() >= lp.trackFill.luminance(),
+                )
+                assertTrue(
+                    "$ctx composited top shadow must remain darker than bottom catchlight over trackFill",
+                    topComposite.luminance() < bottomComposite.luminance(),
+                )
+            } else {
+                assertEquals(
+                    "$ctx dark palette highlight must preserve specularHighlight",
+                    lp.specularHighlight,
+                    highlight,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun skeuomorphSwitchAnimatesWhenMotionActiveAndSnapsImmediatelyUnderReducedMotion() {
+        val activeMotionProfile = MotionResolver.resolve(
+            motionProfile = MotionProfile.EXPRESSIVE,
+            reducedMotion = false,
+            powerOrThermalSuspended = false,
+            expressiveAllowed = true,
+        )
+        assertFalse(activeMotionProfile.isMotionCollapsed)
+
+        val collapsedMotionProfile = MotionResolver.collapsedFor(MotionProfile.EXPRESSIVE)
+        assertTrue(collapsedMotionProfile.isMotionCollapsed)
+
+        var activeMotion by mutableStateOf(activeMotionProfile)
+        var isChecked by mutableStateOf(false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }, layout = LayoutPacks.SKEUOMORPH) {
+                CompositionLocalProvider(LocalLinkpointMotion provides activeMotion) {
+                    SkinSwitchIndicator(checked = isChecked, enabled = true)
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        val offLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .assertExists()
+            .getBoundsInRoot()
+            .left
+
+        // Active motion: 160ms tween should be mid-flight at 48ms and settled after 200ms.
+        composeRule.runOnUiThread { isChecked = true }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(48L)
+        composeRule.waitForIdle()
+        val midFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.waitForIdle()
+        val onLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+
+        assertTrue(
+            "Expected active-motion thumb to travel smoothly (off=$offLeft, mid=$midFlightLeft, on=$onLeft)",
+            midFlightLeft > offLeft && midFlightLeft < onLeft,
+        )
+
+        // Reduced motion: toggling checked must snap immediately on the next frame without intermediate travel.
+        composeRule.runOnUiThread {
+            activeMotion = collapsedMotionProfile
+            isChecked = false
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val snappedOffLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected reduced-motion switch thumb to snap immediately to off position",
+            offLeft.value,
+            snappedOffLeft.value,
+            0.01f,
+        )
+
+        composeRule.runOnUiThread { isChecked = true }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val snappedOnLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected reduced-motion switch thumb to snap immediately to on position",
+            onLeft.value,
+            snappedOnLeft.value,
+            0.01f,
+        )
+
+        // Mid-flight collapse: enabling reduced motion while a tween is in flight snaps immediately to target.
+        composeRule.runOnUiThread {
+            activeMotion = activeMotionProfile
+            isChecked = false
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(48L)
+        composeRule.waitForIdle()
+        val returnMidFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertTrue(
+            "Expected return animation to be mid-flight before collapse (off=$offLeft, mid=$returnMidFlightLeft, on=$onLeft)",
+            returnMidFlightLeft > offLeft && returnMidFlightLeft < onLeft,
+        )
+
+        composeRule.runOnUiThread { activeMotion = collapsedMotionProfile }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        val collapsedMidFlightLeft = composeRule
+            .onNodeWithTag("skin_switch_skeuomorph_thumb", useUnmergedTree = true)
+            .getBoundsInRoot()
+            .left
+        assertEquals(
+            "Expected enabling reduced motion mid-flight to snap immediately to target off position",
+            offLeft.value,
+            collapsedMidFlightLeft.value,
+            0.01f,
+        )
     }
 
     @Test

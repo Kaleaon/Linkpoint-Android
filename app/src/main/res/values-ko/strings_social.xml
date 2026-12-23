@@ -404,6 +404,10 @@
     <plurals name="notif_unread_notifications_count">
         <item quantity="other">읽지 않은 알림 %1$d개</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Android 채널 설정에서 방해 금지 무시 기능이 켜져 있습니다.</string>
+    <string name="notif_vip_dnd_override_open_settings">채널 설정 열기</string>
+    <string name="notif_vip_dnd_override_required_body">VIP 친구 IM은 인월드 다른 용무 중 모드를 우회하지만, 기기 방해 금지 모드를 통과하려면 Android 시스템 채널 설정에서 방해 금지 무시를 켜야 합니다.</string>
+    <string name="notif_vip_dnd_override_required_title">Android 방해 금지 무시가 꺼져 있습니다</string>
     <string name="notif_world_alert_fallback">월드 알림</string>
     <string name="outfits_attachment_actions_cd">부착물 옵션</string>
     <string name="outfits_worn_attachment_attach_to">다른 위치에 부착…</string>
