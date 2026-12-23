@@ -566,6 +566,11 @@
     <string name="social_chat_block_resident">Blockbewohner</string>
     <string name="social_chat_copy_message">Kopiernachricht</string>
     <string name="social_chat_decline">Rückgang</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Gruppenmoderation ist in dieser Region nicht verfügbar.</string>
+    <string name="social_chat_group_moderation_invalid_target">Ungültige Gruppe oder ungültiger Teilnehmer.</string>
+    <string name="social_chat_group_moderation_not_connected">Nicht mit dem Grid verbunden.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Du kannst dich selbst nicht in der Gruppe stummschalten.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Der Simulator hat die Gruppen-Stummschaltung abgelehnt.</string>
     <string name="social_chat_group_roster">Gruppe Roster</string>
     <string name="social_chat_group_roster_block_personally">Persönlich blockieren</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s persönlich blockieren</string>
