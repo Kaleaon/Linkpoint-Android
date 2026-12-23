@@ -1923,8 +1923,8 @@ private fun Messages(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("im_inbox_list"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.listSpacing),
+                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
                         ConferenceInvitationBanner(
