@@ -384,8 +384,10 @@ data class InventoryBulkCapabilities(
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
+    val canEditPermissions: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
     val hasUnloadedShareSubtree: Boolean = false,
+    val hasUnloadedPermissionsSubtree: Boolean = false,
     val hasProtectedSelection: Boolean = false,
 ) {
     val hasAnyAction: Boolean
@@ -395,8 +397,45 @@ data class InventoryBulkCapabilities(
             canDeletePermanently ||
             canWearOrAdd ||
             canDetach ||
-            canShare
+            canShare ||
+            canEditPermissions
 }
+
+/**
+ * Asset-type filter categories for bulk permissions editing, matching Firestorm's
+ * `LLFloaterBulkPermission` (11 categories + "All" when none are selected).
+ */
+enum class BulkPermissionAssetCategory(
+    @param:StringRes val labelResId: Int,
+    val assetTypes: Set<Int>,
+) {
+    ANIMATIONS(R.string.inventory_bulk_permissions_asset_animations, setOf(InventoryActionLogic.ASSET_ANIMATION)),
+    BODY_PARTS(R.string.inventory_bulk_permissions_asset_body_parts, setOf(InventoryActionLogic.ASSET_BODY_PART)),
+    CLOTHING(R.string.inventory_bulk_permissions_asset_clothing, setOf(InventoryActionLogic.ASSET_CLOTHING)),
+    GESTURES(R.string.inventory_bulk_permissions_asset_gestures, setOf(InventoryActionLogic.ASSET_GESTURE)),
+    NOTECARDS(R.string.inventory_bulk_permissions_asset_notecards, setOf(InventoryActionLogic.ASSET_NOTECARD)),
+    OBJECTS(
+        R.string.inventory_bulk_permissions_asset_objects,
+        setOf(InventoryActionLogic.ASSET_OBJECT, InventoryActionLogic.ASSET_MESH),
+    ),
+    SCRIPTS(R.string.inventory_bulk_permissions_asset_scripts, setOf(InventoryActionLogic.ASSET_SCRIPT)),
+    SOUNDS(R.string.inventory_bulk_permissions_asset_sounds, setOf(InventoryActionLogic.ASSET_SOUND)),
+    TEXTURES(R.string.inventory_bulk_permissions_asset_textures, setOf(InventoryActionLogic.ASSET_TEXTURE)),
+    SETTINGS(R.string.inventory_bulk_permissions_asset_settings, setOf(InventoryActionLogic.ASSET_SETTINGS)),
+    MATERIALS(R.string.inventory_bulk_permissions_asset_materials, setOf(InventoryActionLogic.ASSET_MATERIAL)),
+}
+
+/**
+ * Resolved editable items and read-only skip counts for a bulk permissions selection,
+ * recursively traversing eligible selected folders.
+ */
+data class BulkPermissionsResolution(
+    val selectedFolderCount: Int = 0,
+    val eligibleFolderIds: List<UUID> = emptyList(),
+    val editableItems: List<InventoryItem> = emptyList(),
+    val skippedReadOnlyCount: Int = 0,
+    val hasUnloadedSubtree: Boolean = false,
+)
 
 /**
  * Pure, testable UI rules for `InventoryScreen` search, tabs, recent/type/permission filter chips,
@@ -2364,8 +2403,10 @@ object InventoryActionLogic {
         var canWearOrAdd = true
         var canDetach = true
         var canShare = rlvaAllowsShare
+        var canEditPermissions = false
         var requiresNoCopy = false
         var hasUnloadedShareSubtree = false
+        var hasUnloadedPermissionsSubtree = false
         var hasProtected = false
 
         for (target in targets) {
@@ -2396,10 +2437,19 @@ object InventoryActionLogic {
                 is InventoryTarget.Folder -> {
                     canWearOrAdd = false
                     canDetach = false
+                    if (isFolderEligibleForBulkPermissions(state, target.folder)) {
+                        canEditPermissions = true
+                        if (state.subtreeFolderIds(target.folder.id).any { it !in state.loaded }) {
+                            hasUnloadedPermissionsSubtree = true
+                        }
+                    }
                 }
 
                 is InventoryTarget.Item -> {
                     val item = target.item
+                    if (isItemEditableForBulkPermissions(state, item)) {
+                        canEditPermissions = true
+                    }
                     if (state.isItemOrTargetInTrash(item) || !isWearableOrAttachable(state, item)) {
                         canWearOrAdd = false
                     }
@@ -2422,10 +2472,103 @@ object InventoryActionLogic {
             canWearOrAdd = canWearOrAdd,
             canDetach = canDetach,
             canShare = canShare,
+            canEditPermissions = canEditPermissions,
             requiresNoCopyTransferConfirm = canShare && requiresNoCopy,
             hasUnloadedShareSubtree = canShare && hasUnloadedShareSubtree,
+            hasUnloadedPermissionsSubtree = canEditPermissions && hasUnloadedPermissionsSubtree,
             hasProtectedSelection = hasProtected,
         )
+    }
+
+    /**
+     * Returns true when [item] is eligible for bulk permission updates (excludes Library,
+     * inventory links, Trash, and Current Outfit entries).
+     */
+    fun isItemEditableForBulkPermissions(
+        state: InventoryState,
+        item: InventoryItem,
+    ): Boolean = !state.isLibraryItem(item) &&
+        !item.isLink &&
+        !state.isItemInTrash(item) &&
+        !state.isItemInCurrentOutfit(item)
+
+    /**
+     * Returns true when [folder] is a non-protected folder outside Library, Trash, and
+     * Current Outfit whose subtree can be traversed for bulk permission updates.
+     */
+    fun isFolderEligibleForBulkPermissions(
+        state: InventoryState,
+        folder: InventoryFolder,
+    ): Boolean = !isProtectedForBulkDelete(state, folder) && !state.isFolderInTrash(folder.id)
+
+    /**
+     * Recursively resolves [selectedTargets] into deduplicated editable items and read-only
+     * skip counts for `InventoryBulkPermissionsSheet`.
+     */
+    fun resolveBulkPermissionTargets(
+        state: InventoryState,
+        selectedTargets: List<InventoryTarget>,
+    ): BulkPermissionsResolution {
+        if (selectedTargets.isEmpty()) return BulkPermissionsResolution()
+        val seenItemIds = LinkedHashSet<UUID>()
+        val editableItems = ArrayList<InventoryItem>()
+        val eligibleFolderIds = ArrayList<UUID>()
+        var skippedReadOnlyCount = 0
+        var hasUnloadedSubtree = false
+
+        fun visitItem(item: InventoryItem) {
+            if (!seenItemIds.add(item.id)) return
+            if (isItemEditableForBulkPermissions(state, item)) {
+                val _ = editableItems.add(item)
+            } else {
+                skippedReadOnlyCount++
+            }
+        }
+
+        for (target in selectedTargets) {
+            when (target) {
+                is InventoryTarget.Item -> visitItem(target.item)
+
+                is InventoryTarget.Folder -> {
+                    val folder = target.folder
+                    if (!isFolderEligibleForBulkPermissions(state, folder)) continue
+                    val _ = eligibleFolderIds.add(folder.id)
+                    val subtreeIds = state.subtreeFolderIds(folder.id)
+                    for (fid in subtreeIds) {
+                        if (fid !in state.loaded) {
+                            hasUnloadedSubtree = true
+                        }
+                        val folderItems = state.items[fid] ?: continue
+                        for (item in folderItems) {
+                            visitItem(item)
+                        }
+                    }
+                }
+            }
+        }
+
+        return BulkPermissionsResolution(
+            selectedFolderCount = eligibleFolderIds.size,
+            eligibleFolderIds = eligibleFolderIds,
+            editableItems = editableItems,
+            skippedReadOnlyCount = skippedReadOnlyCount,
+            hasUnloadedSubtree = hasUnloadedSubtree,
+        )
+    }
+
+    /**
+     * Filters [items] by [selectedCategories]; an empty [selectedCategories] set represents "All".
+     */
+    fun filterBulkPermissionItems(
+        items: List<InventoryItem>,
+        selectedCategories: Set<BulkPermissionAssetCategory>,
+    ): List<InventoryItem> {
+        if (selectedCategories.isEmpty()) return items
+        val allowedTypes = HashSet<Int>(selectedCategories.size * 2)
+        for (category in selectedCategories) {
+            val _ = allowedTypes.addAll(category.assetTypes)
+        }
+        return items.filter { it.assetType in allowedTypes }
     }
 
     /**
@@ -2590,21 +2733,12 @@ object InventoryActionLogic {
 
     /**
      * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
-     * entries using [InventoryState.resolveLinkedFolderId].
+     * entries via [InventoryState.activeBaseOutfitFolderId], excluding folders inside Trash.
      */
     fun resolveActiveBaseOutfitFolderId(
         state: InventoryState,
         cofId: UUID?,
-    ): UUID? {
-        if (cofId == null) return null
-        val cofItems = state.items[cofId].orEmpty()
-        for (item in cofItems) {
-            if (item.assetType != ASSET_LINK_FOLDER) continue
-            val resolved = state.resolveLinkedFolderId(item)
-            if (resolved != null) return resolved
-        }
-        return null
-    }
+    ): UUID? = state.activeBaseOutfitFolderId(cofId)
 
     /**
      * Filter saved outfit [folders] by optional [selectedTag] and case-insensitive substring

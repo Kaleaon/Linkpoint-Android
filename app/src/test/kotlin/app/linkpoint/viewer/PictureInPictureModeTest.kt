@@ -250,7 +250,12 @@ class PictureInPictureModeTest {
         val manifest = resolveAppFile("src/main/AndroidManifest.xml").readText()
         val mainActivity = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt").readText()
         val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        val worldScreen = listOf("WorldScreen.kt", "WorldScreenStateHost.kt", "WorldOverlaySheetHost.kt").joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
+        val worldScreen = listOf(
+            "WorldScreen.kt",
+            "WorldScreenStateHost.kt",
+            "WorldOverlaySheetHost.kt",
+            "WorldTheaterAndSnapshotOverlays.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
 
         assertTrue(
             "MainActivity manifest entry must declare android:supportsPictureInPicture=\"true\"",

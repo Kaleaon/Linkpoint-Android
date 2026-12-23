@@ -1830,6 +1830,24 @@ data class InventoryState(
     }
 
     /**
+     * Resolve the active base outfit folder UUID from Current Outfit Folder `AT_LINK_FOLDER`
+     * (`assetType == 25`) entries using [resolveLinkedFolderId], skipping any folder located
+     * under Trash via [isFolderInTrash].
+     */
+    fun activeBaseOutfitFolderId(cofId: UUID? = currentOutfitFolderId()): UUID? {
+        if (cofId == null) return null
+        val cofItems = items[cofId].orEmpty()
+        for (item in cofItems) {
+            if (item.assetType != 25) continue
+            val resolvedFolderId = resolveLinkedFolderId(item)
+            if (resolvedFolderId != null && !isFolderInTrash(resolvedFolderId)) {
+                return resolvedFolderId
+            }
+        }
+        return null
+    }
+
+    /**
      * Determine the effective asset type of [item], resolving `AT_LINK` targets when loaded
      * and falling back to [InventoryItem.invType] when the target folder has not been fetched.
      */

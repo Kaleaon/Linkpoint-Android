@@ -377,6 +377,11 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     }
 
 
+def needs_ci_helper_tests(changed_files: Iterable[str]) -> bool:
+    """Return True when any changed path matches CI_HELPERS_RE via classify_changed_files."""
+    return classify_changed_files(changed_files)["ci_helpers"]
+
+
 def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
     """Return changed files between HEAD^1 and HEAD for a PR merge commit, or None to fail open."""
     verify = subprocess.run(
@@ -938,6 +943,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to GITHUB_OUTPUT file (default: $GITHUB_OUTPUT).",
     )
     parser.add_argument(
+        "--check-ci-helpers",
+        action="store_true",
+        help=(
+            "Classify repo-relative paths from --path arguments or stdin using "
+            "classify_changed_files and print 'true' or 'false' for ci_helpers."
+        ),
+    )
+    parser.add_argument(
+        "--path",
+        action="append",
+        dest="paths",
+        default=None,
+        help="Optional repo-relative path for --check-ci-helpers (may be repeated; reads stdin if omitted).",
+    )
+    parser.add_argument(
         "--check-gate",
         action="store_true",
         help="Evaluate the Sensitive Path Gate status check instead of detecting changed files.",
@@ -978,6 +998,11 @@ def main(argv: list[str] | None = None) -> int:
         help="GitHub REST API base URL (default: $GITHUB_API_URL or https://api.github.com).",
     )
     args = parser.parse_args(argv)
+
+    if args.check_ci_helpers:
+        candidate_paths = args.paths if args.paths is not None else sys.stdin.read().splitlines()
+        print("true" if needs_ci_helper_tests(candidate_paths) else "false")
+        return 0
 
     if args.check_gate:
         is_sensitive = args.sensitive.strip().lower() != "false"
