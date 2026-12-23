@@ -50,6 +50,9 @@ that previously lived as source-scraping unit tests under app/src/test/kotlin/:
      wildcards, forbids excluded mutable or array-backed classes, and requires
      every immutable :world data class referenced as a direct parameter in :app
      @Composable functions to be allowlisted.
+ 15. Parameterless hudOverlaySurface() declarations or calls under
+     app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
+     so Brutalist overlays stay opaque).
 """
 
 from __future__ import annotations
@@ -1229,6 +1232,27 @@ def find_stale_raw_material_icons_allowlist_entries(
     return violations
 
 
+_PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
+
+
+def find_parameterless_hud_overlay_surface_violations(
+    source: str,
+    rel_path: str,
+) -> list[str]:
+    """Reject parameterless hudOverlaySurface() declarations or calls."""
+    if "hudOverlaySurface" not in source:
+        return []
+    code = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for match in _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE.finditer(code):
+        line_no = code.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_path}:{line_no}: parameterless hudOverlaySurface() is forbidden "
+            f"(pass ResolvedLook via hudOverlaySurface(look) so Brutalist overlays stay opaque)"
+        )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -1328,6 +1352,7 @@ def check_repo(
         violations.extend(find_dialog_properties_insets_violations(source, rel_repo))
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
+        violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         collect_violations, collect_count = find_collect_as_state_violations(
             source, rel_repo, effective_allowlist
         )
@@ -1367,7 +1392,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 14 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 15 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

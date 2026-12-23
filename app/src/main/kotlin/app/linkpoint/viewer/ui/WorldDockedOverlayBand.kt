@@ -31,6 +31,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -92,6 +93,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                         if (isSeated) {
                             val standLockedState = stringResource(R.string.world_rlva_locked_state)
                             val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+                            val look = LocalLinkpointLook.current
                             ThemedButton(
                                 enabled = isStandUpButtonEnabled(
                                     isConnected = isConnected,
@@ -106,7 +108,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                                     containerColor = standButtonColors.container,
                                     contentColor = standButtonColors.content,
                                 ),
-                                border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
+                                border = look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary)),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)

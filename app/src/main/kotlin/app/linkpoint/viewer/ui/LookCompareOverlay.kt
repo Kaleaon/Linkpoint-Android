@@ -78,6 +78,7 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -537,7 +538,7 @@ private fun SplitWipeDividerChrome(
             ThemedSurface(
                 modifier = Modifier.size(32.dp),
                 shape = look.badgeShape,
-                containerColor = cs.surfaceContainerLowest.copy(alpha = 0.92f),
+                containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
                 contentColor = cs.primary,
                 borderColor = cs.primary,
             ) {
@@ -563,13 +564,13 @@ private fun SplitBadgePill(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val shape = LocalLinkpointLook.current.badgeShape
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
-        shape = shape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = 0.82f),
+        shape = look.badgeShape,
+        containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        borderColor = cs.hudOverlayBorderColor(look),
     ) {
         Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Text(

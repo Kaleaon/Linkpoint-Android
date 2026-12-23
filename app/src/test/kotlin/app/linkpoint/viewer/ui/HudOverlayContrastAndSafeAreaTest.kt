@@ -13,6 +13,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -149,6 +150,7 @@ class HudOverlayContrastAndSafeAreaTest {
         val modes = listOf(
             "standard" to LayoutPacks.DEFAULT,
             "void" to LayoutPacks.LCARS,
+            "brutalist" to LayoutPacks.BRUTALIST,
         )
         val backdrops = listOf(
             "black" to Color.Black,
@@ -159,11 +161,21 @@ class HudOverlayContrastAndSafeAreaTest {
         for (palette in Palettes.ALL) {
             for ((modeName, layout) in modes) {
                 val cs = buildLinkpointColorScheme(palette, layout)
-                val hudSurface = cs.hudOverlaySurface()
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val look = LookResolver.resolve(layout, cs, extra)
+                val hudSurface = cs.hudOverlaySurface(look)
+                val hudBorder = cs.hudOverlayBorderColor(look)
                 val resumeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 val tag = "${palette.key}+$modeName"
 
-                if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                if (layout == LayoutPacks.BRUTALIST) {
+                    if (hudSurface.alpha < 1.0f - 0.0001f) {
+                        failures += "$tag: Brutalist hudOverlaySurface alpha ${hudSurface.alpha} != 1.0f"
+                    }
+                    if (hudBorder.alpha < 1.0f - 0.0001f) {
+                        failures += "$tag: Brutalist hudOverlayBorderColor alpha ${hudBorder.alpha} != 1.0f"
+                    }
+                } else if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                     failures += "$tag: hudOverlaySurface alpha ${hudSurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
                 }
 
@@ -392,11 +404,12 @@ class HudOverlayContrastAndSafeAreaTest {
                 }
 
                 // 3. NotificationCenterUi tonalFloating notification bell button (normal & caution)
-                val normalBell = resolveNotificationBellFloatingColors(cs, hasCaution = false)
+                val bellLook = LookResolver.resolve(modeLayout, cs, extra)
+                val normalBell = resolveNotificationBellFloatingColors(cs, bellLook, hasCaution = false)
                 if (normalBell.container.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                     failures += "$tag/NotificationBell(normal): alpha ${normalBell.container.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
                 }
-                val cautionBell = resolveNotificationBellFloatingColors(cs, hasCaution = true)
+                val cautionBell = resolveNotificationBellFloatingColors(cs, bellLook, hasCaution = true)
                 if (cautionBell.container.alpha < 1f) {
                     failures += "$tag/NotificationBell(caution): must be opaque (alpha=${cautionBell.container.alpha})"
                 }

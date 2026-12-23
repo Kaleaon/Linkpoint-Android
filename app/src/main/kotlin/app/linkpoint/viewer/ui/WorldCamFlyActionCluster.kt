@@ -128,6 +128,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     onToggleHudLowerOffset: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
     val resolvedActionChipMinHeight = actionChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -175,7 +176,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                             renderer.nudgeHudOffset(0f, HUD_PAN_STEP)
                         },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = cs.hudOverlaySurface(),
+                            containerColor = cs.hudOverlaySurface(look),
                             contentColor = cs.onSurface,
                         ),
                         modifier = hudIconButtonSize.testTag("world_hud_pan_up"),
@@ -195,7 +196,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
+                                containerColor = cs.hudOverlaySurface(look),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_left"),
@@ -211,7 +212,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(0f, -HUD_PAN_STEP)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
+                                containerColor = cs.hudOverlaySurface(look),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_down"),
@@ -227,7 +228,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                                 renderer.nudgeHudOffset(-HUD_PAN_STEP, 0f)
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = cs.hudOverlaySurface(),
+                                containerColor = cs.hudOverlaySurface(look),
                                 contentColor = cs.onSurface,
                             ),
                             modifier = hudIconButtonSize.testTag("world_hud_pan_right"),
@@ -247,7 +248,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudPanExpandedChange(!hudPanExpanded)
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(),
+                        containerColor = if (hudPanExpanded || hudEditLayoutMode) cs.primaryContainer else cs.hudOverlaySurface(look),
                         contentColor = if (hudPanExpanded || hudEditLayoutMode) cs.onPrimaryContainer else cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_pan_toggle"),
@@ -265,7 +266,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_down"),
@@ -280,7 +281,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_scale_up"),
@@ -295,7 +296,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         onHudScalePercentChange((renderer.hudScaleFactor * 100f).roundToInt())
                     },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.hudOverlaySurface(look),
                         contentColor = cs.onSurface,
                     ),
                     modifier = hudIconButtonSize.testTag("world_hud_reset_layout"),
@@ -608,7 +609,7 @@ internal fun BoxScope.WorldCamFlyActionCluster(
                         containerColor = if (postureExpanded) {
                             cs.primaryContainer
                         } else {
-                            cs.hudOverlaySurface()
+                            cs.hudOverlaySurface(look)
                         },
                         contentColor = if (postureExpanded) cs.onPrimaryContainer else cs.onSurface,
                     ),
