@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -322,6 +323,8 @@ internal fun DesktopMenuButtonsRow(
                     state = navState,
                     key = keyEvent.key,
                     floaters = desktopChrome.floaters,
+                    canUndo = desktopChrome.canUndoBuild,
+                    canRedo = desktopChrome.canRedoBuild,
                 )
                 if (result.consumed) {
                     val prevFocused = navState.focusedMenuIndex
@@ -403,6 +406,8 @@ internal fun DesktopMenuButtonsRow(
                             DesktopMenuNavigationReducer.openMenu(
                                 menuIndex = index,
                                 floaters = desktopChrome.floaters,
+                                canUndo = desktopChrome.canUndoBuild,
+                                canRedo = desktopChrome.canRedoBuild,
                             )
                         }
                     },
@@ -411,8 +416,18 @@ internal fun DesktopMenuButtonsRow(
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
-                val items = remember(menuId, desktopChrome.floaters) {
-                    buildDesktopMenuItems(menuId, desktopChrome.floaters)
+                val items = remember(
+                    menuId,
+                    desktopChrome.floaters,
+                    desktopChrome.canUndoBuild,
+                    desktopChrome.canRedoBuild,
+                ) {
+                    buildDesktopMenuItems(
+                        menuId = menuId,
+                        floaters = desktopChrome.floaters,
+                        canUndo = desktopChrome.canUndoBuild,
+                        canRedo = desktopChrome.canRedoBuild,
+                    )
                 }
                 ThemedDropdownMenu(
                     expanded = isOpen,
@@ -440,6 +455,8 @@ internal fun DesktopMenuButtonsRow(
                                 state = navState,
                                 key = keyEvent.key,
                                 floaters = desktopChrome.floaters,
+                                canUndo = desktopChrome.canUndoBuild,
+                                canRedo = desktopChrome.canRedoBuild,
                             )
                             if (result.consumed) {
                                 navState = result.state
@@ -675,6 +692,7 @@ internal fun DesktopTaskbar(
     }
     val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
+    val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val aeroColors = if (isGloss) {
         resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     } else {
@@ -696,7 +714,7 @@ internal fun DesktopTaskbar(
         ThemedSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isSharpBevel) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
+                .heightIn(min = if (isWin95Classic) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
                 .then(
                     when {
                         isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -745,7 +763,7 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when sharp retro bevel chrome is active
+                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
                 if (leadingContent != null) {
                     leadingContent()
                 } else if (isFrutigerAero) {
@@ -755,7 +773,7 @@ internal fun DesktopTaskbar(
                         rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                     )
-                } else if (isSharpBevel) {
+                } else if (isWin95Classic) {
                     val startSelected = if (state.isWide) {
                         state.isDestinationActive(NavDestination.MORE)
                     } else {
@@ -1203,9 +1221,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PHOTOTOOLS")
         }
 
-        DesktopMenuAction.OpenPreferences,
-        DesktopMenuAction.OpenAbout,
-        -> {
+        DesktopMenuAction.OpenPreferences -> {
             if (isDesktopFloatersMode) {
                 onOpenFloater("settings")
             } else {
@@ -1213,20 +1229,27 @@ internal fun executeDesktopMenuAction(
             }
         }
 
+        DesktopMenuAction.OpenAbout -> {
+            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "HELP_GRID_STATUS")
+        }
+
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
 
         DesktopMenuAction.Logout -> host.logout()
 
-        DesktopMenuAction.Undo,
-        DesktopMenuAction.Redo,
-        DesktopMenuAction.ToggleBuildTools,
-        DesktopMenuAction.BuildModeFocus,
-        DesktopMenuAction.BuildModeMove,
-        DesktopMenuAction.BuildModeRotate,
-        DesktopMenuAction.BuildModeStretch,
-        -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "BUILD_STUDIO")
-        }
+        DesktopMenuAction.Undo -> host.requestDesktopBuildCommand(DesktopBuildCommand.UNDO)
+
+        DesktopMenuAction.Redo -> host.requestDesktopBuildCommand(DesktopBuildCommand.REDO)
+
+        DesktopMenuAction.ToggleBuildTools -> host.requestDesktopBuildCommand(DesktopBuildCommand.TOGGLE_BUILD_TOOLS)
+
+        DesktopMenuAction.BuildModeFocus -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_FOCUS)
+
+        DesktopMenuAction.BuildModeMove -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_MOVE)
+
+        DesktopMenuAction.BuildModeRotate -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_ROTATE)
+
+        DesktopMenuAction.BuildModeStretch -> host.requestDesktopBuildCommand(DesktopBuildCommand.MODE_STRETCH)
 
         DesktopMenuAction.OpenMyProfile -> {
             if (isDesktopFloatersMode) {
@@ -1257,7 +1280,11 @@ internal fun executeDesktopMenuAction(
         DesktopMenuAction.ToggleWorldMap -> onSelectDestination(NavDestination.MAP)
 
         DesktopMenuAction.ToggleMiniMap -> {
-            val _ = host.requestAppNavigation(tab = "WORLD")
+            val nextVisible = !host.miniMapState.value.visible
+            host.setMiniMapVisible(nextVisible)
+            if (nextVisible) {
+                val _ = host.requestAppNavigation(tab = "WORLD")
+            }
         }
 
         DesktopMenuAction.OpenPlaces -> {
@@ -1289,6 +1316,8 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenParcel -> onSelectDestination(NavDestination.PARCEL)
+
+        DesktopMenuAction.OpenVoice -> host.openVoiceCallUi()
 
         DesktopMenuAction.OpenScriptDebug -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "SCRIPT_DEBUG")
