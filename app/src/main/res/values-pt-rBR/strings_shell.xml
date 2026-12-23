@@ -1412,6 +1412,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
         <item quantity="other">%1$d prims importados (%2$d entradas de arquivo) de %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">O arquivo excede o limite de %1$s entradas deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Uma entrada do arquivo excede o limite de tamanho de arquivo de %1$s deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">O arquivo excede o limite de %1$s prims deste dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">O arquivo excede o limite de tamanho descompactado de %1$s deste dispositivo.</string>
     <string name="shell_dest_oar_open_failed">Não foi possível abrir o arquivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Falha ao redefinir senha: %1$s</string>
     <string name="shell_dest_password_updated">Senha atualizada para %1$s.</string>

@@ -31,28 +31,36 @@ import java.util.TimeZone
 object PhoneCatalogVisualSnapshotSpec {
     const val SNAPSHOT_PREFIX = "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest"
 
-    const val BUCKET_COMPACT_PHONE_360DP = "compactPhone360dp"
     const val BUCKET_STANDARD_PHONE_412DP = "standardPhone412dp"
     const val BUCKET_LANDSCAPE_PHONE_640DP = "landscapePhone640dp"
     const val BUCKET_FONT_SCALE_150_PHONE_360DP = "fontScale150Phone360dp"
 
     val REQUIRED_BUCKETS: List<String> = listOf(
-        BUCKET_COMPACT_PHONE_360DP,
         BUCKET_STANDARD_PHONE_412DP,
         BUCKET_LANDSCAPE_PHONE_640DP,
         BUCKET_FONT_SCALE_150_PHONE_360DP,
     )
 
+    fun expectedScreenIdsForBucket(bucket: String): List<String> {
+        val allIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        return if (bucket == BUCKET_FONT_SCALE_150_PHONE_360DP) {
+            val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+            allIds.filter { it !in representativeIds }
+        } else {
+            allIds
+        }
+    }
+
     fun snapshotFileName(screenId: String, bucket: String): String = "$SNAPSHOT_PREFIX.${bucket}_$screenId.png"
 }
 
 /**
- * Parameterized phone Roborazzi visual snapshot suite covering all 23 canonical screens in
- * [CatalogScreenRegistry.ENTRIES] across four phone configurations:
- * 1. Compact phone portrait (`w360dp-h800dp`, 1.0x font scale)
- * 2. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale)
- * 3. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale)
- * 4. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity])
+ * Parameterized phone Roborazzi visual snapshot suite covering unique phone configurations not
+ * already owned by [CatalogFormFactorVisualSnapshotTest]:
+ * 1. Standard phone portrait (`w412dp-h915dp-port`, 1.0x font scale, all 23 canonical screens)
+ * 2. Compact phone landscape (`w640dp-h360dp-land`, 1.0x font scale, all 23 canonical screens)
+ * 3. Compact phone large font (`w360dp-h800dp`, 1.5x font scale via [LocalDensity]) for the 18
+ *    canonical screens outside [CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS]
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, native graphics
@@ -95,10 +103,12 @@ class PhoneCatalogVisualSnapshotTest {
         }
     }
 
-    private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+    private fun captureCatalogScreens(
+        entries: List<CatalogScreenEntry>,
+        config: FormFactorMatrixConfig,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val entries = CatalogScreenRegistry.ENTRIES
-        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+        assertTrue("Expected non-empty screen list for ${config.name}", entries.isNotEmpty())
 
         composeRule.mainClock.autoAdvance = false
         var activeEntry by mutableStateOf(entries.first())
@@ -133,20 +143,10 @@ class PhoneCatalogVisualSnapshotTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
+    private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
+        val entries = CatalogScreenRegistry.ENTRIES
+        assertTrue("Expected 23 canonical screens in registry, got ${entries.size}", entries.size == 23)
+        captureCatalogScreens(entries = entries, config = config)
     }
 
     @Test
@@ -183,9 +183,12 @@ class PhoneCatalogVisualSnapshotTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale150PercentPhone360dpAll23CanonicalScreens() {
-        captureAll23CanonicalScreens(
-            FormFactorMatrixConfig(
+    fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
+        val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
+        val nonOverlappingEntries = CatalogScreenRegistry.ENTRIES.filter { it.id !in representativeIds }
+        captureCatalogScreens(
+            entries = nonOverlappingEntries,
+            config = FormFactorMatrixConfig(
                 name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP,
                 viewportWidthDp = 360f,
                 viewportHeightDp = 800f,

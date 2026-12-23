@@ -2081,7 +2081,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             tabletWorldBottomChrome <= 0.5.dp,
         )
 
-        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail without docked telemetry; full bottom telemetry bar preserved
+        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail docks telemetry; bottom telemetry bar is hidden
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 768.dp
@@ -2091,25 +2091,22 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
         val tabletRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
         val tabletBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
-        val tabletTopChrome = (tabletBodyBounds.top - tabletRootBounds.top) - topOsInset
         val tabletBottomChrome = (tabletRootBounds.bottom - tabletBodyBounds.bottom) - bottomOsInset
         assertTrue(
-            "Landscape phone top chrome ($compactTopChrome) should trim 6.dp vertical header padding vs tablet ($tabletTopChrome)",
-            tabletTopChrome - compactTopChrome >= 5.5.dp,
+            "Landscape tablet Pip-Boy bottom chrome ($tabletBottomChrome) must be 0.dp when telemetry is docked in rail",
+            tabletBottomChrome <= 0.5.dp,
         )
-        assertTrue(
-            "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
-            tabletBottomChrome >= 51.5.dp,
-        )
-        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertExists()
-        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertExists()
-        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertExists()
-        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertExists()
-        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("POS")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("LINK")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("L$")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("1,250")).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasText("CRT")).assertIsDisplayed()
     }
 
     @Test
@@ -2658,6 +2655,26 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         assertTrue("320dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(320))
         assertTrue("359dp must fold balance pill into overflow", shouldFoldBalanceIntoOverflow(359))
         assertTrue("360dp must keep balance pill inline", !shouldFoldBalanceIntoOverflow(360))
+        assertTrue(
+            "360dp at 1.3x font scale must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.3f),
+        )
+        assertTrue(
+            "360dp at 1.5x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.5f),
+        )
+        assertTrue(
+            "360dp at 2.0x font scale must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 2.0f),
+        )
+        assertTrue(
+            "360dp with largeTypeEnabled must fold balance pill into overflow",
+            shouldFoldBalanceIntoOverflow(screenWidthDp = 360, fontScale = 1.0f, largeTypeEnabled = true),
+        )
+        assertTrue(
+            "Wide 720dp viewport at 1.5x font scale must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(screenWidthDp = 720, fontScale = 1.5f),
+        )
 
         val cases = listOf(NavChrome.LCARS_SPLIT_FRAME, NavChrome.WINAMP_CLASSIC)
         var activeChrome by mutableStateOf(cases.first())
@@ -2723,6 +2740,51 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpAt150PercentFontScaleFoldsBalanceIntoOverflowWithoutOverlap() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val layout = LayoutPacks.ALL.first()
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                    val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    LinkpointNavChromeShell(
+                        navChrome = layout.navChrome,
+                        state = makeState(
+                            isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                            isCompactHeight = isCompactHeight,
+                            isUltraCompactWidth = isUltraCompactWidth,
+                            selected = selected,
+                            onSelect = { selected = it },
+                        ),
+                    ) {
+                        Text("Diagnostics body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+        val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+        assertTrue("Mute button must keep >= 48dp width", muteBounds.width >= 47.5.dp)
+        assertTrue("Overflow button must keep >= 48dp width", moreBounds.width >= 47.5.dp)
+        assertTrue(
+            "Title slot right (${titleSlotBounds.right}) must stay clear of mute button (${muteBounds.left})",
+            titleSlotBounds.right <= muteBounds.left,
+        )
+
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
     }
 
     @Test
