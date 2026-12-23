@@ -1,17 +1,31 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,7 +34,9 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
@@ -32,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -39,6 +56,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.PrivacyShieldScreenshotBanner
 import app.linkpoint.viewer.ui.RegionRestartCountdownBadge
+import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -48,8 +66,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThemedSurfaceOverlaysContractTest {
 
     @get:Rule
@@ -846,5 +868,454 @@ class ThemedSurfaceOverlaysContractTest {
             assertEquals("${pack.key} cardTonalElevation must remain $expectedElevation", expectedElevation, look.cardTonalElevation)
             assertEquals("${pack.key} cardShadowElevation must remain $expectedElevation", expectedElevation, look.cardShadowElevation)
         }
+    }
+
+    @Test
+    fun frutigerAeroThemedSurfaceSuppressesShaderRimWhenBorderedAndRetainsSingleRimWhenUnbordered() {
+        val palette = Palettes.byKey("ink")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.FRUTIGER_AERO)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.FRUTIGER_AERO)
+        val look = LookResolver.resolve(LayoutPacks.FRUTIGER_AERO, scheme, extra)
+        val explicitBorder = BorderStroke(1.dp, Color(0xFF00FF00))
+
+        assertEquals(NavChrome.FRUTIGER_AERO, LayoutPacks.FRUTIGER_AERO.navChrome)
+        assertEquals(SurfaceTreatment.GLOSS, look.surfaceTreatment)
+
+        val (_, borderedPolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = scheme,
+            glassEnabled = true,
+            border = explicitBorder,
+        )
+        assertTrue("Bordered Frutiger Aero surface must keep shader backdrop", borderedPolicy.useShaderBackdrop)
+        assertEquals("Bordered Frutiger Aero surface must keep caller border", explicitBorder, borderedPolicy.surfaceBorder)
+
+        val (_, unborderedPolicy) = resolveThemedSurfacePolicy(
+            look = look,
+            colorScheme = scheme,
+            glassEnabled = true,
+            useDefaultBorder = false,
+        )
+        assertTrue("Unbordered Frutiger Aero surface must keep shader backdrop", unborderedPolicy.useShaderBackdrop)
+        assertNull("Unbordered Frutiger Aero surface must have null surfaceBorder", unborderedPolicy.surfaceBorder)
+
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.FRUTIGER_AERO) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.GLOSS,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 12.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    drawRim = false,
+                                )
+                                .testTag("aero_treatment_no_rim"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.GLOSS,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = 12.dp,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    drawRim = true,
+                                )
+                                .testTag("aero_treatment_with_rim"),
+                        )
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            border = explicitBorder,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("aero_surface_bordered"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("aero_surface_unbordered"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val noRimBitmap = captureNodeBitmap(rootView, "aero_treatment_no_rim")
+        val withRimBitmap = captureNodeBitmap(rootView, "aero_treatment_with_rim")
+        val borderedBitmap = captureNodeBitmap(rootView, "aero_surface_bordered")
+        val unborderedBitmap = captureNodeBitmap(rootView, "aero_surface_unbordered")
+
+        // Direct themedSurfaceTreatment: drawRim=true paints outer rim at y=0 & inner highlight at y=1; drawRim=false omits both.
+        assertColorsDiffer(
+            "drawRim=true must paint Aero outer rim at top edge y=0 compared to drawRim=false",
+            noRimBitmap.pixelColor(32, 0),
+            withRimBitmap.pixelColor(32, 0),
+        )
+        assertColorsDiffer(
+            "drawRim=true must paint Aero inner highlight at y=1 compared to drawRim=false",
+            noRimBitmap.pixelColor(32, 1),
+            withRimBitmap.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "drawRim=false and drawRim=true must share the same interior glossy fill at y=10",
+            noRimBitmap.pixelColor(32, 10),
+            withRimBitmap.pixelColor(32, 10),
+        )
+
+        // Bordered ThemedSurface: outer edge y=0 is the explicit Compose border, and y=1 matches drawRim=false (no Aero inner highlight / duplicate rim).
+        assertColorClose(
+            "Bordered ThemedSurface top edge y=0 must paint only the explicit green Compose border",
+            Color(0xFF00FF00),
+            borderedBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "Bordered ThemedSurface y=1 must match drawRim=false gloss fill with no duplicate Aero inner rim",
+            noRimBitmap.pixelColor(32, 1),
+            borderedBitmap.pixelColor(32, 1),
+        )
+        assertColorsDiffer(
+            "Bordered ThemedSurface y=1 must not paint the drawRim=true Aero inner highlight",
+            withRimBitmap.pixelColor(32, 1),
+            borderedBitmap.pixelColor(32, 1),
+        )
+
+        // Unbordered ThemedSurface: retains the single Aero outer rim and inner highlight.
+        assertColorClose(
+            "Unbordered ThemedSurface top edge y=0 must retain the single Aero outer rim",
+            withRimBitmap.pixelColor(32, 0),
+            unborderedBitmap.pixelColor(32, 0),
+        )
+        assertColorClose(
+            "Unbordered ThemedSurface y=1 must retain the Aero inner highlight",
+            withRimBitmap.pixelColor(32, 1),
+            unborderedBitmap.pixelColor(32, 1),
+        )
+    }
+
+    @Test
+    fun frutigerAeroThemedSurfacePropagatesAsymmetricCornerRadiiToGlossShader() {
+        assertNull("RectangleShape must return null asymmetric radii", resolveThemedSurfaceCornerRadii(RectangleShape))
+        assertNull("Uniform RoundedCornerShape must return null asymmetric radii", resolveThemedSurfaceCornerRadii(RoundedCornerShape(14.dp)))
+        assertNull("CircleShape must return null asymmetric radii", resolveThemedSurfaceCornerRadii(CircleShape))
+
+        val topRoundedSheetShape = RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = 20.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
+        assertEquals(
+            SurfaceCornerRadii(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+            resolveThemedSurfaceCornerRadii(topRoundedSheetShape),
+        )
+
+        val trailingSideSheetShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 18.dp,
+        )
+        assertEquals(
+            SurfaceCornerRadii(topStart = 18.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 18.dp),
+            resolveThemedSurfaceCornerRadii(trailingSideSheetShape),
+        )
+
+        val outerBackdrop = Color(0xFFFF00FF)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.FRUTIGER_AERO) {
+                    val cs = MaterialTheme.colorScheme
+                    Row(modifier = Modifier.background(outerBackdrop)) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = topRoundedSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("aero_top_rounded_sheet"),
+                        ) {}
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = trailingSideSheetShape,
+                            containerColor = cs.surfaceContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("aero_trailing_side_sheet"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val topRoundedBitmap = captureNodeBitmap(rootView, "aero_top_rounded_sheet")
+        assertColorClose(
+            "Top-rounded Aero sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Top-rounded Aero sheet must leave top-right outside rounded arc as backdrop",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Top-rounded Aero sheet must fill square bottom-left corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(0, 63),
+        )
+        assertColorsDiffer(
+            "Top-rounded Aero sheet must fill square bottom-right corner without rounding it off",
+            outerBackdrop,
+            topRoundedBitmap.pixelColor(63, 63),
+        )
+
+        val sideSheetBitmap = captureNodeBitmap(rootView, "aero_trailing_side_sheet")
+        assertColorClose(
+            "Trailing Aero side sheet must leave top-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 0),
+        )
+        assertColorClose(
+            "Trailing Aero side sheet must leave bottom-left outside rounded arc as backdrop",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(0, 63),
+        )
+        assertColorsDiffer(
+            "Trailing Aero side sheet must fill square top-right corner",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 0),
+        )
+        assertColorsDiffer(
+            "Trailing Aero side sheet must fill square bottom-right corner",
+            outerBackdrop,
+            sideSheetBitmap.pixelColor(63, 63),
+        )
+    }
+
+    @Test
+    fun frutigerAeroTeleportCardAndFocusedWorldChatBarAvoidDuplicateRims() {
+        val palette = Palettes.byKey("ink")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.FRUTIGER_AERO)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.FRUTIGER_AERO)
+        val look = LookResolver.resolve(LayoutPacks.FRUTIGER_AERO, scheme, extra)
+
+        val unfocusedChatBar = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.FRUTIGER_AERO,
+            look = look,
+            inputFocused = false,
+            glassEnabled = true,
+        )
+        val focusedChatBar = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.FRUTIGER_AERO,
+            look = look,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertNull("Unfocused Frutiger Aero WorldChatBar must omit Compose border to use single Aero rim", unfocusedChatBar.border)
+        assertNotNull("Focused Frutiger Aero WorldChatBar must supply focused Compose border", focusedChatBar.border)
+        assertTrue("Focused Frutiger Aero WorldChatBar must keep surface treatment enabled", focusedChatBar.applySurfaceTreatment)
+
+        lateinit var rootView: View
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.FRUTIGER_AERO) {
+                    val cs = MaterialTheme.colorScheme
+                    val activeLook = LocalLinkpointLook.current
+                    Row {
+                        // Reference drawRim=false gloss fill for TeleportScreen card containerColor
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.GLOSS,
+                                    resolvedContainer = cs.surfaceContainer,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = LayoutPacks.FRUTIGER_AERO.cornerMedium,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    drawRim = false,
+                                )
+                                .testTag("teleport_ref_no_rim"),
+                        )
+                        // Exact TeleportScreen card pattern (TeleportScreen.kt:L699-L707)
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.CARD,
+                            shape = activeLook.cardShape,
+                            containerColor = cs.surfaceContainer,
+                            border = activeLook.borderStroke(cs.outlineVariant),
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("teleport_aero_card"),
+                        ) {}
+                        // Reference drawRim=false & drawRim=true gloss fill for WorldChatBar containerColor
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.GLOSS,
+                                    resolvedContainer = focusedChatBar.containerColor,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = LayoutPacks.FRUTIGER_AERO.cornerLarge,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    drawRim = false,
+                                )
+                                .testTag("chatbar_ref_no_rim"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedSurfaceTreatment(
+                                    surfaceTreatment = SurfaceTreatment.GLOSS,
+                                    resolvedContainer = unfocusedChatBar.containerColor,
+                                    isLight = extra.isLight,
+                                    colorScheme = cs,
+                                    cornerRadius = LayoutPacks.FRUTIGER_AERO.cornerLarge,
+                                    bevelThickness = 0.dp,
+                                    glassEnabled = true,
+                                    useShaderBackdrop = true,
+                                    drawRim = true,
+                                )
+                                .testTag("chatbar_ref_with_rim"),
+                        )
+                        // Focused Frutiger Aero WorldChatBar surface
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = focusedChatBar.shape,
+                            containerColor = focusedChatBar.containerColor,
+                            border = focusedChatBar.border,
+                            applySurfaceTreatment = focusedChatBar.applySurfaceTreatment,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("chatbar_aero_focused"),
+                        ) {}
+                        // Unfocused Frutiger Aero WorldChatBar surface
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.PANEL,
+                            shape = unfocusedChatBar.shape,
+                            containerColor = unfocusedChatBar.containerColor,
+                            border = unfocusedChatBar.border,
+                            useDefaultBorder = false,
+                            applySurfaceTreatment = unfocusedChatBar.applySurfaceTreatment,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("chatbar_aero_unfocused"),
+                        ) {}
+                    }
+                }
+            }
+        }
+
+        val teleportRefNoRim = captureNodeBitmap(rootView, "teleport_ref_no_rim")
+        val teleportCard = captureNodeBitmap(rootView, "teleport_aero_card")
+        assertColorClose(
+            "TeleportScreen Aero card y=1 must match drawRim=false gloss fill (no duplicate inner rim)",
+            teleportRefNoRim.pixelColor(32, 1),
+            teleportCard.pixelColor(32, 1),
+        )
+
+        val chatBarRefNoRim = captureNodeBitmap(rootView, "chatbar_ref_no_rim")
+        val chatBarRefWithRim = captureNodeBitmap(rootView, "chatbar_ref_with_rim")
+        val chatBarFocused = captureNodeBitmap(rootView, "chatbar_aero_focused")
+        val chatBarUnfocused = captureNodeBitmap(rootView, "chatbar_aero_unfocused")
+
+        assertColorClose(
+            "Focused Frutiger Aero WorldChatBar y=1 must match drawRim=false gloss fill (no duplicate rim)",
+            chatBarRefNoRim.pixelColor(32, 1),
+            chatBarFocused.pixelColor(32, 1),
+        )
+        assertColorsDiffer(
+            "Focused Frutiger Aero WorldChatBar y=1 must suppress the drawRim=true inner highlight",
+            chatBarRefWithRim.pixelColor(32, 1),
+            chatBarFocused.pixelColor(32, 1),
+        )
+        assertColorClose(
+            "Unfocused Frutiger Aero WorldChatBar y=0 must retain its single Aero outer rim",
+            chatBarRefWithRim.pixelColor(32, 0),
+            chatBarUnfocused.pixelColor(32, 0),
+        )
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun Bitmap.pixelColor(x: Int, y: Int): Color = Color(getPixel(x, y))
+
+    private fun assertColorClose(
+        message: String,
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.03f,
+    ) {
+        val dr = abs(expected.red - actual.red)
+        val dg = abs(expected.green - actual.green)
+        val db = abs(expected.blue - actual.blue)
+        assertTrue(
+            "$message: expected=$expected actual=$actual (dr=$dr, dg=$dg, db=$db)",
+            dr <= tolerance && dg <= tolerance && db <= tolerance,
+        )
+    }
+
+    private fun assertColorsDiffer(
+        message: String,
+        first: Color,
+        second: Color,
+        minDelta: Float = 0.04f,
+    ) {
+        val maxDelta = maxOf(
+            abs(first.red - second.red),
+            abs(first.green - second.green),
+            abs(first.blue - second.blue),
+        )
+        assertTrue(
+            "$message: first=$first second=$second (maxDelta=$maxDelta <= $minDelta)",
+            maxDelta > minDelta,
+        )
     }
 }
