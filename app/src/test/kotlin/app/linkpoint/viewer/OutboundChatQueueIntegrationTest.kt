@@ -140,7 +140,8 @@ class OutboundChatQueueIntegrationTest {
 
     @Test
     fun chatScreenRendersQueuedBubblesWithTapToCancelAndQueuesWhileReconnecting() {
-        val chatSrc = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
+        val chatSrc = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt") + "\n" +
+            readAppSource("app/linkpoint/viewer/ui/ChatRichContent.kt")
 
         assertTrue(
             "ChatScreen must collect host.outboundChatQueue.pendingMessages",
@@ -154,7 +155,7 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ChatScreen must render QueuedChatBubble with localized status strings and cancel button",
-            chatSrc.contains("private fun QueuedChatBubble(") &&
+            chatSrc.contains("internal fun QueuedChatBubble(") &&
                 chatSrc.contains("R.string.chat_queued_will_send_on_reconnect") &&
                 chatSrc.contains("R.string.chat_queued_cancel") &&
                 chatSrc.contains("chat_queued_cancel_\${queued.clientId}") &&
