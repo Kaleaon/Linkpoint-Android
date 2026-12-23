@@ -790,6 +790,7 @@
     <string name="hop_itinerary_new_tour">Nuevo recorrido</string>
     <string name="hop_itinerary_no_stops_hint">Añade paradas desde Favoritos, Hitos, Historial, entrada SLURL o recordatorios del Calendario.</string>
     <string name="hop_itinerary_progress_summary">Visitadas: %1$d/%2$d · Aplazadas: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Recorrido %1$s en cola para el próximo inicio de sesión (paradas: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renombrar recorrido</string>
     <string name="hop_itinerary_share_sheet_title">Compartir %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Vista previa de paradas</string>

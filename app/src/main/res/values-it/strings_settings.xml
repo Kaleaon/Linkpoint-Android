@@ -657,6 +657,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Progetti di Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Trascrizioni chat precedenti</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiali shader compilati</string>
+    <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>

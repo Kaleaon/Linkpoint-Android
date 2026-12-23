@@ -750,6 +750,7 @@
     <string name="hop_itinerary_new_tour">新規ツアー</string>
     <string name="hop_itinerary_no_stops_hint">お気に入り、ランドマーク、履歴、SLURL入力、またはカレンダーのリマインダーから追加してください。</string>
     <string name="hop_itinerary_progress_summary">訪問済み: %1$d/%2$d · 保留: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">ツアー %1$s を次回ログイン時のインポート待機列に追加しました (スポット: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">ホップツアー名を変更</string>
     <string name="hop_itinerary_share_sheet_title">%1$s を共有</string>
     <string name="hop_itinerary_share_summary_preview">スポット一覧</string>

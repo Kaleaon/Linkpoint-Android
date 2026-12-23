@@ -790,6 +790,7 @@
     <string name="hop_itinerary_new_tour">Nouveau circuit</string>
     <string name="hop_itinerary_no_stops_hint">Ajoutez des étapes depuis les Favoris, Repères, Historique, saisie SLURL ou rappels du Calendrier.</string>
     <string name="hop_itinerary_progress_summary">Visitées : %1$d/%2$d · Reportées : %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Circuit %1$s mis en attente pour la prochaine connexion (étapes : %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renommer le circuit</string>
     <string name="hop_itinerary_share_sheet_title">Partager %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Aperçu des étapes</string>

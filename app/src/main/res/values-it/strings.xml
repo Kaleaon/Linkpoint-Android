@@ -790,6 +790,7 @@
     <string name="hop_itinerary_new_tour">Nuovo tour</string>
     <string name="hop_itinerary_no_stops_hint">Aggiungi tappe da Preferiti, Segnalibri, Cronologia, input SLURL o promemoria del Calendario.</string>
     <string name="hop_itinerary_progress_summary">Visitate: %1$d/%2$d · Rinviate: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Tour %1$s in coda per il prossimo accesso (tappe: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Rinomina tour</string>
     <string name="hop_itinerary_share_sheet_title">Condividi %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Anteprima tappe</string>

@@ -810,6 +810,7 @@
     <string name="hop_itinerary_new_tour">Новый маршрут</string>
     <string name="hop_itinerary_no_stops_hint">Добавляйте остановки из Избранного, Закладок, Истории, ввода SLURL или напоминаний Календаря.</string>
     <string name="hop_itinerary_progress_summary">Посещено: %1$d/%2$d · Отложено: %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Маршрут %1$s поставлен в очередь до следующего входа (остановок: %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Переименовать маршрут</string>
     <string name="hop_itinerary_share_sheet_title">Поделиться %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Предпросмотр остановок</string>
