@@ -351,6 +351,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("music_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("media_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("media_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("media_filter_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("ui_sounds_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("ui_interaction_sounds_on", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

@@ -263,7 +263,7 @@ interface ManagedMediaSession {
 }
 
 /** Factory creating a [ManagedMediaSession] for a [Player]. */
-internal fun interface MediaSessionFactory {
+fun interface MediaSessionFactory {
     fun create(player: Player): ManagedMediaSession?
 }
 

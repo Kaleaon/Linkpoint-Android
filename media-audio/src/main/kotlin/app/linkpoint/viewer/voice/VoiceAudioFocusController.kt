@@ -875,7 +875,7 @@ class VoiceAudioFocusController constructor(
         )
     }
 
-    internal data class AudioDeviceDescriptor(
+    data class AudioDeviceDescriptor(
         val type: Int,
         val productName: String? = null,
     )

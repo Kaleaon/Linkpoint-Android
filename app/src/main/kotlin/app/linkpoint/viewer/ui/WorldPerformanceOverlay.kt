@@ -195,7 +195,7 @@ internal fun WorldPerformanceMonitorOverlay(
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = fpsColor,
-            surfaceBackground = look.panelSurface,
+            surfaceBackground = look.viewportOverlaySurface,
         )
     } else {
         null
@@ -243,7 +243,7 @@ internal fun WorldPerformanceMonitorOverlay(
                 StargateChevronTelemetryAccent(
                     activeIndex = activeChevron,
                     accentColor = fpsColor,
-                    surfaceBackground = look.panelSurface,
+                    surfaceBackground = look.viewportOverlaySurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)

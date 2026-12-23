@@ -236,7 +236,7 @@ class AndroidSoundBackend private constructor(
     )
 
     /** Binaural HRTF constructor with injectable decoder, AudioTrack sink, and head tracker for unit tests. */
-    constructor(
+    internal constructor(
         dir: File,
         sounds: SoundFetcher,
         pcmDecoder: PcmDecoder,

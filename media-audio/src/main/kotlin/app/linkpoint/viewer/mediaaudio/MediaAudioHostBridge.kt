@@ -88,6 +88,8 @@ enum class MediaAudioStringKey(
     VOICE_MISSED_CALL_TITLE("Missed voice call"),
     VOICE_MISSED_CHANNEL("Missed Voice Calls"),
     VOICE_MISSED_GROUP_CALL_TITLE("Missed group voice call"),
+    WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS("Blocked by media filter: %1\$s"),
+    WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS("Awaiting media filter approval: %1\$s"),
     WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP("Stream access denied (HTTP %d)"),
     WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC("Stream blocked: non-public address"),
     WORLD_SOUND_STREAM_BLOCKED_POLICY("Stream blocked by network policy"),

@@ -19,6 +19,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaDomainPolicy
 import app.linkpoint.core.audio.ResolvedStream
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.data.StreamingCacheController
@@ -101,6 +103,9 @@ internal class StreamPlayer(
     private val onAudioBecomingNoisy: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val domainFilterEvaluator: ((String) -> MediaDomainEvaluation)? = null,
+    private val onDomainPromptRequired: ((String) -> Unit)? = null,
+    private val okHttpOverride: OkHttpClient? = null,
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
@@ -127,8 +132,20 @@ internal class StreamPlayer(
     private var reconnectAttempt = 0
     private var pendingSeekMs: Long? = null
 
-    internal val okHttp: OkHttpClient = cacheController?.directOkHttpClient
+    internal val okHttp: OkHttpClient = okHttpOverride
+        ?: cacheController?.directOkHttpClient
         ?: ParcelMediaHttpGuard.newMediaOkHttpClientBuilder().build()
+
+    private val probeOkHttp: OkHttpClient by lazy {
+        if (domainFilterEvaluator != null) {
+            okHttp.newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+        } else {
+            okHttp
+        }
+    }
 
     private fun currentDataSourceFactory() = cacheController?.buildMediaDataSourceFactory(USER_AGENT)
         ?: OkHttpDataSource.Factory(okHttp)
@@ -230,6 +247,27 @@ internal class StreamPlayer(
             emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_UNSUPPORTED_URL), StreamMeta())
             return
         }
+        when (domainFilterEvaluator?.invoke(rawUrl)) {
+            MediaDomainEvaluation.INVALID_HOST -> {
+                emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC), StreamMeta())
+                return
+            }
+
+            MediaDomainEvaluation.BLOCKED -> {
+                val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
+                emit(StreamStatus.IDLE, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, host), StreamMeta())
+                return
+            }
+
+            MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
+                onDomainPromptRequired?.invoke(rawUrl)
+                emit(StreamStatus.IDLE, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, host), StreamMeta())
+                return
+            }
+
+            MediaDomainEvaluation.ALLOWED, null -> Unit
+        }
         emit(StreamStatus.PREPARING, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_RESOLVING), StreamMeta())
         resolveJob?.cancel()
         resolveJob = scope.launch(ioDispatcher) {
@@ -253,6 +291,26 @@ internal class StreamPlayer(
                         openCurrentCandidate()
                     }
 
+                    is ProbeOutcome.DomainBlocked -> {
+                        candidates = emptyList()
+                        candidateIndex = 0
+                        emit(
+                            StreamStatus.IDLE,
+                            MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, probe.domain),
+                            StreamMeta(),
+                        )
+                    }
+
+                    is ProbeOutcome.DomainPromptRequired -> {
+                        candidates = emptyList()
+                        candidateIndex = 0
+                        emit(
+                            StreamStatus.IDLE,
+                            MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, probe.domain),
+                            StreamMeta(),
+                        )
+                    }
+
                     is ProbeOutcome.Failed -> {
                         candidates = emptyList()
                         candidateIndex = 0
@@ -263,12 +321,16 @@ internal class StreamPlayer(
         }
     }
 
-    private sealed class ProbeOutcome {
+    internal sealed class ProbeOutcome {
         data class Playable(
             val remainingUrls: List<String>,
             val isHls: Boolean,
             val title: String?,
         ) : ProbeOutcome()
+
+        data class DomainBlocked(val domain: String) : ProbeOutcome()
+
+        data class DomainPromptRequired(val domain: String) : ProbeOutcome()
 
         data class Failed(val message: String) : ProbeOutcome()
     }
@@ -278,7 +340,7 @@ internal class StreamPlayer(
      * (HTTP 404/410/403), HTML status pages on SHOUTcast root paths, or disguised playlist URLs
      * are handled cleanly without spamming `ExoPlayerImplInternal` `InvalidResponseCodeException`s.
      */
-    private fun probePlayableCandidates(
+    internal fun probePlayableCandidates(
         initialUrls: List<String>,
         initialIsHls: Boolean,
         initialTitle: String?,
@@ -288,6 +350,8 @@ internal class StreamPlayer(
         var lastHttpFailure: Int? = null
         var sawBlockedTarget = false
         var sawCleartextBlocked = false
+        var domainBlockedHost: String? = null
+        var redirectHops = 0
         var discoveredTitle = initialTitle
 
         while (queue.isNotEmpty()) {
@@ -298,6 +362,27 @@ internal class StreamPlayer(
                 Log.w(TAG, "Blocked non-public stream candidate: $url")
                 continue
             }
+            when (domainFilterEvaluator?.invoke(url)) {
+                MediaDomainEvaluation.INVALID_HOST -> {
+                    sawBlockedTarget = true
+                    Log.w(TAG, "Blocked invalid stream candidate: $url")
+                    continue
+                }
+
+                MediaDomainEvaluation.BLOCKED -> {
+                    domainBlockedHost = MediaDomainPolicy.extractNormalizedHost(url) ?: url
+                    Log.i(TAG, "Media filter blocked stream candidate host: $domainBlockedHost")
+                    continue
+                }
+
+                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                    val host = MediaDomainPolicy.extractNormalizedHost(url) ?: url
+                    onDomainPromptRequired?.invoke(url)
+                    return ProbeOutcome.DomainPromptRequired(host)
+                }
+
+                MediaDomainEvaluation.ALLOWED, null -> Unit
+            }
 
             val req = Request.Builder()
                 .url(url)
@@ -306,7 +391,7 @@ internal class StreamPlayer(
                 .build()
 
             val outcome = runCatching {
-                okHttp.newCall(req).execute().use { resp ->
+                probeOkHttp.newCall(req).execute().use { resp ->
                     val code = resp.code
                     val finalUrl = resp.request.url.toString()
                     val ct = resp.header("Content-Type")
@@ -315,7 +400,47 @@ internal class StreamPlayer(
                         discoveredTitle = icyName
                     }
 
-                    if (!resp.isSuccessful) {
+                    if (resp.isRedirect) {
+                        val location = resp.header("Location")
+                        val resolved = location?.let { resp.request.url.resolve(it) }
+                        if (resolved == null ||
+                            !ParcelMediaHttpGuard.isAllowedParcelMediaRedirect(resp.request.url.scheme, resolved.toString())
+                        ) {
+                            sawBlockedTarget = true
+                            Log.w(TAG, "Blocked redirect to non-public stream target from $url")
+                            null
+                        } else {
+                            val redirectUrl = resolved.toString()
+                            when (domainFilterEvaluator?.invoke(redirectUrl)) {
+                                MediaDomainEvaluation.INVALID_HOST -> {
+                                    sawBlockedTarget = true
+                                    null
+                                }
+
+                                MediaDomainEvaluation.BLOCKED -> {
+                                    domainBlockedHost = MediaDomainPolicy.extractNormalizedHost(redirectUrl) ?: redirectUrl
+                                    Log.i(TAG, "Media filter blocked stream redirect host: $domainBlockedHost")
+                                    null
+                                }
+
+                                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                                    val host = MediaDomainPolicy.extractNormalizedHost(redirectUrl) ?: redirectUrl
+                                    onDomainPromptRequired?.invoke(redirectUrl)
+                                    ProbeOutcome.DomainPromptRequired(host)
+                                }
+
+                                MediaDomainEvaluation.ALLOWED, null -> {
+                                    if (redirectHops < MAX_REDIRECT_HOPS && redirectUrl !in visited) {
+                                        redirectHops++
+                                        queue.addFirst(redirectUrl)
+                                    } else {
+                                        lastHttpFailure = code
+                                    }
+                                    null
+                                }
+                            }
+                        }
+                    } else if (!resp.isSuccessful) {
                         lastHttpFailure = code
                         Log.w(TAG, "Stream preflight HTTP $code for $url")
                         null
@@ -379,7 +504,7 @@ internal class StreamPlayer(
                         null
                     }
 
-                    queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget && !sawCleartextBlocked -> {
+                    queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget && !sawCleartextBlocked && domainBlockedHost == null -> {
                         // Transient IO errors may still succeed via ExoPlayer or next candidate.
                         ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
                     }
@@ -389,6 +514,10 @@ internal class StreamPlayer(
             }
 
             if (outcome != null) return outcome
+        }
+
+        if (domainBlockedHost != null && lastHttpFailure == null && !sawBlockedTarget) {
+            return ProbeOutcome.DomainBlocked(domainBlockedHost)
         }
 
         val errMsg = when (val code = lastHttpFailure) {
@@ -416,13 +545,21 @@ internal class StreamPlayer(
         if (StreamUrlResolver.looksLikePlaylistUrl(rawUrl)) {
             val playlistCandidates = listOfNotNull(rawUrl, upgradeToHttpsIfHttp(rawUrl)).distinct()
             for (playlistUrl in playlistCandidates) {
+                val filterEval = domainFilterEvaluator?.invoke(playlistUrl)
+                if (filterEval != null && filterEval != MediaDomainEvaluation.ALLOWED) {
+                    continue
+                }
                 var cleartextRejected = false
                 val bodyAndType = runCatching {
                     val req = Request.Builder()
                         .url(playlistUrl)
                         .header("User-Agent", USER_AGENT)
                         .build()
-                    val playlistHttp = cacheController?.cachingOkHttpClient ?: okHttp
+                    val playlistHttp = if (domainFilterEvaluator != null) {
+                        probeOkHttp
+                    } else {
+                        cacheController?.cachingOkHttpClient ?: okHttp
+                    }
                     playlistHttp.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use null
                         val ct = resp.header("Content-Type")
@@ -675,6 +812,7 @@ internal class StreamPlayer(
         const val TAG = "StreamPlayer"
         const val USER_AGENT = "Linkpoint-Android/2.0 (SecondLife; ExoPlayer/Media3)"
         const val MAX_RECONNECT_ATTEMPTS = 3
+        const val MAX_REDIRECT_HOPS = 8
         const val MAX_PLAYLIST_BYTES = 64L * 1024L
     }
 }

@@ -41,13 +41,13 @@ data class WebViewStorageSnapshot(
  * Persistence abstraction for per-profile last-used epoch timestamps so [GridWebViewStorageManager]
  * preserves LRU eviction order across app restarts while remaining pure-JVM testable.
  */
-internal interface ProfileLruStore {
+interface ProfileLruStore {
     fun load(): Map<String, Long>
 
     fun save(timestamps: Map<String, Long>)
 }
 
-internal class InMemoryProfileLruStore(
+class InMemoryProfileLruStore(
     initial: Map<String, Long> = emptyMap(),
 ) : ProfileLruStore {
     private val map = LinkedHashMap<String, Long>(initial)
@@ -60,7 +60,7 @@ internal class InMemoryProfileLruStore(
     }
 }
 
-internal class SharedPreferencesProfileLruStore(
+class SharedPreferencesProfileLruStore(
     private val prefs: SharedPreferences,
 ) : ProfileLruStore {
     override fun load(): Map<String, Long> {

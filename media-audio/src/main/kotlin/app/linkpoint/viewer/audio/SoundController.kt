@@ -698,7 +698,7 @@ class SoundController(
         }
     }
 
-    internal companion object {
+    companion object {
         const val TAG = "SoundController"
         const val TICK_MS = 100L
         const val ENCLOSURE_SCAN_INTERVAL_MS = 220L

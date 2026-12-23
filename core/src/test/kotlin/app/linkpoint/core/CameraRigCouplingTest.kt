@@ -2321,4 +2321,220 @@ class CameraRigCouplingTest {
             assertTrue("Expected distance >= 4.5f after fallback to ORBIT", lockedUnlockRig.distance >= 4.5f)
         }
     }
+
+    @Test
+    fun panFromFocusPreservesWorldAnchorAfterResolveMonoAndClearsFocusTarget() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+        val targetPos = Vec3(115f, 112f, 24f)
+
+        val rig = CameraRig()
+        rig.yaw = 0f
+        val initialPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(head.x, initialPose.center.x, 1e-4f)
+
+        rig.focusOn(targetPos, focusDistance = 4.5f)
+        val focusedPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(targetPos.x, focusedPose.center.x, 1e-4f)
+        assertEquals(targetPos.y, focusedPose.center.y, 1e-4f)
+        assertEquals(targetPos.z, focusedPose.center.z, 1e-4f)
+
+        // At yaw = 0, right = (0, -1, 0), so deltaRight = 2f shifts Y by -2f and deltaUp = 1f shifts Z by +1f.
+        rig.pan(deltaRight = 2f, deltaUp = 1f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+
+        val expectedAnchor = Vec3(targetPos.x, targetPos.y - 2f, targetPos.z + 1f)
+        val pannedPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(expectedAnchor.x, pannedPose.center.x, 1e-4f)
+        assertEquals(expectedAnchor.y, pannedPose.center.y, 1e-4f)
+        assertEquals(expectedAnchor.z, pannedPose.center.z, 1e-4f)
+
+        // enterCameraOnlyPan from FOCUS also preserves the focused world anchor while clearing focusTarget.
+        rig.focusOn(targetPos, focusDistance = 4.5f)
+        rig.enterCameraOnlyPan()
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+        val panModePose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(targetPos.x, panModePose.center.x, 1e-4f)
+        assertEquals(targetPos.y, panModePose.center.y, 1e-4f)
+        assertEquals(targetPos.z, panModePose.center.z, 1e-4f)
+    }
+
+    @Test
+    fun panFromFocusBeforeFirstResolveMonoDefersAnchorConversion() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+        val targetPos = Vec3(118f, 106f, 25f)
+
+        val rig = CameraRig()
+        rig.yaw = 0f
+        rig.focusOn(targetPos, focusDistance = 4.5f)
+        rig.pan(deltaRight = 2f, deltaUp = 1f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertNull(rig.focusTarget)
+        assertNull(rig.focusTargetFlow.value)
+
+        val expectedAnchor = Vec3(targetPos.x, targetPos.y - 2f, targetPos.z + 1f)
+        val resolvedPose = rig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(expectedAnchor.x, resolvedPose.center.x, 1e-4f)
+        assertEquals(expectedAnchor.y, resolvedPose.center.y, 1e-4f)
+        assertEquals(expectedAnchor.z, resolvedPose.center.z, 1e-4f)
+        assertEquals(expectedAnchor.x - head.x, rig.freeOffset.x, 1e-4f)
+        assertEquals(expectedAnchor.y - head.y, rig.freeOffset.y, 1e-4f)
+        assertEquals(expectedAnchor.z - head.z, rig.freeOffset.z, 1e-4f)
+
+        // enterCameraOnlyPan before the first resolveMono also defers cleanly.
+        val panOnlyRig = CameraRig()
+        panOnlyRig.focusOn(targetPos, focusDistance = 4.5f)
+        panOnlyRig.enterCameraOnlyPan()
+        assertEquals(CameraMode.FREE_PAN, panOnlyRig.mode)
+        assertNull(panOnlyRig.focusTarget)
+        assertNull(panOnlyRig.focusTargetFlow.value)
+        val panOnlyPose = panOnlyRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(targetPos.x, panOnlyPose.center.x, 1e-4f)
+        assertEquals(targetPos.y, panOnlyPose.center.y, 1e-4f)
+        assertEquals(targetPos.z, panOnlyPose.center.z, 1e-4f)
+    }
+
+    @Test
+    fun enterCameraOnlyOrbitPreservesPannedAnchorWithAndWithoutPriorResolveMono() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+
+        // With prior resolveMono: FREE_PAN -> enterCameraOnlyOrbit promotes panned anchor to focusTarget.
+        val resolvedRig = CameraRig()
+        resolvedRig.yaw = 0f
+        val baselinePose = resolvedRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(head.x, baselinePose.center.x, 1e-4f)
+        resolvedRig.pan(deltaRight = 3f, deltaUp = 1.5f)
+        val pannedAnchor = resolvedRig.resolveMono(avatarPos, eyeHeight).center
+
+        resolvedRig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, resolvedRig.mode)
+        assertEquals(Vec3.ZERO, resolvedRig.freeOffset)
+        assertNotNull(resolvedRig.focusTarget)
+        assertEquals(pannedAnchor.x, resolvedRig.focusTarget!!.fallbackPosition.x, 1e-4f)
+        assertEquals(pannedAnchor.y, resolvedRig.focusTarget!!.fallbackPosition.y, 1e-4f)
+        assertEquals(pannedAnchor.z, resolvedRig.focusTarget!!.fallbackPosition.z, 1e-4f)
+        assertEquals(resolvedRig.focusTarget, resolvedRig.focusTargetFlow.value)
+        val orbitPose = resolvedRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(pannedAnchor.x, orbitPose.center.x, 1e-4f)
+        assertEquals(pannedAnchor.y, orbitPose.center.y, 1e-4f)
+        assertEquals(pannedAnchor.z, orbitPose.center.z, 1e-4f)
+
+        // Without prior resolveMono: FREE_PAN -> enterCameraOnlyOrbit defers offset conversion to first resolveMono.
+        val deferredRig = CameraRig()
+        deferredRig.yaw = 0f
+        deferredRig.pan(deltaRight = 3f, deltaUp = 1.5f)
+        deferredRig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, deferredRig.mode)
+        assertEquals(Vec3.ZERO, deferredRig.freeOffset)
+        val deferredPose = deferredRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(head.x, deferredPose.center.x, 1e-4f)
+        assertEquals(head.y - 3f, deferredPose.center.y, 1e-4f)
+        assertEquals(head.z + 1.5f, deferredPose.center.z, 1e-4f)
+        assertNotNull(deferredRig.focusTarget)
+        assertEquals(deferredPose.center.x, deferredRig.focusTarget!!.fallbackPosition.x, 1e-4f)
+        assertEquals(deferredPose.center.y, deferredRig.focusTarget!!.fallbackPosition.y, 1e-4f)
+        assertEquals(deferredPose.center.z, deferredRig.focusTarget!!.fallbackPosition.z, 1e-4f)
+
+        // Without prior resolveMono: FOCUS -> pan -> enterCameraOnlyOrbit preserves world anchor directly.
+        val roundTripRig = CameraRig()
+        roundTripRig.yaw = 0f
+        val targetPos = Vec3(120f, 114f, 26f)
+        roundTripRig.focusOn(targetPos)
+        roundTripRig.pan(deltaRight = 2f, deltaUp = 0.5f)
+        roundTripRig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, roundTripRig.mode)
+        assertEquals(Vec3.ZERO, roundTripRig.freeOffset)
+        val expectedRoundTrip = Vec3(targetPos.x, targetPos.y - 2f, targetPos.z + 0.5f)
+        val roundTripPose = roundTripRig.resolveMono(avatarPos, eyeHeight)
+        assertEquals(expectedRoundTrip.x, roundTripPose.center.x, 1e-4f)
+        assertEquals(expectedRoundTrip.y, roundTripPose.center.y, 1e-4f)
+        assertEquals(expectedRoundTrip.z, roundTripPose.center.z, 1e-4f)
+    }
+
+    @Test
+    fun repeatedEnterCameraOnlyOrbitInFocusModePreservesActiveFocusTarget() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val target = CameraFocusTarget(
+            fallbackPosition = Vec3(112f, 108f, 23f),
+            localId = 42L,
+            displayName = "Sculpture",
+        )
+        val rig = CameraRig()
+        rig.focusOn(target, focusDistance = 4.5f)
+
+        rig.enterCameraOnlyOrbit()
+        rig.enterCameraOnlyOrbit()
+
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(target, rig.focusTarget)
+        assertEquals(target, rig.focusTargetFlow.value)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+        val pose = rig.resolveMono(avatarPos)
+        assertEquals(target.fallbackPosition.x, pose.center.x, 1e-4f)
+        assertEquals(target.fallbackPosition.y, pose.center.y, 1e-4f)
+        assertEquals(target.fallbackPosition.z, pose.center.z, 1e-4f)
+    }
+
+    @Test
+    fun focusToPanRespectsRlvaDistanceLimitAndExplicitResetsClearPendingAnchors() {
+        val avatarPos = Vec3(100f, 100f, 20f)
+        val eyeHeight = 1.62f
+        val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
+        val farTarget = Vec3(135f, 100f, 21.62f)
+
+        // RLVa @camdistmax clamps seeded freeOffset and resolved camera pose both with and without prior resolveMono.
+        for (primeHead in listOf(true, false)) {
+            val rig = CameraRig()
+            rig.yaw = 0f
+            if (primeHead) {
+                val primedPose = rig.resolveMono(avatarPos, eyeHeight)
+                assertEquals(head.x, primedPose.center.x, 1e-4f)
+            }
+            rig.applyDistanceLimits(minMeters = null, maxMeters = 5f, allowCameraUnlock = true)
+            rig.focusOn(farTarget, focusDistance = 4.5f)
+            rig.pan(deltaRight = 1f, deltaUp = 0f)
+
+            val pose = rig.resolveMono(avatarPos, eyeHeight)
+            val maxFreeOffset = rig.effectiveMaxDistance() + rig.distance
+            assertTrue(
+                "Expected freeOffset length <= $maxFreeOffset (primeHead=$primeHead), got ${rig.freeOffset.length()}",
+                rig.freeOffset.length() <= maxFreeOffset + 1e-3f,
+            )
+            val eyeDistFromHead = (pose.eye - head).length()
+            assertTrue(
+                "Expected eye distance from head <= 5m (primeHead=$primeHead), got $eyeDistFromHead",
+                eyeDistFromHead <= 5f + 1e-3f,
+            )
+        }
+
+        // Explicit resets and RLVa lock clear pending deferred anchors so subsequent resolveMono anchors at head.
+        val resetActions: List<Pair<String, (CameraRig) -> Unit>> = listOf(
+            "resetToDefault" to { it.resetToDefault(avatarYaw = 0f) },
+            "selectMode(FREE_PAN)" to { it.selectMode(CameraMode.ORBIT, avatarYaw = 0f) },
+            "enterMovementFollow" to { it.enterMovementFollow(avatarYaw = 0f) },
+            "rlvaCamUnlockDisabled" to {
+                it.applyDistanceLimits(minMeters = null, maxMeters = null, allowCameraUnlock = false)
+            },
+        )
+        for ((label, resetAction) in resetActions) {
+            val rig = CameraRig()
+            rig.focusOn(farTarget, focusDistance = 4.5f)
+            rig.pan(deltaRight = 1f, deltaUp = 0f)
+            resetAction(rig)
+            assertEquals("Expected Vec3.ZERO freeOffset after $label", Vec3.ZERO, rig.freeOffset)
+            val pose = rig.resolveMono(avatarPos, eyeHeight)
+            assertEquals("Expected head.x anchor after $label", head.x, pose.center.x, 1e-4f)
+            assertEquals("Expected head.y anchor after $label", head.y, pose.center.y, 1e-4f)
+            assertEquals("Expected head.z anchor after $label", head.z, pose.center.z, 1e-4f)
+        }
+    }
 }
