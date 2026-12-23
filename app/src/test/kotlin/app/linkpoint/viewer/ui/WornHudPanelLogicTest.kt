@@ -4,7 +4,13 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.world.HudOption
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
 
@@ -141,6 +147,248 @@ class WornHudPanelLogicTest {
         assertEquals(
             HudReattachAvailability.Available,
             resolveHudReattachAvailability(hudOption(linkToLiveHud.id), inventoryState),
+        )
+    }
+
+    private fun unloadedInventorySkeleton(): InventoryState = InventoryState(
+        rootId = rootId,
+        folders = inventoryState.folders,
+        items = emptyMap(),
+        loaded = emptySet(),
+    )
+
+    private fun mergeItemWithoutMarkingFolderLoaded(
+        state: InventoryState,
+        item: InventoryItem,
+    ): InventoryState {
+        val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(state.items)
+        val updatedList = (nextItems[item.parentId].orEmpty().filterNot { it.id == item.id } + item)
+        nextItems[item.parentId] = updatedList
+        return state.copy(items = nextItems)
+    }
+
+    @Test
+    fun resolveHudReattachAvailabilityDistinguishesLoadingFromConfirmedMissingInUnloadedInventory() {
+        val unloaded = unloadedInventorySkeleton()
+        val detached = hudOption(liveHudItem.id)
+
+        assertEquals(
+            HudReattachAvailability.Loading,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = unloaded,
+                canHydrateUnloaded = true,
+            ),
+        )
+        assertEquals(
+            HudReattachAvailability.Loading,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = unloaded,
+                hydratingItemIds = setOf(liveHudItem.id),
+                canHydrateUnloaded = false,
+            ),
+        )
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = unloaded,
+                hydrationAttemptedItemIds = setOf(liveHudItem.id),
+                canHydrateUnloaded = true,
+            ),
+        )
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = hudOption(null),
+                inventoryState = unloaded,
+                canHydrateUnloaded = true,
+            ),
+        )
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = hudOption(UUID(0L, 0L)),
+                inventoryState = unloaded,
+                canHydrateUnloaded = true,
+            ),
+        )
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = unloaded,
+                canHydrateUnloaded = false,
+            ),
+        )
+    }
+
+    @Test
+    fun hydratorTransitionsUnloadedHudFromLoadingToAvailableWithoutMarkingFolderLoaded() = runBlocking {
+        var currentInventory = unloadedInventorySkeleton()
+        val fetchGate = CompletableDeferred<Unit>()
+        val fetchCalls = mutableListOf<List<UUID>>()
+
+        val hydrator = DetachedHudInventoryHydrator(
+            scope = this,
+            isConnected = { true },
+            inventoryProvider = { currentInventory },
+            fetchInventoryItems = { ids ->
+                fetchCalls += ids.toList()
+                fetchGate.await()
+                currentInventory = mergeItemWithoutMarkingFolderLoaded(currentInventory, liveHudItem)
+                listOf(liveHudItem)
+            },
+        )
+
+        val detached = hudOption(liveHudItem.id)
+        hydrator.hydrateMissing(listOf(detached))
+        // Repeated calls while in flight must deduplicate.
+        hydrator.hydrateMissing(listOf(detached))
+
+        assertTrue(liveHudItem.id in hydrator.state.value.hydratingItemIds)
+        assertEquals(
+            HudReattachAvailability.Loading,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = currentInventory,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+
+        val waitJob = async(Dispatchers.Unconfined) { hydrator.ensureHydrated(detached) }
+        fetchGate.complete(Unit)
+        val hydratedInventory = waitJob.await()
+
+        assertEquals(listOf(listOf(liveHudItem.id)), fetchCalls)
+        assertFalse(objectsId in hydratedInventory.loaded)
+        assertEquals(
+            HudReattachAvailability.Available,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = hydratedInventory,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hydratorTransitionsTrashedItemAndLinkToTrashedItemToInTrash() = runBlocking {
+        var currentInventory = unloadedInventorySkeleton()
+        val hydrator = DetachedHudInventoryHydrator(
+            scope = this,
+            isConnected = { true },
+            inventoryProvider = { currentInventory },
+            fetchInventoryItems = { ids ->
+                val found = ids.mapNotNull { id ->
+                    when (id) {
+                        trashedHudItem.id -> trashedHudItem
+                        linkToTrashedHud.id -> linkToTrashedHud
+                        else -> null
+                    }
+                }
+                for (item in found) {
+                    currentInventory = mergeItemWithoutMarkingFolderLoaded(currentInventory, item)
+                }
+                found
+            },
+        )
+
+        val directTrashed = hudOption(trashedHudItem.id)
+        val linkedTrashed = hudOption(linkToTrashedHud.id)
+
+        val afterDirect = hydrator.ensureHydrated(directTrashed)
+        assertEquals(
+            HudReattachAvailability.InTrash,
+            resolveHudReattachAvailability(
+                option = directTrashed,
+                inventoryState = afterDirect,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+
+        val afterLinked = hydrator.ensureHydrated(linkedTrashed)
+        assertEquals(
+            HudReattachAvailability.InTrash,
+            resolveHudReattachAvailability(
+                option = linkedTrashed,
+                inventoryState = afterLinked,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hydratorSkipsNullOrOfflineAndRetriesAfterDisconnectClear() = runBlocking {
+        var connected = false
+        var currentInventory = unloadedInventorySkeleton()
+        var returnItemOnFetch = false
+        val fetchCalls = mutableListOf<List<UUID>>()
+
+        val hydrator = DetachedHudInventoryHydrator(
+            scope = this,
+            isConnected = { connected },
+            inventoryProvider = { currentInventory },
+            fetchInventoryItems = { ids ->
+                fetchCalls += ids.toList()
+                if (returnItemOnFetch) {
+                    currentInventory = mergeItemWithoutMarkingFolderLoaded(currentInventory, liveHudItem)
+                    listOf(liveHudItem)
+                } else {
+                    emptyList()
+                }
+            },
+        )
+
+        val detached = hudOption(liveHudItem.id)
+        hydrator.hydrateMissing(listOf(hudOption(null), hudOption(UUID(0L, 0L)), detached))
+        assertTrue(fetchCalls.isEmpty())
+
+        // Connect: first attempt finds nothing -> confirmed NotInInventory, no duplicate retries.
+        connected = true
+        val afterMissing = hydrator.ensureHydrated(detached)
+        assertEquals(1, fetchCalls.size)
+        assertEquals(
+            HudReattachAvailability.NotInInventory,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = afterMissing,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
+        )
+        hydrator.hydrateMissing(listOf(detached))
+        assertEquals(1, fetchCalls.size)
+
+        // Disconnect clears tracking; reconnecting retries and resolves Available.
+        connected = false
+        hydrator.clear()
+        assertTrue(hydrator.state.value.hydratingItemIds.isEmpty())
+        assertTrue(hydrator.state.value.attemptedItemIds.isEmpty())
+
+        connected = true
+        returnItemOnFetch = true
+        val afterReconnect = hydrator.ensureHydrated(detached)
+        assertEquals(2, fetchCalls.size)
+        assertEquals(
+            HudReattachAvailability.Available,
+            resolveHudReattachAvailability(
+                option = detached,
+                inventoryState = afterReconnect,
+                hydratingItemIds = hydrator.state.value.hydratingItemIds,
+                hydrationAttemptedItemIds = hydrator.state.value.attemptedItemIds,
+                canHydrateUnloaded = true,
+            ),
         )
     }
 }

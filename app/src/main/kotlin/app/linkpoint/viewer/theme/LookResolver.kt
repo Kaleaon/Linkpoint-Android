@@ -492,6 +492,8 @@ data class LcarsChromeTokens(
     val loginEndCapWidth: Dp = 30.dp,
     val panelSpineGap: Dp = 3.dp,
     val panelSpineSweepBarHeight: Dp = 8.dp,
+    val panelSpineInnerRadius: Dp = 6.dp,
+    val panelSpineVerticalPadding: Dp = 4.dp,
     val headerHorizontalPadding: Dp = 4.dp,
     val headerVerticalPadding: Dp = 2.dp,
     val worldHeaderHorizontalPadding: Dp = 2.dp,
@@ -810,7 +812,9 @@ data class ResolvedLook(
     val hudMacroStripSurfaceAlpha: Float,
     val hudBannerBorderAlpha: Float,
     val hudOverlayBorderAlpha: Float,
+    val statusDotShape: Shape,
     val hudStatusIndicatorShape: Shape,
+    val swatchShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
     val segmentedDividerAlpha: Float = 0.45f,
@@ -1078,6 +1082,25 @@ object LookResolver {
     }
 
     /**
+     * Resolves semantic status indicator dot shape from [layout] geometry.
+     * All 11 [CornerProfile.SHARP] packs resolve to non-circular pack geometry; rounded and pilled
+     * packs keep [CircleShape].
+     */
+    fun hudStatusIndicatorShapeFor(layout: LayoutPack): Shape = when {
+        !layout.isSharpCorners -> CircleShape
+        layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
+        layout.cornerSmall == 0.dp -> RectangleShape
+        else -> RoundedCornerShape(layout.cornerSmall.coerceAtMost(2.dp))
+    }
+
+    /**
+     * Resolves semantic color swatch shape from [layout] geometry.
+     * Sharp packs resolve to sharp or chamfered geometry via [badgeShapeFor]; rounded and pilled
+     * packs keep [CircleShape].
+     */
+    fun swatchShapeFor(layout: LayoutPack): Shape = if (layout.isSharpCorners) badgeShapeFor(layout) else CircleShape
+
+    /**
      * Resolves immutable LCARS geometry, spacing, shape, and alpha tokens for [layout],
      * monotonically scaled by [densityTokensFor] (`COMPACT` < `STANDARD` < `COMFORTABLE`).
      */
@@ -1120,6 +1143,8 @@ object LookResolver {
             loginEndCapWidth = 30.dp * scale,
             panelSpineGap = density.listSpacing * 0.4f,
             panelSpineSweepBarHeight = 8.dp * scale,
+            panelSpineInnerRadius = 6.dp * scale,
+            panelSpineVerticalPadding = 4.dp * scale,
             headerHorizontalPadding = density.screenPadding * 0.5f,
             headerVerticalPadding = density.screenPadding * 0.25f,
             worldHeaderHorizontalPadding = density.screenPadding * 0.25f,
@@ -3712,7 +3737,9 @@ object LookResolver {
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (usesWireframeHud || look.card == CardStyle.CHAMFER) badgeShape else CircleShape
+        val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+        val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
+        val swatchShape = swatchShapeFor(layout)
 
         return ResolvedLook(
             look = look,
@@ -3825,7 +3852,9 @@ object LookResolver {
             hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
             hudBannerBorderAlpha = hudBannerBorderAlpha,
             hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
+            swatchShape = swatchShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
             segmentedDividerAlpha = segmentedDividerAlphaFor(layout),

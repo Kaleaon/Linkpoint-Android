@@ -6,12 +6,15 @@ import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -1857,6 +1860,356 @@ class InventoryBulkOperationsTest {
 
                 session.moveInventoryItemAsync(wornWearableId, destFolderId)
                 assertEquals(destFolderId, session.inventory.value.findItem(wornWearableId)?.parentId)
+            } finally {
+                collector.cancel()
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun permanentDeletePurgeBulkAndDeleteOutfitGuardsRejectActivelyWornItemsAndAllowOutfitLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val lostAndFoundId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val outfitsRootId = UUID.randomUUID()
+        val notecardsId = UUID.randomUUID()
+        val realWornOutfitId = UUID.randomUUID()
+        val linksOnlyOutfitId = UUID.randomUUID()
+        val trashWornSubfolderId = UUID.randomUUID()
+        val deletableFolderId = UUID.randomUUID()
+
+        val wornWearableInTrashId = UUID.randomUUID()
+        val wornAttachmentInLostAndFoundId = UUID.randomUUID()
+        val wornCofTargetInOutfitId = UUID.randomUUID()
+        val cofLinkId = UUID.randomUUID()
+        val outfitItemLinkId = UUID.randomUUID()
+        val outfitFolderLinkId = UUID.randomUUID()
+        val unwornItemInTrashId = UUID.randomUUID()
+
+        val folders = listOf(
+            InventoryFolder(rootId, UUID(0L, 0L), "My Inventory", 8, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            InventoryFolder(lostAndFoundId, rootId, "Lost And Found", 16, 1),
+            InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+            InventoryFolder(outfitsRootId, rootId, "My Outfits", 48, 1),
+            InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+            InventoryFolder(realWornOutfitId, outfitsRootId, "Real Worn Outfit", 47, 1),
+            InventoryFolder(linksOnlyOutfitId, outfitsRootId, "Links Only Outfit", 47, 1),
+            InventoryFolder(trashWornSubfolderId, trashId, "Trashed Worn Subfolder", -1, 1),
+            InventoryFolder(deletableFolderId, trashId, "Deletable Trashed Folder", -1, 1),
+        )
+
+        val aisRequests = CopyOnWriteArrayList<String>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url.startsWith("https://sim.test/ais/")) {
+                    aisRequests.add("$method $url")
+                }
+                return when {
+                    url == "https://sim.test/seed" -> {
+                        val caps = mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/inv",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                        )
+                        HttpResponse(200, Llsd.toXml(caps).toByteArray())
+                    }
+
+                    url == "https://sim.test/inv" -> {
+                        val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                        val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                        val items = when (folderId) {
+                            trashWornSubfolderId -> listOf(
+                                mapOf(
+                                    "item_id" to wornWearableInTrashId,
+                                    "parent_id" to trashWornSubfolderId,
+                                    "name" to "NoCopy Dress",
+                                    "type" to 5,
+                                    "inv_type" to 5,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            lostAndFoundId -> listOf(
+                                mapOf(
+                                    "item_id" to wornAttachmentInLostAndFoundId,
+                                    "parent_id" to lostAndFoundId,
+                                    "name" to "Returned HUD",
+                                    "type" to 6,
+                                    "inv_type" to 6,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            realWornOutfitId -> listOf(
+                                mapOf(
+                                    "item_id" to wornCofTargetInOutfitId,
+                                    "parent_id" to realWornOutfitId,
+                                    "name" to "Worn Boots",
+                                    "type" to 5,
+                                    "inv_type" to 5,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            linksOnlyOutfitId -> listOf(
+                                mapOf(
+                                    "item_id" to outfitItemLinkId,
+                                    "parent_id" to linksOnlyOutfitId,
+                                    "name" to "Worn Boots",
+                                    "type" to 24,
+                                    "inv_type" to 5,
+                                    "desc" to "",
+                                    "asset_id" to wornCofTargetInOutfitId,
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                                mapOf(
+                                    "item_id" to outfitFolderLinkId,
+                                    "parent_id" to linksOnlyOutfitId,
+                                    "name" to "Real Worn Outfit",
+                                    "type" to 25,
+                                    "inv_type" to 8,
+                                    "desc" to "",
+                                    "asset_id" to realWornOutfitId,
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            cofId -> listOf(
+                                mapOf(
+                                    "item_id" to cofLinkId,
+                                    "parent_id" to cofId,
+                                    "name" to "Worn Boots",
+                                    "type" to 24,
+                                    "inv_type" to 5,
+                                    "desc" to "",
+                                    "asset_id" to wornCofTargetInOutfitId,
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            trashId -> listOf(
+                                mapOf(
+                                    "item_id" to unwornItemInTrashId,
+                                    "parent_id" to trashId,
+                                    "name" to "Old Landmark",
+                                    "type" to 3,
+                                    "inv_type" to 3,
+                                    "desc" to "",
+                                    "asset_id" to UUID.randomUUID(),
+                                    "permissions" to mapOf("owner_mask" to InventoryPermissions.PERM_ALL.toInt()),
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        val categories = folders
+                            .filter { it.parentId == folderId }
+                            .map {
+                                mapOf(
+                                    "category_id" to it.id,
+                                    "parent_id" to folderId,
+                                    "name" to it.name,
+                                    "type_default" to it.typeDefault,
+                                    "version" to it.version,
+                                )
+                            }
+                        val resp = mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to folderId,
+                                    "owner_id" to UUID.randomUUID(),
+                                    "version" to 1,
+                                    "descendents" to categories.size + items.size,
+                                    "categories" to categories,
+                                    "items" to items,
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                    }
+
+                    url.startsWith("https://sim.test/ais/") -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+        }
+
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val collector = scope.launch(Dispatchers.Unconfined) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                val login = buildLogin(sim, "https://sim.test/seed").copy(inventorySkeleton = folders)
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                for (fid in listOf(
+                    trashId,
+                    trashWornSubfolderId,
+                    deletableFolderId,
+                    lostAndFoundId,
+                    cofId,
+                    outfitsRootId,
+                    realWornOutfitId,
+                    linksOnlyOutfitId,
+                )) {
+                    session.fetchInventoryFolder(fid)
+                }
+
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(
+                            WornWearable(
+                                wearableType = WearableType.SHIRT,
+                                itemId = wornWearableInTrashId,
+                                assetId = UUID.randomUUID(),
+                            ),
+                        ),
+                    ),
+                )
+                session.attachmentStateReconciler.recordAttach(listOf(wornAttachmentInLostAndFoundId), attachmentPt = 31)
+
+                // 1. removeInventoryItemAsync rejects worn wearable, attachment, and COF target without grid requests.
+                for ((id, expectedName) in listOf(
+                    wornWearableInTrashId to "NoCopy Dress",
+                    wornAttachmentInLostAndFoundId to "Returned HUD",
+                    wornCofTargetInOutfitId to "Worn Boots",
+                )) {
+                    val err = runCatching { session.removeInventoryItemAsync(id) }.exceptionOrNull()
+                    assertTrue("Expected InventoryGuardException for $expectedName", err is InventoryGuardException)
+                    assertTrue(err!!.message.orEmpty().contains(expectedName))
+                    assertTrue(
+                        notices.any {
+                            (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.WornItemCannotDelete(expectedName)
+                        },
+                    )
+                }
+
+                // 2. removeInventoryFolderAsync rejects folders with a worn descendant without grid requests.
+                val removeFolderErr = runCatching { session.removeInventoryFolderAsync(trashWornSubfolderId) }.exceptionOrNull()
+                assertTrue(removeFolderErr is InventoryGuardException)
+                assertTrue(removeFolderErr!!.message.orEmpty().contains("NoCopy Dress"))
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
+                            folderName = "Trashed Worn Subfolder",
+                            wornItemName = "NoCopy Dress",
+                            action = WornItemBlockedAction.DELETE,
+                        )
+                    },
+                )
+
+                // 3. purgeInventoryFolderAsync rejects Empty Trash and Empty Lost and Found when worn descendants exist.
+                val purgeTrashErr = runCatching { session.purgeInventoryFolderAsync(trashId) }.exceptionOrNull()
+                assertTrue(purgeTrashErr is InventoryGuardException)
+                assertTrue(purgeTrashErr!!.message.orEmpty().contains("NoCopy Dress"))
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
+                            folderName = "Trash",
+                            wornItemName = "NoCopy Dress",
+                            action = WornItemBlockedAction.EMPTY,
+                        )
+                    },
+                )
+
+                val purgeLostErr = runCatching { session.purgeInventoryFolderAsync(lostAndFoundId) }.exceptionOrNull()
+                assertTrue(purgeLostErr is InventoryGuardException)
+                assertTrue(purgeLostErr!!.message.orEmpty().contains("Returned HUD"))
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
+                            folderName = "Lost And Found",
+                            wornItemName = "Returned HUD",
+                            action = WornItemBlockedAction.EMPTY,
+                        )
+                    },
+                )
+
+                // System folder protection in purgeInventoryFolderAsync remains intact.
+                val purgeSystemErr = runCatching { session.purgeInventoryFolderAsync(notecardsId) }.exceptionOrNull()
+                assertTrue(purgeSystemErr is IllegalArgumentException)
+
+                // 4. deleteInventoryFolderResult rejects an outfit folder containing a real worn item.
+                val blockedOutfitRes = session.deleteInventoryFolderResult(realWornOutfitId)
+                assertTrue("Expected OutfitActionResult.Failed, got $blockedOutfitRes", blockedOutfitRes is OutfitActionResult.Failed)
+                val failedMsg = (blockedOutfitRes as OutfitActionResult.Failed).reason
+                assertTrue(failedMsg.contains("Worn Boots"))
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.AncestorContainsWornItem(
+                            folderName = "Real Worn Outfit",
+                            wornItemName = "Worn Boots",
+                            action = WornItemBlockedAction.DELETE,
+                        )
+                    },
+                )
+
+                // Zero AIS delete/purge requests were sent for any blocked target so far.
+                assertTrue("Expected no AIS requests for blocked operations, got $aisRequests", aisRequests.isEmpty())
+
+                // 5. deleteInventoryTargetsPermanentlyBulkAsync rejects worn targets and deletes eligible non-worn targets.
+                val bulkRes = session.deleteInventoryTargetsPermanentlyBulkAsync(
+                    folderIds = listOf(trashWornSubfolderId, deletableFolderId),
+                    itemIds = listOf(wornAttachmentInLostAndFoundId, unwornItemInTrashId),
+                )
+                assertEquals(2, bulkRes.succeeded)
+                assertEquals(2, bulkRes.failed)
+                assertEquals(setOf(trashWornSubfolderId, wornAttachmentInLostAndFoundId), bulkRes.failedIds)
+                assertTrue(bulkRes.errors.any { it.contains("NoCopy Dress") })
+                assertTrue(bulkRes.errors.any { it.contains("Returned HUD") })
+                assertNotNull(session.inventory.value.folders[trashWornSubfolderId])
+                assertNotNull(session.inventory.value.findItem(wornAttachmentInLostAndFoundId))
+                assertNull(session.inventory.value.folders[deletableFolderId])
+                assertNull(session.inventory.value.findItem(unwornItemInTrashId))
+
+                // 6. deleteInventoryFolderResult succeeds for a saved outfit folder holding only AT_LINK and AT_LINK_FOLDER.
+                val linksOnlyRes = session.deleteInventoryFolderResult(linksOnlyOutfitId)
+                assertTrue("Expected links-only outfit delete to succeed, got $linksOnlyRes", linksOnlyRes is OutfitActionResult.Success)
+                assertNull(session.inventory.value.folders[linksOnlyOutfitId])
+                // Real worn item pointed to by those links remains untouched.
+                assertNotNull(session.inventory.value.findItem(wornCofTargetInOutfitId))
             } finally {
                 collector.cancel()
                 scope.cancel()

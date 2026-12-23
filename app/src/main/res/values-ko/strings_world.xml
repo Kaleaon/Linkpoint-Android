@@ -1328,6 +1328,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">선택한 파일을 열 수 없습니다.</string>
     <string name="world_build_rez_studio_plan_error_too_large">스튜디오 플랜 파일이 %1$d MB 제한을 초과합니다.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">프림 \"%1$s\" 레즈가 뷰어 세션에 의해 차단되었습니다.</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">업로드나 프림 생성 전에 레즈가 중단되었습니다. 참조된 번들 자산 데이터 %1$d개가 없습니다. 자산을 포함해 플랜을 다시 내보내거나 번들 자산 업로드를 끄세요.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">\"%1$s\"에 대한 시뮬레이터 ObjectUpdate를 기다리는 중 시간이 초과되었습니다.</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">레즈 실패 (%2$s). 이미 인월드에 프림 %1$d개가 레즈되었습니다.</item>
@@ -2386,6 +2387,7 @@
     <string name="world_hud_panel_title">착용 중인 HUD</string>
     <string name="world_hud_quick_chip">빠른 설정</string>
     <string name="world_hud_quick_prefs_restore_cd">빠른 설정 및 HUD 표시 설정 열기</string>
+    <string name="world_hud_reattach_loading">인벤토리 확인 중…</string>
     <string name="world_hud_reattach_unavailable">다시 부착할 수 없음(인벤토리에 없음)</string>
     <string name="world_hud_recenter_xr_chip">XR 중앙 재설정</string>
     <string name="world_hud_restore_chip">HUD 표시</string>
