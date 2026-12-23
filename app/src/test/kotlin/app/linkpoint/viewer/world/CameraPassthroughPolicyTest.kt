@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.StudioBackdropMode
@@ -536,6 +537,7 @@ class CameraPassthroughPolicyTest {
             R.string.world_phototools_arcore_shutter_video_start_cd,
             R.string.world_phototools_arcore_shutter_video_stop_cd,
             R.string.world_phototools_arcore_hint,
+            R.string.world_phototools_arcore_fallback_constrained_device,
             R.string.world_phototools_arcore_fallback_front_camera,
             R.string.world_phototools_arcore_fallback_unsupported,
             R.string.world_phototools_arcore_fallback_install_required,
@@ -571,6 +573,120 @@ class CameraPassthroughPolicyTest {
                     localizedCtx.getString(labelResId),
                 )
             }
+        }
+    }
+
+    @Test
+    fun constrainedDeviceTierFallsBackToCameraX2dAndDisablesLiveLightMatch() {
+        val constrained = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(constrained.active)
+        assertTrue(constrained.isCameraXActive)
+        assertFalse(constrained.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.CAMERAX_2D, constrained.backend)
+        assertEquals(ArCoreFallbackReason.CONSTRAINED_DEVICE, constrained.arCoreFallbackReason)
+        assertFalse(constrained.liveLightMatchEnabled)
+    }
+
+    @Test
+    fun batterySaverAndModerateThermalDisableLiveLightMatchWhileKeepingArCore6DofActive() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                batterySaver = false,
+                isThermalThrottling = false,
+            )
+            assertTrue("Expected ARCore 6DoF active on $tier", normal.isArCoreActive)
+            assertTrue("Expected live light match enabled on $tier under normal conditions", normal.liveLightMatchEnabled)
+
+            val batterySaverState = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                batterySaver = true,
+                isThermalThrottling = false,
+            )
+            assertTrue("Expected ARCore 6DoF to remain active under battery saver on $tier", batterySaverState.isArCoreActive)
+            assertEquals(CameraPassthroughBackend.ARCORE_6DOF, batterySaverState.backend)
+            assertFalse("Expected live light match disabled under battery saver on $tier", batterySaverState.liveLightMatchEnabled)
+
+            val moderateThermalState = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = false,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                batterySaver = false,
+                isThermalThrottling = true,
+            )
+            assertTrue("Expected ARCore 6DoF to remain active under moderate thermal throttling on $tier", moderateThermalState.isArCoreActive)
+            assertEquals(CameraPassthroughBackend.ARCORE_6DOF, moderateThermalState.backend)
+            assertFalse("Expected live light match disabled under moderate thermal throttling on $tier", moderateThermalState.liveLightMatchEnabled)
+
+            val severeThermalState = CameraPassthroughPolicy.resolveState(
+                backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+                rendererSupportsPassthrough = true,
+                hasCameraHardware = true,
+                hasCameraPermission = true,
+                permissionDenied = false,
+                isWorldResumed = true,
+                isSevereThermal = true,
+                isInPip = false,
+                externalDisplayOnlyMode = false,
+                lens = CameraPassthroughLens.REAR,
+                arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+                liveLightMatchRequested = true,
+                deviceTier = tier,
+                batterySaver = false,
+                isThermalThrottling = true,
+            )
+            assertFalse("Expected severe thermal to pause passthrough on $tier", severeThermalState.active)
+            assertEquals(CameraPassthroughBackend.NONE, severeThermalState.backend)
+            assertEquals(CameraPassthroughUnavailableReason.THERMAL_THROTTLED, severeThermalState.unavailableReason)
+            assertFalse(severeThermalState.liveLightMatchEnabled)
         }
     }
 }

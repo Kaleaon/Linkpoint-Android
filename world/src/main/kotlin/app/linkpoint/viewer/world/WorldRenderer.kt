@@ -13486,7 +13486,10 @@ class WorldRenderer(
 
         val session = arCoreSession ?: ArCorePassthroughSession(context).also { arCoreSession = it }
         if (!arCoreSessionActive) {
-            val err = session.resume(layer.cameraTextureId)
+            val err = session.resume(
+                cameraTextureId = layer.cameraTextureId,
+                lightEstimationEnabled = arCoreLiveLightMatchRequested,
+            )
             if (err != null) {
                 deactivateArCoreSession()
                 arCorePassthroughRequested = false
@@ -13495,6 +13498,8 @@ class WorldRenderer(
             }
             layer.setVisible(true)
             arCoreSessionActive = true
+        } else {
+            session.setLightEstimationEnabled(arCoreLiveLightMatchRequested)
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
@@ -13599,19 +13604,20 @@ class WorldRenderer(
             lm.setDirection(sunInst, estimate.directionX, estimate.directionY, estimate.directionZ)
             lm.setColor(sunInst, estimate.colorR, estimate.colorG, estimate.colorB)
             lm.setIntensity(sunInst, estimate.intensityLux)
-            if (appliedSunShadowCaster != true) {
-                lm.setShadowCaster(sunInst, true)
-                appliedSunShadowCaster = true
-            }
             appliedSunIntensity = estimate.intensityLux
         }
-        val _ = ibl.updateReflections(
-            engine = engine,
-            scene = scene,
-            reflections = activeLocalProbeTexture ?: reflections.reflections,
-            shOverride = estimate.shCoefficients,
-            transitionSeconds = 0f,
-        )
+        if (effectiveDynamicSkyIbl && currentPowerLoadPolicy().allowDynamicIblRebuilds) {
+            if (ibl.updateReflections(
+                    engine = engine,
+                    scene = scene,
+                    reflections = activeLocalProbeTexture ?: reflections.reflections,
+                    shOverride = estimate.shCoefficients,
+                    transitionSeconds = IndirectLightState.ARCORE_HDR_TRANSITION_DURATION_SECONDS,
+                )
+            ) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
+        }
         arCoreLightingOverrideActive = true
     }
 
@@ -14723,6 +14729,16 @@ class WorldRenderer(
         destroyCategoryBeaconResources()
         destroyParticleBatches()
         weatherRenderer.destroy()
+        val _ = trimArCorePassthroughResources(
+            tier = tier,
+            arCoreSessionActive = arCoreSessionActive,
+            hasSceneLayer = arCoreSceneLayer != null,
+            deactivateActiveSession = ::deactivateArCoreSession,
+            destroySceneLayer = {
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+            },
+        )
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
@@ -16636,6 +16652,29 @@ inline fun disarmArmedReplayOnDeviceTierChange(
         recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
         disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
+}
+
+/**
+ * Pure-Kotlin memory-trim teardown helper for ARCore passthrough GPU resources executed by
+ * [WorldRenderer.drainPendingTrim]. Always destroys the scene layer when passthrough is inactive
+ * (`!arCoreSessionActive`), and under [MemoryTrimTier.AGGRESSIVE] deactivates an active session
+ * before releasing the layer so OES textures, materials, and geometry buffers are reclaimed.
+ */
+internal inline fun trimArCorePassthroughResources(
+    tier: MemoryTrimTier,
+    arCoreSessionActive: Boolean,
+    hasSceneLayer: Boolean,
+    deactivateActiveSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+): Boolean {
+    if (tier.isAggressive && arCoreSessionActive) {
+        deactivateActiveSession()
+    }
+    val shouldDestroyLayer = hasSceneLayer && (!arCoreSessionActive || tier.isAggressive)
+    if (shouldDestroyLayer) {
+        destroySceneLayer()
+    }
+    return shouldDestroyLayer
 }
 
 /**

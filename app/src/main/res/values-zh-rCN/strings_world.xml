@@ -3066,6 +3066,7 @@
     <string name="world_perf_overlay_thermal">温控: %1$s · %2$s (余量 %3$s) · GM %4$s · GPU过载 %5$s</string>
     <string name="world_phototools_aperture_label">光圈 (f 值)</string>
     <string name="world_phototools_arcore_exit_cd">退出相机透视</string>
+    <string name="world_phototools_arcore_fallback_constrained_device">此设备等级使用 2D 透视模式以保持流畅性能。</string>
     <string name="world_phototools_arcore_fallback_front_camera">前置摄像头使用 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_install_required">安装面向 AR 的 Google Play 服务以启用 6DoF 追踪；当前使用 2D 透视模式。</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore 追踪不可用，已切换至 2D 透视模式。</string>

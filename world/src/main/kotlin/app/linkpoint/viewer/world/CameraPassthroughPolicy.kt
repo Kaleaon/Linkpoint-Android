@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.StudioBackdropMode
 import com.google.android.filament.SwapChainFlags
@@ -46,6 +47,7 @@ enum class ArCoreTrackingStatus {
 enum class ArCoreFallbackReason {
     NONE,
     FRONT_CAMERA,
+    CONSTRAINED_DEVICE,
     ARCORE_UNSUPPORTED,
     ARCORE_INSTALL_REQUIRED,
     ARCORE_SESSION_FAILED,
@@ -172,6 +174,9 @@ object CameraPassthroughPolicy {
         liveLightMatchRequested: Boolean = true,
         rendererSupportsArCore: Boolean = true,
         stereoPreviewEnabled: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        isThermalThrottling: Boolean = false,
     ): CameraPassthroughState {
         if (!backdrop.isTransparentPassthrough) {
             return CameraPassthroughState(
@@ -266,6 +271,7 @@ object CameraPassthroughPolicy {
         val canUseArCore =
             rendererSupportsArCore &&
                 !stereoPreviewEnabled &&
+                deviceTier != DeviceTier.CONSTRAINED &&
                 lens == CameraPassthroughLens.REAR &&
                 arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED &&
                 !arCoreSessionFailed
@@ -286,12 +292,14 @@ object CameraPassthroughPolicy {
                 arCoreAvailability = arCoreAvailability,
                 arCoreTrackingStatus = resolvedTracking,
                 arCoreFallbackReason = ArCoreFallbackReason.NONE,
-                liveLightMatchEnabled = liveLightMatchRequested,
+                liveLightMatchEnabled = liveLightMatchRequested && !batterySaver && !isThermalThrottling,
             )
         }
 
         val fallbackReason = when {
             lens == CameraPassthroughLens.FRONT -> ArCoreFallbackReason.FRONT_CAMERA
+
+            deviceTier == DeviceTier.CONSTRAINED -> ArCoreFallbackReason.CONSTRAINED_DEVICE
 
             arCoreSessionFailed -> ArCoreFallbackReason.ARCORE_SESSION_FAILED
 

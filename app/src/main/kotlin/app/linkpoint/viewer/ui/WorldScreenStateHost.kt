@@ -468,6 +468,7 @@ internal class WorldScreenState(
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var thermalThrottlingActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.thermalThrottling)
     var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
@@ -687,6 +688,9 @@ internal class WorldScreenState(
             liveLightMatchRequested = liveLightMatchRequested,
             rendererSupportsArCore = renderer.supportsArCorePassthrough,
             stereoPreviewEnabled = stereoEnabled,
+            deviceTier = deviceTier,
+            batterySaver = effectiveBatterySaver,
+            isThermalThrottling = thermalThrottlingActive,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -707,6 +711,9 @@ internal class WorldScreenState(
                 CameraPassthroughUnavailableReason.NONE -> when (cameraPassthroughState.arCoreFallbackReason) {
                     ArCoreFallbackReason.FRONT_CAMERA ->
                         ctx.getString(R.string.world_phototools_arcore_fallback_front_camera)
+
+                    ArCoreFallbackReason.CONSTRAINED_DEVICE ->
+                        ctx.getString(R.string.world_phototools_arcore_fallback_constrained_device)
 
                     ArCoreFallbackReason.ARCORE_UNSUPPORTED ->
                         ctx.getString(R.string.world_phototools_arcore_fallback_unsupported)
@@ -1749,6 +1756,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.avatarPoseState = avatarPoseState
     this.cinematicLook = cinematicLook
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    this.thermalThrottlingActive = displayPowerTelemetry.powerState.thermalThrottling
     this.thermalProtectionActive = displayPowerTelemetry.powerState.isThermalProtectionActive
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {

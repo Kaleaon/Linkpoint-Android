@@ -174,6 +174,19 @@ internal class IndirectLightState<T : Any> {
             return decide(targetSh, intensity, reflections)
         }
 
+        if (transitionActive && reflections === targetReflections) {
+            // Retarget an in-flight SH-only transition (e.g. continuous ARCore HDR updates)
+            // without resetting elapsed progress or the SH rebuild cadence timer so
+            // stepTransition stays bounded by MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS.
+            localProbeSh = sanitizedOverride
+            transitionDurationSeconds = transitionSeconds
+            return if (abs(intensity - lastAppliedIntensity) >= INTENSITY_UPDATE_EPSILON) {
+                UpdateDecision.UpdateIntensityOnly(intensity)
+            } else {
+                UpdateDecision.NoOp
+            }
+        }
+
         // Snapshot current active SH as the starting point of the new transition.
         blendedSh.copyInto(fromSh, destinationOffset = 0, startIndex = 0, endIndex = fromSh.size)
         fromReflections = lastReflections
@@ -374,6 +387,7 @@ internal class IndirectLightState<T : Any> {
 
     companion object {
         const val DEFAULT_TRANSITION_DURATION_SECONDS = 0.35f
+        const val ARCORE_HDR_TRANSITION_DURATION_SECONDS = 0.25f
         const val MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS = 0.075f
         const val TRANSITION_REBUILD_CADENCE_SECONDS = MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS
         private const val MAX_TRANSITION_DT_SECONDS = 0.5f

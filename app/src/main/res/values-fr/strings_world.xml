@@ -3297,6 +3297,7 @@
     <string name="world_perf_overlay_thermal">Thermique : %1$s · %2$s (marge %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Ouverture (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Quitter le passthrough caméra</string>
+    <string name="world_phototools_arcore_fallback_constrained_device">Passthrough 2D utilisé sur cette catégorie d\'appareil pour maintenir des performances fluides.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Passthrough 2D utilisé sur la caméra frontale.</string>
     <string name="world_phototools_arcore_fallback_install_required">Installez Services Google Play pour la RA pour le suivi 6DoF ; passthrough 2D utilisé.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Suivi ARCore indisponible ; passthrough 2D utilisé.</string>
