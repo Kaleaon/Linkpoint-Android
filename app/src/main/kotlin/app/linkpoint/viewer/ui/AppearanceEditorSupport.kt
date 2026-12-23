@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -22,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.WearableType
-import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearableTextureSlotSpec
 import app.linkpoint.viewer.R
@@ -113,7 +113,7 @@ internal fun AppearanceTexturePickerDialog(
                 ThemedButton(
                     variant = ThemedButtonVariant.TEXT,
                     enabled = canEditTextures,
-                    onClick = { onApplyTexture(FaceAppearance.NULL_ID) },
+                    onClick = { onApplyTexture(AvatarTextureSlots.IMG_DEFAULT_AVATAR) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(stringResource(R.string.settings_outfits_appearance_clear_texture))
