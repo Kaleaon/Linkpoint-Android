@@ -20,8 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -995,7 +993,7 @@ class InventoryBoundedCrawlAndEvictionTest {
     }
 
     @Test
-    fun `fetchAndPinInventorySubtreesAsync keeps 200-folder subtree loaded under 128-folder cap until closed and restores LRU bounds`() = runTest {
+    fun `fetchAndPinInventorySubtreesAsync keeps 200-folder subtree loaded under 128-folder cap until closed and restores LRU bounds`(): Unit = runBlocking {
         val rootId = UUID(0, 1)
         val bulkRootId = UUID(70, 0)
         val subtreeFolders = ArrayList<InventoryFolder>(200)
@@ -1010,7 +1008,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             try {
                 // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
                 val session = buildConnectedSession(
@@ -1075,7 +1073,7 @@ class InventoryBoundedCrawlAndEvictionTest {
     }
 
     @Test
-    fun `fetchAndPinInventorySubtreesAsync releases pins immediately when traversal fails`() = runTest {
+    fun `fetchAndPinInventorySubtreesAsync releases pins immediately when traversal fails`(): Unit = runBlocking {
         val rootId = UUID(0, 1)
         val bulkRootId = UUID(71, 0)
         val failingFolderId = UUID(71, 15)
@@ -1090,7 +1088,7 @@ class InventoryBoundedCrawlAndEvictionTest {
         val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
 
         FakeSim().use { sim ->
-            val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
             try {
                 val session = buildConnectedSession(
                     sim = sim,
