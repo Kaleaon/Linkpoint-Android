@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -194,6 +196,7 @@ fun ResidentPassSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { selected = mode == ResidentPassSheetMode.RESIDENT_PASS }
                                     .testTag("resident_pass_tab_pass"),
                             ) {
                                 Text(
@@ -212,6 +215,7 @@ fun ResidentPassSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { selected = mode == ResidentPassSheetMode.REQUEST_LINDEN }
                                     .testTag("resident_pass_tab_request"),
                             ) {
                                 Text(
@@ -272,6 +276,7 @@ fun ResidentPassSheet(
                             val filtered = raw.filterNot(Char::isISOControl)
                             memoText = filtered.take(PairingPayloadCodec.MAX_PAYMENT_MEMO_LENGTH)
                         },
+                        label = { Text(stringResource(R.string.qr_pass_summary_memo)) },
                         placeholder = { Text(stringResource(R.string.qr_pay_memo_placeholder)) },
                         singleLine = true,
                         modifier = Modifier

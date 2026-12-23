@@ -811,7 +811,7 @@
     <string name="qr_nfc_waiting_title">جاهز للكتابة إلى علامة NFC</string>
     <string name="qr_nfc_write_success">تمت الكتابة إلى علامة NFC.</string>
     <string name="qr_pass_copy_link">نسخ الرابط</string>
-    <string name="qr_pass_mode_request_linden">طلب L$</string>
+    <string name="qr_pass_mode_request_linden">طلب &#x2066;L$&#x2069;</string>
     <string name="qr_pass_mode_resident">بطاقة المقيم</string>
     <string name="qr_pass_summary_amount">المبلغ</string>
     <string name="qr_pass_summary_group">المجموعة</string>
@@ -820,7 +820,7 @@
     <string name="qr_pass_summary_resident">المقيم</string>
     <string name="qr_pass_summary_slurl">رابط SLurl للملف</string>
     <string name="qr_pay_amount_custom">مخصص</string>
-    <string name="qr_pay_custom_amount_label">مبلغ L$ مخصص</string>
+    <string name="qr_pay_custom_amount_label">مبلغ &#x2066;L$&#x2069; مخصص</string>
     <string name="qr_pay_guardrail_notice">تفتح المدفوعات الممسوحة شاشة المراجعة والتأكيد البيومتري.</string>
     <string name="qr_pay_memo_placeholder">أضف ملاحظة…</string>
     <string name="qr_places_share_current_cd">إظهار رمز QR للموقع الحالي</string>
