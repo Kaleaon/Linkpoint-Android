@@ -24,6 +24,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -99,7 +100,8 @@ internal fun WorldStatsAndPerformanceOverlay(
         val layout = LocalLinkpointLayout.current
         val look = LocalLinkpointLook.current
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
-        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale)
+        val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
+        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale, minMetadataDp)
         // Compact telemetry strip (toggled via World Tools -> Stats)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
