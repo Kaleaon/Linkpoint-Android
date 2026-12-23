@@ -3507,8 +3507,17 @@
     <string name="world_poser_publish_dialog_title">Publish Pose Animation</string>
     <string name="world_poser_publish_ease_in_label">Ease-In (s)</string>
     <string name="world_poser_publish_ease_out_label">Ease-Out (s)</string>
+    <string name="world_poser_publish_emote_anger">Anger</string>
+    <string name="world_poser_publish_emote_frown">Frown</string>
+    <string name="world_poser_publish_emote_kiss">Kiss</string>
     <string name="world_poser_publish_emote_label">Classic Emote Fallback (Optional)</string>
+    <string name="world_poser_publish_emote_laugh">Laugh</string>
     <string name="world_poser_publish_emote_none">None</string>
+    <string name="world_poser_publish_emote_sad">Sad</string>
+    <string name="world_poser_publish_emote_smile">Smile</string>
+    <string name="world_poser_publish_emote_surprise">Surprise</string>
+    <string name="world_poser_publish_emote_tooth_smile">Tooth Smile</string>
+    <string name="world_poser_publish_emote_wink">Wink</string>
     <string name="world_poser_publish_error_compile">Failed to compile .anim payload.</string>
     <string name="world_poser_publish_error_quote">Could not obtain upload fee quote from grid.</string>
     <string name="world_poser_publish_error_upload">Animation upload failed.</string>

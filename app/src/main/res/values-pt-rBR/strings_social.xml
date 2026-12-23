@@ -841,6 +841,8 @@
     <string name="social_display_name_format_display_only">Mostrar apenas o nome</string>
     <string name="social_display_name_format_legacy_only">Só o nome de usuário do legado</string>
     <string name="social_display_name_format_title">Mostrar o Formato de Nome</string>
+    <string name="social_group_notice_meta_from">De %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Banimentos</string>
     <string name="social_group_tab_land_and_money">Terreno e dinheiro</string>
     <string name="social_group_tab_members">Membros</string>
