@@ -707,6 +707,191 @@ class LibraryAutoCopyBeforeWearTest {
     }
 
     @Test
+    fun wearItemResultSuppressesDuplicateInFlightLibraryCopyAndCleansUpAfterCompletion(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libOutfitId = UUID.randomUUID()
+        val libShirtId = UUID.randomUUID()
+        val copiedShirtId = UUID.randomUUID()
+        val copyEntered = CompletableDeferred<Unit>()
+        val releaseCopy = CompletableDeferred<Unit>()
+        val cofLinkedSignal = CompletableDeferred<Unit>()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
+            try {
+                val ais = RecordingAis(
+                    onCopyItem = { _, _, _ ->
+                        val _ = copyEntered.complete(Unit)
+                        releaseCopy.await()
+                        copiedShirtId.toString()
+                    },
+                    onCreateLink = { _, targetId, _, _, _, _ ->
+                        if (targetId == copiedShirtId.toString()) {
+                            val _ = cofLinkedSignal.complete(Unit)
+                        }
+                        UUID.randomUUID().toString()
+                    },
+                )
+                injectRepository(session, ais)
+                markWearablesSynced(session)
+
+                val libShirt = InventoryItem(
+                    id = libShirtId,
+                    parentId = libOutfitId,
+                    name = "Starter Shirt",
+                    assetType = 5,
+                    invType = 18,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    flags = WearableType.SHIRT.code,
+                    ownerId = libOwnerId,
+                )
+                setInventory(
+                    session,
+                    session.inventory.value.copy(
+                        items = mapOf(
+                            cofId to emptyList(),
+                            clothingId to emptyList(),
+                            libOutfitId to listOf(libShirt),
+                        ),
+                        loaded = setOf(rootId, cofId, clothingId, objectsId, myOutfitsId, libOutfitId),
+                    ),
+                )
+
+                val first = session.wearItemResult(libShirt, replace = true)
+                assertTrue("Expected Success, got $first", first is OutfitActionResult.Success)
+                assertEquals(
+                    "Copying \"Starter Shirt\" to My Inventory to wear…",
+                    (first as OutfitActionResult.Success).detail,
+                )
+
+                withTimeout(5_000L) { copyEntered.await() }
+
+                val duplicate = session.wearItemResult(libShirt, replace = true)
+                assertTrue("Expected Success for duplicate in-flight copy, got $duplicate", duplicate is OutfitActionResult.Success)
+                assertEquals(
+                    "Already copying \"Starter Shirt\" to My Inventory…",
+                    (duplicate as OutfitActionResult.Success).detail,
+                )
+                assertEquals(1, ais.copiedItems.size)
+
+                val _ = releaseCopy.complete(Unit)
+                withTimeout(5_000L) { cofLinkedSignal.await() }
+
+                assertEquals(1, ais.copiedItems.size)
+                assertEquals(listOf(copiedShirtId), session.wornWearables.value[WearableType.SHIRT].orEmpty().map { it.itemId })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachInventoryItemResultCopyFailureEmitsErrorNoticeAndAllowsRetry(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val clothingId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val libRootId = UUID.randomUUID()
+        val libOutfitId = UUID.randomUUID()
+        val libObjId = UUID.randomUUID()
+        val copiedObjId = UUID.randomUUID()
+        var copyAttempts = 0
+        val cofLinkedSignal = CompletableDeferred<Unit>()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = connectSession(sim, scope, rootId, cofId, clothingId, objectsId, myOutfitsId, libRootId, libOutfitId)
+            try {
+                val ais = RecordingAis(
+                    onCopyItem = { _, _, _ ->
+                        copyAttempts += 1
+                        if (copyAttempts == 1) {
+                            throw IOException("Attachment copy service unavailable")
+                        }
+                        copiedObjId.toString()
+                    },
+                    onCreateLink = { _, targetId, _, _, _, _ ->
+                        if (targetId == copiedObjId.toString()) {
+                            val _ = cofLinkedSignal.complete(Unit)
+                        }
+                        UUID.randomUUID().toString()
+                    },
+                )
+                injectRepository(session, ais)
+
+                val libObj = InventoryItem(
+                    id = libObjId,
+                    parentId = libOutfitId,
+                    name = "Starter Hat",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                    ownerId = libOwnerId,
+                )
+                setInventory(
+                    session,
+                    session.inventory.value.copy(
+                        items = mapOf(
+                            cofId to emptyList(),
+                            objectsId to emptyList(),
+                            libOutfitId to listOf(libObj),
+                        ),
+                        loaded = setOf(rootId, cofId, clothingId, objectsId, myOutfitsId, libOutfitId),
+                    ),
+                )
+
+                val errorNotice = CompletableDeferred<ViewerNotice.Error>()
+                val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                    val err = session.notices.first { it is ViewerNotice.Error } as ViewerNotice.Error
+                    val _ = errorNotice.complete(err)
+                }
+
+                val first = session.attachInventoryItemResult(libObj, attachmentPt = 2, add = false)
+                assertTrue("Expected Success, got $first", first is OutfitActionResult.Success)
+                assertEquals(
+                    "Copying \"Starter Hat\" to My Inventory to attach…",
+                    (first as OutfitActionResult.Success).detail,
+                )
+
+                val received = withTimeout(5_000L) { errorNotice.await() }
+                collector.cancel()
+
+                assertTrue(received.text.contains("Attachment copy service unavailable"))
+                assertTrue(sim.rezzedAttachments.isEmpty())
+                assertTrue(ais.createdLinks.isEmpty())
+
+                // Verify inFlightLibraryItemCopies was cleared in finally so retry succeeds.
+                val retry = session.attachInventoryItemResult(libObj, attachmentPt = 2, add = true)
+                assertTrue("Expected Success on retry, got $retry", retry is OutfitActionResult.Success)
+                assertEquals(
+                    "Copying \"Starter Hat\" to My Inventory to add…",
+                    (retry as OutfitActionResult.Success).detail,
+                )
+
+                withTimeout(5_000L) { cofLinkedSignal.await() }
+                sim.rezzedAttachmentsSignal.awaitCondition(what = "retried copied attachment rezzed") {
+                    copiedObjId in sim.rezzedAttachments
+                }
+                assertEquals(2, ais.copiedItems.size)
+                assertEquals(listOf(copiedObjId), sim.rezzedAttachments.toList())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun wearOutfitFolderResultCopiesLibraryOutfitFolderToPersonalInventoryAndLinksPersonalCopiesInCof(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()

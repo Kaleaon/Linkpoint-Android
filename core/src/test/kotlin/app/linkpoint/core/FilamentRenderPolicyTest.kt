@@ -752,10 +752,13 @@ class FilamentRenderPolicyTest {
 
     @Test
     fun `render priorities and dome radii follow strict back-to-front depth order`() {
-        assertTrue(FilamentRenderPolicy.PRIORITY_SKY < FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA)
+        // Opaque pass: world geometry draws before the sky dome so early-Z rejects occluded sky pixels.
+        assertTrue(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD < FilamentRenderPolicy.PRIORITY_SKY)
+        assertTrue(FilamentRenderPolicy.PRIORITY_SKY <= 7)
+
+        // Transparent pass: overlays draw back-to-front after the entire opaque pass completes.
         assertTrue(FilamentRenderPolicy.PRIORITY_STARS_AND_AURORA < FilamentRenderPolicy.PRIORITY_CLOUDS)
-        assertTrue(FilamentRenderPolicy.PRIORITY_CLOUDS < FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD)
-        assertTrue(FilamentRenderPolicy.PRIORITY_OPAQUE_WORLD < FilamentRenderPolicy.PRIORITY_WATER)
+        assertTrue(FilamentRenderPolicy.PRIORITY_CLOUDS < FilamentRenderPolicy.PRIORITY_WATER)
         assertTrue(FilamentRenderPolicy.PRIORITY_WATER < FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES)
         assertTrue(FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES < FilamentRenderPolicy.PRIORITY_GOD_RAYS)
         assertTrue(FilamentRenderPolicy.PRIORITY_GOD_RAYS <= 7)

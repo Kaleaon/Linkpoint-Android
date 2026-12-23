@@ -102,6 +102,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.crtEffectsEnabled)
         assertFalse(prefs.glassEffectsEnabled)
         assertFalse(prefs.systemSearchIndexingEnabled)
+        assertFalse(prefs.environmentAcousticsEnabled)
         assertEquals(512, prefs.cacheTotalLimitMb)
 
         // Reading fallbacks must never write keys into SharedPreferences.
@@ -125,6 +126,8 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(host.auroraSettings.value.godRaysEnabled)
         assertFalse(host.auroraSettings.value.skyAuroraEnabled)
         assertFalse(host.systemSearchIndexingEnabled.value)
+        assertFalse(host.audioSettings.value.environmentAcousticsEnabled)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
         assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_LANDMARKS, host.appSearchIndexManager.maxLandmarks)
         assertEquals(DeviceTierDefaults.CONSTRAINED_APPSEARCH_MAX_FRIENDS, host.appSearchIndexManager.maxFriends)
         assertFalse(sp.contains("max_texture_dimension"))
@@ -138,6 +141,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(sp.contains("aurora_god_rays_enabled"))
         assertFalse(sp.contains("aurora_sky_enabled"))
         assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
+        assertFalse(sp.contains("environment_acoustics_enabled"))
     }
 
     @Test
@@ -169,6 +173,7 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(prefs.crtEffectsEnabled)
             assertTrue(prefs.glassEffectsEnabled)
             assertTrue(prefs.systemSearchIndexingEnabled)
+            assertTrue(prefs.environmentAcousticsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, prefs.cacheTotalLimitMb)
 
             assertTrue(sp.all.isEmpty())
@@ -197,7 +202,10 @@ class DeviceTierPrefsAndProbeTest {
             assertFalse(sp.contains("shadow_resolution_scale"))
             assertFalse(sp.contains("frame_rate_cap"))
             assertTrue(host.systemSearchIndexingEnabled.value)
+            assertTrue(host.audioSettings.value.environmentAcousticsEnabled)
+            assertEquals(DeviceTierDefaults.STANDARD_MAX_BINAURAL_AUDIO_SOURCES, host.soundController.maxBinauralSources)
             assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
+            assertFalse(sp.contains("environment_acoustics_enabled"))
         }
     }
 
@@ -780,5 +788,31 @@ class DeviceTierPrefsAndProbeTest {
             )
             assertFalse(status.fallbackOccurred)
         }
+    }
+
+    @Test
+    fun `Prefs environmentAcousticsEnabled follows deviceTierDefaults when unset and preserves explicit user writes`() {
+        val sp = freshSharedPreferences("device_tier_env_acoustics_override_test")
+        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+
+        assertTrue(prefs.environmentAcousticsEnabled)
+        assertFalse(sp.contains("environment_acoustics_enabled"))
+
+        prefs.updateDeviceTierDefaults(DeviceTierDefaults.CONSTRAINED)
+        assertFalse(prefs.environmentAcousticsEnabled)
+        assertFalse(sp.contains("environment_acoustics_enabled"))
+
+        // Explicit true write must survive future tier reclassifications.
+        prefs.environmentAcousticsEnabled = true
+        assertTrue(sp.contains("environment_acoustics_enabled"))
+        assertTrue(prefs.environmentAcousticsEnabled)
+        prefs.updateDeviceTierDefaults(DeviceTierDefaults.CONSTRAINED)
+        assertTrue(prefs.environmentAcousticsEnabled)
+
+        // Explicit false write must also survive reclassification back to STANDARD/HIGH_END.
+        prefs.environmentAcousticsEnabled = false
+        assertFalse(prefs.environmentAcousticsEnabled)
+        prefs.updateDeviceTierDefaults(DeviceTierDefaults.HIGH_END)
+        assertFalse(prefs.environmentAcousticsEnabled)
     }
 }
