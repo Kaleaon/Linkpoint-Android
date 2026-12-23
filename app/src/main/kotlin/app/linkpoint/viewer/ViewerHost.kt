@@ -440,6 +440,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -2180,10 +2181,10 @@ class ViewerHost(
         ),
         studioLocalAssets = studioLocalAssetStore,
         onBeforeInventoryReset = { snapshot ->
-            persistInventorySnapshotAsync(snapshot)
+            val _ = persistInventorySnapshotAsync(snapshot)
         },
         onNotecardCached = { assetId ->
-            recordCachedNotecardAsync(assetId)
+            val _ = recordCachedNotecardAsync(assetId)
         },
     ).apply {
         lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
@@ -6891,9 +6892,7 @@ class ViewerHost(
                     if (inv.folders.isEmpty() && inv.items.isEmpty()) return@collectLatest
                     delay(1_500L)
                     val accountScope = resolveActiveAccountScopeOrNull() ?: return@collectLatest
-                    withContext(Dispatchers.IO) {
-                        val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, inv)
-                    }
+                    val _ = persistInventorySnapshotAsync(inv, accountScope)
                 }
         }
         scope.launch {
@@ -8501,16 +8500,100 @@ class ViewerHost(
         return prefs.canonicalAccountScope(gridKey, residentName)
     }
 
-    private fun persistInventorySnapshotAsync(state: InventoryState) {
-        if (state.folders.isEmpty() && state.items.isEmpty()) return
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
-        val _ = scope.launch(Dispatchers.IO) {
-            val _ = offlineInventorySnapshotStore.saveSnapshot(accountScope, state)
+    private val inventorySnapshotJobsLock = Any()
+    private val pendingInventorySnapshotJobsByAccount = HashMap<String, MutableSet<Job>>()
+
+    private fun trackInventorySnapshotWriteJob(
+        accountScope: String,
+        block: suspend (OfflineInventorySnapshotStore.WriteEpoch) -> Unit,
+    ): Job {
+        val normalizedScope = accountScope.trim()
+        val epoch = offlineInventorySnapshotStore.currentWriteEpoch(normalizedScope)
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            block(epoch)
+        }
+        synchronized(inventorySnapshotJobsLock) {
+            val _ = pendingInventorySnapshotJobsByAccount
+                .getOrPut(normalizedScope) { LinkedHashSet() }
+                .add(job)
+        }
+        val _ = job.invokeOnCompletion {
+            synchronized(inventorySnapshotJobsLock) {
+                val jobs = pendingInventorySnapshotJobsByAccount[normalizedScope]
+                if (jobs != null) {
+                    val _ = jobs.remove(job)
+                    if (jobs.isEmpty()) {
+                        val _ = pendingInventorySnapshotJobsByAccount.remove(normalizedScope)
+                    }
+                }
+            }
+        }
+        val _ = job.start()
+        return job
+    }
+
+    private fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) {
+        val normalizedScope = accountScope.trim()
+        if (normalizedScope.isEmpty()) return
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.toList().orEmpty()
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
         }
     }
 
-    private fun recordCachedNotecardAsync(assetId: UUID) {
-        val accountScope = resolveActiveAccountScopeOrNull() ?: return
+    private fun cancelPendingInventorySnapshotWritesForGrid(gridCacheKey: String) {
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            val matchingScopes = pendingInventorySnapshotJobsByAccount.keys.filter { scopeKey ->
+                OfflineInventorySnapshotStore.matchesGrid(scopeKey, safeGrid)
+            }
+            val collected = ArrayList<Job>()
+            for (scopeKey in matchingScopes) {
+                pendingInventorySnapshotJobsByAccount.remove(scopeKey)?.let { collected.addAll(it) }
+            }
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    private fun cancelAllPendingInventorySnapshotWrites() {
+        val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
+            val collected = ArrayList<Job>()
+            for (jobs in pendingInventorySnapshotJobsByAccount.values) {
+                collected.addAll(jobs)
+            }
+            pendingInventorySnapshotJobsByAccount.clear()
+            collected
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+    }
+
+    internal fun persistInventorySnapshotAsync(
+        state: InventoryState,
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+    ): Job? {
+        if (state.folders.isEmpty() && state.items.isEmpty()) return null
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+            val _ = offlineInventorySnapshotStore.saveSnapshot(
+                accountScope = targetScope,
+                state = state,
+                expectedEpoch = epoch,
+            )
+        }
+    }
+
+    internal fun recordCachedNotecardAsync(
+        assetId: UUID,
+        accountScope: String? = resolveActiveAccountScopeOrNull(),
+    ): Job? {
+        val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val inv = session.inventory.value
         val matchingItem = inv.items.values
             .asSequence()
@@ -8526,8 +8609,12 @@ class ViewerHost(
             folderPath = folderPath,
             lastReadAtMs = System.currentTimeMillis(),
         )
-        val _ = scope.launch(Dispatchers.IO) {
-            val _ = offlineInventorySnapshotStore.recordCachedNotecard(accountScope, entry)
+        return trackInventorySnapshotWriteJob(targetScope) { epoch ->
+            val _ = offlineInventorySnapshotStore.recordCachedNotecard(
+                accountScope = targetScope,
+                entry = entry,
+                expectedEpoch = epoch,
+            )
         }
     }
 
@@ -8898,6 +8985,7 @@ class ViewerHost(
                 val _ = outfitLookbookStore.clearGrid(activeKey)
                 val _ = snapshotJournalStore.clearThumbnailsForGrid(activeKey)
                 val _ = trackJournalStore.clearGrid(activeKey)
+                cancelPendingInventorySnapshotWritesForGrid(activeKey)
                 offlineInventorySnapshotStore.clearGrid(activeKey)
                 parcelAudio.clearInMemoryTrackJournalIfGridMatches(activeKey)
                 prefs.clearGridSessionCaches(activeKey)
@@ -8940,6 +9028,7 @@ class ViewerHost(
                         val _ = outfitLookbookStore.clearAllGrids()
                         val _ = snapshotJournalStore.clearAllThumbnails()
                         val _ = trackJournalStore.clearAllGrids()
+                        cancelAllPendingInventorySnapshotWrites()
                         offlineInventorySnapshotStore.clearAllGrids()
                         parcelAudio.clearInMemoryTrackJournal()
                         prefs.clearAllGridSessionCaches()
@@ -9001,6 +9090,7 @@ class ViewerHost(
             val _ = outfitLookbookStore.clearGrid(targetKey)
             val _ = snapshotJournalStore.clearThumbnailsForGrid(targetKey)
             val _ = trackJournalStore.clearGrid(targetKey)
+            cancelPendingInventorySnapshotWritesForGrid(targetKey)
             offlineInventorySnapshotStore.clearGrid(targetKey)
             parcelAudio.clearInMemoryTrackJournalIfGridMatches(targetKey)
             prefs.clearGridSessionCaches(targetKey)
@@ -14130,6 +14220,7 @@ class ViewerHost(
                                     landWatchdog.clearAccount(accountScope)
                                     notecardDraftStore.clearAccount(accountScope)
                                     hopItineraryController.clearAccount(accountScope)
+                                    cancelPendingInventorySnapshotWritesForAccount(accountScope)
                                     offlineInventorySnapshotStore.clearAccount(accountScope)
                                 }
                                 refreshOutfitLookbookState()
@@ -14179,7 +14270,14 @@ class ViewerHost(
                                         hopItineraryController.clearAccount(accountScope)
                                     }
                                 }
+                                cancelPendingInventorySnapshotWritesForGrid(removedCacheKey)
                                 offlineInventorySnapshotStore.clearGrid(removedCacheKey)
+                                for (accountScope in exclusiveScopesToPurge) {
+                                    if (!OfflineInventorySnapshotStore.matchesGrid(accountScope, removedCacheKey)) {
+                                        cancelPendingInventorySnapshotWritesForAccount(accountScope)
+                                        offlineInventorySnapshotStore.clearAccount(accountScope)
+                                    }
+                                }
                                 val _ = runCatching { val _ = webViewStorage.refreshStorageSnapshot() }
                             }
                             publishCacheOverview(caches.overview())
@@ -16642,6 +16740,7 @@ class ViewerHost(
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
         hopItineraryController.clearAccount(removedScope)
+        cancelPendingInventorySnapshotWritesForAccount(removedScope)
         offlineInventorySnapshotStore.clearAccount(removedScope)
         scheduleAppSearchClearAccount(removedScope)
         prefs.clearRecentPeople(removedScope)
