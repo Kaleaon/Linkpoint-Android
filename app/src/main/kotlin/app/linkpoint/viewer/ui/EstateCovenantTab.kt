@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.net.truncateUtf8Bytes
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -436,7 +437,7 @@ internal fun EstateMessageDialog(
         ) {
             ThemedTextField(
                 value = draftMessage,
-                onValueChange = { draftMessage = it.take(254) },
+                onValueChange = { draftMessage = truncateUtf8Bytes(it, 254) },
                 label = { Text(stringResource(R.string.settings_estate_admin_estate_message_input_label)) },
                 minLines = 3,
                 maxLines = 5,

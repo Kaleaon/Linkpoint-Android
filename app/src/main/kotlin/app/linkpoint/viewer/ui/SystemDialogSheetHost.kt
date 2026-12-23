@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -263,12 +261,12 @@ fun AutoPilotFloatingChip(
         shape = LocalLinkpointLook.current.chipShape,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Avatar.Walk,
@@ -679,7 +677,7 @@ private fun SystemDialogSheetContainer(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag(sheetTestTag),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -688,7 +686,7 @@ private fun SystemDialogSheetContainer(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -707,9 +705,9 @@ private fun SystemDialogSheetContainer(
                                 modifier = Modifier.linkpointHeading(),
                             )
                             if (queueSize > 1) {
-                                Surface(
+                                ThemedSurface(
                                     shape = look.badgeShape,
-                                    color = cs.surfaceContainerHighest,
+                                    containerColor = cs.surfaceContainerHighest,
                                     contentColor = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("system_dialog_queue_badge"),
                                 ) {
@@ -825,7 +823,7 @@ internal fun RegionRestartEvacuationSheet(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -879,7 +877,7 @@ internal fun RegionRestartEvacuationSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (selectedLandmark != null) {
                 ThemedButton(
@@ -897,13 +895,13 @@ internal fun RegionRestartEvacuationSheet(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onTeleportHome,
                         enabled = isConnected,
                         variant = ThemedButtonVariant.OUTLINED,
-                        border = BorderStroke(1.dp, cs.primary),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -920,7 +918,7 @@ internal fun RegionRestartEvacuationSheet(
                     ThemedButton(
                         onClick = onStay,
                         variant = ThemedButtonVariant.OUTLINED,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -949,12 +947,12 @@ internal fun RegionRestartEvacuationSheet(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onStay,
                         variant = ThemedButtonVariant.OUTLINED,
-                        border = BorderStroke(1.dp, cs.primary),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -969,7 +967,7 @@ internal fun RegionRestartEvacuationSheet(
                     ThemedButton(
                         onClick = onDismiss,
                         variant = ThemedButtonVariant.OUTLINED,
-                        border = BorderStroke(1.dp, cs.outlineVariant),
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -1123,7 +1121,7 @@ private fun OfferSheetContent(
                     stringResource(NotecardReaderLogic.typeLabelResForAssetType(offer.assetType))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = offer.text.ifBlank { assetTypeLabel },
@@ -1133,9 +1131,9 @@ private fun OfferSheetContent(
                             .weight(1f)
                             .linkpointHeading(),
                     )
-                    Surface(
+                    ThemedSurface(
                         shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
                             text = assetTypeLabel,
@@ -1168,9 +1166,9 @@ private fun OfferSheetContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val paid = offer.membershipFee > 0
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                    containerColor = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.testTag("group_invite_fee_badge"),
                 ) {
@@ -1272,8 +1270,8 @@ private fun OfferSheetContent(
         }
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = {
@@ -1391,8 +1389,8 @@ internal fun ScriptPermissionSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val blockObjectCd = stringResource(R.string.social_script_perm_block_object_cd, objectLabel, ownerLabel)
             val ignorePermCd = stringResource(R.string.social_script_perm_ignore_cd, permsLabel, objectLabel, ownerLabel)
@@ -1594,8 +1592,8 @@ internal fun ExperiencePermissionSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = { submitDecision(ExperiencePermissionDecision.BLOCK) },
@@ -1715,8 +1713,8 @@ private fun ScriptDialogSheetContent(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             ThemedButton(
                 onClick = {
