@@ -301,9 +301,8 @@ fun ParcelBanDurationDialog(
                 .padding(start = 28.dp),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = density.listSpacing,
             ) {
                 for (preset in PARCEL_BAN_DURATION_PRESETS) {
                     ThemedChip(

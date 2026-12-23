@@ -155,7 +155,7 @@ class AccountMaturityUiContractTest {
         assertTrue(rootSrc.contains("host.openSettingsTargetKey.value = SETTINGS_MATURITY_PANEL_KEY"))
 
         val searchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt").readText()
-        assertTrue(searchSrc.contains("host.session.accountMaturity.collectAsState()"))
+        assertTrue(searchSrc.contains("host.session.accountMaturity.collectAsStateWithLifecycle()"))
         assertTrue(searchSrc.contains("enabled = moderateAllowed"))
         assertTrue(searchSrc.contains("enabled = adultAllowed"))
         assertTrue(searchSrc.contains("LaunchedEffect(moderateAllowed, adultAllowed)"))

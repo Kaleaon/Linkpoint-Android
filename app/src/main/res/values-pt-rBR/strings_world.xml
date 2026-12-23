@@ -639,10 +639,14 @@
     <string name="render_fallback_vulkan_unsupported">Este dispositivo relata Vulkan %1$d.%2$d, enquanto Linkpoint requer Vulkan 1.1+. Filament automaticamente mudou para OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Tamanho: %1$d px</string>
     <string name="sketchpad_clear_cd">Limpar tela do bloco de rascunho</string>
+    <string name="sketchpad_clear_undo_action">Desfazer</string>
+    <string name="sketchpad_cleared_undo_banner">Tela limpa</string>
     <string name="sketchpad_color_swatch_cd">Selecionar cor do pincel %1$d</string>
     <string name="sketchpad_opacity_label">Opacidade: %1$d%%</string>
     <string name="sketchpad_promote_action">Promover</string>
     <string name="sketchpad_redo_cd">Refazer traço</string>
+    <string name="sketchpad_reload_error">Não foi possível atualizar a prévia da textura ao vivo. Seus traços estão salvos — tente novamente.</string>
+    <string name="sketchpad_reload_retry_action">Tentar novamente</string>
     <string name="sketchpad_reset_view_cd">Redefinir zoom e deslocamento</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite do nível %3$d px) · Recarga ao vivo L$0</string>
     <string name="sketchpad_status_finger_fallback">Toque desenha · 2 dedos movem/ampliam · Recargas ao vivo: %1$d</string>

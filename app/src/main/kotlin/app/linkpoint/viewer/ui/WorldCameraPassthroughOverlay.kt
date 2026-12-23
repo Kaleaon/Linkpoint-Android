@@ -153,6 +153,7 @@ internal fun WorldCameraPassthroughOverlay(
                         fontWeight = FontWeight.SemiBold,
                         color = ArViewfinderAccentCyan,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -310,6 +311,7 @@ private fun ArViewfinderPillButton(
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

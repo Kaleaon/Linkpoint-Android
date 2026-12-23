@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.EstateAccessDeltaFlags
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
@@ -150,13 +150,13 @@ fun EstateAdminTabs(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val region by host.session.region.collectAsState()
-    val estateAccess by host.session.estateAccess.collectAsState()
-    val estateSettings by host.session.estateSettings.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val knownGroupNames by host.session.knownGroupNames.collectAsState()
-    val nearbyAvatars by host.session.nearby.collectAsState()
-    val groups by host.session.groups.collectAsState()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val estateAccess by host.session.estateAccess.collectAsStateWithLifecycle()
+    val estateSettings by host.session.estateSettings.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val knownGroupNames by host.session.knownGroupNames.collectAsStateWithLifecycle()
+    val nearbyAvatars by host.session.nearby.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
 
     val canEdit = isConnected && canManageEstate
     var activeTab by remember { mutableStateOf(EstateAdminTab.ACCESS) }
@@ -1379,7 +1379,7 @@ private fun EstateExperiencesTabContent(
     canManageEstate: Boolean,
 ) {
     val scope = rememberCoroutineScope()
-    val regionExperiences by host.session.regionExperiences.collectAsState()
+    val regionExperiences by host.session.regionExperiences.collectAsStateWithLifecycle()
     LaunchedEffect(isConnected, regionExperiences.capabilitiesAvailable) {
         if (
             isConnected &&
