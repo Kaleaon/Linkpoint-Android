@@ -3256,6 +3256,32 @@ internal fun hudChipBorder(
     }
 }
 
+internal fun resolveMacAquaHudChipGel(
+    accent: Color,
+    preferredForeground: Color,
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+    enabled: Boolean = true,
+): MacAquaGelStyle {
+    val resolved = resolveMacAquaGelStyle(
+        containerColor = accent.copy(alpha = 1f),
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = preferredForeground,
+        alternateForeground = colorScheme.onSurface,
+        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        cornerRadius = 24.dp,
+    )
+    if (enabled) return resolved
+    val disabledBase = resolved.base.copy(alpha = 0.38f)
+    return resolved.copy(
+        base = disabledBase,
+        contentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+        specularPeakSurface = macAquaGelSpecularPeak(disabledBase, resolved.highlight),
+    )
+}
+
 @Composable
 fun ThemedHudChip(
     label: String,
@@ -3410,7 +3436,19 @@ fun ThemedHudChip(
     } else {
         Modifier
     }
-    val effectiveFg = if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
+    val macAquaChipGel = if (pack.navChrome == NavChrome.MAC_AQUA && isActive) {
+        resolveMacAquaHudChipGel(
+            accent = accent,
+            preferredForeground = fg,
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+            enabled = enabled,
+        )
+    } else {
+        null
+    }
+    val effectiveFg = macAquaChipGel?.contentColor
+        ?: if (enabled) fg else cs.onSurface.copy(alpha = 0.38f)
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
             (resolvedLook.cardElevation * 0.35f).coerceAtLeast(1.dp)
@@ -3465,8 +3503,11 @@ fun ThemedHudChip(
             )
         }
 
-        pack.navChrome == NavChrome.MAC_AQUA && isActive ->
-            Modifier.macAquaGel(tint = if (enabled) accent else accent.copy(alpha = 0.38f), cornerRadius = 24.dp)
+        macAquaChipGel != null -> Modifier.macAquaGel(
+            base = macAquaChipGel.base,
+            highlight = macAquaChipGel.highlight,
+            cornerRadius = macAquaChipGel.cornerRadius,
+        )
 
         else -> Modifier
     }
