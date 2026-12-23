@@ -325,6 +325,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         var palette by mutableStateOf(stargatePalettes.first())
         var layout by mutableStateOf(LayoutPacks.STARGATE)
         var splitMode by mutableStateOf(SplitCockpitMode.WIDE_HORIZONTAL)
+        var sidePaneVisible by mutableStateOf(true)
         var toggleClicks = 0
 
         fun pumpFrames() {
@@ -349,7 +350,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                         paneMode = PersistentSidePaneMode.BOTH,
                         onCyclePaneMode = {},
                         onSelectPaneMode = {},
-                        sidePaneVisible = true,
+                        sidePaneVisible = sidePaneVisible,
                         onToggleSidePaneVisible = { toggleClicks++ },
                     ) {
                         Text("Primary Pane")
@@ -364,18 +365,15 @@ class StargateTacticalFramingComposeRobolectricTest {
                 palette = targetPalette
                 layout = LayoutPacks.STARGATE
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = true
             }
             pumpFrames()
 
             val _ = composeRule.onNodeWithTag("non_world_split_host").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_primary_pane").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
-            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
-                .fetchSemanticsNode().boundsInRoot
-            assertTrue(
-                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
-                accentBounds.width > 0f && accentBounds.height > 0f,
-            )
+            // Expanded WIDE_HORIZONTAL folds collapse into the header and omits the 48dp side rail
+            composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
             val toggleNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
@@ -385,8 +383,29 @@ class StargateTacticalFramingComposeRobolectricTest {
             expectedClicks++
             assertEquals("Side pane toggle callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
 
+            // Collapsed WIDE_HORIZONTAL mounts the 48dp restore rail with Stargate chevron accent
+            composeRule.runOnUiThread { sidePaneVisible = false }
+            pumpFrames()
+            val accentBounds = composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Expected non_world_split_stargate_chevron_accent visible bounds for ${targetPalette.key}, got $accentBounds",
+                accentBounds.width > 0f && accentBounds.height > 0f,
+            )
+            val restoreNode = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val _ = restoreNode.performClick()
+            pumpFrames()
+            expectedClicks++
+            assertEquals("Side pane restore callback must fire for ${targetPalette.key}/stargate", expectedClicks, toggleClicks)
+
             // Tabletop hinge spacer renders Stargate chevron accent
-            composeRule.runOnUiThread { splitMode = SplitCockpitMode.TABLETOP }
+            composeRule.runOnUiThread {
+                sidePaneVisible = true
+                splitMode = SplitCockpitMode.TABLETOP
+            }
             pumpFrames()
             val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("non_world_split_hinge_stargate_chevron_accent").assertIsDisplayed()
@@ -395,6 +414,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.runOnUiThread {
                 layout = LayoutPacks.DEFAULT
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+                sidePaneVisible = true
             }
             pumpFrames()
             composeRule.onNodeWithTag("non_world_split_stargate_chevron_accent").assertDoesNotExist()
