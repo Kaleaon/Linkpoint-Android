@@ -1514,6 +1514,11 @@ class ViewerHost(
             appInForeground = appInForeground,
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = notifyAppUpdates,
+            freeSpaceProvider = ::queryFreeDiskBytesFor,
+            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            minFreeDiskBytesProvider = {
+                prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
+            },
         )
     }
 
@@ -1670,6 +1675,9 @@ class ViewerHost(
     @Volatile
     private var offlineInventorySnapshotStoreRef: OfflineInventorySnapshotStore? = null
 
+    @Volatile
+    private var uiSoundsRef: LocalUiSounds? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1741,6 +1749,51 @@ class ViewerHost(
         initialBucketEnabled = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) },
         eagerScan = false,
         externalStorageContributors = listOf(
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UPDATE_APKS,
+                purgePriority = -3,
+                bytesUsedProvider = {
+                    UpdateController.cachedUpdateBytes(File(app.cacheDir, "updates"))
+                },
+                reclaimer = { bytesToFree ->
+                    if (updatesDelegate.isInitialized()) {
+                        updates.reclaimUpdateApks(bytesToFree)
+                    } else {
+                        UpdateController.reclaimUpdateApks(
+                            updatesDir = File(app.cacheDir, "updates"),
+                            bytesToFree = bytesToFree,
+                        )
+                    }
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS,
+                purgePriority = -2,
+                bytesUsedProvider = {
+                    AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "shared"))
+                },
+                reclaimer = { bytesToFree ->
+                    AutoBugReporter.reclaimSharedExports(
+                        sharedDir = File(app.cacheDir, "shared"),
+                        bytesToFree = bytesToFree,
+                        bypassGraceWindow = false,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_UI_SOUNDS,
+                purgePriority = -1,
+                bytesUsedProvider = {
+                    uiSoundsRef?.cachedWavBytesUsed()
+                        ?: AutoBugReporter.sharedExportsBytesUsed(File(app.cacheDir, "ui_sounds"))
+                },
+                reclaimer = { bytesToFree ->
+                    uiSoundsRef?.reclaimCachedWavs(bytesToFree) ?: PurgeResult()
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                 purgePriority = 0,
@@ -2569,7 +2622,7 @@ class ViewerHost(
         policyGate = systemAudioPolicyGate,
         audioFocusCoordinator = audioFocusCoordinator,
         notificationToneProvider = { channel -> notificationToneUris.value[channel] },
-    )
+    ).also { uiSoundsRef = it }
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
     val uiSoundPolicy = UiSoundPolicy()
@@ -5806,6 +5859,7 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         McpRuntime.quickRoutineRunner = quickRoutineRunner
         McpRuntime.routinesProvider = { allRoutinesState.value }
@@ -9270,6 +9324,20 @@ class ViewerHost(
                         clearInMemoryRecentPeopleForPurgedStorage()
                         val _ = appSearchIndexManager.clearAll()
                         val _ = chatTranslationController.clearNonTargetLanguagePacks()
+                        val _ = if (updatesDelegate.isInitialized()) {
+                            updates.clearIdleUpdateApks()
+                        } else {
+                            UpdateController.reclaimUpdateApks(
+                                updatesDir = File(app.cacheDir, "updates"),
+                                bytesToFree = Long.MAX_VALUE,
+                            )
+                        }
+                        val _ = AutoBugReporter.reclaimSharedExports(
+                            sharedDir = File(app.cacheDir, "shared"),
+                            bytesToFree = Long.MAX_VALUE,
+                            bypassGraceWindow = true,
+                        )
+                        val _ = uiSounds.reclaimCachedWavs(Long.MAX_VALUE)
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -15368,6 +15436,7 @@ class ViewerHost(
         chatTranslationController.trimMemory(tier)
         chatIntelligenceController.trimMemory(tier)
         bugReporter.trimMemory(tier)
+        uiSounds.trimMemory(aggressive = aggressive)
         val _ = scope.launch(Dispatchers.IO) {
             val activeUpload = pendingInboundUpload.value
             val activeStagedPath = (activeUpload as? PendingInboundUpload.StagedImage)?.filePath
@@ -15381,6 +15450,7 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
+            val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         }
         if (aggressive) {
             terrainTilePipeline.clear()
