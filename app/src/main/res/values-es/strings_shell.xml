@@ -172,7 +172,23 @@
     <string name="event_action_remind_me">Recordarme</string>
     <string name="event_action_reminder_set">Recordatorio activo</string>
     <string name="event_action_save_to_calendar">Guardar en calendario</string>
+    <string name="event_calendar_default_event_summary">Evento de Second Life</string>
+    <string name="event_calendar_fallback_event_title">Evento n.º %1$s</string>
+    <string name="event_calendar_meta_category">Categoría: %1$s</string>
+    <string name="event_calendar_meta_cover">Entrada: %1$s</string>
+    <string name="event_calendar_meta_host">Anfitrión: %1$s</string>
+    <string name="event_calendar_rent_due_title">Alquiler pendiente: %1$s</string>
+    <string name="event_calendar_rent_lease_fallback">Contrato de alquiler</string>
+    <string name="event_calendar_rent_meta_cycle">Ciclo: %1$d d</string>
+    <string name="event_calendar_rent_meta_landlord">Propietario: %1$s</string>
+    <string name="event_calendar_rent_meta_parcel">Parcela: %1$s</string>
+    <string name="event_calendar_rent_meta_rent">Alquiler: %1$s</string>
     <string name="event_error_share_failed">No se pudo compartir el evento del calendario en este dispositivo.</string>
+    <string name="event_ics_default_summary">Aviso de Second Life</string>
+    <string name="event_ics_from_header">De: %1$s</string>
+    <string name="event_ics_group_header">Grupo: %1$s</string>
+    <string name="event_ics_group_notice_default_summary">Aviso de grupo de Second Life</string>
+    <string name="event_ics_valarm_description">Recordatorio</string>
     <string name="event_planner_new_event_action">Nuevo evento</string>
     <string name="event_planner_new_event_title">Nuevo evento</string>
     <string name="event_planner_reminder_meta">%1$s · Alerta %2$d min antes</string>
@@ -1397,6 +1413,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
         <item quantity="other">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">El archivo supera el límite de %1$s entradas de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_entry_size">Una entrada del archivo supera el límite de tamaño de archivo de %1$s de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_prims">El archivo supera el límite de %1$s prims de este dispositivo.</string>
+    <string name="shell_dest_oar_limit_total_size">El archivo supera el límite de tamaño descomprimido de %1$s de este dispositivo.</string>
     <string name="shell_dest_oar_open_failed">No se pudo abrir el archivo OAR de destino</string>
     <string name="shell_dest_password_reset_failed">Error al restablecer la contraseña: %1$s</string>
     <string name="shell_dest_password_updated">Contraseña actualizada para %1$s.</string>
@@ -1778,8 +1798,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Ocultar telemetría</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidad de señal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Mostrar telemetría</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
+    <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
+    <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>

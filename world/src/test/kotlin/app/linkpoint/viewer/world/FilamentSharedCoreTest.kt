@@ -387,9 +387,23 @@ class FilamentSharedCoreTest {
             radiusOf = { it.radius },
             intensityOf = { it.intensity },
         )
-        assertEquals(8, glesLights.size)
+        assertEquals(24, glesLights.size)
         assertEquals(1L, glesLights.first().id)
-        assertEquals(8L, glesLights.last().id)
+        assertEquals(24L, glesLights.last().id)
+
+        val glesEs2Lights = LocalLightBudgeter.selectTopLights(
+            candidates = lights,
+            cameraPos = cam,
+            maxLights = LocalLightBudgeter.DEFAULT_GLES_ES2_MAX_LOCAL_LIGHTS,
+            maxRangeMeters = 96f,
+            idOf = { it.id },
+            posOf = { it.pos },
+            radiusOf = { it.radius },
+            intensityOf = { it.intensity },
+        )
+        assertEquals(8, glesEs2Lights.size)
+        assertEquals(1L, glesEs2Lights.first().id)
+        assertEquals(8L, glesEs2Lights.last().id)
     }
 
     @Test
@@ -1751,7 +1765,11 @@ class FilamentSharedCoreTest {
         val faceBody = materialsSrc.substringAfter("fun face(").substringBefore("fun faceLit(")
         assertTrue("Materials.face must accept hud: Boolean = false", faceBody.contains("hud: Boolean = false"))
         assertTrue("Materials.face must pass hud to UnlitMaterialKey.of", faceBody.contains("hud = hud"))
-        assertTrue("Materials.face must force uFullbright = 1f for HUDs", faceBody.contains("if (hud || app.fullbright) 1f else 0f"))
+        assertTrue(
+            "Materials.face must force uFullbright = 1f for HUDs, fullbright, and KHR_materials_unlit",
+            faceBody.contains("resolveUnlitFullbright(hud = hud, fullbright = app.fullbright, unlit = pbr?.unlit == true)"),
+        )
+        assertEquals(1f, Materials.resolveUnlitFullbright(hud = true, fullbright = false, unlit = false), 0f)
         assertTrue("Materials.face must initialize neutral lighting for HUDs", faceBody.contains("applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)"))
         assertTrue("Materials.face must disable water fog for blended HUDs", faceBody.contains("applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)"))
         assertTrue("Materials must use -1e6f sentinel for disabled HUD water fog", materialsSrc.contains("NO_WATER_FOG_HEIGHT: Float = -1e6f"))

@@ -112,6 +112,8 @@ class InventoryBulkPermissionsSheetComposeRobolectricTest {
         assertEquals(InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER, req.nextOwnerMask)
         assertEquals(InventoryPermissions.PERM_COPY, req.groupMask)
         assertEquals(0L, req.everyoneMask)
+        assertEquals(InventoryPermissions.PERM_COPY, req.groupEditableBits)
+        assertEquals(InventoryPermissions.PERM_COPY, req.everyoneEditableBits)
     }
 
     @Test
@@ -146,5 +148,66 @@ class InventoryBulkPermissionsSheetComposeRobolectricTest {
         composeRule.onNodeWithTag("inventory_bulk_permissions_cancel").assertIsEnabled().performClick()
 
         assertTrue("Tapping Cancel while applying must invoke onCancelApply", cancelApplyCalled)
+    }
+
+    @Test
+    fun applyStaysDisabledWhenSubtreeLoadErrorIsPresent() {
+        val coat = sampleItem("Autumn Coat", InventoryActionLogic.ASSET_CLOTHING, invType = 18)
+        val resolution = BulkPermissionsResolution(
+            selectedFolderCount = 1,
+            eligibleFolderIds = listOf(UUID.randomUUID()),
+            editableItems = listOf(coat),
+            skippedReadOnlyCount = 0,
+            hasUnloadedSubtree = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryBulkPermissionsSheet(
+                    resolution = resolution,
+                    loadingSubtrees = false,
+                    subtreeLoadError = "Could not load all subfolders.",
+                    applying = false,
+                    applyProgress = null,
+                    onRetrySubtreeLoad = {},
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("inventory_bulk_permissions_subtree_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_bulk_permissions_retry").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_bulk_permissions_apply").assertIsNotEnabled()
+    }
+
+    @Test
+    fun applyStaysDisabledWhenResolutionHasUnloadedSubtree() {
+        val coat = sampleItem("Autumn Coat", InventoryActionLogic.ASSET_CLOTHING, invType = 18)
+        val resolution = BulkPermissionsResolution(
+            selectedFolderCount = 1,
+            eligibleFolderIds = listOf(UUID.randomUUID()),
+            editableItems = listOf(coat),
+            skippedReadOnlyCount = 0,
+            hasUnloadedSubtree = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryBulkPermissionsSheet(
+                    resolution = resolution,
+                    loadingSubtrees = false,
+                    subtreeLoadError = null,
+                    applying = false,
+                    applyProgress = null,
+                    onApply = {},
+                    onCancelApply = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("inventory_bulk_permissions_apply").assertIsNotEnabled()
     }
 }

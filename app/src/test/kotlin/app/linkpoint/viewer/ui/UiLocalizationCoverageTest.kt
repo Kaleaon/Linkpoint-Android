@@ -312,6 +312,77 @@ class UiLocalizationCoverageTest {
         return results
     }
 
+    private val buildStringCallRegex = Regex("""\bbuildString(?:\s*\([^)]*\))?\s*\{""")
+    private val chipLabelRefRegex = Regex("""\bchip\.label\b""")
+    private val contextArgExprRegex = Regex("""^(?:context|ctx|LocalContext\.current|.*Context.*)$""")
+
+    internal fun findNonExemptBuildStringLiterals(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (match in generateSequence(buildStringCallRegex.find(src)) { it.next() }) {
+            var i = match.range.last + 1
+            var depth = 1
+            var inStr = false
+            while (i < src.length && depth > 0) {
+                val c = src[i]
+                if (inStr) {
+                    if (c == '\\') {
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') inStr = false
+                } else {
+                    when (c) {
+                        '"' -> inStr = true
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                }
+                i++
+            }
+            if (depth == 0) {
+                val blockBody = src.slice((match.range.last + 1) until (i - 1))
+                for (appendArg in extractCallArgs(blockBody, "append")) {
+                    for (lit in extractStringLiterals(appendArg)) {
+                        if (isNonExemptEnglishLiteral(lit)) {
+                            results += lit
+                        }
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun findChipLabelTextCalls(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "Text")) {
+            val textExpr = extractTextArgExpression(argList) ?: continue
+            if (generateSequence(chipLabelRefRegex.find(textExpr)) { it.next() }.any()) {
+                results += textExpr
+            }
+        }
+        return results
+    }
+
+    internal fun findOmittedContextAssetTypeLabelCalls(src: String): List<String> {
+        val results = mutableListOf<String>()
+        for (argList in extractCallArgs(src, "assetTypeLabelEnglish")) {
+            results += "assetTypeLabelEnglish($argList)"
+        }
+        for (argList in extractCallArgs(src, "assetTypeLabel")) {
+            val args = splitTopLevelArgs(argList)
+            val missingContext = when (args.size) {
+                0, 1 -> true
+                2 -> !contextArgExprRegex.matches(args[1].trim())
+                else -> false
+            }
+            if (missingContext) {
+                results += "assetTypeLabel($argList)"
+            }
+        }
+        return results
+    }
+
     private fun extractCallArgs(src: String, callName: String): List<String> {
         val results = mutableListOf<String>()
         val callRegex = Regex("""(?<![A-Za-z0-9_])$callName\s*\(""")
@@ -563,6 +634,7 @@ class UiLocalizationCoverageTest {
         )
 
         for (surfacePath in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AnimationExplorerPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
@@ -574,6 +646,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFolderAndItemRows.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionSheetRows.kt",
@@ -588,6 +661,7 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt",
             "src/main/kotlin/app/linkpoint/viewer/update/UpdateGate.kt",
         )) {
@@ -599,10 +673,88 @@ class UiLocalizationCoverageTest {
                 "${file.name} must contain zero non-exempt hardcoded English Text literals (found ${hardcoded.size}: ${hardcoded.take(5)})",
                 hardcoded.isEmpty(),
             )
+            val buildStringOffenders = findNonExemptBuildStringLiterals(src)
+            assertTrue(
+                "${file.name} must contain zero non-exempt hardcoded English buildString literals (found ${buildStringOffenders.size}: ${buildStringOffenders.take(5)})",
+                buildStringOffenders.isEmpty(),
+            )
+            val chipLabelOffenders = findChipLabelTextCalls(src)
+            assertTrue(
+                "${file.name} must not render raw chip.label inside Text(...) (found ${chipLabelOffenders.size}: ${chipLabelOffenders.take(5)})",
+                chipLabelOffenders.isEmpty(),
+            )
+            val assetTypeOffenders = findOmittedContextAssetTypeLabelCalls(src)
+            assertTrue(
+                "${file.name} must pass Context to InventoryActionLogic.assetTypeLabel (found ${assetTypeOffenders.size}: ${assetTypeOffenders.take(5)})",
+                assetTypeOffenders.isEmpty(),
+            )
         }
 
         val gradleSrc = resolveAppFile("build.gradle.kts").readText()
         assertTrue("Debug buildType must enable pseudolocales (en-rXA)", gradleSrc.contains("isPseudoLocalesEnabled = true"))
+    }
+
+    @Test
+    fun assetTypeFilterChipsExposeStringResourcesAndIndirectLocalizationDetectorsCatchRegressions() {
+        assertEquals(
+            "Expected all 10 ASSET_TYPE_FILTER_CHIPS entries",
+            10,
+            InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS.size,
+        )
+        assertTrue(
+            "Every AssetTypeFilterChip must carry a non-zero @StringRes labelRes",
+            InventoryActionLogic.ASSET_TYPE_FILTER_CHIPS.all { it.labelRes != 0 },
+        )
+        assertEquals(
+            Int::class.java,
+            AssetTypeFilterChip::class.java.getDeclaredField("labelRes").type,
+        )
+
+        val badBuildString = """
+            val subtitle = buildString {
+                append("Worn · layer")
+                append(" · ")
+                append("Attached · ")
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf("Worn · layer", "Attached · "),
+            findNonExemptBuildStringLiterals(badBuildString),
+        )
+        assertTrue(
+            findNonExemptBuildStringLiterals(
+                """
+                val subtitle = buildString {
+                    append(localizedLabel)
+                    append(" · ")
+                }
+                """.trimIndent(),
+            ).isEmpty(),
+        )
+
+        val badChipText = """
+            ThemedChip(label = { Text(chip.label, maxLines = 1) })
+        """.trimIndent()
+        assertEquals(listOf("chip.label"), findChipLabelTextCalls(badChipText))
+        assertTrue(
+            findChipLabelTextCalls("""ThemedChip(label = { Text(stringResource(chip.labelRes)) })""").isEmpty(),
+        )
+
+        val badAssetTypeCalls = """
+            val a = InventoryActionLogic.assetTypeLabel(inv, item)
+            val b = InventoryActionLogic.assetTypeLabel(item.assetType)
+            val c = InventoryActionLogic.assetTypeLabelEnglish(item.assetType)
+        """.trimIndent()
+        assertEquals(3, findOmittedContextAssetTypeLabelCalls(badAssetTypeCalls).size)
+        assertTrue(
+            findOmittedContextAssetTypeLabelCalls(
+                """
+                val a = InventoryActionLogic.assetTypeLabel(inv, item, context)
+                val b = InventoryActionLogic.assetTypeLabel(item.assetType, LocalContext.current)
+                val c = InventoryActionLogic.assetTypeLabel(inv, item, ctx)
+                """.trimIndent(),
+            ).isEmpty(),
+        )
     }
 
     private data class WrapperSpec(
@@ -4670,6 +4822,17 @@ class UiLocalizationCoverageTest {
         )
         val knownMultiCountExemptions = setOf(
             "settings_outfits_appearance_xml_import_counts",
+            "world_oxp_backup_cancelled_summary",
+            "world_oxp_backup_completed_summary",
+            "world_oxp_backup_completed_with_skips",
+            "world_oxp_backup_failed_summary",
+            "world_oxp_backup_interrupted_summary",
+            "world_oxp_backup_summary_counts",
+            "world_oxp_import_cancelled_summary",
+            "world_oxp_import_completed_linked",
+            "world_oxp_import_completed_unlinked",
+            "world_oxp_import_confirm_fee_message",
+            "world_oxp_import_interrupted_summary",
         )
 
         val violations = mutableListOf<String>()
