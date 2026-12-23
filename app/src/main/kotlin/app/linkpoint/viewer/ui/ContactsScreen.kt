@@ -156,7 +156,10 @@ internal fun matchesMuteEntryQuery(
 }
 
 @Composable
-internal fun ContactsScreen(host: ViewerHost) {
+internal fun ContactsScreen(
+    host: ViewerHost,
+    showSubViewFilterBar: Boolean = false,
+) {
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
@@ -206,6 +209,12 @@ internal fun ContactsScreen(host: ViewerHost) {
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    if (showSubViewFilterBar) {
+                        PeopleSubScreenFilterStrip(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_CONTACTS,
+                        )
+                    }
                     ContactsDirectoryHeader(
                         host = host,
                         searchQuery = searchQuery,

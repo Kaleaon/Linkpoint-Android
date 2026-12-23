@@ -894,12 +894,11 @@ class ViewerHostCacheSerializationRobolectricTest {
             val _ = seedPopulatedAccountFlows(host)
 
             host.enterWorld(Grid.MY_WORLD, "Explorer")
-            runBlocking {
-                withTimeout(10_000L) {
-                    val _ = host.activeGridCacheKey.first { it == GridCacheKey.fromGrid(Grid.MY_WORLD) }
-                }
-            }
             awaitIdleBlocking(host)
+            val worldKey = GridCacheKey.fromGrid(Grid.MY_WORLD)
+            assertEquals(worldKey, host.activeGridCacheKey.value)
+            assertEquals(worldKey, host.prefs.activeGridCacheKey)
+            assertEquals(worldKey, host.caches.activeGridKey())
 
             assertTrue(
                 "enterWorld must reload recentTeleportLocations for the world grid",
@@ -917,6 +916,98 @@ class ViewerHostCacheSerializationRobolectricTest {
             assertAccountFlowsCleared(host)
         } finally {
             host.leaveWorld()
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun rapidEnterWorldLeaveWorldAndSelectActiveGridEndsOnSelectedGrid() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            val kitelyKey = GridCacheKey.fromGrid(Grid.KITELY)
+
+            runBlocking {
+                val lockEntered = CompletableDeferred<Unit>()
+                val lockRelease = CompletableDeferred<Unit>()
+                val lockHolder = launch {
+                    host.withGridCacheLock {
+                        val _ = lockEntered.complete(Unit)
+                        lockRelease.await()
+                    }
+                }
+                withTimeout(10_000L) { lockEntered.await() }
+                try {
+                    host.enterWorld(Grid.MY_WORLD, "Explorer")
+                    host.leaveWorld()
+                    host.selectActiveGrid(Grid.KITELY.key)
+                } finally {
+                    val _ = lockRelease.complete(Unit)
+                }
+                withTimeout(10_000L) { lockHolder.join() }
+            }
+            awaitIdleBlocking(host)
+
+            assertNull("worldSession must be cleared after leaveWorld", host.worldSession.value)
+            assertEquals(Grid.KITELY, host.activeGrid.value)
+            assertEquals(kitelyKey, host.activeGridCacheKey.value)
+            assertEquals(kitelyKey, host.prefs.activeGridCacheKey)
+            assertEquals(kitelyKey, host.caches.activeGridKey())
+            assertEquals(
+                host.caches.rootDirectory().absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+        } finally {
+            host.leaveWorld()
+            awaitIdleBlocking(host)
+            host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    @Test
+    fun enterWorldFromConnectedSessionAwaitsDisconnectAndClearsAccountState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val backend = ControllableWebViewBackend()
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = backend
+
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val sessionStateFlow = stateField.get(host.session) as MutableStateFlow<ConnectionState>
+
+        try {
+            switchOnIoBlocking(host, Grid.AGNI)
+            sessionStateFlow.value = ConnectionState.CONNECTED
+            val _ = seedPopulatedAccountFlows(host)
+
+            host.enterWorld(Grid.MY_WORLD, "Explorer")
+            assertNotNull("enterWorld must publish worldSession synchronously", host.worldSession.value)
+            awaitIdleBlocking(host)
+
+            val worldKey = GridCacheKey.fromGrid(Grid.MY_WORLD)
+            assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)
+            assertAccountFlowsCleared(host)
+            assertEquals(worldKey, host.activeGridCacheKey.value)
+            assertEquals(worldKey, host.prefs.activeGridCacheKey)
+            assertEquals(worldKey, host.caches.activeGridKey())
+            assertEquals(
+                host.caches.rootDirectory().absolutePath,
+                host.streamingCache.currentRootDir().absolutePath,
+            )
+        } finally {
+            host.leaveWorld()
+            sessionStateFlow.value = ConnectionState.DISCONNECTED
+            awaitIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
         }
     }

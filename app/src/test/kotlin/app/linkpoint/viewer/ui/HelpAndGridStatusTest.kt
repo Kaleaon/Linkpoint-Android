@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,6 +93,103 @@ class HelpAndGridStatusTest {
         assertEquals("", resolveGridStatusPageUrl("http://status.secondlifegrid.net/api/v2/summary.json"))
         assertEquals("", resolveGridStatusPageUrl("https://user:pass@status.secondlifegrid.net/api/v2/summary.json"))
         assertEquals("", resolveGridStatusPageUrl("javascript:alert(1)"))
+    }
+
+    @Test
+    fun helpAndGridStatusLinksEnforceHttpsOrLoopbackForAccountAndHelpUrls() {
+        val cleartextGrid = Grid(
+            key = "custom-cleartext-help",
+            label = "Cleartext Grid",
+            loginUrl = "http://cleartext.example.org:8002/",
+            termsUrl = "http://cleartext.example.org/terms",
+            registerUrl = "http://cleartext.example.org/register",
+            passwordUrl = "http://cleartext.example.org/password",
+            helpUrl = "http://cleartext.example.org/help",
+            splashUrl = "http://cleartext.example.org/welcome",
+            destinationsUrl = "http://cleartext.example.org/destinations",
+        )
+        val cleartextLinks = resolveHelpAndGridStatusLinks(grid = cleartextGrid)
+        assertEquals("", cleartextLinks.termsUrl)
+        assertEquals("", cleartextLinks.registerUrl)
+        assertEquals("", cleartextLinks.passwordUrl)
+        assertEquals("", cleartextLinks.helpUrl)
+        assertEquals("http://cleartext.example.org/welcome", cleartextLinks.splashUrl)
+        assertEquals("http://cleartext.example.org/destinations", cleartextLinks.destinationsUrl)
+
+        val userInfoGrid = Grid(
+            key = "custom-userinfo-help",
+            label = "UserInfo Grid",
+            loginUrl = "https://userinfo.example.org:8002/",
+            termsUrl = "https://user:pass@userinfo.example.org/terms",
+            registerUrl = "https://user:pass@userinfo.example.org/register",
+            passwordUrl = "http://user:pass@127.0.0.1:9000/password",
+            helpUrl = "https://user@userinfo.example.org/help",
+        )
+        val userInfoLinks = resolveHelpAndGridStatusLinks(grid = userInfoGrid)
+        assertEquals("", userInfoLinks.termsUrl)
+        assertEquals("", userInfoLinks.registerUrl)
+        assertEquals("", userInfoLinks.passwordUrl)
+        assertEquals("", userInfoLinks.helpUrl)
+
+        val httpsAndLoopbackGrid = Grid(
+            key = "custom-loopback-help",
+            label = "Loopback Grid",
+            loginUrl = "http://127.0.0.1:9000/",
+            termsUrl = "http://127.0.0.1:9000/terms",
+            registerUrl = "http://localhost:9000/register",
+            passwordUrl = "https://accounts.example.org/password",
+            helpUrl = "https://help.example.org/support",
+        )
+        val unsafeLiveInfo = GridLiveInfo(
+            gridName = "Loopback Grid",
+            helpUrl = "http://remote-cleartext.example.org/help",
+            registerUrl = "https://user:pass@remote.example.org/register",
+            passwordUrl = "http://remote-cleartext.example.org/password",
+        )
+        val fallbackLinks = resolveHelpAndGridStatusLinks(grid = httpsAndLoopbackGrid, liveInfo = unsafeLiveInfo)
+        assertEquals("http://127.0.0.1:9000/terms", fallbackLinks.termsUrl)
+        assertEquals("http://localhost:9000/register", fallbackLinks.registerUrl)
+        assertEquals("https://accounts.example.org/password", fallbackLinks.passwordUrl)
+        assertEquals("https://help.example.org/support", fallbackLinks.helpUrl)
+    }
+
+    @Test
+    fun gridSplashEndpointLinksEnforceHttpsOrLoopbackForAccountAndHelpUrls() {
+        val cleartextGrid = Grid(
+            key = "custom-cleartext-splash",
+            label = "Cleartext Grid",
+            loginUrl = "http://cleartext.example.org:8002/",
+            registerUrl = "http://cleartext.example.org/register",
+            passwordUrl = "http://cleartext.example.org/password",
+            helpUrl = "http://cleartext.example.org/help",
+            splashUrl = "http://cleartext.example.org/welcome",
+            destinationsUrl = "http://cleartext.example.org/destinations",
+        )
+        val cleartextEndpoints = resolveGridSplashEndpointLinks(grid = cleartextGrid)
+        assertEquals("", cleartextEndpoints.registerUrl)
+        assertEquals("", cleartextEndpoints.passwordUrl)
+        assertEquals("", cleartextEndpoints.helpUrl)
+        assertEquals("http://cleartext.example.org/welcome", cleartextEndpoints.splashUrl)
+        assertEquals("http://cleartext.example.org/destinations", cleartextEndpoints.destinationsUrl)
+
+        val userInfoLiveInfo = GridLiveInfo(
+            gridName = "Loopback Grid",
+            helpUrl = "https://user:pass@userinfo.example.org/help",
+            registerUrl = "http://user:pass@127.0.0.1:9000/register",
+            passwordUrl = "http://remote.example.org/password",
+        )
+        val loopbackGrid = Grid(
+            key = "custom-loopback-splash",
+            label = "Loopback Grid",
+            loginUrl = "http://127.0.0.1:9000/",
+            registerUrl = "http://127.0.0.1:9000/register",
+            passwordUrl = "http://localhost:9000/password",
+            helpUrl = "https://help.example.org/support",
+        )
+        val safeEndpoints = resolveGridSplashEndpointLinks(grid = loopbackGrid, info = userInfoLiveInfo)
+        assertEquals("http://127.0.0.1:9000/register", safeEndpoints.registerUrl)
+        assertEquals("http://localhost:9000/password", safeEndpoints.passwordUrl)
+        assertEquals("https://help.example.org/support", safeEndpoints.helpUrl)
     }
 
     @Test
