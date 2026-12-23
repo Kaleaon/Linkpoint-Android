@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,6 +34,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,6 +48,61 @@ class MetroShellCompactChromeRobolectricTest {
     val composeRule = createComposeRule()
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    private fun metroAppBarStatusText(): String = composeRule
+        .onNodeWithTag("metro_appbar_status_text")
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.Text]
+        .joinToString(separator = "") { it.text }
+
+    @Test
+    fun formatMetroCompactAppBarStatusText_gatesBalanceOnCompactWorldOrHeaderOverflow() {
+        assertEquals(
+            "chat",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "chat",
+                balance = "L$1,250",
+                compactWorldMode = false,
+                balanceFoldedIntoHeaderOverflow = false,
+            ),
+        )
+        assertEquals(
+            "world  ·  L$1,250",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "world",
+                balance = "L$1,250",
+                compactWorldMode = true,
+                balanceFoldedIntoHeaderOverflow = false,
+            ),
+        )
+        assertEquals(
+            "chat  ·  L$1,250",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "chat",
+                balance = "L$1,250",
+                compactWorldMode = false,
+                balanceFoldedIntoHeaderOverflow = true,
+            ),
+        )
+        assertEquals(
+            "world  ·  L$1,250",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "world",
+                balance = "L$1,250",
+                compactWorldMode = true,
+                balanceFoldedIntoHeaderOverflow = true,
+            ),
+        )
+        assertEquals(
+            "world",
+            formatMetroCompactAppBarStatusText(
+                destinationLabel = "world",
+                balance = "   ",
+                compactWorldMode = true,
+                balanceFoldedIntoHeaderOverflow = true,
+            ),
+        )
+    }
 
     @Composable
     private fun makeState(
@@ -96,9 +153,14 @@ class MetroShellCompactChromeRobolectricTest {
             }
         }
 
-        // ShellHeaderRow is omitted on compact phone World view
+        // ShellHeaderRow is omitted on compact phone World view, so the bottom app bar keeps showing balance
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
+        val worldStatusText = metroAppBarStatusText()
+        assertTrue(
+            "Expected compact World bottom app bar status to include balance, got '$worldStatusText'",
+            worldStatusText.contains("L$1,250"),
+        )
 
         // Total chrome height (top pivot + bottom app bar) before system bars <= 96.dp
         val topPivotBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
@@ -126,11 +188,16 @@ class MetroShellCompactChromeRobolectricTest {
             assertTrue("Tab ${dest.testTagKey} height ${tabBounds.height} >= 48.dp", tabBounds.height >= 47.5.dp)
         }
 
-        // Switching to Chat restores ShellHeaderRow
+        // Switching to Chat restores ShellHeaderRow and omits duplicate balance from the bottom app bar
         val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, selected)
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+        val chatStatusText = metroAppBarStatusText()
+        assertFalse(
+            "Expected Chat bottom app bar status to omit duplicate balance when header pill is visible, got '$chatStatusText'",
+            chatStatusText.contains("L$1,250"),
+        )
     }
 
     @Test
@@ -379,8 +446,14 @@ class MetroShellCompactChromeRobolectricTest {
                 )
             }
 
-            // Header balance pill and visible header action buttons remain present with >= 48.dp touch targets
+            // Header balance pill and visible header action buttons remain present with >= 48.dp touch targets,
+            // while the bottom app bar omits the duplicate balance string
             val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            val statusText = metroAppBarStatusText()
+            assertFalse(
+                "${destination.testTagKey}: expected bottom app bar status to omit balance when topbar_balance_pill is visible, got '$statusText'",
+                statusText.contains("L$1,250"),
+            )
             var checkedHeaderActions = 0
             for (tag in headerActionTags) {
                 val nodes = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes()

@@ -34,6 +34,72 @@ import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
  */
 internal val LocalFoldableLeadingPaneSpanDp = compositionLocalOf<Dp?> { null }
 
+/** Structural primary and secondary pane heights in dp for a vertically split `TABLETOP` scaffold. */
+internal data class SplitPaneHeightsDp(
+    val primaryHeightDp: Float,
+    val secondaryHeightDp: Float,
+)
+
+/**
+ * Computes structural primary and secondary pane heights in dp for a `TABLETOP` split from the
+ * top-level [windowHeightDp], [posture] hinge geometry, and fallback weights.
+ *
+ * Uses top-level window height and hinge bounds rather than live `BoxWithConstraints.maxHeight`
+ * so soft-keyboard (IME) inset changes never alter structural pane classification.
+ */
+internal fun resolveTabletopPaneHeightsDp(
+    windowHeightDp: Float,
+    posture: WindowPostureState,
+    density: Float,
+    containerOriginInWindowYDp: Float = 0f,
+    primaryWeight: Float = 0.5f,
+    secondaryWeight: Float = 0.5f,
+    swapPanesInTabletop: Boolean = false,
+): SplitPaneHeightsDp {
+    val safeWindowHeightDp = if (windowHeightDp.isFinite()) windowHeightDp.coerceAtLeast(0f) else 0f
+    val safeOriginYDp = if (containerOriginInWindowYDp.isFinite()) {
+        containerOriginInWindowYDp.coerceIn(0f, safeWindowHeightDp)
+    } else {
+        0f
+    }
+    val structuralContainerHeightDp = (safeWindowHeightDp - safeOriginYDp).coerceAtLeast(0f)
+    val safeDensity = if (density.isFinite() && density > 0f) density else 1f
+    val geometry = posture.hingeBoundsPx?.let { bounds ->
+        computeHingeSplitGeometry(
+            containerOriginPx = safeOriginYDp * safeDensity,
+            containerSizePx = structuralContainerHeightDp * safeDensity,
+            hingeStartPx = bounds.top.toFloat(),
+            hingeEndPx = bounds.bottom.toFloat(),
+            minHingeGapPx = DEFAULT_MIN_CREASE_GAP_DP * safeDensity,
+            minPaneSizePx = DEFAULT_MIN_PANE_SIZE_DP * safeDensity,
+        )
+    }
+    val topHeightDp: Float
+    val bottomHeightDp: Float
+    if (geometry != null) {
+        topHeightDp = geometry.leadingSizePx / safeDensity
+        bottomHeightDp = geometry.trailingSizePx / safeDensity
+    } else {
+        val availableDp = (structuralContainerHeightDp - DEFAULT_MIN_CREASE_GAP_DP).coerceAtLeast(0f)
+        val safePrimaryWeight = if (primaryWeight.isFinite()) primaryWeight.coerceAtLeast(0f) else 0f
+        val safeSecondaryWeight = if (secondaryWeight.isFinite()) secondaryWeight.coerceAtLeast(0f) else 0f
+        val totalWeight = (safePrimaryWeight + safeSecondaryWeight).takeIf { it > 0f } ?: 1f
+        topHeightDp = availableDp * (safePrimaryWeight / totalWeight)
+        bottomHeightDp = availableDp * (safeSecondaryWeight / totalWeight)
+    }
+    return if (swapPanesInTabletop) {
+        SplitPaneHeightsDp(
+            primaryHeightDp = bottomHeightDp,
+            secondaryHeightDp = topHeightDp,
+        )
+    } else {
+        SplitPaneHeightsDp(
+            primaryHeightDp = topHeightDp,
+            secondaryHeightDp = bottomHeightDp,
+        )
+    }
+}
+
 /**
  * Shared foldable-aware two-pane scaffold that centralizes [computeHingeSplitGeometry],
  * `posture_hinge_spacer` rendering, and [movableContentOf] slot preservation across
@@ -130,6 +196,47 @@ internal fun FoldableTwoPaneScaffold(
             val hingeGapDp = with(density) {
                 geometry?.hingeGapPx?.toDp() ?: DEFAULT_MIN_CREASE_GAP_DP.dp
             }
+            val parentLayoutClass = LocalWindowLayoutClass.current
+            val structuralWindowHeightDp =
+                if (parentLayoutClass == WindowLayoutClass.DEFAULT && containerHeightPx > 0f) {
+                    with(density) { containerHeightPx.toDp().value }
+                } else {
+                    parentLayoutClass.heightDp
+                }
+            val containerOriginYDp = with(density) { containerOriginInWindow.y.toDp().value }
+            val paneHeights = if (showSecondary) {
+                resolveTabletopPaneHeightsDp(
+                    windowHeightDp = structuralWindowHeightDp,
+                    posture = posture,
+                    density = density.density,
+                    containerOriginInWindowYDp = containerOriginYDp,
+                    primaryWeight = tabletopFallbackPrimaryWeight,
+                    secondaryWeight = tabletopFallbackSecondaryWeight,
+                    swapPanesInTabletop = swapPanesInTabletop,
+                )
+            } else {
+                null
+            }
+            val topLayoutClass = if (paneHeights != null) {
+                val topHeightDp = if (swapPanesInTabletop) {
+                    paneHeights.secondaryHeightDp
+                } else {
+                    paneHeights.primaryHeightDp
+                }
+                parentLayoutClass.copy(heightDp = topHeightDp)
+            } else {
+                parentLayoutClass
+            }
+            val bottomLayoutClass = if (paneHeights != null) {
+                val bottomHeightDp = if (swapPanesInTabletop) {
+                    paneHeights.primaryHeightDp
+                } else {
+                    paneHeights.secondaryHeightDp
+                }
+                parentLayoutClass.copy(heightDp = bottomHeightDp)
+            } else {
+                parentLayoutClass
+            }
             val topSlot = if (showSecondary && swapPanesInTabletop) movableSecondary else movablePrimary
             val bottomSlot = if (swapPanesInTabletop) movablePrimary else movableSecondary
 
@@ -160,7 +267,10 @@ internal fun FoldableTwoPaneScaffold(
                         .fillMaxWidth()
                 }
                 val providedLeadingSpanDp = if (showSecondary) leadingSizeDp else null
-                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp) {
+                CompositionLocalProvider(
+                    LocalFoldableLeadingPaneSpanDp provides providedLeadingSpanDp,
+                    LocalWindowLayoutClass provides topLayoutClass,
+                ) {
                     topSlot(topModifier)
                 }
                 if (showSecondary) {
@@ -182,7 +292,9 @@ internal fun FoldableTwoPaneScaffold(
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
-                    bottomSlot(bottomModifier)
+                    CompositionLocalProvider(LocalWindowLayoutClass provides bottomLayoutClass) {
+                        bottomSlot(bottomModifier)
+                    }
                 }
                 if (trailingTabletopBar != null) {
                     ThemedHorizontalDivider()
