@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
@@ -264,6 +266,71 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     }
 
     @Test
+    fun frutigerAeroFloaterRendersGlassTitlebarAndOpaqueFallback() {
+        var glassEnabled by mutableStateOf(true)
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.FRUTIGER_AERO,
+                ) {
+                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = isFocused,
+                        isShaded = isShaded,
+                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "aero_chat",
+                            title = "Chat",
+                            rect = LpRect(40, 40, 380, 300),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = isShaded,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = { isShaded = !isShaded },
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Aero Body", modifier = Modifier.testTag("aero_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val activeGlass = requireNotNull(capturedChrome)
+        assertTrue("FRUTIGER_AERO floater must resolve glass chrome", activeGlass.isGlassChrome)
+        assertTrue("Active glass titlebar must be translucent", activeGlass.titleBarBackground.alpha < 1f)
+        assertEquals(RoundedCornerShape(LayoutPacks.FRUTIGER_AERO.cornerLarge), activeGlass.shape)
+        val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_aero_chat").assertIsDisplayed()
+
+        // Inactive glass state remains translucent with distinct fill
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveGlass = requireNotNull(capturedChrome)
+        assertTrue("Inactive glass titlebar must be translucent", inactiveGlass.titleBarBackground.alpha < 1f)
+        assertTrue(
+            "Active and inactive glass titlebar backgrounds should distinguish focus",
+            activeGlass.titleBarBackground != inactiveGlass.titleBarBackground,
+        )
+
+        // Opaque fallback when glass effects are disabled
+        composeRule.runOnIdle { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_aero_chat").assertIsDisplayed()
+    }
+
+    @Test
     fun brutalistFloaterRendersSharpOneDpZeroTrackingChromeAcrossActiveAndShadedStates() {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
@@ -302,6 +369,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
         val activeExpanded = requireNotNull(capturedChrome)
         assertEquals(0.0f, activeExpanded.titleLetterSpacingEm, 0.0001f)

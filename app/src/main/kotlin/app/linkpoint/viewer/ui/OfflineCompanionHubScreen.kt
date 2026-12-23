@@ -49,7 +49,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -142,8 +142,8 @@ internal fun OfflineCompanionHubScreen(
     initialTab: OfflineHubTab = OfflineHubTab.CHAT_LOGS,
 ) {
     val cs = MaterialTheme.colorScheme
-    val savedAccounts by host.savedAccounts.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
     val accountOptions = remember(savedAccounts, currentGridKey, currentResidentName, customGrids) {
         OfflineCompanionHubLogic.buildAccountOptions(
             savedAccounts = savedAccounts,
@@ -179,7 +179,7 @@ internal fun OfflineCompanionHubScreen(
     }
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val pendingOutboxCount by produceState(
         initialValue = 0,
         key1 = selectedAccount?.canonicalScope,
@@ -1224,7 +1224,7 @@ private fun OfflineOutfitsTab(
     var selectedDressingRoomOutfit by remember(account.canonicalScope) { mutableStateOf<OfflineOutfitEntry?>(null) }
     var lookbookRefreshRevision by remember(account.canonicalScope) { mutableIntStateOf(0) }
 
-    val outboxRevision by host.offlineOutboxStore.revision.collectAsState()
+    val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
         initialValue = emptySet(),
         key1 = account.canonicalScope,

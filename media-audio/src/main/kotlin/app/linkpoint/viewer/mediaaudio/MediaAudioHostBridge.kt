@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.PluralsRes
@@ -229,11 +230,28 @@ object MediaAudioHostBridge {
     @Volatile
     private var applySharedMediaWebViewMuteImpl: (WebView, Boolean) -> Unit = { _, _ -> }
 
+    private val defaultCreateSharedMediaWebViewClient: (
+        isMutedProvider: () -> Boolean,
+        onRenderProcessGoneCallback: (WebView) -> Unit,
+    ) -> WebViewClient = { _, onRenderProcessGoneCallback ->
+        object : WebViewClient() {
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                if (view != null) {
+                    onRenderProcessGoneCallback(view)
+                }
+                return true
+            }
+        }
+    }
+
     @Volatile
     private var createSharedMediaWebViewClientImpl: (
         isMutedProvider: () -> Boolean,
         onRenderProcessGoneCallback: (WebView) -> Unit,
-    ) -> WebViewClient = { _, _ -> WebViewClient() }
+    ) -> WebViewClient = defaultCreateSharedMediaWebViewClient
 
     @Volatile
     private var isSyntacticallyAllowedSharedMediaUrlImpl: (String) -> Boolean = { url ->
@@ -305,7 +323,7 @@ object MediaAudioHostBridge {
         createSharedMediaWebViewClient: (
             isMutedProvider: () -> Boolean,
             onRenderProcessGoneCallback: (WebView) -> Unit,
-        ) -> WebViewClient = { _, _ -> WebViewClient() },
+        ) -> WebViewClient = defaultCreateSharedMediaWebViewClient,
         isSyntacticallyAllowedSharedMediaUrl: (String) -> Boolean = { url ->
             val trimmed = url.trim().lowercase(Locale.ROOT)
             trimmed.startsWith("https://") || trimmed.startsWith("http://")
