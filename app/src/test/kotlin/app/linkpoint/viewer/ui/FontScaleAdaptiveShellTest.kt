@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.shouldScrollSegmentedSubViewBar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,9 +82,16 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
-    fun navDestinationCompactShortLabel_usesShortInventoryOnlyOnNarrowNonScrollableBars() {
+    fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
+        assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
+        assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
         assertEquals(R.string.tab_inventory_rail, NavDestination.INVENTORY.compactShortLabelRes)
-        NavDestination.entries.filter { it != NavDestination.INVENTORY }.forEach { dest ->
+        val destinationsWithCompactShortLabel = setOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.INVENTORY,
+        )
+        NavDestination.entries.filter { it !in destinationsWithCompactShortLabel }.forEach { dest ->
             assertEquals(
                 "Expected ${dest.name} compactShortLabelRes to default to labelRes",
                 dest.labelRes,
@@ -98,11 +106,65 @@ class FontScaleAdaptiveShellTest {
             R.string.tab_inventory_rail,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = true),
         )
+        assertEquals(
+            R.string.tab_people_compact,
+            resolveTabLabelRes(NavDestination.FRIENDS, useRailLabel = false, useCompactShortLabel = true),
+        )
+        assertEquals(
+            R.string.tab_chat_compact,
+            resolveTabLabelRes(NavDestination.CHAT, useRailLabel = false, useCompactShortLabel = true),
+        )
 
-        // Scrollable compact bars, >= 400.dp compact bars, and wide rails preserve full / rail labels
+        // Scrollable compact bars, >= 400.dp non-monospace compact bars, and wide rails preserve full / rail labels
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = true))
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 400.dp, isScrollable = false))
         assertFalse(shouldUseCompactShortTabLabel(windowWidthDp = 360.dp, isScrollable = false, useRailLabel = true))
+
+        // Monospace / Terminal compact bars keep short labels active below 480.dp
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 400.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 479.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 480.dp,
+                isScrollable = false,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = true,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactShortTabLabel(
+                windowWidthDp = 412.dp,
+                isScrollable = false,
+                useRailLabel = true,
+                useMonospaceShortLabelThreshold = true,
+            ),
+        )
+
         assertEquals(
             R.string.tab_inventory,
             resolveTabLabelRes(NavDestination.INVENTORY, useRailLabel = false, useCompactShortLabel = false),
@@ -547,5 +609,26 @@ class FontScaleAdaptiveShellTest {
         assertEquals(30.dp, lcarsOverflow.itemHeight)
         assertEquals(30.dp, lcarsOverflow.subItemHeight)
         assertEquals(2.dp, lcarsOverflow.itemSpacing)
+    }
+
+    @Test
+    fun shouldUsePipBoyTwoRowTelemetryGrid_switchesAtLargeFontScaleLargeTypeOrNarrowWidth() {
+        // Default 1.0x scale on 360dp+ viewports keeps the single-row four-cell layout.
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
+
+        // Threshold 1.35x, 1.5x, and 2.0x font scales switch to the 2x2 grid.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.35f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(2.0f, false)))
+
+        // Enabling Large Type raises effectiveFontScale to the 1.35x floor and triggers the 2x2 grid.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
+
+        // Narrow widths (< 360dp) switch to the 2x2 grid even at 1.0x font scale.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 359.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
     }
 }
