@@ -67,8 +67,8 @@ EXPECTED_BUILD_CACHE_SPECS = {
         ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-debug",
-        ["app-debug-", "app-build-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "import-build-compile": (
         "app-debug",
@@ -370,7 +370,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     and s.get("with", {}).get("path") == expected_config_path
                 ]
                 self.assertEqual(len(config_restores), 1, f"{job_id}: expected 1 config-cache restore step")
-                self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
 
                 expected_config_hash = (
                     EXPECTED_IMPORT_BUILD_CONFIG_CACHE_HASH
@@ -383,6 +382,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertEqual(config_restores[0].get("id"), "restore-config-cache")
                 self.assertEqual(config_restores[0]["with"]["key"], expected_config_key)
+
+                if job_id == "app-lint-debug":
+                    self.assertEqual(
+                        len(config_saves),
+                        0,
+                        "app-lint-debug is pull_request-only and must not define an unreachable non-PR config-cache save step",
+                    )
+                    check_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict) and s.get("id") == "check-config-cache"
+                    ]
+                    self.assertEqual(
+                        len(check_steps),
+                        0,
+                        "app-lint-debug is pull_request-only and must not define an unreachable non-PR check-config-cache step",
+                    )
+                    continue
+
+                self.assertEqual(len(config_saves), 1, f"{job_id}: expected 1 config-cache save step")
                 self.assertEqual(config_saves[0]["with"]["key"], expected_config_key)
 
                 config_save_if = str(config_saves[0].get("if") or "")
@@ -809,7 +828,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-baseline: JVM benchmark refresh must pass include-ndk: false to setup-android-sdk",
         )
 
-        self._assert_read_only_refresh_gradle_caches("refresh-baseline", steps, "benchmarks")
+        self._assert_read_only_refresh_gradle_caches(
+            "refresh-baseline",
+            steps,
+            "benchmarks",
+            build_cache_scopes=("app-debug", "app-build", "core"),
+        )
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
@@ -841,7 +865,10 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         lint_job = self._jobs["app-lint-debug"]
         self.assertEqual(lint_job.get("needs"), ["preflight"])
-        self.assertEqual(lint_job.get("if"), "needs.preflight.outputs.app == 'true'")
+        self.assertEqual(
+            lint_job.get("if"),
+            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
+        )
 
         lint_steps = lint_job["steps"]
         gradle_steps = [s for s in lint_steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
@@ -1127,11 +1154,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("app-macrobenchmark-tests", by_id)
 
         check_idx, check_step = by_id["app-macrobenchmark-check"]
-        tests_idx, _ = by_id["app-macrobenchmark-tests"]
+        tests_idx, tests_step = by_id["app-macrobenchmark-tests"]
         self.assertLess(
             check_idx,
             tests_idx,
             "app-macrobenchmark must run AAR metadata and assembly checks before managed-device tests",
+        )
+        self.assertEqual(
+            check_step.get("if"),
+            "${{ inputs.instrumentation_non_blocking }}",
+            "app-macrobenchmark-check should run as a separate step only when instrumentation_non_blocking is enabled",
         )
         self.assertNotIn(
             "continue-on-error",
@@ -1148,6 +1180,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--no-daemon",
         ):
             self.assertIn(expected_flag, check_cmd)
+
+        self.assertEqual(
+            tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
+        tests_cmd = str(tests_step.get("run") or "")
+        self.assertIn('if [ "${INSTRUMENTATION_NON_BLOCKING:-false}" != "true" ]; then', tests_cmd)
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", tests_cmd)
+        self.assertIn(":macrobenchmark:assembleBenchmark", tests_cmd)
+        self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_cmd)
+        self.assertEqual(
+            tests_cmd.count(":macrobenchmark:assembleBenchmark"),
+            1,
+            "app-macrobenchmark-tests must only invoke :macrobenchmark:assembleBenchmark inside the standard-run branch",
+        )
 
     def test_ci_helper_tests_run_in_parallel_job_gated_by_verify_gate(self) -> None:
         preflight_steps = self._jobs["preflight"]["steps"]
@@ -1299,7 +1346,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             tests_step.get("continue-on-error"),
             "${{ inputs.instrumentation_non_blocking }}",
         )
+        self.assertEqual(
+            tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         tests_run = str(tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", tests_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", tests_run)
         self.assertIn("linkpoint.benchmark.iterations=5", tests_run)
@@ -1517,6 +1569,13 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 ]
                 expected_gradle_steps = 2 if job_id == "app-macrobenchmark" else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
+                if job_id == "app-macrobenchmark":
+                    self.assertEqual(
+                        gradle_steps[0][1].get("if"),
+                        "${{ inputs.instrumentation_non_blocking }}",
+                        "app-macrobenchmark must gate its pre-check Gradle step on instrumentation_non_blocking so standard runs invoke ./gradlew once",
+                    )
+                    self.assertNotIn("if", gradle_steps[1][1])
                 for gradle_idx, gradle_step in gradle_steps:
                     gradle_run = str(gradle_step.get("run") or "")
                     self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
@@ -1711,6 +1770,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-pss-soak-baseline",
             steps,
             "app-instrumentation",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-pss-soak-baseline",
@@ -1781,6 +1841,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-thermal-stability-baseline",
             steps,
             "app-instrumentation",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-thermal-stability-baseline",

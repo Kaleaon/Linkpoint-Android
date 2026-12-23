@@ -13,7 +13,9 @@
     <string name="automation_custom_chip">カスタム</string>
     <string name="automation_custom_cooldown_label">カスタム待機時間（%1$d–%2$d秒）</string>
     <string name="automation_custom_debounce_label">カスタム遅延（%1$d–%2$d秒）</string>
-    <string name="automation_custom_range_error">%1$d〜%2$d秒の整数を入力してください。</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="other">%1$d〜%2$d秒の整数を入力してください。</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">カスタムルーチン</string>
     <string name="automation_custom_routines_heading">カスタムルーチン</string>
     <string name="automation_custom_seconds_chip">カスタム: %1$d秒</string>
@@ -388,6 +390,8 @@
     <string name="land_watchdog_field_box_name">レンタルボックス名</string>
     <string name="land_watchdog_field_cycle_days">周期（日）</string>
     <string name="land_watchdog_field_expiry">有効期限（YYYY-MM-DD HH:MM）</string>
+    <string name="land_watchdog_field_expiry_date">期限日</string>
+    <string name="land_watchdog_field_expiry_time">期限時刻</string>
     <string name="land_watchdog_field_parcel_name">区画名</string>
     <string name="land_watchdog_field_slurl">レンタルボックスのSLURL</string>
     <string name="land_watchdog_group_fallback">グループ所有地</string>
