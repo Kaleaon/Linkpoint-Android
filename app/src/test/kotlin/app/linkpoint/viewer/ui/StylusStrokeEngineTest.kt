@@ -172,10 +172,86 @@ class StylusStrokeEngineTest {
         assertEquals(3, engine.committedStrokes.size)
         assertFalse(engine.canRedo)
 
-        engine.clearAll()
+        assertTrue(engine.clearAll())
         assertEquals(0, engine.committedStrokes.size)
+        assertFalse(engine.hasCommittedStrokes)
+        assertTrue(engine.canUndo)
+        assertFalse(engine.canRedo)
+
+        assertTrue(engine.undo())
+        assertEquals(3, engine.committedStrokes.size)
+        assertTrue(engine.hasCommittedStrokes)
+        assertTrue(engine.canRedo)
+
+        assertTrue(engine.redo())
+        assertEquals(0, engine.committedStrokes.size)
+        assertFalse(engine.hasCommittedStrokes)
+        assertFalse(engine.canRedo)
+    }
+
+    @Test
+    fun clearAllIsReversibleAndRestoresExactStrokesAndPixels() {
+        val engine = StylusStrokeEngine()
+        val redBrush = SketchBrushConfig(colorArgb = Color.RED, baseRadiusPx = 6f, baseOpacity = 1f)
+        val blueBrush = SketchBrushConfig(colorArgb = Color.BLUE, baseRadiusPx = 6f, baseOpacity = 1f)
+
+        // Clearing an empty canvas is a no-op and does not pollute undo history.
+        assertFalse(engine.clearAll())
         assertFalse(engine.canUndo)
         assertFalse(engine.canRedo)
+
+        val _ = engine.beginStroke(sample(16f, 32f, pressure = 1f), redBrush)
+        assertNotNull(engine.endStroke())
+        val _ = engine.beginStroke(sample(48f, 32f, pressure = 1f), blueBrush)
+        assertNotNull(engine.endStroke())
+        val priorStrokes = engine.committedStrokes
+        assertEquals(2, priorStrokes.size)
+
+        assertTrue(engine.clearAll())
+        assertTrue(engine.committedStrokes.isEmpty())
+        assertTrue(engine.canUndo)
+        assertFalse(engine.canRedo)
+
+        // Second clear while already empty is a no-op.
+        assertFalse(engine.clearAll())
+
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            engine.rasterizeTo(bmp)
+            assertEquals(0, Color.alpha(bmp.getPixel(16, 32)))
+            assertEquals(0, Color.alpha(bmp.getPixel(48, 32)))
+
+            assertTrue(engine.undo())
+            assertEquals(priorStrokes, engine.committedStrokes)
+            assertTrue(engine.canRedo)
+            engine.rasterizeTo(bmp)
+            assertTrue(Color.alpha(bmp.getPixel(16, 32)) > 200)
+            assertTrue(Color.alpha(bmp.getPixel(48, 32)) > 200)
+
+            assertTrue(engine.redo())
+            assertTrue(engine.committedStrokes.isEmpty())
+            engine.rasterizeTo(bmp)
+            assertEquals(0, Color.alpha(bmp.getPixel(16, 32)))
+            assertEquals(0, Color.alpha(bmp.getPixel(48, 32)))
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    @Test
+    fun interleavedStrokesAndClearsRespectMaxHistorySteps() {
+        val engine = StylusStrokeEngine(maxHistorySteps = 3)
+        val config = SketchBrushConfig()
+        repeat(6) { idx ->
+            val _ = engine.beginStroke(sample(idx * 5f, 12f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+            assertNotNull(engine.endStroke())
+            assertTrue(engine.clearAll())
+        }
+        var undoSteps = 0
+        while (engine.undo()) {
+            undoSteps += 1
+        }
+        assertEquals("Undo history must stay bounded at maxHistorySteps", 3, undoSteps)
     }
 
     @Test
@@ -195,6 +271,14 @@ class StylusStrokeEngineTest {
         assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_100L))
         // Stroke-end always reports dirty edits immediately regardless of interval.
         assertTrue(throttler.shouldFlushOnStrokeEnd())
+
+        // Failed flush preserves dirty state for retries/Promote while honoring mid-stroke throttle interval.
+        throttler.recordFlushed(nowMs = 1_100L)
+        assertFalse(throttler.shouldFlushOnStrokeEnd())
+        throttler.recordFlushFailed()
+        assertTrue(throttler.shouldFlushOnStrokeEnd())
+        assertFalse(throttler.shouldFlushMidStroke(nowMs = 1_150L))
+        assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_200L))
     }
 
     @Test
