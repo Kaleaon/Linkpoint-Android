@@ -9,12 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +38,7 @@ import app.linkpoint.core.scene.OxpExportProgress
 import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -249,7 +244,7 @@ internal fun ObjectBackupExportDialog(
                         .testTag("oxp_backup_export_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Archive,
+                        imageVector = LinkpointIcons.Inventory.Archive,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -352,9 +347,9 @@ private fun OxpBackupSummaryCard(
         else -> stringResource(R.string.world_oxp_backup_badge_blocked)
     }
     val badgeIcon = when {
-        report.isFullyPermitted -> Icons.Filled.Verified
-        report.canExportAnything -> Icons.Filled.Warning
-        else -> Icons.Filled.Block
+        report.isFullyPermitted -> LinkpointIcons.System.PermissionsShield
+        report.canExportAnything -> LinkpointIcons.Status.Warning
+        else -> LinkpointIcons.Action.BlockBan
     }
 
     ThemedCard(
@@ -457,7 +452,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Block,
+                            imageVector = LinkpointIcons.Action.BlockBan,
                             contentDescription = null,
                             tint = cs.error,
                             modifier = Modifier.size(16.dp),
@@ -501,7 +496,7 @@ private fun OxpBackupAuditChecklist(report: OxpExportAuditReport) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             tint = lp.ok,
                             modifier = Modifier.size(16.dp),

@@ -508,8 +508,24 @@ class GroupChatRosterModerationTest {
                     muteVoice = false,
                 )
                 assertFalse(selfResult.ok)
-                assertNotNull(selfResult.errorMessage)
+                assertEquals(
+                    app.linkpoint.core.model.GroupModerationFailureReason.SELF_MUTE_NOT_ALLOWED,
+                    selfResult.failureReason,
+                )
                 assertTrue(http.chatSessionPosts.none { it["method"] == "mute update" })
+
+                // Invalid UUID target is rejected locally
+                val invalidResult = session.setGroupParticipantMute(
+                    groupId = Messages.NULL_UUID,
+                    targetAgentId = targetId,
+                    muteText = true,
+                    muteVoice = false,
+                )
+                assertFalse(invalidResult.ok)
+                assertEquals(
+                    app.linkpoint.core.model.GroupModerationFailureReason.INVALID_TARGET,
+                    invalidResult.failureReason,
+                )
 
                 // Valid mute update posts LLSD map params with agent_id and mute_info
                 val muteResult = session.setGroupParticipantMute(
@@ -544,7 +560,10 @@ class GroupChatRosterModerationTest {
                     muteVoice = true,
                 )
                 assertFalse(rejected.ok)
-                assertNotNull(rejected.errorMessage)
+                assertEquals(
+                    app.linkpoint.core.model.GroupModerationFailureReason.SIMULATOR_REJECTED,
+                    rejected.failureReason,
+                )
                 val unchanged = session.groupSessionRosters.value[groupId]?.get(targetId)
                 assertTrue(unchanged?.isTextMuted == true)
                 assertFalse(unchanged?.isVoiceMuted == true)
@@ -562,6 +581,19 @@ class GroupChatRosterModerationTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = createTestViewerSession(scope = scope, http = http)
             try {
+                // Disconnected state returns NOT_CONNECTED
+                val disconnected = session.setGroupParticipantMute(
+                    groupId = UUID.randomUUID(),
+                    targetAgentId = UUID.randomUUID(),
+                    muteText = true,
+                    muteVoice = false,
+                )
+                assertFalse(disconnected.ok)
+                assertEquals(
+                    app.linkpoint.core.model.GroupModerationFailureReason.NOT_CONNECTED,
+                    disconnected.failureReason,
+                )
+
                 session.connect(login(sim))
                 val result = session.setGroupParticipantMute(
                     groupId = UUID.randomUUID(),
@@ -570,7 +602,10 @@ class GroupChatRosterModerationTest {
                     muteVoice = false,
                 )
                 assertFalse(result.ok)
-                assertNotNull(result.errorMessage)
+                assertEquals(
+                    app.linkpoint.core.model.GroupModerationFailureReason.CAPABILITY_UNAVAILABLE,
+                    result.failureReason,
+                )
             } finally {
                 session.logout()
                 scope.cancel()

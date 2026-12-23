@@ -183,7 +183,14 @@ internal fun BuildStudioContentsTab(
                             onStatus(resources.getString(R.string.world_build_studio_status_created_new_script), false)
                         }
                     } catch (e: IllegalArgumentException) {
-                        onStatus(e.message ?: readOnlyMsg, true)
+                        onStatus(
+                            e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = readOnlyMsg,
+                                logTag = "BuildStudioContents",
+                            ),
+                            true,
+                        )
                     }
                 }
             },
@@ -271,7 +278,14 @@ internal fun BuildStudioContentsTab(
                                         onStatus(runAllStatusMsg, false)
                                     }
                                 } catch (e: IllegalArgumentException) {
-                                    onStatus(e.message ?: readOnlyMsg, true)
+                                    onStatus(
+                                        e.toUserFacingError(
+                                            context = context,
+                                            fallbackMessage = readOnlyMsg,
+                                            logTag = "BuildStudioContents",
+                                        ),
+                                        true,
+                                    )
                                 }
                             }
                         },
@@ -605,7 +619,14 @@ internal fun BuildStudioContentsTab(
                                                 )
                                             }
                                         } catch (e: IllegalArgumentException) {
-                                            onStatus(e.message ?: readOnlyMsg, true)
+                                            onStatus(
+                                                e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = readOnlyMsg,
+                                                    logTag = "BuildStudioContents",
+                                                ),
+                                                true,
+                                            )
                                         }
                                     },
                                     modifier =
@@ -653,7 +674,14 @@ internal fun BuildStudioContentsTab(
                                                 onStatus(scriptResetMsg, false)
                                             }
                                         } catch (e: IllegalArgumentException) {
-                                            onStatus(e.message ?: readOnlyMsg, true)
+                                            onStatus(
+                                                e.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = readOnlyMsg,
+                                                    logTag = "BuildStudioContents",
+                                                ),
+                                                true,
+                                            )
                                         }
                                     },
                                     modifier =
@@ -717,7 +745,11 @@ internal fun BuildStudioContentsTab(
                                                 if (err is IllegalStateException && !session.isConnected()) {
                                                     disconnectedMsg
                                                 } else {
-                                                    err.message ?: resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name)
+                                                    err.toUserFacingError(
+                                                        context = context,
+                                                        fallbackMessage = resources.getString(R.string.world_build_studio_copy_to_inventory_failed, item.name),
+                                                        logTag = "BuildStudioContents",
+                                                    )
                                                 },
                                                 true,
                                             )
@@ -812,6 +844,7 @@ private fun BuildStudioBulkScriptConfirmDialog(
     disconnectedMsg: String,
     onStatus: (String, Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val bulkAction = pendingBulkScriptAction
     if (bulkAction != null && scriptItems.isNotEmpty() && objId != null) {
         val count = scriptItems.size
@@ -879,7 +912,14 @@ private fun BuildStudioBulkScriptConfirmDialog(
                             onStatus(statusMsg, false)
                         }
                     } catch (e: IllegalArgumentException) {
-                        onStatus(e.message ?: readOnlyMsg, true)
+                        onStatus(
+                            e.toUserFacingError(
+                                context = context,
+                                fallbackMessage = readOnlyMsg,
+                                logTag = "BuildStudioContents",
+                            ),
+                            true,
+                        )
                     }
                 }
             },

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
@@ -23,6 +22,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -107,7 +107,7 @@ internal fun BuildStudioCreateTab(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_build_import_oxp_linkset),
-                icon = Icons.Filled.Archive,
+                icon = LinkpointIcons.Inventory.Archive,
                 enabled = rlvaAllowsRez,
                 onClick = onOpenImportOxp,
                 modifier = Modifier

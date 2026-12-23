@@ -31,6 +31,7 @@ class GlesDrawShadowStateTest {
                 "uPbrParams",
                 "uPbrMapFlags",
                 "uPbrMapFlipY",
+                "uSpecularMapParams",
                 "uNormalScale",
                 "uOcclusionStrength",
                 "uIor",
@@ -45,6 +46,8 @@ class GlesDrawShadowStateTest {
                 "uKhrEmissiveRot",
                 "uKhrOcclusionXform",
                 "uKhrOcclusionRot",
+                "uKhrSpecularXform",
+                "uKhrSpecularRot",
                 "uEmissiveFactor",
                 "uEmissiveMask",
                 "uLegacyNormalUv",
@@ -106,38 +109,41 @@ class GlesDrawShadowStateTest {
         assertEquals(2, prog.uPbrParamsLoc)
         assertEquals(3, prog.uPbrMapFlagsLoc)
         assertEquals(4, prog.uPbrMapFlipYLoc)
-        assertEquals(5, prog.uNormalScaleLoc)
-        assertEquals(6, prog.uOcclusionStrengthLoc)
-        assertEquals(7, prog.uIorLoc)
-        assertEquals(8, prog.uGltfSpecularLoc)
-        assertEquals(9, prog.uKhrBaseXformLoc)
-        assertEquals(10, prog.uKhrBaseRotLoc)
-        assertEquals(11, prog.uKhrNormalXformLoc)
-        assertEquals(12, prog.uKhrNormalRotLoc)
-        assertEquals(13, prog.uKhrMrXformLoc)
-        assertEquals(14, prog.uKhrMrRotLoc)
-        assertEquals(15, prog.uKhrEmissiveXformLoc)
-        assertEquals(16, prog.uKhrEmissiveRotLoc)
-        assertEquals(17, prog.uKhrOcclusionXformLoc)
-        assertEquals(18, prog.uKhrOcclusionRotLoc)
-        assertEquals(19, prog.uEmissiveFactorLoc)
-        assertEquals(20, prog.uEmissiveMaskLoc)
-        assertEquals(21, prog.uLegacyNormalUvLoc)
-        assertEquals(22, prog.uLegacySpecularModeLoc)
-        assertEquals(23, prog.uSpecColorLoc)
-        assertEquals(24, prog.uSpecExpLoc)
-        assertEquals(25, prog.uEnvIntensityLoc)
-        assertEquals(26, prog.uModelLoc)
-        assertEquals(27, prog.uColorLoc)
-        assertEquals(28, prog.uUvTransformLoc)
-        assertEquals(29, prog.uUvRotLoc)
-        assertEquals(30, prog.uTexFlipYLoc)
-        assertEquals(31, prog.uColorTexLinearLoc)
-        assertEquals(32, prog.uAlphaCutoffLoc)
-        assertEquals(33, prog.uGlowLoc)
-        assertEquals(34, prog.uFullbrightLoc)
-        assertEquals(35, prog.uOrthoProjLoc)
-        assertEquals(36, prog.uTexLoc)
+        assertEquals(5, prog.uSpecularMapParamsLoc)
+        assertEquals(6, prog.uNormalScaleLoc)
+        assertEquals(7, prog.uOcclusionStrengthLoc)
+        assertEquals(8, prog.uIorLoc)
+        assertEquals(9, prog.uGltfSpecularLoc)
+        assertEquals(10, prog.uKhrBaseXformLoc)
+        assertEquals(11, prog.uKhrBaseRotLoc)
+        assertEquals(12, prog.uKhrNormalXformLoc)
+        assertEquals(13, prog.uKhrNormalRotLoc)
+        assertEquals(14, prog.uKhrMrXformLoc)
+        assertEquals(15, prog.uKhrMrRotLoc)
+        assertEquals(16, prog.uKhrEmissiveXformLoc)
+        assertEquals(17, prog.uKhrEmissiveRotLoc)
+        assertEquals(18, prog.uKhrOcclusionXformLoc)
+        assertEquals(19, prog.uKhrOcclusionRotLoc)
+        assertEquals(20, prog.uKhrSpecularXformLoc)
+        assertEquals(21, prog.uKhrSpecularRotLoc)
+        assertEquals(22, prog.uEmissiveFactorLoc)
+        assertEquals(23, prog.uEmissiveMaskLoc)
+        assertEquals(24, prog.uLegacyNormalUvLoc)
+        assertEquals(25, prog.uLegacySpecularModeLoc)
+        assertEquals(26, prog.uSpecColorLoc)
+        assertEquals(27, prog.uSpecExpLoc)
+        assertEquals(28, prog.uEnvIntensityLoc)
+        assertEquals(29, prog.uModelLoc)
+        assertEquals(30, prog.uColorLoc)
+        assertEquals(31, prog.uUvTransformLoc)
+        assertEquals(32, prog.uUvRotLoc)
+        assertEquals(33, prog.uTexFlipYLoc)
+        assertEquals(34, prog.uColorTexLinearLoc)
+        assertEquals(35, prog.uAlphaCutoffLoc)
+        assertEquals(36, prog.uGlowLoc)
+        assertEquals(37, prog.uFullbrightLoc)
+        assertEquals(38, prog.uOrthoProjLoc)
+        assertEquals(39, prog.uTexLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)
@@ -149,10 +155,13 @@ class GlesDrawShadowStateTest {
         assertEquals(-1, prog.uModelLoc)
         assertEquals(-1, prog.uColorTexLinearLoc)
         assertEquals(-1, prog.uPbrParamsLoc)
+        assertEquals(-1, prog.uSpecularMapParamsLoc)
         assertEquals(-1, prog.uNormalScaleLoc)
         assertEquals(-1, prog.uOcclusionStrengthLoc)
         assertEquals(-1, prog.uKhrOcclusionXformLoc)
         assertEquals(-1, prog.uKhrOcclusionRotLoc)
+        assertEquals(-1, prog.uKhrSpecularXformLoc)
+        assertEquals(-1, prog.uKhrSpecularRotLoc)
         assertEquals(-1, prog.uEmissiveMaskLoc)
         assertEquals(-1, prog.uLegacyNormalUvLoc)
         assertEquals(-1, prog.uLegacySpecularModeLoc)
@@ -355,6 +364,105 @@ class GlesDrawShadowStateTest {
         // Unit 7 activation triggers restore to unit 0.
         assertTrue(state.shouldActivateTextureUnit(7))
         assertFalse(state.shouldActivateTextureUnit(7))
+        assertTrue(state.shouldRestoreTextureUnit0())
+        assertEquals(0, state.activeTextureUnit)
+    }
+
+    @Test
+    fun shadowStateDeduplicatesSpecularMapParamsKhrSlotAndUnit12() {
+        val state = GlesDrawShadowState()
+
+        // Negative uniform location skips both mutation and upload.
+        assertFalse(
+            state.shouldUploadSpecularMapParams(
+                -1,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+            ),
+        )
+
+        // Specular map params (enable, flipY, linear) deduplicate bit-independently.
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = false,
+                specularFlipY = false,
+                specularTexLinear = false,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = false,
+                specularFlipY = false,
+                specularTexLinear = false,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = false,
+                specularTexLinear = false,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = false,
+                specularTexLinear = false,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = false,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+            ),
+        )
+
+        // KHR_SLOT_SPECULAR deduplicates xform and rotation independently of KHR_SLOT_OCCLUSION.
+        assertTrue(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 30, 0.1f, 0.2f, 1f, 1f))
+        assertTrue(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_SPECULAR, 32, 0.1f, 0.2f, 1f, 1f))
+        assertFalse(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_SPECULAR, 32, 0.1f, 0.2f, 1f, 1f))
+        assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_SPECULAR, 33, 0.5f))
+        assertFalse(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_SPECULAR, 33, 0.5f))
+
+        // Reset invalidates cached specular params and KHR_SLOT_SPECULAR state.
+        state.reset()
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+            ),
+        )
+        assertTrue(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_SPECULAR, 32, 0.1f, 0.2f, 1f, 1f))
+        assertTrue(state.shouldUploadKhrRot(GlesDrawShadowState.KHR_SLOT_SPECULAR, 33, 0.5f))
+
+        // Unit 12 activation deduplicates and triggers restore to unit 0.
+        assertTrue(state.shouldActivateTextureUnit(12))
+        assertFalse(state.shouldActivateTextureUnit(12))
         assertTrue(state.shouldRestoreTextureUnit0())
         assertEquals(0, state.activeTextureUnit)
     }

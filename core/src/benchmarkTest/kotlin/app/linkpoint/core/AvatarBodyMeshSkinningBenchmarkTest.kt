@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarMotionPose
@@ -40,17 +41,24 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         val samples = 60
         val batchSamplesNs = LongArray(samples)
         var checksum = 0f
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until samples) {
             val t0 = System.nanoTime()
             for (pose in poses) {
                 val skinned = AvatarBodyMesh.skinFor(pose)
-                checksum += skinned[0].positions[0]
+                val firstPos = skinned[0].positions[0]
+                checksum += firstPos
+                blackhole.consume(firstPos)
             }
             batchSamplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected finite skinning checksum", checksum.isFinite())
+        assertTrue("Expected blackhole to consume skinned vertices", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "AvatarBodyMeshSkinningBenchmarkTest",

@@ -15,15 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,6 +55,7 @@ import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -394,7 +386,7 @@ internal fun OxpImportWizardDialog(
                         .testTag("oxp_import_rez_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ViewInAr,
+                        imageVector = LinkpointIcons.Inventory.Object,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -538,7 +530,7 @@ private fun OxpImportArchiveSummarySection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Inventory2,
+                            imageVector = LinkpointIcons.Inventory.Object,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -555,7 +547,7 @@ private fun OxpImportArchiveSummarySection(
                     }
                     ThemedStatusBadge(
                         label = stringResource(R.string.world_oxp_import_badge_full_permitted),
-                        icon = Icons.Filled.Verified,
+                        icon = LinkpointIcons.System.PermissionsShield,
                         tone = StatusBadgeTone.POSITIVE,
                         modifier = Modifier.testTag("oxp_import_archive_badge"),
                     )
@@ -623,7 +615,7 @@ private fun OxpImportArchiveSummarySection(
                     .testTag("oxp_import_pick_file_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = LinkpointIcons.Inventory.FolderOpen,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
@@ -716,7 +708,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = Icons.Filled.LocationOn,
+                    imageVector = LinkpointIcons.World.LandmarkPin,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -727,7 +719,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (creationAllowed) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+                    imageVector = if (creationAllowed) LinkpointIcons.Status.Confirm else LinkpointIcons.Action.Close,
                     contentDescription = null,
                     tint = if (creationAllowed) lp.ok else cs.error,
                     modifier = Modifier.size(16.dp),
@@ -891,7 +883,7 @@ private fun OxpImportCrossGridAssetsSection(
                         .testTag("oxp_import_refresh_quote_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),

@@ -3,9 +3,11 @@ package app.linkpoint.viewer.data
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -14,6 +16,8 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import org.junit.Assert.assertArrayEquals
@@ -403,6 +407,7 @@ class OutfitAppearanceSnapshotTest {
         assertEquals(5, att.sculptType)
         assertArrayEquals(ByteArray(0), att.textureEntryBytes)
         assertEquals(listOf(validMatId), att.materialIds)
+        assertTrue(att.materialOverrides.isEmpty())
         assertEquals(32, att.primParams.pathCurve)
         assertEquals(2, att.primParams.profileCurve)
         assertEquals(0.5f, att.primParams.profileHollow, 1e-5f)
@@ -419,5 +424,203 @@ class OutfitAppearanceSnapshotTest {
         assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":99,"folderId":"$validUuid","avatarId":"$validUuid"}"""))
         assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":1,"avatarId":"$validUuid"}"""))
         assertNull(OutfitAppearanceSnapshotCodec.decode("""{"v":1,"folderId":"$validUuid","avatarId":"bad"}"""))
+    }
+
+    @Test
+    fun materialOverridesCaptureRoundTripReferenceAssetsHydrateAndCompareByValue() {
+        val sourceScene = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val bakedUpperId = UUID.randomUUID()
+        val bakedLowerId = UUID.randomUUID()
+        val baseMatId = UUID.randomUUID()
+        val overrideBaseTexId = UUID.randomUUID()
+        val overrideNormalTexId = UUID.randomUUID()
+        val overrideMrTexId = UUID.randomUUID()
+        val overrideEmissiveTexId = UUID.randomUUID()
+        val overrideSpecularTexId = UUID.randomUUID()
+        val meshId = UUID.randomUUID()
+
+        val avatarTe = TextureEntry(
+            default = FaceAppearance(
+                textureId = FaceAppearance.NULL_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+            ),
+            faces = mapOf(
+                AvatarTextureSlots.UPPER_BAKED to FaceAppearance(
+                    textureId = bakedUpperId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                AvatarTextureSlots.LOWER_BAKED to FaceAppearance(
+                    textureId = bakedLowerId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+            ),
+        )
+        val avatarObj = SimObject(
+            localId = 10L,
+            fullId = avatarId,
+            parentId = 0L,
+            pcode = PCode.AVATAR,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, 1.85f),
+            textures = avatarTe,
+        )
+        sourceScene.putObject(avatarObj)
+        val _ = sourceScene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = avatarTe.serialize(),
+            visualParams = byteArrayOf(5, 10),
+            appearanceVersion = 2,
+            cofVersion = 3,
+            hoverHeight = Vec3.ZERO,
+        )
+
+        val meshAttachment = SimObject(
+            localId = 55L,
+            fullId = UUID.randomUUID(),
+            parentId = 10L,
+            attachmentPoint = 1,
+            sculpt = SculptInfo(meshId, 5),
+            materialIds = listOf(baseMatId, FaceAppearance.NULL_ID),
+        )
+        sourceScene.putObject(meshAttachment)
+
+        // Face 0: base glTF material + full per-face MaterialOverride with tints, alphaMode, doubleSided,
+        // UV transforms, IOR/specular, and concrete override textures across all 5 wire slots.
+        val face0Override = MaterialOverride(
+            baseColor = floatArrayOf(0.85f, 0.45f, 0.25f, 0.9f),
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            metallicFactor = 0.75f,
+            roughnessFactor = 0.35f,
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.42f,
+            doubleSided = true,
+            textures = listOf(
+                overrideBaseTexId,
+                overrideNormalTexId,
+                overrideMrTexId,
+                overrideEmissiveTexId,
+                overrideSpecularTexId,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to TextureTransformOverride(
+                    offsetU = 0.1f,
+                    offsetV = -0.2f,
+                    scaleU = 2.0f,
+                    scaleV = 3.0f,
+                    rotation = 0.5f,
+                ),
+                TextureSlot.NORMAL to TextureTransformOverride(
+                    scaleU = 4.0f,
+                    scaleV = 4.0f,
+                ),
+            ),
+            ior = 1.45f,
+            specularFactor = 0.65f,
+            specularColorFactor = floatArrayOf(0.9f, 0.8f, 0.7f),
+        )
+        // Face 1: override-only face (base material ID is NULL_ID) carrying BoM sentinels + sparse nulls.
+        val face1Override = MaterialOverride(
+            baseColor = floatArrayOf(1f, 0.9f, 0.8f, 1f),
+            alphaMode = AlphaMode.BLEND,
+            doubleSided = false,
+            textures = listOf(
+                AvatarTextureSlots.BOM_UPPER,
+                null,
+                AvatarTextureSlots.BOM_LOWER,
+            ),
+        )
+        sourceScene.setLocalFaceOverride(55L, 0, face0Override)
+        sourceScene.setLocalFaceOverride(55L, 1, face1Override)
+
+        val captured = OutfitAppearanceSnapshot.captureFromScene(
+            folderId = folderId,
+            gridKey = Grid.AGNI.key,
+            selfAvatar = avatarObj,
+            appearance = sourceScene.avatarAppearance(avatarId),
+            scene = sourceScene,
+            capturedAtMs = 1_700_000_999_000L,
+        )
+        assertNotNull(captured)
+        val snapshot = captured!!
+        assertEquals(1, snapshot.attachments.size)
+        assertEquals(setOf(0, 1), snapshot.attachments[0].materialOverrides.keys)
+
+        // Encode -> Decode round-trip preserves all fields and value-based equals/hashCode.
+        val encoded = OutfitAppearanceSnapshotCodec.encode(snapshot)
+        val decoded = OutfitAppearanceSnapshotCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(snapshot, decoded)
+        assertEquals(snapshot.hashCode(), decoded!!.hashCode())
+
+        val decodedFace0 = decoded.attachments[0].materialOverrides[0]
+        assertNotNull(decodedFace0)
+        assertArrayEquals(face0Override.baseColor, decodedFace0!!.baseColor, 1e-5f)
+        assertArrayEquals(face0Override.emissive, decodedFace0.emissive, 1e-5f)
+        assertEquals(0.75f, decodedFace0.metallicFactor!!, 1e-5f)
+        assertEquals(0.35f, decodedFace0.roughnessFactor!!, 1e-5f)
+        assertEquals(AlphaMode.MASK, decodedFace0.alphaMode)
+        assertEquals(0.42f, decodedFace0.alphaCutoff!!, 1e-5f)
+        assertEquals(true, decodedFace0.doubleSided)
+        assertEquals(face0Override.textures, decodedFace0.textures)
+        assertEquals(face0Override.transforms, decodedFace0.transforms)
+        assertEquals(1.45f, decodedFace0.ior!!, 1e-5f)
+        assertEquals(0.65f, decodedFace0.specularFactor!!, 1e-5f)
+        assertArrayEquals(face0Override.specularColorFactor, decodedFace0.specularColorFactor, 1e-5f)
+
+        val decodedFace1 = decoded.attachments[0].materialOverrides[1]
+        assertNotNull(decodedFace1)
+        assertEquals(AlphaMode.BLEND, decodedFace1!!.alphaMode)
+        assertEquals(false, decodedFace1.doubleSided)
+        assertEquals(
+            listOf(AvatarTextureSlots.BOM_UPPER, null, AvatarTextureSlots.BOM_LOWER),
+            decodedFace1.textures,
+        )
+
+        // referencedAssets includes concrete override textures and resolved BoM bakes, never raw sentinels.
+        val refs = decoded.referencedAssets()
+        assertTrue(baseMatId in refs.materialIds)
+        assertTrue(overrideBaseTexId in refs.textureIds)
+        assertTrue(overrideNormalTexId in refs.textureIds)
+        assertTrue(overrideMrTexId in refs.textureIds)
+        assertTrue(overrideEmissiveTexId in refs.textureIds)
+        assertTrue(overrideSpecularTexId in refs.textureIds)
+        assertTrue(bakedUpperId in refs.textureIds)
+        assertTrue(bakedLowerId in refs.textureIds)
+        assertFalse(AvatarTextureSlots.BOM_UPPER in refs.textureIds)
+        assertFalse(AvatarTextureSlots.BOM_LOWER in refs.textureIds)
+        assertFalse(overrideBaseTexId in refs.auxiliaryPbrTextureIds)
+        assertTrue(overrideNormalTexId in refs.auxiliaryPbrTextureIds)
+        assertTrue(overrideMrTexId in refs.auxiliaryPbrTextureIds)
+        assertTrue(overrideEmissiveTexId in refs.auxiliaryPbrTextureIds)
+        assertTrue(overrideSpecularTexId in refs.auxiliaryPbrTextureIds)
+
+        // hydrateIntoScene restores per-face overrides under the remapped offline localId.
+        val offlineScene = SceneStore()
+        val hydrated = decoded.hydrateIntoScene(offlineScene)
+        assertEquals(1, hydrated.attachmentLocalIds.size)
+        val mappedLocalId = hydrated.attachmentLocalIds[0]
+        assertEquals(OutfitAppearanceSnapshot.OFFLINE_ATTACHMENT_BASE_LOCAL_ID, mappedLocalId)
+        val hydratedOverrides = offlineScene.overridesFor(mappedLocalId)
+        assertNotNull(hydratedOverrides)
+        assertEquals(setOf(0, 1), hydratedOverrides!!.keys)
+        assertArrayEquals(face0Override.baseColor, hydratedOverrides[0]?.baseColor, 1e-5f)
+        assertEquals(AlphaMode.MASK, hydratedOverrides[0]?.alphaMode)
+        assertEquals(true, hydratedOverrides[0]?.doubleSided)
+        assertEquals(face0Override.transforms, hydratedOverrides[0]?.transforms)
+        assertEquals(AvatarTextureSlots.BOM_UPPER, hydratedOverrides[1]?.textures?.get(0))
+        assertNull(hydratedOverrides[1]?.textures?.get(1))
+        assertEquals(AvatarTextureSlots.BOM_LOWER, hydratedOverrides[1]?.textures?.get(2))
     }
 }
