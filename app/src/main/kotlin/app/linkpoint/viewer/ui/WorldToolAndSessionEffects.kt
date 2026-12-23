@@ -235,11 +235,21 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             detachedSessionHuds = emptyList()
         }
     }
-    LaunchedEffect(renderer, hudOverlayLayout) {
+    LaunchedEffect(displayedHud) {
+        if (displayedHud == null && hudLowerOffsetActive) {
+            hudLowerOffsetActive = false
+        }
+    }
+    LaunchedEffect(renderer, hudOverlayLayout, hudLowerOffsetActive) {
+        val effectiveTopPadding = if (hudLowerOffsetActive) {
+            maxOf(hudOverlayLayout.topPadding, ONE_HANDED_LOWER_HUD_TOP_PADDING)
+        } else {
+            hudOverlayLayout.topPadding
+        }
         renderer.setGlobalHudLayout(
             globalScale = hudOverlayLayout.globalScale,
             paddingH = hudOverlayLayout.horizontalPadding,
-            paddingTop = hudOverlayLayout.topPadding,
+            paddingTop = effectiveTopPadding,
             paddingBottom = hudOverlayLayout.bottomPadding,
         )
         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()

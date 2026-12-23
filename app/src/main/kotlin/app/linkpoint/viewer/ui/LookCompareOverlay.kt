@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.Key
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,9 +82,17 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.world.DisplayPowerTelemetry
+import app.linkpoint.viewer.world.FilamentBackendApi
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFramingMode
+import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlin.math.roundToInt
 
 private const val SPLIT_KEYBOARD_STEP = 0.05f
@@ -187,6 +198,18 @@ internal fun PhototoolsLookCompareBar(
 
             LiveSplitWipeFallbackReason.GLES_BACKEND -> {
                 stringResource(R.string.phototools_split_fallback_gles)
+            }
+
+            LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED -> {
+                stringResource(R.string.phototools_split_fallback_post_processing)
+            }
+
+            LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE -> {
+                stringResource(R.string.phototools_split_fallback_constrained_device)
+            }
+
+            LiveSplitWipeFallbackReason.GPU_OVERLOADED -> {
+                stringResource(R.string.phototools_split_fallback_gpu_overload)
             }
 
             LiveSplitWipeFallbackReason.PANORAMA_CAPTURE,
@@ -468,7 +491,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
-                .focusable()
+                .linkpointFocusable(shape = RectangleShape)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (event.key) {
@@ -556,24 +579,66 @@ private fun SplitBadgePill(
     }
 }
 
+private fun WorldStats.isGpuOverloadedOrConserve(): Boolean {
+    val effectiveBudgetTier = thermalGovernor?.budgetTier ?: budgetTier
+    val effectiveGpuOverloaded = thermalGovernor?.gpuOverloaded ?: gpuOverloaded ?: false
+    return effectiveGpuOverloaded ||
+        effectiveBudgetTier.equals(AdaptiveFrameGovernor.BudgetTier.CONSERVE.name, ignoreCase = true)
+}
+
+private fun resolveLiveSplitPostProcessingSupported(
+    context: Context,
+    renderBackendStatus: RenderBackendStatus,
+): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+    RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
+
 internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3
 
 @Composable
 internal fun rememberPhototoolsLiveSplitAvailability(
     host: ViewerHost,
-    effectiveBatterySaver: Boolean,
-    thermalProtectionActive: Boolean,
+    batterySaverEnabled: Boolean,
+    displayTelemetry: DisplayPowerTelemetry,
     renderBackendStatus: RenderBackendStatus,
+    stereoPreviewEnabled: Boolean? = null,
+    capturingPanorama: Boolean = false,
 ): LiveSplitWipeAvailability {
-    val stereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
-    return remember(effectiveBatterySaver, thermalProtectionActive, stereoPreviewEnabled, renderBackendStatus) {
+    val hostStereoPreviewEnabled by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val latestWorldStats by host.latestWorldStats.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val effectiveStereo = stereoPreviewEnabled ?: hostStereoPreviewEnabled
+    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaverEnabled,
+        telemetry = displayTelemetry,
+    )
+    val thermalThrottling = displayTelemetry.powerState.thermalTier != ThermalHeadroomTier.NORMAL
+    val gpuOverloadedOrConserve = latestWorldStats.isGpuOverloadedOrConserve()
+    val gles3PostProcessSupported = renderBackendStatus.supportsGles3LiveSplitWipe()
+    val postProcessingSupported = remember(context, renderBackendStatus) {
+        resolveLiveSplitPostProcessingSupported(context, renderBackendStatus)
+    }
+    return remember(
+        effectiveBatterySaver,
+        thermalThrottling,
+        effectiveStereo,
+        renderBackendStatus.activeBackend,
+        capturingPanorama,
+        gles3PostProcessSupported,
+        deviceTier,
+        gpuOverloadedOrConserve,
+        postProcessingSupported,
+    ) {
         CinematicLook.resolveLiveSplitWipeAvailability(
             batterySaverEnabled = effectiveBatterySaver,
-            thermalThrottling = thermalProtectionActive,
-            stereoPreviewEnabled = stereoPreviewEnabled,
+            thermalThrottling = thermalThrottling,
+            stereoPreviewEnabled = effectiveStereo,
             isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
-            capturingPanorama = false,
-            isGles3PostProcessSupported = renderBackendStatus.supportsGles3LiveSplitWipe(),
+            capturingPanorama = capturingPanorama,
+            isGles3PostProcessSupported = gles3PostProcessSupported,
+            deviceTier = deviceTier,
+            gpuOverloadedOrConserve = gpuOverloadedOrConserve,
+            postProcessingSupported = postProcessingSupported,
         )
     }
 }
@@ -611,13 +676,13 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
     val liveComparison by state.host.cinematicLookComparison.collectAsStateWithLifecycle()
     val liveTelemetry by state.host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
     val liveBackendStatus by state.host.renderBackendStatus.collectAsStateWithLifecycle()
-    val liveSplitAvailability = CinematicLook.resolveLiveSplitWipeAvailability(
-        batterySaverEnabled = state.batterySaver || liveTelemetry.powerState.osPowerSaveMode,
-        thermalThrottling = liveTelemetry.powerState.isThermalProtectionActive,
+    val liveSplitAvailability = rememberPhototoolsLiveSplitAvailability(
+        host = state.host,
+        batterySaverEnabled = state.batterySaver,
+        displayTelemetry = liveTelemetry,
+        renderBackendStatus = liveBackendStatus,
         stereoPreviewEnabled = state.stereoEnabled,
-        isFilamentBackend = liveBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
         capturingPanorama = state.capturing360,
-        isGles3PostProcessSupported = liveBackendStatus.supportsGles3LiveSplitWipe(),
     )
     ViewportLookCompareOverlay(
         visible = liveSplitAvailability.available &&
