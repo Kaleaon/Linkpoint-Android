@@ -584,6 +584,58 @@ class OutfitsSearchSaveAndQuickStripTest {
     }
 
     @Test
+    fun activeBaseOutfitFolderIdExcludesTrashedFoldersWhileResolveLinkedFolderIdPreservesThem(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val trashId = UUID.fromString("00000000-0000-4000-8000-00000000000e")
+                val trashedOutfitId = UUID.fromString("00000000-0000-4000-8000-00000000000f")
+                val trashedParentId = UUID.fromString("00000000-0000-4000-8000-000000000010")
+                val nestedTrashedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000011")
+                val directTrashedLink = testItem(
+                    parentId = cofId,
+                    name = "Trashed Outfit",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = trashedOutfitId,
+                )
+                val nestedTrashedLink = testItem(
+                    parentId = cofId,
+                    name = "Nested Trashed Outfit",
+                    assetType = ViewerSession.AT_LINK_FOLDER,
+                    invType = 8,
+                    assetId = nestedTrashedOutfitId,
+                )
+                val login = testLogin(sim)
+                val customLogin = login.copy(
+                    inventorySkeleton = login.inventorySkeleton + listOf(
+                        InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                        InventoryFolder(trashedOutfitId, trashId, "Trashed Outfit", 47, 1),
+                        InventoryFolder(trashedParentId, trashId, "Trashed Parent", -1, 1),
+                        InventoryFolder(nestedTrashedOutfitId, trashedParentId, "Nested Trashed Outfit", 47, 1),
+                    ),
+                )
+                val session = ViewerSession(
+                    testHttp(calls, folderItems = mapOf(cofId to listOf(directTrashedLink, nestedTrashedLink))),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(customLogin)
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                session.fetchInventoryFolders(listOf(cofId))
+                assertNull(session.activeBaseOutfitFolderId())
+                // resolveLinkedFolderId must remain Trash-inclusive for Inventory link inspection.
+                assertEquals(trashedOutfitId, session.inventory.value.resolveLinkedFolderId(directTrashedLink))
+                assertEquals(nestedTrashedOutfitId, session.inventory.value.resolveLinkedFolderId(nestedTrashedLink))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun updateCurrentOutfitInPlaceUpdatesDiffWithoutCreatingNewFolder(): Unit = runBlocking {
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
