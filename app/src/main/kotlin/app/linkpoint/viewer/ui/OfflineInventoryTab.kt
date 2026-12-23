@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -395,7 +396,12 @@ internal fun OfflineInventoryTab(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
-                        items(filteredEntries, key = { it.item.id }) { entry ->
+                        itemsIndexed(
+                            filteredEntries,
+                            key = { idx, entry ->
+                                "${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                            },
+                        ) { _, entry ->
                             OfflineInventoryItemRow(
                                 entry = entry,
                                 onClick = { onEntryClick(entry) },
@@ -465,7 +471,12 @@ internal fun OfflineInventoryTab(
                                 onClick = { currentFolderId = folder.id },
                             )
                         }
-                        items(activeFolder.items, key = { "item_${it.item.id}" }) { entry ->
+                        itemsIndexed(
+                            activeFolder.items,
+                            key = { idx, entry ->
+                                "item_${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                            },
+                        ) { _, entry ->
                             OfflineInventoryItemRow(
                                 entry = entry,
                                 onClick = { onEntryClick(entry) },
@@ -710,7 +721,12 @@ private fun OfflineNotecardReaderSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     notecard.slurls.forEachIndexed { idx, dest ->
                         val landmark = OfflineCompanionHubLogic.slurlToOfflineLandmarkItem(dest)
-                        val slurlString = landmark?.slurl ?: "secondlife://${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        val cleanGridHost = dest.gridHost?.trim()?.takeIf { it.isNotEmpty() }
+                        val slurlString = landmark?.slurl ?: if (cleanGridHost != null) {
+                            "hop://$cleanGridHost/${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        } else {
+                            "secondlife://${dest.region}/${dest.x}/${dest.y}/${dest.z}"
+                        }
                         ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
