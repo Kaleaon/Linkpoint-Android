@@ -5,6 +5,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -676,6 +677,349 @@ class DesktopChromeModelTest {
         assertEquals(PersistentSidePaneMode.MAP, PersistentSidePaneMode.BOTH.previous())
         assertEquals(PersistentSidePaneMode.BOTH, PersistentSidePaneMode.RADAR.previous())
         assertEquals(PersistentSidePaneMode.RADAR, PersistentSidePaneMode.MAP.previous())
+    }
+
+    @Test
+    fun menuNavigationReducerEmitsSemanticSoundsAndStaysSilentOnNoOpKeys() {
+        val floaters = defaultDesktopFloaters()
+        var nav = DesktopMenuNavigationState()
+
+        // No-op keys on header: MoveHome at index 0 and Escape when no menu is open
+        val homeNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertTrue(homeNoOp.consumed)
+        assertNull(homeNoOp.sound)
+
+        val escapeClosed = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
+        assertTrue(escapeClosed.consumed)
+        assertNull(escapeClosed.sound)
+
+        // Header Right / End / MoveEnd no-op / Left / Home
+        var res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        val endNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertTrue(endNoOp.consumed)
+        assertNull(endNoOp.sound)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        // Opening a dropdown menu via Down / Up / Enter / NumPadEnter / Spacebar emits BUTTON_TAP
+        listOf(Key.DirectionDown, Key.DirectionUp, Key.Enter, Key.NumPadEnter, Key.Spacebar).forEach { openKey ->
+            val opened = DesktopMenuNavigationReducer.onKeyDown(nav, openKey, floaters)
+            assertTrue("Expected $openKey to be consumed", opened.consumed)
+            assertEquals("Expected BUTTON_TAP for $openKey", UiInteractionSound.BUTTON_TAP, opened.sound)
+            assertEquals(DesktopMenuId.FILE, opened.state.openMenu)
+        }
+
+        // Open File dropdown (active item 0 = first interactive item)
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        // MoveHome on first item is a no-op -> silent
+        val dropdownHomeNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertTrue(dropdownHomeNoOp.consumed)
+        assertNull(dropdownHomeNoOp.sound)
+
+        // Down / Up / End / End no-op / Home inside dropdown
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        val dropdownEndNoOp = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveEnd, floaters)
+        assertTrue(dropdownEndNoOp.consumed)
+        assertNull(dropdownEndNoOp.sound)
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters)
+        assertEquals(UiInteractionSound.SELECTION_TICK, res.sound)
+        nav = res.state
+
+        // Switching open dropdown menu with Right / Left emits BUTTON_TAP
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionRight, floaters)
+        assertEquals(DesktopMenuId.EDIT, res.state.openMenu)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        res = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionLeft, floaters)
+        assertEquals(DesktopMenuId.FILE, res.state.openMenu)
+        assertEquals(UiInteractionSound.BUTTON_TAP, res.sound)
+        nav = res.state
+
+        // Enter / Spacebar on an interactive item leaves sound null (resolved via resolveDesktopMenuActionSound)
+        val activated = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Enter, floaters)
+        assertEquals(DesktopMenuAction.UploadAsset, activated.invokedAction)
+        assertNull(activated.sound)
+
+        // Escape on an open dropdown emits DRAWER_CLOSE
+        val escaped = DesktopMenuNavigationReducer.onKeyDown(nav, Key.Escape, floaters)
+        assertNull(escaped.state.openMenu)
+        assertEquals(UiInteractionSound.DRAWER_CLOSE, escaped.sound)
+
+        // Single-item View menu: Down/Up cause no activeItemIndex change -> silent
+        val singleFloater = listOf(floaters.first())
+        val viewOpen = DesktopMenuNavigationReducer.openMenu(DesktopMenuId.VIEW.ordinal, singleFloater)
+        assertNull(DesktopMenuNavigationReducer.onKeyDown(viewOpen, Key.DirectionDown, singleFloater).sound)
+        assertNull(DesktopMenuNavigationReducer.onKeyDown(viewOpen, Key.DirectionUp, singleFloater).sound)
+    }
+
+    @Test
+    fun resolveDesktopMenuActionSoundCoversAllActionsAndDeduplicationRules() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                "chat" -> floater.copy(isOpen = true, isMinimized = true)
+                "settings" -> floater.copy(isOpen = true, isMinimized = false)
+                "profile" -> floater.copy(isOpen = false, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+
+        // Destination-backed direct actions suppress audio because handleSelectDestination emits TAB_SWITCH
+        val destinationActions = listOf(
+            DesktopMenuAction.OpenOutfits,
+            DesktopMenuAction.ToggleWorldMap,
+            DesktopMenuAction.OpenParcel,
+        )
+        for (action in destinationActions) {
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false))
+            assertNull(resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true))
+        }
+
+        // All other non-ToggleFloater actions emit BUTTON_TAP in both modes
+        val standardActions = listOf(
+            DesktopMenuAction.UploadAsset,
+            DesktopMenuAction.TakeSnapshot,
+            DesktopMenuAction.OpenPreferences,
+            DesktopMenuAction.OpenAppearance,
+            DesktopMenuAction.Logout,
+            DesktopMenuAction.Undo,
+            DesktopMenuAction.Redo,
+            DesktopMenuAction.OpenMyProfile,
+            DesktopMenuAction.OpenAo,
+            DesktopMenuAction.OpenGestures,
+            DesktopMenuAction.TeleportHome,
+            DesktopMenuAction.ToggleMiniMap,
+            DesktopMenuAction.OpenPlaces,
+            DesktopMenuAction.ToggleFly,
+            DesktopMenuAction.ToggleSit,
+            DesktopMenuAction.OpenEnvironment,
+            DesktopMenuAction.OpenVoice,
+            DesktopMenuAction.ToggleBuildTools,
+            DesktopMenuAction.BuildModeFocus,
+            DesktopMenuAction.BuildModeMove,
+            DesktopMenuAction.BuildModeRotate,
+            DesktopMenuAction.BuildModeStretch,
+            DesktopMenuAction.OpenScriptDebug,
+            DesktopMenuAction.OpenAreaSearch,
+            DesktopMenuAction.ShowKeyboardShortcuts,
+            DesktopMenuAction.OpenDiagnostics,
+            DesktopMenuAction.OpenAvatarHealth,
+            DesktopMenuAction.OpenCache,
+            DesktopMenuAction.OpenAbout,
+        )
+        for (action in standardActions) {
+            assertEquals(
+                "Expected BUTTON_TAP for $action outside desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = false),
+            )
+            assertEquals(
+                "Expected BUTTON_TAP for $action in desktop floaters mode",
+                UiInteractionSound.BUTTON_TAP,
+                resolveDesktopMenuActionSound(action, floaters, isDesktopFloatersMode = true),
+            )
+        }
+
+        // ToggleFloater: closing an open visible floater always emits TOGGLE_OFF
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("inventory"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("inventory"), floaters, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("settings"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_OFF,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("settings"), floaters, isDesktopFloatersMode = true),
+        )
+
+        // ToggleFloater: opening a destination-backed floater (closed or minimized) is null outside desktop floaters mode, TOGGLE_ON in desktop floaters mode
+        assertNull(
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("radar"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("radar"), floaters, isDesktopFloatersMode = true),
+        )
+        assertNull(
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("chat"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("chat"), floaters, isDesktopFloatersMode = true),
+        )
+
+        // ToggleFloater: opening a non-destination-backed floater emits TOGGLE_ON in both modes
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("profile"), floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            UiInteractionSound.TOGGLE_ON,
+            resolveDesktopMenuActionSound(DesktopMenuAction.ToggleFloater("profile"), floaters, isDesktopFloatersMode = true),
+        )
+    }
+
+    @Test
+    fun dispatchRootPreviewKeyEventEmitsAudioForPaneCycleAndShortcutsAndRespectsGuards() {
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false)
+                else -> floater.copy(isOpen = false, isMinimized = false)
+            }
+        }
+        val events = mutableListOf<String>()
+
+        // 1. Ctrl+K cycles persistent side pane and emits TAB_SWITCH
+        val cycled = dispatchRootPreviewKeyEvent(
+            key = Key.K,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = true,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(cycled)
+        assertEquals(listOf("sound:TAB_SWITCH", "cycle"), events)
+
+        // 2. Non-destination global shortcut (Ctrl+B -> ToggleBuildTools) emits BUTTON_TAP before dispatch
+        events.clear()
+        val buildHandled = dispatchRootPreviewKeyEvent(
+            key = Key.B,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = true,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(buildHandled)
+        assertEquals(listOf("sound:BUTTON_TAP", "action:${DesktopMenuAction.ToggleBuildTools}"), events)
+
+        // 3. Destination-backed global shortcut (Ctrl+M -> ToggleWorldMap) does not emit duplicate audio
+        events.clear()
+        val mapHandled = dispatchRootPreviewKeyEvent(
+            key = Key.M,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = false,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(mapHandled)
+        assertEquals(listOf("action:${DesktopMenuAction.ToggleWorldMap}"), events)
+
+        // 4. Floater toggle shortcut (Ctrl+I -> close open inventory) emits TOGGLE_OFF
+        events.clear()
+        val invHandled = dispatchRootPreviewKeyEvent(
+            key = Key.I,
+            type = KeyEventType.KeyDown,
+            isCtrlPressed = true,
+            isShiftPressed = false,
+            isAltPressed = false,
+            textInputFocused = false,
+            hasOpenModal = false,
+            isPersistentRadarMapVisible = false,
+            floaters = floaters,
+            isDesktopFloatersMode = true,
+            performUiAudio = { events += "sound:$it" },
+            onCyclePersistentPane = { events += "cycle" },
+            onDispatchDesktopMenuAction = { events += "action:$it" },
+        )
+        assertTrue(invHandled)
+        assertEquals(listOf("sound:TOGGLE_OFF", "action:${DesktopMenuAction.ToggleFloater("inventory")}"), events)
+
+        // 5. Guards: textInputFocused and hasOpenModal keep Ctrl+K and shortcuts silent
+        events.clear()
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.B,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = true,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = true,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            ),
+        )
+        assertTrue(events.isEmpty())
     }
 
     @Test
