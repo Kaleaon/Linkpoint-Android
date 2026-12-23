@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -297,6 +298,7 @@ internal fun OfflineInventoryTab(
                     onClick = { selectedFilter = filter },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("offline_hub_inventory_filter_${filter.name.lowercase()}"),
                 )
             }
@@ -428,6 +430,7 @@ internal fun OfflineInventoryTab(
                             onClick = { currentFolderId = crumb.folderId },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .linkpointBringIntoViewOnFocus()
                                 .testTag("offline_hub_inventory_crumb_$idx"),
                         )
                     }

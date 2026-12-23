@@ -34,10 +34,31 @@ object RenderMemoryBudget {
     const val BYTES_PER_MIB: Long = 1024L * 1024L
 
     // Physical RAM class thresholds (accounting for ~5-10% kernel/modem carve-out on Android).
-    internal const val RAM_CLASS_2GB_MAX_MB: Long = 2304L
-    internal const val RAM_CLASS_3GB_MAX_MB: Long = 3328L
-    internal const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
-    internal const val RAM_CLASS_6GB_MAX_MB: Long = 6656L
+    const val RAM_CLASS_2GB_MAX_MB: Long = 2304L
+    const val RAM_CLASS_3GB_MAX_MB: Long = 3328L
+    const val RAM_CLASS_4GB_MAX_MB: Long = 4608L
+    const val RAM_CLASS_6GB_MAX_MB: Long = 6656L
+
+    // Canonical default render pool & GPU geometry cache ceilings shared between
+    // MemoryBudgetProfile (:viewer-contracts) and :world render caches.
+    const val DEFAULT_MAX_TEXTURE_POOL_BYTES: Long = 128L * 1024L * 1024L
+    const val DEFAULT_MAX_GEOMETRY_POOL_BYTES: Long = 96L * 1024L * 1024L
+    const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES: Long = 24L * 1024L * 1024L
+    const val DEFAULT_TEXTURE_STAGING_POOL_BYTES: Long = 12L * 1024L * 1024L
+    const val DEFAULT_TEXTURE_STAGING_SLAB_BYTES: Int = 4 * 1024 * 1024
+    const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES: Long = 8L * 1024L * 1024L
+    const val DEFAULT_GEOMETRY_SCRATCH_SLAB_BYTES: Int = 2 * 1024 * 1024
+
+    const val DEFAULT_MAX_PRIM_ENTRIES: Int = 384
+    const val DEFAULT_MAX_PRIM_BYTES: Long = 8L * 1024L * 1024L
+    const val DEFAULT_MAX_FOLIAGE_ENTRIES: Int = 192
+    const val DEFAULT_MAX_FOLIAGE_BYTES: Long = 4L * 1024L * 1024L
+    const val DEFAULT_MAX_MESH_ENTRIES: Int = 512
+    const val DEFAULT_MAX_MESH_BYTES: Long = 32L * 1024L * 1024L
+    const val DEFAULT_MAX_RIGGED_MESH_ENTRIES: Int = 256
+    const val DEFAULT_MAX_RIGGED_MESH_BYTES: Long = 24L * 1024L * 1024L
+    const val DEFAULT_MAX_SCULPT_ENTRIES: Int = 192
+    const val DEFAULT_MAX_SCULPT_BYTES: Long = 8L * 1024L * 1024L
 
     /** Safe Java-heap-derived VRAM ceiling (40% of [maxJavaHeapBytes], floored at [MIN_VRAM_BUDGET_MB]). */
     internal fun heapVramCeilingMb(maxJavaHeapBytes: Long): Int = (maxJavaHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)
