@@ -577,6 +577,13 @@
     <string name="group_filter_role_all">All roles</string>
     <string name="group_filter_roles_cd">Filter members by role</string>
     <string name="group_filter_roles_state_active">Filtered by %1$s</string>
+    <string name="group_insignia_choose">Choose</string>
+    <string name="group_insignia_clear">Clear</string>
+    <string name="group_insignia_manual_uuid_hide">Hide manual texture UUID</string>
+    <string name="group_insignia_manual_uuid_show">Enter texture UUID manually</string>
+    <string name="group_insignia_not_set">No insignia selected</string>
+    <string name="group_insignia_picker_title">Choose Group Insignia</string>
+    <string name="group_insignia_title">Group Insignia</string>
     <string name="group_invite_candidates_empty">Select a friend, nearby avatar, or search by name.</string>
     <string name="group_invite_failed">Failed to send group invite.</string>
     <string name="group_invite_role_everyone">Everyone</string>
@@ -619,6 +626,7 @@
     <string name="group_land_parcels_panel_title">Group Parcels</string>
     <string name="group_land_parcels_panel_title_count">Group Parcels (%1$d)</string>
     <string name="group_land_refresh_button">Refresh</string>
+    <string name="group_land_request_timeout_error">Request timed out.</string>
     <string name="group_land_teleport_button">Teleport</string>
     <string name="group_land_teleport_failed">Could not teleport to this parcel.</string>
     <string name="group_land_tier_panel_title">Land &amp; Tier Contribution</string>
@@ -1027,11 +1035,16 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Folder · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Library (read-only) · %1$s</string>
+    <string name="inventory_folder_meta_system">System folder · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d item indexed</item>
         <item quantity="other">%1$d items indexed</item>
     </plurals>
     <string name="inventory_indexing_progress">Indexing folders (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Attached · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Worn · %1$s layer</string>
     <string name="inventory_layout_switch_to_grid">Switch to grid view</string>
     <string name="inventory_layout_switch_to_list">Switch to list view</string>
     <string name="inventory_load_failed">Could not load this folder</string>
@@ -1820,6 +1833,11 @@
     <string name="radar_alerts_section_delivery">Delivery</string>
     <string name="radar_alerts_section_zones">Alert Zones</string>
     <string name="radar_alerts_sheet_title">Radar Presence Alerts</string>
+    <string name="relative_age_days_ago">%1$sd ago</string>
+    <string name="relative_age_hours_ago">%1$sh ago</string>
+    <string name="relative_age_just_now">Just now</string>
+    <string name="relative_age_minutes_ago">%1$sm ago</string>
+    <string name="relative_age_months_ago">%1$smo ago</string>
     <string name="render_engine_status_gpu">Detected GPU: %1$s · Active: %2$s</string>
     <string name="render_fallback_dismiss_cd">Dismiss render fallback notice</string>
     <string name="render_fallback_settings_action">Graphics Settings</string>

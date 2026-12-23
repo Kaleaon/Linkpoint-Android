@@ -62,6 +62,7 @@
         "gradle/signing.gradle.kts",
         "gradle.properties",
         "app/build.gradle.kts",
+        "viewer-contracts/build.gradle.kts",
         "world/build.gradle.kts",
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
@@ -89,6 +90,7 @@
         "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
         "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
         "core/src/main/kotlin/app/linkpoint/core/mcp/",
+        "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/",
         "**/Mcp*.kt"
       ]
     }
