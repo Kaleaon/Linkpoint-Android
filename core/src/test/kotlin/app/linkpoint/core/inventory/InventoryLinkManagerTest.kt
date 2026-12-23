@@ -3,6 +3,7 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -358,6 +359,73 @@ class InventoryLinkManagerTest {
         assertEquals(1, result.failedCount)
         // Only link1 (whose replacement succeeded) may be deleted; link2 MUST be preserved!
         assertEquals(listOf(link1.id.toString()), fakeAis.deletedIds)
+    }
+
+    @Test
+    fun replaceLinksRejectsInvalidAisLinkIdsWithoutDeletingOriginals() = runTest {
+        val link1 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000011"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link Null UUID",
+        )
+        val link2 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000012"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link Folder ID",
+        )
+        val link3 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000013"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link Target ID",
+        )
+        val link4 = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000014"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Link Malformed ID",
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = mapOf(outfitSummerId to listOf(link1, link2, link3, link4)),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                log += "create:$folderId:${links.size}"
+                return AisMutationResult(
+                    value = listOf(
+                        Messages.NULL_UUID.toString(),
+                        outfitSummerId.toString(),
+                        replacementBody.id.toString(),
+                        "not-a-uuid",
+                    ),
+                    categoryVersions = mapOf(folderId to 4),
+                    usedAis = true,
+                )
+            }
+        }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(link1, link2, link3, link4),
+            replacementTarget = replacementBody,
+        )
+
+        assertEquals(0, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(4, result.failedCount)
+        assertTrue("Original links must never be deleted when AIS returns invalid link IDs", fakeAis.deletedIds.isEmpty())
     }
 
     @Test
