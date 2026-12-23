@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -264,5 +267,58 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("inventory_utility_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun pipBoyInventoryShowsTrashBannerWithLiveCountAndGuardsEmptyState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000114")
+        val trashedItem = jacketItem.copy(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000099"),
+            parentId = trashId,
+            name = "Discarded Vault Suit",
+        )
+        val base = sampleState()
+        val withTrash = base.copy(
+            folders = base.folders + (trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1)),
+            items = base.items + (trashId to listOf(trashedItem)),
+            loaded = base.loaded + trashId,
+        )
+        setSessionInventory(host.session, withTrash)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open Trash folder in Pip-Boy view.
+        composeRule.onNodeWithText("Trash").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_trash_status_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("1 item in Trash")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+
+        // Emptying Trash disables the danger button and switches label to "Trash is empty".
+        setSessionInventory(host.session, withTrash.copy(items = withTrash.items - trashId))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_trash_count_label")
+            .assertIsDisplayed()
+            .assertTextEquals("Trash is empty")
+        composeRule.onNodeWithTag("inventory_empty_trash")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 }

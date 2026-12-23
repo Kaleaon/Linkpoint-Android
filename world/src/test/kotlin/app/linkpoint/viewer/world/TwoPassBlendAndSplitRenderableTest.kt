@@ -66,9 +66,10 @@ class TwoPassBlendAndSplitRenderableTest {
         )
         assertTrue("prim_lit_blend_2pass must declare doubleSided : true", litParsed.doubleSided)
         assertEquals("add", litParsed.postLightingBlending)
-        assertEquals("screenspace", litParsed.reflections)
+        assertEquals("default", litParsed.reflections)
         assertTrue("prim_lit_blend_2pass must preserve specularAntiAliasing", litParsed.specularAntiAliasing)
-        assertTrue("prim_lit_blend_2pass must preserve multiBounceAmbientOcclusion", litParsed.multiBounceAmbientOcclusion)
+        assertNull("prim_lit_blend_2pass must omit specularAmbientOcclusion", litParsed.specularAmbientOcclusion)
+        assertFalse("prim_lit_blend_2pass must disable multiBounceAmbientOcclusion", litParsed.multiBounceAmbientOcclusion)
         assertTrue("prim_lit_blend_2pass must preserve uWaterFogColor", litSrc.contains("uWaterFogColor"))
         assertTrue("prim_lit_blend_2pass must preserve uWaterFogDensity", litSrc.contains("uWaterFogDensity"))
 
