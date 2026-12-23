@@ -118,6 +118,8 @@ private val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.DAYLIGHT,
 )
 
+private val STATIC_PALETTE_FILTER_FAMILIES = listOf(PaletteFamily.ALL) + PRESET_GROUP_ORDER
+
 private enum class ThemeStudioTab(
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
@@ -1597,18 +1599,18 @@ internal fun resolveFeaturedComboChipColors(
 )
 
 @Composable
-private fun rememberMaterialYouPreviewSwatches(): List<Color> {
-    val context = LocalContext.current
+internal fun rememberMaterialYouPreviewSwatches(): List<Color> {
     val systemDarkTheme = isSystemInDarkTheme()
-    val uiMode = LocalConfiguration.current.uiMode
-    return remember(context, systemDarkTheme, uiMode) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val raw = if (systemDarkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-            listOf(raw.background, raw.surface, raw.primary, raw.secondary, raw.tertiary)
+    val dynamicScheme = rememberPlatformDynamicColorScheme(darkTheme = systemDarkTheme)
+    return remember(dynamicScheme, systemDarkTheme) {
+        if (dynamicScheme != null) {
+            listOf(
+                dynamicScheme.background,
+                dynamicScheme.surface,
+                dynamicScheme.primary,
+                dynamicScheme.secondary,
+                dynamicScheme.tertiary,
+            )
         } else {
             val fallback = Palettes.dynamicFallbackFor(darkTheme = systemDarkTheme)
             listOf("bg", "surf", "pri", "sec", "sec2").map { Color(fallback.c.getValue(it)) }
@@ -2023,7 +2025,7 @@ private fun AppearanceColourPackSection(
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
         ) {
-            for (fam in PaletteFamily.entries) {
+            for (fam in STATIC_PALETTE_FILTER_FAMILIES) {
                 ThemedHudChip(
                     label = stringResource(fam.labelRes),
                     selected = selectedFamily == fam,
