@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
@@ -909,6 +908,7 @@ internal fun LocalTextureSketchpadDialog(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                val swatchShape = LocalLinkpointLook.current.swatchShape
                 SKETCHPAD_SWATCHES.forEachIndexed { index, swatch ->
                     val isSelected = !isEraser && selectedColorArgb == swatch.argb
                     val swatchName = stringResource(swatch.nameRes)
@@ -922,7 +922,7 @@ internal fun LocalTextureSketchpadDialog(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
+                            .clip(swatchShape)
                             .audioSelectable(
                                 selected = isSelected,
                                 role = Role.RadioButton,
@@ -939,12 +939,12 @@ internal fun LocalTextureSketchpadDialog(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .background(swatchColor)
                                 .themedBorder(
                                     color = if (isSelected) cs.primary else cs.outline,
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    shape = CircleShape,
+                                    shape = swatchShape,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
