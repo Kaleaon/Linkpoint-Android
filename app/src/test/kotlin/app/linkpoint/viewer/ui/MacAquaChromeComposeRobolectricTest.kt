@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,9 +18,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -27,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -39,13 +44,17 @@ import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class MacAquaChromeComposeRobolectricTest {
@@ -140,30 +149,207 @@ class MacAquaChromeComposeRobolectricTest {
         }
     }
 
+    private fun collectModifierNames(root: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        val stack = ArrayDeque<SemanticsNode>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            node.layoutInfo.getModifierInfo().forEach { info ->
+                result += info.modifier.javaClass.simpleName
+            }
+            stack.addAll(node.children)
+        }
+        return result
+    }
+
     @Test
     fun loginScreenRendersMacAquaHeaderWithAquaPinstripe() {
         val app = testApp()
         val palette = aquaPinstripePalette()
         app.host.setLayout(LayoutPacks.MAC_AQUA.key)
         app.host.setPalette(palette.key)
+        var glassEnabled by mutableStateOf(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
-                LoginScreen(host = app.host)
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    LoginScreen(host = app.host)
+                }
             }
         }
-        composeRule.waitForIdle()
 
-        val headerNode = composeRule.onNodeWithTag("login_header_mac_aqua")
-        val _ = headerNode.assertExists()
-        val headerBounds = headerNode.getUnclippedBoundsInRoot()
-        assertTrue("Expected positive header width, got ${headerBounds.width}", headerBounds.width > 0.dp)
-        assertTrue("Expected positive header height, got ${headerBounds.height}", headerBounds.height > 0.dp)
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
-        val _ = composeRule.onNodeWithTag("login_name_input").assertExists()
-        val _ = composeRule.onNodeWithTag("login_password_input").assertExists()
+            val cardNode = composeRule.onNodeWithTag("login_form_card")
+            val _ = cardNode.assertExists()
+            val cardBounds = cardNode.getUnclippedBoundsInRoot()
+
+            val headerNode = composeRule.onNodeWithTag("login_header_mac_aqua")
+            val _ = headerNode.assertExists()
+            val headerBounds = headerNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected positive header width (glass=$effectsEnabled), got ${headerBounds.width}",
+                headerBounds.width > 0.dp,
+            )
+            assertTrue(
+                "Expected positive header height (glass=$effectsEnabled), got ${headerBounds.height}",
+                headerBounds.height > 0.dp,
+            )
+            assertTrue(
+                "Expected Mac Aqua header left (${headerBounds.left}) to align flush with login_form_card left (${cardBounds.left}) (glass=$effectsEnabled)",
+                abs(headerBounds.left.value - cardBounds.left.value) <= 1f,
+            )
+            assertTrue(
+                "Expected Mac Aqua header top (${headerBounds.top}) to align flush with login_form_card top (${cardBounds.top}) (glass=$effectsEnabled)",
+                abs(headerBounds.top.value - cardBounds.top.value) <= 1f,
+            )
+            assertTrue(
+                "Expected Mac Aqua header right (${headerBounds.right}) to align flush with login_form_card right (${cardBounds.right}) (glass=$effectsEnabled)",
+                abs(headerBounds.right.value - cardBounds.right.value) <= 1f,
+            )
+
+            val cardModifiers = collectModifierNames(cardNode.fetchSemanticsNode())
+            assertTrue(
+                "Expected login_form_card to use macAquaPorcelainSurface (glass=$effectsEnabled), got $cardModifiers",
+                "ThemedMacAquaPorcelainSurfaceElement" in cardModifiers,
+            )
+            assertFalse(
+                "Expected login_form_card not to use frosted themedLiquidGlass under MAC_AQUA (glass=$effectsEnabled)",
+                "ThemedLiquidGlassElement" in cardModifiers,
+            )
+
+            val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("login_scroll_container").assertExists()
+            val _ = composeRule.onNodeWithTag("login_name_input").assertExists()
+            val _ = composeRule.onNodeWithTag("login_password_input").assertExists()
+        }
+    }
+
+    @Test
+    fun loginCardShellSelectsAquaPorcelainForMacAquaAndFrostedLiquidGlassForOtherSoftPacks() {
+        val palette = aquaPinstripePalette()
+        var activeLayout by mutableStateOf(LayoutPacks.MAC_AQUA)
+        var glassEnabled by mutableStateOf(true)
+        var includeHeader by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = activeLayout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    LoginCardShell(
+                        layout = activeLayout,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                        modifier = Modifier
+                            .width(320.dp)
+                            .testTag("login_card_shell_test"),
+                        headerContent = if (includeHeader) {
+                            {
+                                Text(
+                                    text = "Aqua Titlebar",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("login_card_shell_header"),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "Body Field",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_card_shell_body"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // MAC_AQUA must always select Aqua porcelain regardless of glassEnabled and handle null/non-null headerContent.
+        for (effectsEnabled in listOf(true, false)) {
+            for (withHeader in listOf(false, true)) {
+                composeRule.runOnUiThread {
+                    activeLayout = LayoutPacks.MAC_AQUA
+                    glassEnabled = effectsEnabled
+                    includeHeader = withHeader
+                }
+                composeRule.waitForIdle()
+
+                val shellNode = composeRule.onNodeWithTag("login_card_shell_test")
+                val _ = shellNode.assertExists()
+                val modifiers = collectModifierNames(shellNode.fetchSemanticsNode())
+                assertTrue(
+                    "Expected MAC_AQUA LoginCardShell to apply macAquaPorcelainSurface (glass=$effectsEnabled, header=$withHeader), got $modifiers",
+                    "ThemedMacAquaPorcelainSurfaceElement" in modifiers,
+                )
+                assertFalse(
+                    "Expected MAC_AQUA LoginCardShell not to apply themedLiquidGlass (glass=$effectsEnabled, header=$withHeader)",
+                    "ThemedLiquidGlassElement" in modifiers,
+                )
+
+                val shellBounds = shellNode.getUnclippedBoundsInRoot()
+                if (withHeader) {
+                    val headerNode = composeRule.onNodeWithTag("login_card_shell_header")
+                    val _ = headerNode.assertExists()
+                    val headerBounds = headerNode.getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Expected full-bleed header left (${headerBounds.left}) to match shell left (${shellBounds.left})",
+                        abs(headerBounds.left.value - shellBounds.left.value) <= 1f,
+                    )
+                    assertTrue(
+                        "Expected full-bleed header top (${headerBounds.top}) to match shell top (${shellBounds.top})",
+                        abs(headerBounds.top.value - shellBounds.top.value) <= 1f,
+                    )
+                    assertTrue(
+                        "Expected full-bleed header right (${headerBounds.right}) to match shell right (${shellBounds.right})",
+                        abs(headerBounds.right.value - shellBounds.right.value) <= 1f,
+                    )
+                } else {
+                    composeRule.onNodeWithTag("login_card_shell_header").assertDoesNotExist()
+                    val bodyBounds = composeRule.onNodeWithTag("login_card_shell_body").getUnclippedBoundsInRoot()
+                    assertEquals(
+                        "Expected body top inset of 22.dp with no stray header divider when headerContent is null",
+                        22f,
+                        (bodyBounds.top - shellBounds.top).value,
+                        1.5f,
+                    )
+                }
+            }
+        }
+
+        // Other CardStyle.SOFT packs must continue using frosted Liquid Glass when glassEnabled is true.
+        val frostedSoftPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        for (pack in frostedSoftPacks) {
+            composeRule.runOnUiThread {
+                activeLayout = pack
+                glassEnabled = true
+                includeHeader = false
+            }
+            composeRule.waitForIdle()
+
+            val shellNode = composeRule.onNodeWithTag("login_card_shell_test")
+            val _ = shellNode.assertExists()
+            val modifiers = collectModifierNames(shellNode.fetchSemanticsNode())
+            assertTrue(
+                "Expected ${pack.key} LoginCardShell to keep frosted themedLiquidGlass, got $modifiers",
+                "ThemedLiquidGlassElement" in modifiers,
+            )
+            assertFalse(
+                "Expected ${pack.key} LoginCardShell not to use macAquaPorcelainSurface",
+                "ThemedMacAquaPorcelainSurfaceElement" in modifiers,
+            )
+        }
     }
 
     @Test
@@ -197,19 +383,19 @@ class MacAquaChromeComposeRobolectricTest {
             profileBounds.right <= listBounds.right + 1.dp,
         )
 
-        val tilesNode = composeRule.onNodeWithTag("more_quick_tiles")
+        val tilesNode = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
         val _ = tilesNode.assertExists().assertIsDisplayed()
         val tilesBounds = tilesNode.getBoundsInRoot()
-        assertTrue("Expected positive quick tiles width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
-        assertTrue("Expected positive quick tiles height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
+        assertTrue("Expected positive section tile grid width, got ${tilesBounds.width}", tilesBounds.width > 0.dp)
+        assertTrue("Expected positive section tile grid height, got ${tilesBounds.height}", tilesBounds.height > 0.dp)
         assertTrue(
-            "Quick tiles right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
+            "Section tile grid right edge (${tilesBounds.right}) must not overflow list right edge (${listBounds.right})",
             tilesBounds.right <= listBounds.right + 1.dp,
         )
 
-        val quickTiles = MoreScreen.entries.filter { it.isQuickTile }
-        assertTrue("Expected at least one quick tile", quickTiles.isNotEmpty())
-        for (tile in quickTiles) {
+        val worldTiles = MoreScreen.entries.filter { it.section == MoreSection.WORLD_AND_ASSETS }.take(4)
+        assertTrue("Expected at least one World and Assets tile", worldTiles.isNotEmpty())
+        for (tile in worldTiles) {
             val tileNode = composeRule.onNodeWithTag("more_item_${tile.name.lowercase()}")
             val _ = tileNode.assertExists()
             val tileBounds = tileNode.getBoundsInRoot()
@@ -364,6 +550,85 @@ class MacAquaChromeComposeRobolectricTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudAndAquaPanelsRenderTrafficLightsAndAccessibleCloseTarget() {
+        val palette = aquaPinstripePalette()
+        var glassEnabled by mutableStateOf(true)
+        var closeClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = {},
+                            onClose = { closeClicks++ },
+                        )
+                        ThemedHudSurface(
+                            modifier = Modifier.testTag("aqua_hud_surface_sample"),
+                        ) {
+                            Text("Aqua HUD sample")
+                        }
+                        ThemedToolPanel(
+                            title = "Aqua Tool",
+                            modifier = Modifier.testTag("aqua_tool_panel_sample"),
+                        ) {
+                            Text("Aqua Panel body")
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((index, effectsEnabled) in listOf(true, false).withIndex()) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
+
+            val hudNode = composeRule.onNodeWithTag("desktop_camera_hud")
+            val _ = hudNode.assertExists().assertIsDisplayed()
+            val hudBounds = hudNode.getUnclippedBoundsInRoot()
+
+            val trafficLightsNode = composeRule.onNode(
+                hasTestTag("mac_aqua_traffic_lights") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
+                useUnmergedTree = true,
+            )
+            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
+            val trafficBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+
+            val closeNode = composeRule.onNodeWithTag("desktop_camera_hud_close")
+            val _ = closeNode.assertExists().assertIsDisplayed()
+            val closeBounds = closeNode.getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "MacAquaTrafficLights must be left-aligned before close button (glass=$effectsEnabled)",
+                trafficBounds.right <= closeBounds.left,
+            )
+            assertTrue(
+                "desktop_camera_hud_close width (${closeBounds.width}) must be >= 48.dp (glass=$effectsEnabled)",
+                closeBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "desktop_camera_hud_close height (${closeBounds.height}) must be >= 48.dp (glass=$effectsEnabled)",
+                closeBounds.height >= 48.dp,
+            )
+            assertTrue(
+                "desktop_camera_hud_close right edge (${closeBounds.right}) must fit within HUD (${hudBounds.right})",
+                closeBounds.right <= hudBounds.right + 1.dp,
+            )
+
+            val _ = closeNode.performClick()
+            composeRule.waitForIdle()
+            assertEquals("Close callback must fire (glass=$effectsEnabled)", index + 1, closeClicks)
+
+            val _ = composeRule.onNodeWithTag("aqua_hud_surface_sample").assertExists().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("aqua_tool_panel_sample").assertExists().assertIsDisplayed()
         }
     }
 }

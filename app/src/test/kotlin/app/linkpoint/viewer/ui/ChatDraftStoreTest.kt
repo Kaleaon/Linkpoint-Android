@@ -163,7 +163,8 @@ class ChatDraftStoreTest {
     @Test
     fun viewerHostAndChatScreenWirePerThreadDraftsAndLifecycleGuards() {
         val viewerHostSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
-        val chatScreenSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatScreenSource = listOf("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt", "src/main/kotlin/app/linkpoint/viewer/ui/GroupsChat.kt")
+            .joinToString("\n") { resolveAppFile(it).readText() }
 
         assertTrue(viewerHostSource.contains("val chatDrafts = ChatDraftStore()"))
         assertTrue(viewerHostSource.contains("chatDrafts.bindAccount(accountKey)"))
