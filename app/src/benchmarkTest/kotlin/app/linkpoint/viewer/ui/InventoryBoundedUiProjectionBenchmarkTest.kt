@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -83,13 +84,19 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop100, actualTop100)
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = InventoryActionLogic.selectTopAttachableItems(items, limit = 100)
+            blackhole.consume(result.size)
             timingsNs[run] = System.nanoTime() - startNs
             assertEquals(100, result.size)
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume attachable results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         timingsNs.sort()
         val medianMs = timingsNs[timingsNs.size / 2] / 1_000_000.0
         BenchmarkReporter.recordNanos(
@@ -122,13 +129,19 @@ class InventoryBoundedUiProjectionBenchmarkTest {
         }
         assertEquals(expectedTop80, actualTop80)
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         val timingsNs = LongArray(15)
         for (run in timingsNs.indices) {
             val startNs = System.nanoTime()
             val result = filterAddToTaskInventoryCandidates(state, "")
+            blackhole.consume(result.size)
             timingsNs[run] = System.nanoTime() - startNs
             assertEquals(80, result.size)
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume task inventory results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         timingsNs.sort()
         val medianMs = timingsNs[timingsNs.size / 2] / 1_000_000.0
         BenchmarkReporter.recordNanos(
@@ -159,6 +172,8 @@ class InventoryBoundedUiProjectionBenchmarkTest {
                 query = "marble",
             )
         }
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         val pickerTimingsNs = LongArray(15)
         for (run in pickerTimingsNs.indices) {
             val startNs = System.nanoTime()
@@ -168,6 +183,7 @@ class InventoryBoundedUiProjectionBenchmarkTest {
                 assetType = InventoryActionLogic.ASSET_TEXTURE,
                 query = "marble",
             )
+            blackhole.consume(res.items.size)
             pickerTimingsNs[run] = System.nanoTime() - startNs
             assertEquals(500, res.items.size)
         }
@@ -201,12 +217,17 @@ class InventoryBoundedUiProjectionBenchmarkTest {
             var hits = 0
             repeat(lookupPassesPerSample) {
                 for (id in probeIds) {
-                    if (BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id) != null) hits++
+                    val resolved = BuildStudioTextureLogic.resolveAssetDisplayName(nameMap, id)
+                    if (resolved != null) hits++
+                    blackhole.consume(resolved)
                 }
             }
             mapLookupTimingsNs[run] = (System.nanoTime() - startNs) / lookupPassesPerSample
             assertEquals(probeIds.size * lookupPassesPerSample, hits)
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume picker and lookup results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
         mapLookupTimingsNs.sort()
         val mapLookupMedianMs = mapLookupTimingsNs[mapLookupTimingsNs.size / 2] / 1_000_000.0
         BenchmarkReporter.recordNanos(
