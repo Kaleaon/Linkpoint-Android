@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -292,7 +296,17 @@ fun ThemedButton(
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
     val stateTokens = ThemedControlStateTokens.resolve(look, cs)
-    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+    val resolvedColors = if (colors != null) {
+        calibrateThemedButtonColors(
+            colors = colors,
+            variant = variant,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        resolveThemedButtonColors(variant, look, cs, stateTokens)
+    }
     val applyAquaButtonGel = !applyRetroBevel &&
         enabled &&
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
@@ -344,10 +358,11 @@ fun ThemedButton(
                     )
 
             SurfaceTreatment.GLOSS -> {
-                val glossBase = when (variant) {
-                    ThemedButtonVariant.PRIMARY -> look.primaryButtonContainer
-                    ThemedButtonVariant.TONAL -> look.tonalButtonContainer
-                    ThemedButtonVariant.OUTLINED, ThemedButtonVariant.TEXT -> cs.surfaceContainerHigh
+                val glossBase = when {
+                    resolvedColors.containerColor.alpha > 0f -> resolvedColors.containerColor
+                    variant == ThemedButtonVariant.PRIMARY -> look.primaryButtonContainer
+                    variant == ThemedButtonVariant.TONAL -> look.tonalButtonContainer
+                    else -> cs.surfaceContainerHigh
                 }
                 val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(glossBase))
                 val sheenPeak = if (glassEnabled) upperPeak else upperPeak * 0.75f
@@ -2475,6 +2490,7 @@ fun ThemedSurface(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
     bevelRaised: Boolean = true,
+    enabled: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -2500,23 +2516,23 @@ fun ThemedSurface(
         allowSurfaceTreatment = effectiveSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
-    val cornerRadius = when {
+    val defaultCornerRadius = when {
         style.shape == RectangleShape -> 0.dp
         role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
         role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
-    val resolvedUniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape) ?: defaultCornerRadius
     val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
     } else {
-        resolvedUniformCornerRadius ?: cornerRadius
+        uniformCornerRadius
     }
     val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
     } else {
-        resolvedUniformCornerRadius ?: cornerRadius
+        uniformCornerRadius
     }
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -2552,19 +2568,32 @@ fun ThemedSurface(
         Modifier
     }
 
+    val resolvedSurfaceColors = resolveThemedClickableSurfaceColors(
+        enabled = enabled,
+        color = surfacePolicy.surfaceColor,
+        contentColor = style.contentColor,
+        border = surfacePolicy.surfaceBorder,
+    )
+    val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
+        enabled = enabled,
+        color = style.containerColor,
+        contentColor = style.contentColor,
+        border = null,
+    ).containerColor
+
     Surface(
         modifier = modifier,
         shape = style.shape,
-        color = surfacePolicy.surfaceColor,
-        contentColor = style.contentColor,
+        color = resolvedSurfaceColors.containerColor,
+        contentColor = resolvedSurfaceColors.contentColor,
         tonalElevation = surfacePolicy.tonalElevation,
         shadowElevation = surfacePolicy.shadowElevation,
-        border = surfacePolicy.surfaceBorder,
+        border = resolvedSurfaceColors.border,
     ) {
         val treatmentModifier = if (effectiveSurfaceTreatment) {
             Modifier.themedSurfaceTreatment(
                 surfaceTreatment = look.surfaceTreatment,
-                resolvedContainer = style.containerColor,
+                resolvedContainer = resolvedTreatmentContainer,
                 isLight = lp.isLight,
                 colorScheme = cs,
                 cornerRadius = effectiveCornerRadius,
@@ -2578,7 +2607,7 @@ fun ThemedSurface(
                 overlayBlendMode = look.paletteOverlayBlendMode,
                 isSharpBevel = LookResolver.isSharpBevel(layout),
                 bottomCornerRadius = effectiveBottomCornerRadius,
-                drawRim = surfacePolicy.surfaceBorder == null,
+                drawRim = resolvedSurfaceColors.border == null,
                 cornerRadii = asymmetricCornerRadii,
                 bevelRaised = bevelRaised,
             )
@@ -2594,6 +2623,50 @@ fun ThemedSurface(
             content()
         }
     }
+}
+
+/**
+ * Clickable overload of [ThemedSurface] delegating to [ThemedClickableSurface] so interactive
+ * surfaces automatically apply [resolveThemedClickableSurfaceColors] disabled dimming, focus rings,
+ * and >= 48.dp touch targets.
+ */
+@Composable
+fun ThemedSurface(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    contentPadding: PaddingValues? = null,
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    ThemedClickableSurface(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        role = role,
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        playInteractionSound = playInteractionSound,
+        content = content,
+    )
 }
 
 /**
@@ -2751,6 +2824,19 @@ fun ThemedCard(
         }
     }
 
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
+
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -2760,7 +2846,7 @@ fun ThemedCard(
                     resolvedContainer = resolvedContainer,
                     isLight = lp.isLight,
                     colorScheme = cs,
-                    cornerRadius = layout.cornerMedium,
+                    cornerRadius = effectiveCornerRadius,
                     bevelThickness = bevelThicknessFor(look, layout),
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2770,7 +2856,9 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
+                    cornerRadii = asymmetricCornerRadii,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2847,6 +2935,7 @@ fun ThemedIconButton(
     checked: Boolean? = null,
     stateDescription: String? = null,
     activeContainer: Boolean = checked == true,
+    minSize: Dp = 48.dp,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -2854,8 +2943,19 @@ fun ThemedIconButton(
     val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val defaultColors = IconButtonDefaults.iconButtonColors()
-    val baseColors = colors ?: defaultColors
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val defaultColors = resolveThemedIconButtonColors(look, cs, stateTokens)
+    val baseColors = if (colors != null) {
+        calibrateThemedIconButtonColors(
+            colors = colors,
+            isFilledTonal = false,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        defaultColors
+    }
     val containerStyle = resolveThemedIconButtonContainerStyle(
         look = look,
         enabled = enabled,
@@ -2866,7 +2966,13 @@ fun ThemedIconButton(
         secondaryContainer = cs.secondaryContainer,
         onSecondaryContainer = cs.onSecondaryContainer,
         primary = cs.primary,
+        stateTokens = stateTokens,
     )
+    val resolvedDisabledContentColor = if (activeContainer && baseColors.containerColor == Color.Transparent && colors == null) {
+        stateTokens.filledTonalIconButtonDisabledContentColor
+    } else {
+        baseColors.disabledContentColor
+    }
     val buttonShape = containerStyle.shape
     val isRetroBevel = look.usesRetroBevelChrome()
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
@@ -2889,7 +2995,7 @@ fun ThemedIconButton(
                 Modifier
             },
         )
-        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .defaultMinSize(minWidth = minSize, minHeight = minSize)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
         .then(
@@ -2948,13 +3054,34 @@ fun ThemedIconButton(
                     containerColor = Color.Transparent,
                     contentColor = containerStyle.contentColor,
                     disabledContainerColor = Color.Transparent,
-                    disabledContentColor = baseColors.disabledContentColor,
+                    disabledContentColor = resolvedDisabledContentColor,
                     checkedContainerColor = Color.Transparent,
                     checkedContentColor = containerStyle.contentColor,
                 ),
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
+        } else if (minSize < 40.dp) {
+            val contentColor = if (enabled) containerStyle.contentColor else baseColors.disabledContentColor
+            Box(
+                modifier = sizedModifier
+                    .clip(buttonShape)
+                    .clickable(
+                        interactionSource = resolvedInteractionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (playInteractionSound) {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                            }
+                            onClick()
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+            }
         } else {
             IconButton(
                 onClick = {
@@ -2969,6 +3096,7 @@ fun ThemedIconButton(
                     containerColor = Color.Transparent,
                     contentColor = containerStyle.contentColor,
                     disabledContainerColor = Color.Transparent,
+                    disabledContentColor = resolvedDisabledContentColor,
                 ),
                 interactionSource = resolvedInteractionSource,
                 content = content,
@@ -2991,7 +3119,7 @@ fun ThemedFilledTonalIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = LocalLinkpointLook.current.buttonShape,
-    colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
+    colors: IconButtonColors? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     content: @Composable () -> Unit,
@@ -3003,6 +3131,18 @@ fun ThemedFilledTonalIconButton(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val resolvedColors = if (colors != null) {
+        calibrateThemedIconButtonColors(
+            colors = colors,
+            isFilledTonal = true,
+            look = look,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+    } else {
+        resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
+    }
     val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isSkeuomorphPressed = if (isSkeuomorphBevel) {
@@ -3011,7 +3151,7 @@ fun ThemedFilledTonalIconButton(
         false
     }
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val baseContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
     val frostedCornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
     val frostedModifier = if (useFrostedGlass && baseContainer != Color.Transparent) {
         val frostedButtonSurface = resolveFrostedControlSurface(
@@ -3042,12 +3182,12 @@ fun ThemedFilledTonalIconButton(
         Modifier
     }
     val effectiveColors = if (useFrostedGlass && baseContainer != Color.Transparent) {
-        colors.copy(
+        resolvedColors.copy(
             containerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
         )
     } else {
-        colors
+        resolvedColors
     }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -3168,6 +3308,14 @@ internal fun resolveThemedDropdownSurfacePolicy(
     return style to policy
 }
 
+internal fun resolveThemedDropdownCornerRadius(
+    shape: Shape,
+    layout: LayoutPack,
+): Dp {
+    val defaultCornerRadius = if (layout.cornerLarge > 0.dp) layout.cornerLarge else 12.dp
+    return resolveThemedSurfaceUniformCornerRadius(shape) ?: defaultCornerRadius
+}
+
 @Composable
 internal fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
@@ -3181,11 +3329,17 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
-    val effectiveCornerRadius = asymmetricCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
-        ?: resolveThemedSurfaceUniformCornerRadius(shape)
-        ?: layout.cornerLarge
-    val effectiveBottomCornerRadius = asymmetricCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-        ?: effectiveCornerRadius
+    val uniformCornerRadius = resolveThemedDropdownCornerRadius(shape, layout)
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
@@ -3542,6 +3696,139 @@ fun ThemedClickableSurface(
                     }
                 }
             },
+        )
+    }
+}
+
+/**
+ * Theme-adapted determinate linear progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
+ * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
+ * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
+ * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens.
+ */
+@Composable
+fun ThemedLinearProgressIndicator(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = progress,
+            modifier = modifier.clip(look.progressTrackShape),
+            color = color,
+            trackColor = trackColor,
+        )
+    }
+}
+
+/**
+ * Theme-adapted indeterminate linear progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
+ * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
+ * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
+ * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
+ * and semantic color tokens.
+ */
+@Composable
+fun ThemedLinearProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroLinearProgressIndicator(
+            progress = null,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+    } else {
+        LinearProgressIndicator(
+            modifier = modifier.clip(look.progressTrackShape),
+            color = color,
+            trackColor = trackColor,
+        )
+    }
+}
+
+/**
+ * Theme-adapted indeterminate circular progress indicator for compact loading states.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
+ * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ */
+@Composable
+fun ThemedCircularProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroCircularProgressIndicator(
+            progress = null,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    } else {
+        CircularProgressIndicator(
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    }
+}
+
+/**
+ * Theme-adapted determinate circular progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
+ * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ */
+@Composable
+fun ThemedCircularProgressIndicator(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    } else {
+        CircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
         )
     }
 }

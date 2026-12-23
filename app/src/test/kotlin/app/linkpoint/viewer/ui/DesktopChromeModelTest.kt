@@ -425,8 +425,8 @@ class DesktopChromeModelTest {
                 hasOpenModal = false,
             ),
         )
-        assertEquals(
-            DesktopMenuAction.ToggleSit,
+        // World-paired shortcuts (like Alt+Shift+S for Sit/Stand) must dispatch via WorldInputController, not Compose
+        assertNull(
             resolveDesktopShortcutAction(
                 key = Key.S,
                 type = KeyEventType.KeyDown,
@@ -448,6 +448,72 @@ class DesktopChromeModelTest {
                 textInputFocused = false,
                 hasOpenModal = false,
             ),
+        )
+    }
+
+    @Test
+    fun worldPairedShortcutsNeverDispatchInCompose() {
+        val pairedEntries = DesktopShortcutCatalog.ALL.filter { it.pairedWorldAction != null }
+        assertTrue(pairedEntries.any { it.action == DesktopMenuAction.ToggleSit })
+        assertTrue(pairedEntries.any { it.action == DesktopMenuAction.ToggleFly })
+
+        for (entry in pairedEntries) {
+            assertFalse(
+                "World-paired shortcut ${entry.action} must have dispatchInCompose = false",
+                entry.dispatchInCompose,
+            )
+            val chord = requireNotNull(entry.chord) {
+                "Expected chord for world-paired shortcut ${entry.action}"
+            }
+            assertNull(
+                DesktopShortcutCatalog.resolveComposeAction(
+                    key = Key(chord.keyCode),
+                    isCtrlPressed = chord.ctrl,
+                    isShiftPressed = chord.shift,
+                    isAltPressed = chord.alt,
+                ),
+            )
+            assertNull(
+                resolveDesktopShortcutAction(
+                    key = Key(chord.keyCode),
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = chord.ctrl,
+                    isShiftPressed = chord.shift,
+                    isAltPressed = chord.alt,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+        }
+
+        val toggleSit = requireNotNull(pairedEntries.firstOrNull { it.action == DesktopMenuAction.ToggleSit })
+        assertEquals(DesktopShortcutCatalog.SIT_OR_STAND_CHORD, toggleSit.chord)
+        assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, toggleSit.sheetGroup)
+        assertEquals(R.string.shell_desktop_shortcut_sit_stand, toggleSit.sheetLabelRes)
+
+        val futurePairedEntry = DesktopShortcutEntry(
+            action = DesktopMenuAction.ToggleSit,
+            labelRes = R.string.shell_desktop_menu_item_world_sit,
+            chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
+            pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
+        )
+        assertFalse(futurePairedEntry.dispatchInCompose)
+
+        var rejectedComposeDispatch = false
+        try {
+            DesktopShortcutEntry(
+                action = DesktopMenuAction.ToggleSit,
+                labelRes = R.string.shell_desktop_menu_item_world_sit,
+                chord = app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_K, alt = true),
+                pairedWorldAction = app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND,
+                dispatchInCompose = true,
+            )
+        } catch (_: IllegalArgumentException) {
+            rejectedComposeDispatch = true
+        }
+        assertTrue(
+            "World-paired DesktopShortcutEntry must reject dispatchInCompose = true",
+            rejectedComposeDispatch,
         )
     }
 
