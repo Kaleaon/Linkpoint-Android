@@ -188,6 +188,8 @@ internal fun DesktopDropdownMenuItemRow(
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val shape = LocalLinkpointShapes.current.extraSmall
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
@@ -233,7 +235,7 @@ internal fun DesktopDropdownMenuItemRow(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         if (checked != null) {
             Box(
@@ -264,7 +266,7 @@ internal fun DesktopDropdownMenuItemRow(
             Text(
                 text = shortcutLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    fontFamily = look.monoFontFamily,
                     fontSize = metadataFontSize(10.sp),
                     lineHeight = metadataLineHeight(10.sp, 14.sp),
                 ),
@@ -341,12 +343,6 @@ internal fun DesktopInlineChatInput(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
-        containerColor = cs.surface,
-        contentColor = cs.onSurface,
-        border = if (frameModifier == null) look.borderStroke(cs.outlineVariant, 1.dp) else null,
-        useDefaultBorder = false,
-        applySurfaceTreatment = false,
         modifier = modifier
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = height)
@@ -354,6 +350,14 @@ internal fun DesktopInlineChatInput(
             .then(frameModifier ?: Modifier)
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
+        shape = shape,
+        containerColor = cs.surface,
+        contentColor = cs.onSurface,
+        border = if (frameModifier != null) null else look.borderStroke(cs.outlineVariant),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
@@ -490,7 +494,7 @@ internal fun DesktopTaskbarWindowPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
+    val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pillContainerColor = when {
         isFocused -> cs.primaryContainer
@@ -517,15 +521,10 @@ internal fun DesktopTaskbarWindowPill(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
-        containerColor = pillContainerColor,
-        contentColor = pillContentColor,
-        border = if (frameModifier == null) look.borderStroke(pillBorderColor, pillBorderWidth) else null,
-        useDefaultBorder = false,
-        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
+            .clip(shape)
             .then(frameModifier ?: Modifier)
             .semantics {
                 selected = isFocused
@@ -539,11 +538,19 @@ internal fun DesktopTaskbarWindowPill(
                 sound = sound,
                 onClick = onClick,
             ),
+        shape = shape,
+        containerColor = pillContainerColor,
+        contentColor = pillContentColor,
+        border = if (frameModifier != null) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
+            horizontalArrangement = Arrangement.spacedBy(compactGap),
         ) {
             when {
                 isFocused -> {
@@ -603,7 +610,7 @@ internal fun DesktopTaskbarToggleButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val densityTokens = look.densityTokens
+    val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
@@ -612,15 +619,10 @@ internal fun DesktopTaskbarToggleButton(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = shape,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        border = if (frameModifier == null) look.borderStroke(borderColor, borderWidth) else null,
-        useDefaultBorder = false,
-        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .heightIn(min = height)
+            .clip(shape)
             .then(frameModifier ?: Modifier)
             .semantics {
                 contentDescription = accessibleLabel
@@ -635,11 +637,19 @@ internal fun DesktopTaskbarToggleButton(
                 sound = sound,
                 onValueChange = { onClick() },
             ),
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        border = if (frameModifier != null) null else look.borderStroke(borderColor, width = borderWidth),
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((densityTokens.listSpacing / 2).coerceAtMost(4.dp)),
+            horizontalArrangement = Arrangement.spacedBy(compactGap),
         ) {
             if (active) {
                 Icon(

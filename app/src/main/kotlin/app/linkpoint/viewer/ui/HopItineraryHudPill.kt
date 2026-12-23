@@ -196,6 +196,7 @@ fun HopItineraryHudPill(
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -242,6 +243,7 @@ fun HopItineraryHudPill(
                                 text = stringResource(R.string.hop_itinerary_hud_skip),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         ThemedButton(
@@ -264,6 +266,7 @@ fun HopItineraryHudPill(
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         ThemedButton(
@@ -284,6 +287,7 @@ fun HopItineraryHudPill(
                                 text = stringResource(R.string.hop_itinerary_hud_exit),
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

@@ -461,6 +461,7 @@ private fun TouchCockpitSeatedStandBanner(
                     text = stringResource(R.string.world_world_action_stand),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -680,6 +681,7 @@ private fun TouchCockpitHeader(
                     Text(
                         text = stringResource(R.string.world_touch_cockpit_exit),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -783,6 +785,7 @@ private fun TouchCockpitTabStrip(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -1036,7 +1039,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(orbitLeftLabel, maxLines = 1)
+                Text(orbitLeftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = orbitRight,
@@ -1048,7 +1051,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(orbitRightLabel, maxLines = 1)
+                Text(orbitRightLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = orbitUp,
@@ -1060,7 +1063,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(orbitUpLabel, maxLines = 1)
+                Text(orbitUpLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = orbitDown,
@@ -1072,7 +1075,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(orbitDownLabel, maxLines = 1)
+                Text(orbitDownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = zoomIn,
@@ -1084,7 +1087,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(zoomInLabel, maxLines = 1)
+                Text(zoomInLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = zoomOut,
@@ -1096,7 +1099,7 @@ private fun CameraTrackpadPane(
             ) {
                 Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(4.dp))
-                Text(zoomOutLabel, maxLines = 1)
+                Text(zoomOutLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = { cameraRig.snapToPreset(CameraSnapPreset.BEHIND, bodyYawRadiansProvider()) },
@@ -1106,7 +1109,7 @@ private fun CameraTrackpadPane(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_touch_cockpit_preset_behind"),
             ) {
-                Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1)
+                Text(stringResource(R.string.world_touch_cockpit_preset_behind), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = { cameraRig.snapToPreset(CameraSnapPreset.FRONT, bodyYawRadiansProvider()) },
@@ -1116,7 +1119,7 @@ private fun CameraTrackpadPane(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_touch_cockpit_preset_front"),
             ) {
-                Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1)
+                Text(stringResource(R.string.world_touch_cockpit_preset_front), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = { cameraRig.snapToPreset(CameraSnapPreset.OVERHEAD, bodyYawRadiansProvider()) },
@@ -1126,7 +1129,7 @@ private fun CameraTrackpadPane(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_touch_cockpit_preset_overhead"),
             ) {
-                Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1)
+                Text(stringResource(R.string.world_touch_cockpit_preset_overhead), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             ThemedButton(
                 onClick = resetCamera,
@@ -1136,7 +1139,7 @@ private fun CameraTrackpadPane(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("world_touch_cockpit_preset_reset"),
             ) {
-                Text(resetCameraLabel, maxLines = 1)
+                Text(resetCameraLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -1437,7 +1440,7 @@ private fun TouchCockpitPostureRow(
                 enabled = flyEnabled,
                 onClick = driveCallbacks.onToggleFly,
                 shape = look.chipShape,
-                label = { Text(stringResource(R.string.world_world_fly), maxLines = 1) },
+                label = { Text(stringResource(R.string.world_world_fly), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
@@ -1535,7 +1538,7 @@ private fun TouchCockpitPostureRow(
                 enabled = driveState.inputEnabled && sitEnabled,
                 onClick = driveCallbacks.onSitOnGround,
                 shape = look.chipShape,
-                label = { Text(stringResource(R.string.world_world_sit), maxLines = 1) },
+                label = { Text(stringResource(R.string.world_world_sit), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {

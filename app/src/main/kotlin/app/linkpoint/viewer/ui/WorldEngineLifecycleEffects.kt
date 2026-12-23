@@ -215,7 +215,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
         isWorldResumed = isWorldResumed,
         activeTool = activeTool,
         gyroViewfinderState = gyroViewfinderState,
-        cameraPassthroughActive = cameraPassthroughState.active,
+        cameraPassthroughActive = cameraPassthroughState.isCameraXActive,
     )
     DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro) {
         gyroController.onGyroDelta = { deltaYaw, deltaPitch ->

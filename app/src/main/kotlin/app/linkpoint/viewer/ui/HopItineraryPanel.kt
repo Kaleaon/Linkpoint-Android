@@ -390,6 +390,7 @@ private fun HopItineraryCard(
                             if (isActive) R.string.hop_itinerary_hud_exit else R.string.hop_itinerary_start_tour,
                         ),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 

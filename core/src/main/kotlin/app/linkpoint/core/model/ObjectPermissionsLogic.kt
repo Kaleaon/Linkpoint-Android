@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.net.GridPlatform
 import java.util.UUID
 
 /**
@@ -10,11 +11,13 @@ object ObjectPermissionsLogic {
     private val ZERO_UUID = UUID(0L, 0L)
 
     // Permission bitmasks (U32)
+    const val PERM_EXPORT: Long = 0x00000800L
     const val PERM_TRANSFER: Long = 0x00002000L
     const val PERM_MODIFY: Long = 0x00004000L
     const val PERM_COPY: Long = 0x00008000L
     const val PERM_MOVE: Long = 0x00080000L
     const val PERM_ALL: Long = 0x7FFFFFFFL
+    const val PERM_FULL_MOD_COPY_TRANS: Long = PERM_MODIFY or PERM_COPY or PERM_TRANSFER
 
     // Owner lock bitmask (revoked on lock, restored on unlock subject to baseMask)
     const val LOCK_MASK: Long = PERM_MOVE or PERM_MODIFY
@@ -409,5 +412,247 @@ object ObjectPermissionsLogic {
             skippedNotOwnerCount = notOwnerCount,
             skippedNoCopyCount = noCopyCount,
         )
+    }
+
+    /**
+     * Explicit reason why an object, texture/material asset, or task inventory item cannot be
+     * exported into a Firestorm `.oxp` v2 archive.
+     */
+    enum class ExportDenyReason {
+        MISSING_METADATA,
+        NOT_OWNER,
+        NOT_CREATOR,
+        MISSING_FULL_PERMISSIONS,
+        MISSING_EXPORT_PERMISSION,
+        UNSUPPORTED_ASSET_TYPE,
+    }
+
+    /** Result of evaluating Firestorm-compatible `.oxp` export permissions for one entity. */
+    data class ExportEligibility(
+        val allowed: Boolean,
+        val denyReason: ExportDenyReason? = null,
+        val grantedViaOpenSimExportFlag: Boolean = false,
+    ) {
+        companion object {
+            fun permitted(viaOpenSimExportFlag: Boolean = false): ExportEligibility = ExportEligibility(
+                allowed = true,
+                denyReason = null,
+                grantedViaOpenSimExportFlag = viaOpenSimExportFlag,
+            )
+
+            fun denied(reason: ExportDenyReason): ExportEligibility = ExportEligibility(
+                allowed = false,
+                denyReason = reason,
+                grantedViaOpenSimExportFlag = false,
+            )
+        }
+    }
+
+    /** Asset types supported for `.oxp` v2 bundled export (excluding `.llmesh` binary extraction). */
+    private val EXPORTABLE_INVENTORY_ASSET_TYPES: Set<Int> = setOf(
+        0, // Texture (J2K)
+        1, // Sound (Ogg Vorbis)
+        7, // Notecard
+        10, // LSL Script
+        12, // Texture (TGA)
+        15, // Snapshot
+        17, // Sound (WAV)
+        18, // Image (TGA)
+        19, // Image (JPEG)
+        20, // Animation
+        57, // glTF PBR Material
+    )
+
+    /**
+     * True when [mask] grants full Modify + Copy + Transfer permissions (`PERM_MODIFY | PERM_COPY | PERM_TRANSFER`).
+     */
+    fun hasFullModCopyTransfer(mask: Long): Boolean = (mask and PERM_FULL_MOD_COPY_TRANS) == PERM_FULL_MOD_COPY_TRANS
+
+    /**
+     * True when [mask] has the OpenSim / Firestorm `PERM_EXPORT` (`0x00000800`) flag set.
+     */
+    fun hasExportFlag(mask: Long): Boolean = (mask and PERM_EXPORT) != 0L
+
+    /**
+     * Firestorm-compatible export eligibility check for an in-world prim (`FSExportPermsCheck::canExportNode`).
+     *
+     * - On Second Life ([GridPlatform.SECOND_LIFE] and [GridPlatform.UNKNOWN]): the resident must be
+     *   both the creator AND owner of the prim and hold full Modify/Copy/Transfer permissions.
+     * - On OpenSim ([GridPlatform.OPENSIM] and [GridPlatform.LOCAL]): permitted if the resident is
+     *   creator + owner with full permissions, OR if `PERM_EXPORT` (`0x00000800`) is set on
+     *   `everyoneMask`, OR if the resident is owner and `PERM_EXPORT` is set on `ownerMask` or
+     *   `baseMask` (or `ownerMask` grants full Modify/Copy/Transfer when `allowOpenSimFullPermExport` is enabled).
+     */
+    fun evaluateObjectExportEligibility(
+        inspectInfo: ObjectPropertiesInfo?,
+        agentId: UUID?,
+        gridPlatform: GridPlatform = GridPlatform.SECOND_LIFE,
+        allowOpenSimFullPermExport: Boolean = false,
+    ): ExportEligibility {
+        if (inspectInfo == null || agentId == null || agentId == ZERO_UUID) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        val creatorId = inspectInfo.creatorId?.takeIf { it != ZERO_UUID }
+        val ownerId = inspectInfo.ownerId?.takeIf { it != ZERO_UUID }
+        val isOpenSim = gridPlatform == GridPlatform.OPENSIM || gridPlatform == GridPlatform.LOCAL
+
+        if (isOpenSim && hasExportFlag(inspectInfo.everyoneMask)) {
+            return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+        }
+
+        if (isGroupOwned(inspectInfo) || ownerId == null || ownerId != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_OWNER)
+        }
+
+        if (isOpenSim) {
+            if (hasExportFlag(inspectInfo.ownerMask) || hasExportFlag(inspectInfo.baseMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            if (creatorId == agentId && hasFullModCopyTransfer(inspectInfo.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = false)
+            }
+            if (allowOpenSimFullPermExport && hasFullModCopyTransfer(inspectInfo.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            return if (creatorId != null && creatorId != agentId) {
+                ExportEligibility.denied(ExportDenyReason.MISSING_EXPORT_PERMISSION)
+            } else {
+                ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+            }
+        }
+
+        // Strict Second Life IP rules: must be both creator and owner with full permissions.
+        if (creatorId == null) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        if (creatorId != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_CREATOR)
+        }
+        if (!hasFullModCopyTransfer(inspectInfo.ownerMask)) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+        }
+        return ExportEligibility.permitted(viaOpenSimExportFlag = false)
+    }
+
+    /**
+     * Firestorm-compatible export eligibility check for a single task inventory item inside a prim
+     * (`FSExportPermsCheck::canExportAsset`).
+     */
+    fun evaluateTaskItemExportEligibility(
+        item: TaskInventoryItem,
+        parentObjectProperties: ObjectPropertiesInfo?,
+        agentId: UUID?,
+        gridPlatform: GridPlatform = GridPlatform.SECOND_LIFE,
+        itemCreatorId: UUID? = null,
+        allowOpenSimFullPermExport: Boolean = false,
+    ): ExportEligibility {
+        if (item.assetType !in EXPORTABLE_INVENTORY_ASSET_TYPES) {
+            return ExportEligibility.denied(ExportDenyReason.UNSUPPORTED_ASSET_TYPE)
+        }
+        if (agentId == null || agentId == ZERO_UUID) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        val isOpenSim = gridPlatform == GridPlatform.OPENSIM || gridPlatform == GridPlatform.LOCAL
+
+        if (isOpenSim && hasExportFlag(item.everyoneMask)) {
+            return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+        }
+
+        val resolvedOwnerId = item.ownerId?.takeIf { it != ZERO_UUID }
+            ?: parentObjectProperties?.ownerId?.takeIf { it != ZERO_UUID }
+        if (resolvedOwnerId == null || resolvedOwnerId != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_OWNER)
+        }
+
+        val resolvedCreatorId = itemCreatorId?.takeIf { it != ZERO_UUID }
+            ?: parentObjectProperties?.creatorId?.takeIf { it != ZERO_UUID }
+
+        if (isOpenSim) {
+            if (hasExportFlag(item.ownerMask) || hasExportFlag(item.baseMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            if (resolvedCreatorId == agentId && hasFullModCopyTransfer(item.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = false)
+            }
+            if (allowOpenSimFullPermExport && hasFullModCopyTransfer(item.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            return if (resolvedCreatorId != null && resolvedCreatorId != agentId) {
+                ExportEligibility.denied(ExportDenyReason.MISSING_EXPORT_PERMISSION)
+            } else {
+                ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+            }
+        }
+
+        // Strict Second Life IP rules for task inventory items.
+        if (resolvedCreatorId == null) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        if (resolvedCreatorId != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_CREATOR)
+        }
+        if (!hasFullModCopyTransfer(item.ownerMask)) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+        }
+        return ExportEligibility.permitted(viaOpenSimExportFlag = false)
+    }
+
+    /**
+     * Evaluate whether a referenced texture or PBR material asset on a prim may be downloaded and
+     * bundled into a `.oxp` archive.
+     *
+     * When [matchingInventoryItem] is present in the resident's inventory, its own creator/owner/
+     * permission masks are checked strictly; otherwise, the prim's export eligibility is used
+     * (matching Firestorm's asset-export fallback when the creator owns the prim with full perms
+     * or OpenSim `PERM_EXPORT` applies).
+     */
+    fun evaluateReferencedAssetExportEligibility(
+        primEligibility: ExportEligibility,
+        matchingInventoryItem: InventoryItem?,
+        agentId: UUID?,
+        gridPlatform: GridPlatform = GridPlatform.SECOND_LIFE,
+        allowOpenSimFullPermExport: Boolean = false,
+    ): ExportEligibility {
+        if (!primEligibility.allowed) {
+            return primEligibility
+        }
+        if (matchingInventoryItem == null) {
+            return primEligibility
+        }
+        if (agentId == null || agentId == ZERO_UUID) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_METADATA)
+        }
+        val isOpenSim = gridPlatform == GridPlatform.OPENSIM || gridPlatform == GridPlatform.LOCAL
+        if (isOpenSim && hasExportFlag(matchingInventoryItem.everyoneMask)) {
+            return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+        }
+        val itemOwner = matchingInventoryItem.ownerId.takeIf { it != ZERO_UUID }
+        if (itemOwner != null && itemOwner != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_OWNER)
+        }
+        val itemCreator = matchingInventoryItem.creatorId.takeIf { it != ZERO_UUID }
+        if (isOpenSim) {
+            if (hasExportFlag(matchingInventoryItem.ownerMask) || hasExportFlag(matchingInventoryItem.baseMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            if (itemCreator == agentId && hasFullModCopyTransfer(matchingInventoryItem.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = false)
+            }
+            if (allowOpenSimFullPermExport && hasFullModCopyTransfer(matchingInventoryItem.ownerMask)) {
+                return ExportEligibility.permitted(viaOpenSimExportFlag = true)
+            }
+            return if (itemCreator != null && itemCreator != agentId) {
+                ExportEligibility.denied(ExportDenyReason.MISSING_EXPORT_PERMISSION)
+            } else {
+                ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+            }
+        }
+        if (itemCreator != null && itemCreator != agentId) {
+            return ExportEligibility.denied(ExportDenyReason.NOT_CREATOR)
+        }
+        if (!hasFullModCopyTransfer(matchingInventoryItem.ownerMask)) {
+            return ExportEligibility.denied(ExportDenyReason.MISSING_FULL_PERMISSIONS)
+        }
+        return ExportEligibility.permitted(viaOpenSimExportFlag = false)
     }
 }

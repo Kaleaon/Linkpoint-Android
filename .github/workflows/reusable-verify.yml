@@ -414,6 +414,8 @@ jobs:
           :app:testNativeJ2k
           :app:testNativeVorbis
           :world:testDebugUnitTest
+          :viewer-data:testDebugUnitTest
+          :media-audio:testDebugUnitTest
           :app:testDebugUnitTest
           :app:verifyRoborazziDebug
           :app:compileDebugAndroidTestKotlin
@@ -433,6 +435,8 @@ jobs:
             --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
             --results-dir world/build/test-results/testDebugUnitTest \
+            --results-dir viewer-data/build/test-results/testDebugUnitTest \
+            --results-dir media-audio/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
@@ -445,6 +449,10 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
+            viewer-data/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-data/build/reports/tests/testDebugUnitTest/**
+            media-audio/build/test-results/testDebugUnitTest/**/*.xml
+            media-audio/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Upload Roborazzi visual diff reports
@@ -539,6 +547,8 @@ jobs:
         run: >-
           ./gradlew
           :world:lintDebug
+          :viewer-data:lintDebug
+          :media-audio:lintDebug
           :app:lintDebug
           --dependency-verification=strict
           --build-cache
@@ -553,6 +563,8 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
+            viewer-data/build/reports/lint-results-*.*
+            media-audio/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
   app-lint-release:
@@ -607,6 +619,8 @@ jobs:
         run: >-
           ./gradlew
           :world:lintRelease
+          :viewer-data:lintRelease
+          :media-audio:lintRelease
           :app:lintRelease
           --dependency-verification=strict
           --continue
@@ -622,6 +636,8 @@ jobs:
           path: |
             app/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
+            viewer-data/build/reports/lint-results-*.*
+            media-audio/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Check local Gradle configuration cache (app-lint-release)

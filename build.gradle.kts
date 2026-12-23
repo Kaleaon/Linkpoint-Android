@@ -14,6 +14,8 @@ plugins {
 val hasLocalTestSuites =
     layout.projectDirectory.dir("app/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("world/src/test").asFile.isDirectory ||
+        layout.projectDirectory.dir("viewer-data/src/test").asFile.isDirectory ||
+        layout.projectDirectory.dir("media-audio/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("core/src/test").asFile.isDirectory ||
         layout.projectDirectory.dir("mockgrid").asFile.isDirectory
 val isImportBuild =
@@ -291,6 +293,8 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
     listOf(
         ":app" to "preBuild",
         ":world" to "preBuild",
+        ":viewer-data" to "preBuild",
+        ":media-audio" to "preBuild",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
         ":wear" to "preBuild",
@@ -329,7 +333,7 @@ abstract class ResolveVerificationDependenciesTask : org.gradle.api.DefaultTask(
     }
 }
 
-val verificationResolutionProjects = listOf(":world", ":app", ":wear", ":macrobenchmark")
+val verificationResolutionProjects = listOf(":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
 verificationResolutionProjects.forEach { projectPath ->
     findProject(projectPath)?.let { targetProject ->
         targetProject.afterEvaluate {

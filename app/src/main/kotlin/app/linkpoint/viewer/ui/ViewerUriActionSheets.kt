@@ -174,6 +174,7 @@ internal fun UriAgentActionConfirmSheet(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isDestructive) cs.onErrorContainer else cs.onPrimaryContainer,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

@@ -499,6 +499,7 @@ internal fun PipBoyTerminalPromptPrefix(
         ),
         color = cs.primary,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         softWrap = false,
         modifier = modifier.clearAndSetSemantics {
             if (testTagValue != null) {
@@ -614,6 +615,7 @@ internal fun PipBoyTerminalLogRow(
                         ),
                         color = cs.primary.copy(alpha = if (isHistorical) 0.65f else 0.90f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                     Text(

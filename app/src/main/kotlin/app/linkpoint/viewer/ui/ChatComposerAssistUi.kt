@@ -542,6 +542,7 @@ private fun MentionSuggestionChip(
                         text = stringResource(R.string.social_chat_mention_distance_short, roundedMeters),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

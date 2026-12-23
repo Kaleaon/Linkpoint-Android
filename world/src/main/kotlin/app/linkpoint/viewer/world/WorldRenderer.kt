@@ -1582,12 +1582,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -1657,12 +1653,8 @@ class WorldRenderer(
         }
         val tierClampedResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val requestedCap = tierClampedResolution.toPolicyCap()
-        val policyClampedResolution = decision.resolveResolution(requestedCap).toVideoResolution()
-        val effectiveResolution = if (tierClampedResolution.ordinal <= policyClampedResolution.ordinal) {
-            tierClampedResolution
-        } else {
-            policyClampedResolution
-        }
+        val policyCap = decision.resolveResolution(requestedCap)
+        val effectiveResolution = VideoResolution.clampForPolicyCap(tierClampedResolution, policyCap)
         val effectiveBitrateBps = minOf(
             decision.resolveBitrateBps(requestedCap),
             effectiveResolution.bitrateBps,
@@ -4167,6 +4159,44 @@ class WorldRenderer(
 
     @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
 
+    @Volatile override var onArCoreTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null
+
+    @Volatile override var onArCoreSessionError: ((String) -> Unit)? = null
+
+    @Volatile private var arCorePassthroughRequested: Boolean = false
+
+    @Volatile private var arCoreLiveLightMatchRequested: Boolean = false
+
+    @Volatile private var arCoreResetAnchorRequested: Boolean = false
+
+    @Volatile private var pendingArCoreTapX: Float = Float.NaN
+
+    @Volatile private var pendingArCoreTapY: Float = Float.NaN
+    private var arCoreSession: ArCorePassthroughSession? = null
+    private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
+    private var arCoreSessionActive: Boolean = false
+    private var arCoreCustomProjection: DoubleArray? = null
+    private var arCoreLightingOverrideActive: Boolean = false
+    private var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+
+    override fun setArCorePassthroughConfig(
+        enabled: Boolean,
+        liveLightMatchEnabled: Boolean,
+    ) {
+        val wasEnabled = arCorePassthroughRequested
+        arCorePassthroughRequested = enabled && postProcessingSupported
+        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && postProcessingSupported
+        if (!arCorePassthroughRequested && wasEnabled) {
+            arCoreResetAnchorRequested = false
+            pendingArCoreTapX = Float.NaN
+            pendingArCoreTapY = Float.NaN
+        }
+    }
+
+    override fun resetArCoreAnchor() {
+        arCoreResetAnchorRequested = true
+    }
+
     @Volatile override var externalDisplayOnlyMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -4334,6 +4364,7 @@ class WorldRenderer(
                     near = CAMERA_NEAR,
                     far = CAMERA_FAR,
                     frameTimeNanos = frameTimeNanos,
+                    customProjectionMatrix = if (arCoreSessionActive) arCoreCustomProjection else null,
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -5225,6 +5256,10 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
+        if (arCoreSessionActive) {
+            arCoreSession?.pause()
+            arCoreSessionActive = false
+        }
         started = false
         lastFrame = 0L
         clearFirstFrameCallback()
@@ -5720,7 +5755,7 @@ class WorldRenderer(
                         lastStereoApplied = true
                     } else {
                         setScreenOverlayLayerEnabled(true)
-                        if (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05) {
+                        if (!arCoreSessionActive && (lastStereoApplied || abs(lastAppliedFov - fovDegrees.toDouble()) > 0.05)) {
                             view.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
                             camera.setProjection(fovDegrees.toDouble(), aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
                             lastAppliedFov = fovDegrees.toDouble()
@@ -6103,6 +6138,7 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
+        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarPos)
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
@@ -13242,17 +13278,22 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
-    private fun desiredWindowSwapChainFlags(): Long = CameraPassthroughPolicy.resolveSwapChainFlags(
-        transparentPassthrough = cinematicLook.studioBackdrop.isTransparentPassthrough,
-        translucentBlendSupported = postProcessingSupported,
-    )
-
-    private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        val transparentActive = mode.isTransparentPassthrough && postProcessingSupported
-        val desiredFlags = CameraPassthroughPolicy.resolveSwapChainFlags(
-            transparentPassthrough = mode.isTransparentPassthrough,
+    private fun desiredWindowSwapChainFlags(): Long {
+        val backend = when {
+            !cinematicLook.studioBackdrop.isTransparentPassthrough -> CameraPassthroughBackend.NONE
+            arCorePassthroughRequested -> CameraPassthroughBackend.ARCORE_6DOF
+            else -> CameraPassthroughBackend.CAMERAX_2D
+        }
+        return CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+            backend = backend,
             translucentBlendSupported = postProcessingSupported,
         )
+    }
+
+    private fun syncStudioBackdrop(mode: StudioBackdropMode) {
+        val arCoreBackdropActive = mode.isTransparentPassthrough && arCorePassthroughRequested && postProcessingSupported
+        val transparentActive = mode.isTransparentPassthrough && !arCoreBackdropActive && postProcessingSupported
+        val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
         val backdropVisualsChanged =
             appliedStudioBackdrop != mode || appliedTransparentPassthrough != transparentActive
@@ -13272,6 +13313,17 @@ class WorldRenderer(
                 renderer.clearOptions = Renderer.ClearOptions().apply {
                     clear = true
                     clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
+                    discard = true
+                }
+            } else if (arCoreBackdropActive) {
+                val prev = studioSkybox
+                studioSkybox = null
+                scene.skybox = null
+                if (prev != null) engine.destroySkybox(prev)
+                view.blendMode = View.BlendMode.OPAQUE
+                renderer.clearOptions = Renderer.ClearOptions().apply {
+                    clear = true
+                    clearColor = doubleArrayOf(0.0, 0.0, 0.0, 1.0)
                     discard = true
                 }
             } else {
@@ -13316,6 +13368,166 @@ class WorldRenderer(
                 }
             }
         }
+    }
+
+    /**
+     * Step optional ARCore 6DoF session, Filament camera alignment, ground shadow-catcher plane,
+     * placement ring, and Environmental HDR light estimation on the Filament render thread.
+     */
+    private fun syncArCorePassthroughFrame(
+        dt: Float,
+        avatarFootPos: Vec3,
+    ) {
+        val shouldRunArCore =
+            arCorePassthroughRequested &&
+                cinematicLook.studioBackdrop.isTransparentPassthrough &&
+                postProcessingSupported &&
+                !stereoPreviewEnabled &&
+                cubemapPoseOverride == null
+
+        if (!shouldRunArCore) {
+            if (arCoreSessionActive) {
+                arCoreSession?.pause()
+                arCoreSession?.close()
+                arCoreSession = null
+                arCoreSceneLayer?.setVisible(false)
+                arCoreSessionActive = false
+                arCoreCustomProjection = null
+                lastAppliedFov = -1.0
+                if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
+                    lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
+                    onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
+                }
+            }
+            if (arCoreLightingOverrideActive) {
+                restoreLightingAfterArCore()
+            }
+            return
+        }
+
+        val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
+            context = context,
+            engine = engine,
+            scene = scene,
+            flatMaterialProvider = { materials.flat },
+        ).also { arCoreSceneLayer = it }
+
+        if (!layer.ensureInitialized()) {
+            arCorePassthroughRequested = false
+            onArCoreSessionError?.invoke("ARCore Filament materials unavailable")
+            return
+        }
+
+        val session = arCoreSession ?: ArCorePassthroughSession(context).also { arCoreSession = it }
+        if (!arCoreSessionActive) {
+            val err = session.resume(layer.cameraTextureId)
+            if (err != null) {
+                arCoreSession = null
+                layer.setVisible(false)
+                arCorePassthroughRequested = false
+                onArCoreSessionError?.invoke(err)
+                return
+            }
+            layer.setVisible(true)
+            arCoreSessionActive = true
+        }
+
+        val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
+        if (viewportWidth > 0 && viewportHeight > 0) {
+            session.setDisplayGeometry(displayRotation, viewportWidth, viewportHeight)
+        }
+
+        if (arCoreResetAnchorRequested) {
+            arCoreResetAnchorRequested = false
+            session.resetAnchor()
+        }
+
+        val tapX = pendingArCoreTapX
+        val tapY = pendingArCoreTapY
+        if (tapX.isFinite() && tapY.isFinite()) {
+            pendingArCoreTapX = Float.NaN
+            pendingArCoreTapY = Float.NaN
+            val _ = session.hitTestAndAnchor(tapX, tapY)
+        }
+
+        val snapshot = session.updateFrame(
+            near = CAMERA_NEAR,
+            far = CAMERA_FAR,
+            dtSeconds = dt,
+            extractLightEstimate = arCoreLiveLightMatchRequested,
+        ) ?: return
+
+        if (snapshot.trackingStatus != lastReportedArCoreTracking) {
+            lastReportedArCoreTracking = snapshot.trackingStatus
+            onArCoreTrackingStatusChanged?.invoke(snapshot.trackingStatus)
+        }
+
+        layer.updateCameraBackgroundUvs(snapshot.transformedUvCoords)
+        layer.updateGroundAnchorVisuals(
+            avatarFootPos = avatarFootPos,
+            avatarScale = snapshot.avatarScale,
+            isAnchored = snapshot.isAnchored,
+            hasDetectedPlane = snapshot.hasDetectedPlane,
+        )
+
+        val modelMatrix = ArCoreCoordinateBridge.computeFilamentCameraModelMatrix(
+            cameraMatrixAr = snapshot.cameraPoseMatrixAr,
+            anchorMatrixAr = snapshot.anchorMatrixAr,
+            avatarFootPos = avatarFootPos,
+            yawOffsetRad = snapshot.anchorYawOffsetRad,
+            avatarScale = snapshot.avatarScale,
+        )
+        val projMatrix = ArCoreCoordinateBridge.floatMatrixToDouble(snapshot.projectionMatrixAr)
+        arCoreCustomProjection = projMatrix
+        camera.setModelMatrix(modelMatrix)
+        camera.setCustomProjection(projMatrix, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble())
+        camPos[0] = modelMatrix[12].toFloat()
+        camPos[1] = modelMatrix[13].toFloat()
+        camPos[2] = modelMatrix[14].toFloat()
+
+        if (arCoreLiveLightMatchRequested) {
+            val estimate = snapshot.lightEstimate
+            if (estimate != null) {
+                applyArCoreHdrLightEstimate(estimate)
+            }
+        } else if (arCoreLightingOverrideActive) {
+            session.resetLightSmoother()
+            restoreLightingAfterArCore()
+        }
+    }
+
+    private fun applyArCoreHdrLightEstimate(estimate: ArCoreHdrLightEstimate) {
+        val sunInst = lm.getInstance(sunEntity)
+        if (sunInst != 0) {
+            lm.setDirection(sunInst, estimate.directionX, estimate.directionY, estimate.directionZ)
+            lm.setColor(sunInst, estimate.colorR, estimate.colorG, estimate.colorB)
+            lm.setIntensity(sunInst, estimate.intensityLux)
+            if (appliedSunShadowCaster != true) {
+                lm.setShadowCaster(sunInst, true)
+                appliedSunShadowCaster = true
+            }
+            appliedSunIntensity = estimate.intensityLux
+        }
+        val _ = ibl.updateReflections(
+            engine = engine,
+            scene = scene,
+            reflections = activeLocalProbeTexture ?: reflections.reflections,
+            shOverride = estimate.shCoefficients,
+            transitionSeconds = 0f,
+        )
+        arCoreLightingOverrideActive = true
+    }
+
+    private fun restoreLightingAfterArCore() {
+        arCoreLightingOverrideActive = false
+        val _ = ibl.updateReflections(
+            engine = engine,
+            scene = scene,
+            reflections = activeLocalProbeTexture ?: reflections.reflections,
+            shOverride = activeLocalProbeSh,
+            transitionSeconds = 0f,
+        )
+        lastEnv = 0L
     }
 
     /**
@@ -14299,19 +14511,36 @@ class WorldRenderer(
             },
             onPassthroughDrag = { panDx, panDy, viewHeight ->
                 val yawDeltaRad = -panDx * 0.006f
-                val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
-                val verticalDeltaMeters = panDy * verticalScale
-                cameraRig.adjustPassthroughFraming(
-                    deltaYawRad = yawDeltaRad,
-                    deltaVerticalMeters = verticalDeltaMeters,
-                )
+                if (arCoreSessionActive) {
+                    arCoreSession?.adjustAnchorYaw(yawDeltaRad)
+                } else {
+                    val verticalScale = (cameraRig.distance * 0.55f / viewHeight.coerceAtLeast(1)).coerceIn(0.0008f, 0.01f)
+                    val verticalDeltaMeters = panDy * verticalScale
+                    cameraRig.adjustPassthroughFraming(
+                        deltaYawRad = yawDeltaRad,
+                        deltaVerticalMeters = verticalDeltaMeters,
+                    )
+                }
             },
             onPassthroughPinch = { pinchRatio ->
-                cameraRig.scalePassthroughSubject(pinchRatio)
+                if (arCoreSessionActive) {
+                    arCoreSession?.scaleAnchor(pinchRatio)
+                } else {
+                    cameraRig.scalePassthroughSubject(pinchRatio)
+                }
             },
             onPassthroughRecenterTap = {
                 cameraRig.recenterPassthroughFraming()
                 onCameraPassthroughRecenter?.invoke()
+            },
+            onPassthroughTap = { x, y ->
+                if (arCoreSessionActive) {
+                    pendingArCoreTapX = x
+                    pendingArCoreTapY = y
+                } else {
+                    cameraRig.recenterPassthroughFraming()
+                    onCameraPassthroughRecenter?.invoke()
+                }
             },
             isHudLoupeModeEnabled = { hudLoupeModeEnabled },
             canStartHudLoupeAt = { view, x, y ->
@@ -15276,6 +15505,13 @@ class WorldRenderer(
                 localProbeCapturePass.destroy()
                 reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
                 cubemapGgxPrefilterPass.destroy()
+                arCoreSession?.close()
+                arCoreSession = null
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+                arCoreSessionActive = false
+                arCoreCustomProjection = null
+                arCoreLightingOverrideActive = false
                 studioLightEntity?.let { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
