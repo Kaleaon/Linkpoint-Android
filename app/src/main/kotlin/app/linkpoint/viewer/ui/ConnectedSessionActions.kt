@@ -22,6 +22,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 
@@ -92,7 +93,7 @@ internal fun SimulatorReconnectingBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.SyncProblem,

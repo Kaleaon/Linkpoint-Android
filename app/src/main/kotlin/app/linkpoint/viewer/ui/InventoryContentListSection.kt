@@ -38,6 +38,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -116,8 +117,8 @@ internal fun ColumnScope.InventoryContentListSection(
                 columns = GridCells.Adaptive(minSize = 136.dp),
                 state = gridState,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp).withShellOverlayBottom(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

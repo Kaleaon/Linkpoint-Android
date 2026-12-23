@@ -47,6 +47,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -366,7 +367,7 @@ internal fun ParcelEditDetailsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             ThemedButton(
                 onClick = onToggleExpand,
@@ -479,7 +480,7 @@ internal fun ParcelSharedMediaCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -595,7 +596,7 @@ internal fun ParcelAudioPrivacyCard(
             Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_audio_privacy_title))
             if (!hasParcelPropertiesUpdateCap) {
@@ -738,7 +739,7 @@ internal fun ParcelOwnershipAccessCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = stringResource(R.string.parcel_ownership_access_title),
@@ -748,7 +749,7 @@ internal fun ParcelOwnershipAccessCard(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ParcelSummaryFieldTile(
                     label = stringResource(R.string.parcel_ownership_owner_label),
@@ -767,7 +768,7 @@ internal fun ParcelOwnershipAccessCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ParcelSummaryFieldTile(
                     label = stringResource(R.string.parcel_ownership_sale_label),
@@ -805,7 +806,7 @@ private fun ParcelSummaryFieldTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = label,
@@ -889,7 +890,7 @@ internal fun ParcelFlagsSummaryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = stringResource(R.string.parcel_flags_card_title),
@@ -900,7 +901,7 @@ internal fun ParcelFlagsSummaryCard(
             for (pair in items.chunked(2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     for (flag in pair) {
                         ParcelFlagStatusTile(
@@ -942,7 +943,7 @@ private fun ParcelFlagStatusTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

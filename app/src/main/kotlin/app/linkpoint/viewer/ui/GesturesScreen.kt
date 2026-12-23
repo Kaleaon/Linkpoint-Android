@@ -39,6 +39,7 @@ import app.linkpoint.core.tools.GestureAuthoringFailure
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -306,7 +307,7 @@ internal fun GesturesScreenContent(
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 GesturesControlBar(
                     gesturesEnabled = gesturesEnabled,
@@ -374,7 +375,7 @@ internal fun GesturesScreenContent(
                         .weight(1f)
                         .fillMaxWidth()
                         .testTag("gestures_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     item(key = "sec_active") {
                         ThemedSectionTitle(
@@ -629,7 +630,7 @@ private fun GesturesSearchAndFilterBar(
                 label = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Text(stringResource(R.string.world_gestures_sort_chip, sortLabel))
                         Icon(
@@ -715,7 +716,7 @@ private fun ActiveGestureRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             if (selectionMode) {
                 ThemedCheckbox(
@@ -745,7 +746,7 @@ private fun ActiveGestureRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = gestureName,
@@ -875,7 +876,7 @@ private fun InventoryGestureRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             if (selectionMode) {
                 ThemedCheckbox(

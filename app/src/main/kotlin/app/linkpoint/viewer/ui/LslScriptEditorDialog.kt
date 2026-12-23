@@ -113,6 +113,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -1830,7 +1831,7 @@ private fun LslScriptEditorDialogContent(
                 ) {
                     statusText?.let { status ->
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (hasErrorStatus) {
@@ -1855,7 +1856,7 @@ private fun LslScriptEditorDialogContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -1916,7 +1917,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("lsl_local_lint_row_$index"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Text(
                                     text = diag.formattedLine,
@@ -1962,7 +1963,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("lsl_compile_error_row_$index"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Text(
                                     text = err,
@@ -1991,7 +1992,7 @@ private fun LslScriptEditorDialogContent(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
             ) {
                 if (objectId != null) {
                     ThemedButton(
@@ -2105,7 +2106,7 @@ private fun ScriptTargetSelectorChip(
             label = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     Text(vmLabel)
                     Icon(
@@ -2205,7 +2206,7 @@ private fun LslSearchAndReplaceToolbar(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             LslFindSection(
                 host = host,
@@ -2240,7 +2241,7 @@ private fun LslSearchAndReplaceToolbar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedTextField(
                     value = goToLineInput,
@@ -2411,13 +2412,13 @@ private fun LslFindSection(
     if (stackRow) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             findInput(Modifier.fillMaxWidth())
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 findActions()
@@ -2427,7 +2428,7 @@ private fun LslFindSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             findInput(Modifier.weight(1f))
             findActions()
@@ -2494,7 +2495,7 @@ private fun LslReplaceSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("lsl_replace_row"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             replaceInput(Modifier.fillMaxWidth())
             ThemedFlowActionRow(
@@ -2510,7 +2511,7 @@ private fun LslReplaceSection(
                 .fillMaxWidth()
                 .testTag("lsl_replace_row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             replaceInput(Modifier.weight(1f))
             replaceActions()
@@ -2562,7 +2563,7 @@ private fun ScriptEditorToolbar(
         if (canShowEditorTools) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 ScriptLintStatusBadge(
                     issueCount = lintIssueCount,
@@ -2690,7 +2691,7 @@ private fun ScriptSymbolAccessoryBar(
             .background(cs.surfaceContainerLow)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("lsl_symbol_bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "indent") {

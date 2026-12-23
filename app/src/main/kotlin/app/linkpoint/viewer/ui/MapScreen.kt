@@ -113,6 +113,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
@@ -1147,7 +1148,7 @@ internal fun MapPortraitActionFooter(
                 .shellOverlayBottomPadding()
                 .safeBottomBarPadding()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -1318,7 +1319,7 @@ private fun MapInspectorSheet(
                     }
                     Column(
                         modifier = scrollModifier,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         MapInspectorTeleportHeader(
                             host = host,
@@ -1462,7 +1463,7 @@ internal fun MapInspectorPeekHandle(
             .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
             .padding(vertical = 4.dp)
             .testTag("map_inspector_handle"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Box(
             modifier = Modifier
@@ -1478,7 +1479,7 @@ internal fun MapInspectorPeekHandle(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight 1dp micro-gap between compact elements
             ) {
                 Text(
                     text = headerTitle,
@@ -1951,7 +1952,7 @@ private fun WorldMapCanvasPanel(
                 ) {
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -2038,13 +2039,13 @@ private fun WorldMapCanvasPanel(
                             start = 8.dp,
                             end = floatingSearchEndInset,
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (placeFloatingSearchAndHudSideBySide) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             WorldMapFloatingSearchBar(
                                 destination = destination,
@@ -2327,7 +2328,7 @@ internal fun WorldMapFloatingSearchBar(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             ThemedTextField(
                 value = destination,
@@ -2400,7 +2401,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ) {
                 Column(
                     modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     SkeletonCardList(
                         count = 2,
@@ -2493,7 +2494,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                             }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 val nowMs = System.currentTimeMillis()
                                 RegionHealthBadge(
@@ -2794,7 +2795,7 @@ internal fun MapDestinationBar(
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 destinationField(Modifier.fillMaxWidth())
                 ThemedFlowActionRow(
@@ -2809,7 +2810,7 @@ internal fun MapDestinationBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 destinationField(Modifier.weight(1f))
                 findButton()
@@ -3610,7 +3611,7 @@ internal fun MiniMapView(
         modifier = modifier
             .widthIn(max = 320.dp)
             .testTag("map_mini_view"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         MiniMapCoordsPanel(

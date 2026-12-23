@@ -46,6 +46,7 @@ import app.linkpoint.viewer.DiscoveredLanGrid
 import app.linkpoint.viewer.LanGridDiscoveryClient
 import app.linkpoint.viewer.NsdLanGridDiscoveryClient
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -67,12 +68,14 @@ import kotlinx.coroutines.launch
 internal fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
-    onAddGridWithTransport: (suspend (
-        rawUri: String,
-        nickname: String,
-        allowCleartextCaps: Boolean,
-        allowInsecureTls: Boolean,
-    ) -> Unit)? = null,
+    onAddGridWithTransport: (
+        suspend (
+            rawUri: String,
+            nickname: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+        ) -> Unit
+    )? = null,
     initialUri: String = "",
     initialLabel: String = "",
     onApplyScannedInviteCode: (String) -> Unit = {},
@@ -238,11 +241,11 @@ internal fun AddCustomGridDialog(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
@@ -292,7 +295,7 @@ internal fun AddCustomGridDialog(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Text(
                                         text = grid.displayName,
@@ -362,7 +365,7 @@ internal fun AddCustomGridDialog(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -386,7 +389,7 @@ internal fun AddCustomGridDialog(
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -420,7 +423,7 @@ internal fun AddCustomGridDialog(
             val checkingLabel = stringResource(R.string.shell_login_checking_grid_info)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 modifier = Modifier.linkpointPoliteStatus(checkingLabel, mergeDescendants = true),
             ) {
                 CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)

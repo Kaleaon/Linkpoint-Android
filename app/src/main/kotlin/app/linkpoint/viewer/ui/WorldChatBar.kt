@@ -103,6 +103,7 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -1799,7 +1800,7 @@ fun WorldChatBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_chat_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         if (liveChatAnnouncement.isNotBlank()) {
             Box(
@@ -1893,7 +1894,7 @@ fun WorldChatBar(
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Mic,
@@ -2044,7 +2045,7 @@ fun WorldChatBar(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 // Toggle recent local chat mini-feed overlay with unread local badge
                 val unreadLocalCount = chatUnread.localCount
@@ -2217,7 +2218,7 @@ fun WorldChatBar(
                         .defaultMinSize(minHeight = 48.dp)
                         .padding(horizontal = if (compactLayout) 2.dp else 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (!compactLayout) {
                         ThemedSurface(
@@ -2609,7 +2610,7 @@ private fun NearbyChatOverlayStrip(
             .fillMaxWidth()
             .testTag("world_chat_fading_overlay"),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
@@ -2830,7 +2831,7 @@ private fun WorldChatMiniFeed(
                             .fillMaxWidth()
                             .heightIn(max = 144.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
                             val sender = AccessibleControlsDefaults.formatChatSenderHeader(
@@ -2853,7 +2854,7 @@ private fun WorldChatMiniFeed(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {},
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Text(
                                     text = "$sender:",
@@ -2866,7 +2867,7 @@ private fun WorldChatMiniFeed(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     LinkifiedMessageText(
                                         messageId = entry.id,

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.PendingInboundTextShare
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -244,7 +245,7 @@ internal fun InboundShareDestinationSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             // Elevated quoted shared text preview card
             Surface(
@@ -259,7 +260,7 @@ internal fun InboundShareDestinationSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.inbound_share_preview_quoted, share.text),
@@ -286,7 +287,7 @@ internal fun InboundShareDestinationSheetContent(
             // Destination rows
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
@@ -406,7 +407,7 @@ private fun ShareDestinationRow(
             .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         Box(
             modifier = Modifier

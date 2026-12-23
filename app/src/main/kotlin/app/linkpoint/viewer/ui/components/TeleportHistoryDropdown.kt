@@ -56,6 +56,7 @@ import app.linkpoint.core.model.TeleportHistoryFilter
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -121,7 +122,7 @@ fun SearchableTeleportHistoryDropdown(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         if (showTrigger) {
             val chevronRotation by animateFloatAsState(
@@ -164,7 +165,7 @@ fun SearchableTeleportHistoryDropdown(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.History,
@@ -228,12 +229,12 @@ fun SearchableTeleportHistoryDropdown(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         ThemedTextField(
                             value = searchQuery,
@@ -316,7 +317,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .fillMaxWidth()
                                     .padding(vertical = 12.dp, horizontal = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Place,
@@ -343,7 +344,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .fillMaxWidth()
                                     .padding(vertical = 10.dp, horizontal = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SearchOff,
@@ -392,7 +393,7 @@ fun SearchableTeleportHistoryDropdown(
                                             .padding(horizontal = 8.dp, vertical = 8.dp)
                                             .testTag("${itemTagPrefix}_$idx"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Place,

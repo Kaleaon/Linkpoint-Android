@@ -30,6 +30,7 @@ import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -236,7 +237,7 @@ internal fun ObjectWeightsBreakdownCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -362,7 +363,7 @@ internal fun ParcelScriptInfoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

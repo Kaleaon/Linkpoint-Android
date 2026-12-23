@@ -62,6 +62,7 @@ import app.linkpoint.core.model.ScriptDebugState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -382,7 +383,7 @@ fun ScriptDebugConsoleSheet(
                     .fillMaxWidth()
                     .background(cs.surfaceContainerLow.copy(alpha = 0.65f))
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -478,10 +479,10 @@ fun ScriptDebugConsoleSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -589,7 +590,7 @@ private fun ScriptDebugTabItem(
         verticalArrangement = Arrangement.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

@@ -70,6 +70,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -188,7 +189,7 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         item { Spacer(Modifier.height(4.dp)) }
 
@@ -239,11 +240,11 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
@@ -415,7 +416,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_public_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpPublicEndpointUrl(publicUrlInput)
@@ -483,7 +484,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_relay_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpRelayUrl(relayUrlInput)
@@ -515,7 +516,7 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                             Text(
                                 text = primaryDisplayUrl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -554,7 +555,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_tls_fingerprint_text"),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                             ThemedButton(
                                 onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint) },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -753,7 +754,7 @@ fun McpControlCenterScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                         ThemedButton(
                             onClick = { showToken = !showToken },
                             modifier =
@@ -927,7 +928,7 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -955,8 +956,8 @@ fun McpControlCenterScreen(
                         Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
@@ -1039,7 +1040,7 @@ fun McpControlCenterScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1115,7 +1116,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
             .testTag("mcp_quick_routines_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = stringResource(R.string.quick_routines_section_title),
@@ -1311,7 +1312,7 @@ private fun ExternalRoutineIntentCard(
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedButton(
                         onClick = onCopyToken,
@@ -1509,7 +1510,7 @@ private fun McpKillSwitchCard(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 if (killEngaged) {
                     ThemedButton(
                         onClick = onResetKillSwitch,

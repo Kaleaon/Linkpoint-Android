@@ -103,6 +103,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -929,7 +930,7 @@ internal fun CameraTextureCaptureDialog(
             cameraError?.let { err ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1115,7 +1116,7 @@ private fun PbrScannerSliderControls(
     val readouts = formatPbrSliderReadouts(params)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         PbrParamSliderRow(
             label = stringResource(R.string.upload_pbr_seam_blend),
@@ -2126,7 +2127,7 @@ internal fun BuildStudioPbrScannerCard(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.world_build_studio_pbr_local_badge),

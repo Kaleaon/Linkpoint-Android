@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -246,12 +247,26 @@ data class ResolvedDensityTokens(
     val menuItemHorizontalPadding: Dp,
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
+    val microSpacing: Dp = 2.dp,
+    val itemSpacing: Dp = 6.dp,
     val listSpacing: Dp,
     val screenPadding: Dp,
     val cardPadding: Dp,
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
+    val microArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(microSpacing)
+
+    val itemArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(itemSpacing)
+
+    val listArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(listSpacing)
+
+    val sectionArrangement: Arrangement.HorizontalOrVertical
+        get() = Arrangement.spacedBy(sectionSpacing)
+
     val buttonContentPadding: PaddingValues
         get() = PaddingValues(
             horizontal = controlHorizontalPadding,
@@ -973,6 +988,8 @@ object LookResolver {
             menuItemHorizontalPadding = 10.dp,
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
+            microSpacing = 2.dp,
+            itemSpacing = 4.dp,
             listSpacing = 6.dp,
             screenPadding = 8.dp,
             cardPadding = 8.dp,
@@ -988,6 +1005,8 @@ object LookResolver {
             menuItemHorizontalPadding = 14.dp,
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
+            microSpacing = 3.dp,
+            itemSpacing = 6.dp,
             listSpacing = 10.dp,
             screenPadding = 12.dp,
             cardPadding = 12.dp,
@@ -1003,6 +1022,8 @@ object LookResolver {
             menuItemHorizontalPadding = 18.dp,
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
+            microSpacing = 4.dp,
+            itemSpacing = 8.dp,
             listSpacing = 14.dp,
             screenPadding = 16.dp,
             cardPadding = 16.dp,
@@ -1023,6 +1044,8 @@ object LookResolver {
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
+                microSpacing = 4.dp,
+                itemSpacing = 8.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
                 cardPadding = 16.dp,

@@ -38,6 +38,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -312,7 +313,7 @@ fun LandExperiencesPanel(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Text(
                                     text = title,
@@ -591,7 +592,7 @@ private fun AddLandExperienceDialog(
                                 ) {
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                     ) {
                                         Text(
                                             text = title,

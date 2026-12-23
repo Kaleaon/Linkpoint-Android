@@ -57,6 +57,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -209,7 +210,7 @@ internal fun MyLandScreenContent(
                 .fillMaxSize()
                 .testTag("my_land_list"),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
         ) {
             item(key = "my_land_tier_section") {
                 LandTierAllowanceCard(
@@ -241,7 +242,7 @@ internal fun MyLandScreenContent(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.my_land_parcels_heading),
@@ -384,7 +385,7 @@ internal fun MyLandScreenContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.my_land_group_contributions_heading),
@@ -438,7 +439,7 @@ private fun LandTierAllowanceCard(
         headerActions = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 if (tier.hasReceivedTier && tier.allowedSqm > 0) {
                     Text(
@@ -465,11 +466,11 @@ private fun LandTierAllowanceCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
                 Box(
@@ -517,7 +518,7 @@ private fun LandTierAllowanceCard(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 TierSummaryRow(
                     label = stringResource(R.string.my_land_tier_allowed_label),
@@ -627,7 +628,7 @@ private fun OwnedParcelCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -636,7 +637,7 @@ private fun OwnedParcelCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = parcel.name.ifBlank { "—" },
@@ -674,7 +675,7 @@ private fun OwnedParcelCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onTeleport,
@@ -757,7 +758,7 @@ private fun GroupContributionsSection(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Text(
                             text = group.name.ifBlank { "—" },

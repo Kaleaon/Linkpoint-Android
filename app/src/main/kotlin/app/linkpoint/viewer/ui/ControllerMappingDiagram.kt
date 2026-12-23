@@ -76,6 +76,7 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -419,12 +420,12 @@ fun VisualGameControllerPanel(
             val isWide = maxWidth >= 520.dp
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 // Shoulder Triggers & Bumpers (LT, LB ... RB, RT)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShoulderButtonHotspot(
@@ -483,7 +484,7 @@ fun VisualGameControllerPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = if (isWide) 18.dp else 10.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         // Top Deck: D-Pad (Left) · Select/Start (Center) · Face A/B/X/Y Diamond (Right)
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -491,7 +492,7 @@ fun VisualGameControllerPanel(
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                 ) {
                                     DpadCluster(
                                         config = config,
@@ -555,7 +556,7 @@ fun VisualGameControllerPanel(
                         // Lower Deck: Twin Analog Sticks + L3/R3 Click Hotspots
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AnalogStickCard(
@@ -599,7 +600,7 @@ fun VisualGameControllerPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = stringResource(R.string.settings_controller_mapping_dia_left_stick_horizontal_axis),
@@ -650,7 +651,7 @@ fun VisualGameControllerPanel(
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
@@ -809,7 +810,7 @@ private fun ShoulderButtonHotspot(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = spec.shortGlyph,
@@ -843,7 +844,7 @@ private fun DpadCluster(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = stringResource(R.string.settings_controller_mapping_dia_d_pad),
@@ -859,7 +860,7 @@ private fun DpadCluster(
             onClick = { onSelectButton(KeyEvent.KEYCODE_DPAD_UP) },
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PadNodeButton(
@@ -898,7 +899,7 @@ private fun FaceDiamondCluster(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = stringResource(R.string.settings_controller_mapping_dia_actions),
@@ -914,7 +915,7 @@ private fun FaceDiamondCluster(
             onClick = { onSelectButton(KeyEvent.KEYCODE_BUTTON_Y) },
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PadNodeButton(
@@ -953,7 +954,7 @@ private fun CenterMenuCluster(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         PadNodeButton(
             spec = GamepadButtonCatalog.byKeyCode(KeyEvent.KEYCODE_BUTTON_SELECT)!!,
@@ -1117,7 +1118,7 @@ private fun AnalogStickCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val quantizedX = ControllerMappingAccessibility.quantizeSignedPercent10(axisX)
@@ -1163,7 +1164,7 @@ private fun AnalogStickCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = stickTitle,
@@ -1227,7 +1228,7 @@ fun AssignGamepadButtonDialog(
         onDismissRequest = onDismiss,
         scrollableBody = false,
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 if (currentAction != null) {
                     ThemedButton(
                         onClick = { onBindAction(null) },
@@ -1270,7 +1271,7 @@ fun AssignGamepadButtonDialog(
                 .weight(1f, fill = false)
                 .heightIn(max = 360.dp)
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             item(key = "assign_pad_category_chips") {
                 ThemedFlowActionRow(
@@ -1379,7 +1380,7 @@ fun VisualGamepadButtonPickerGrid(
         modifier = modifier
             .fillMaxWidth()
             .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = stringResource(R.string.settings_controller_mapping_dia_or_tap_a_physical_controller),
@@ -1389,7 +1390,7 @@ fun VisualGamepadButtonPickerGrid(
         for (rowCodes in rows) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 for (code in rowCodes) {
                     val spec = GamepadButtonCatalog.byKeyCode(code) ?: continue

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -344,7 +345,7 @@ fun GridSplashPanel(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 stringResource(R.string.shell_grid_splash_tap_any_destination_or_slurl),
@@ -390,7 +391,7 @@ fun GridSplashPanel(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 stringResource(R.string.shell_grid_splash_tap_visit_this_location_or),
@@ -510,7 +511,7 @@ internal fun GridInfoDetails(
     showEndpoints: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
         if (loading) {
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
@@ -528,7 +529,7 @@ internal fun GridInfoDetails(
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 Text(
                     text = info?.gridName ?: grid.label,
                     style = MaterialTheme.typography.titleSmall,
@@ -571,11 +572,11 @@ internal fun GridInfoDetails(
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Warning,
@@ -733,7 +734,7 @@ internal fun InfoLinkRow(
             }
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -852,7 +853,7 @@ internal fun SlurlWebViewErrorFallback(
             )
             Spacer(Modifier.height(10.dp))
             ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
             ) {
                 ThemedButton(
                     onClick = onReload,
@@ -905,7 +906,7 @@ internal fun SlurlWebViewErrorFallback(
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(

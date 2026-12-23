@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -636,7 +637,7 @@ fun InlineTranscriptSearchBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             searchInputField(
                                 Modifier
@@ -648,7 +649,7 @@ fun InlineTranscriptSearchBar(
                                     .fillMaxWidth()
                                     .padding(start = 12.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Text(
                                     text = counterText,
@@ -677,7 +678,7 @@ fun InlineTranscriptSearchBar(
                                 .fillMaxWidth()
                                 .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = bottomPadding),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             searchInputField(Modifier.weight(1f))
 

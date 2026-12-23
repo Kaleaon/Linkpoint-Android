@@ -40,6 +40,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -75,7 +76,7 @@ internal fun GroupLandAndMoneyTab(
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("group_land_and_money_tab"),
         contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         groupLandAndMoneyTabContent(
             groupId = groupId,
@@ -187,7 +188,7 @@ private fun GroupLandTierContributionCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 LandTierMetricColumn(
                     label = stringResource(R.string.group_land_metric_in_use),
@@ -212,7 +213,7 @@ private fun GroupLandTierContributionCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             verticalAlignment = Alignment.Bottom,
         ) {
             ThemedTextField(
@@ -303,7 +304,7 @@ private fun LandTierMetricColumn(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier.semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
     ) {
         Text(
             text = label,
@@ -395,12 +396,12 @@ private fun GroupParcelsCard(
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp)
                                 .testTag("group_land_parcel_row_$index"),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Text(
                                     text = parcel.name.ifBlank { "—" },
@@ -768,12 +769,12 @@ private fun GroupAccountingSalesView(
                             .defaultMinSize(minHeight = 48.dp)
                             .padding(vertical = 8.dp)
                             .testTag("group_accounting_sale_row_$index"),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             Text(
                                 text = tx.item.ifBlank { "—" },

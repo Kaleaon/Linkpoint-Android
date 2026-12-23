@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -230,11 +231,11 @@ internal fun BuildStudioAlignTab(
         }
 
         // 2. World Axis
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
             ThemedSectionTitle(stringResource(R.string.world_build_align_axis_section))
             Row(
                 modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 AlignAxisButton(
                     label = "X",
@@ -261,7 +262,7 @@ internal fun BuildStudioAlignTab(
         }
 
         // 3. Align Edge or Distribute Action
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
             ThemedSectionTitle(
                 stringResource(
                     if (selectedMode == AlignMode.DISTRIBUTE) {
@@ -287,7 +288,7 @@ internal fun BuildStudioAlignTab(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     AlignEdgeActionButton(
                         label = stringResource(R.string.world_build_align_edge_min),
@@ -424,7 +425,7 @@ private fun AlignAxisButton(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Box(
@@ -483,7 +484,7 @@ private fun AlignEdgeActionButton(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterVertically),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
             Icon(

@@ -1981,6 +1981,29 @@ class LookTokenAndControlContractTest {
         assertEquals(6.dp, compact.rowVerticalPadding)
         assertEquals(10.dp, standard.rowVerticalPadding)
         assertEquals(14.dp, comfortable.rowVerticalPadding)
+        assertEquals(2.dp, compact.microSpacing)
+        assertEquals(3.dp, standard.microSpacing)
+        assertEquals(4.dp, comfortable.microSpacing)
+        assertEquals(4.dp, compact.itemSpacing)
+        assertEquals(6.dp, standard.itemSpacing)
+        assertEquals(8.dp, comfortable.itemSpacing)
+        for (tier in listOf(compact, standard, comfortable)) {
+            assertTrue(
+                "${tier.densityProfile} spacing must be strictly ordered: micro < item < list < section",
+                tier.microSpacing < tier.itemSpacing &&
+                    tier.itemSpacing < tier.listSpacing &&
+                    tier.listSpacing < tier.sectionSpacing,
+            )
+            assertEquals(tier.microSpacing, tier.microArrangement.spacing)
+            assertEquals(tier.itemSpacing, tier.itemArrangement.spacing)
+            assertEquals(tier.listSpacing, tier.listArrangement.spacing)
+            assertEquals(tier.sectionSpacing, tier.sectionArrangement.spacing)
+        }
+        val swiss = LookResolver.densityTokensFor(LayoutPacks.SWISS)
+        assertEquals(4.dp, swiss.microSpacing)
+        assertEquals(8.dp, swiss.itemSpacing)
+        assertEquals(16.dp, swiss.listSpacing)
+        assertEquals(24.dp, swiss.sectionSpacing)
         assertEquals(6.dp, compact.textButtonHorizontalPadding)
         assertEquals(8.dp, standard.textButtonHorizontalPadding)
         assertEquals(10.dp, comfortable.textButtonHorizontalPadding)

@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 internal const val SAFE_LIST_SLOT_LEADING = "safe_list_leading"
@@ -206,7 +207,7 @@ fun SafeListItem(
                     }
                     Column(
                         modifier = Modifier.layoutId(SAFE_LIST_SLOT_CONTENT),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
                             headlineContent()

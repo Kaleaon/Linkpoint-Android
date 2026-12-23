@@ -49,6 +49,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
@@ -921,7 +922,7 @@ private fun BuildStudioLegacyTextureCard(
             if (supportsInventoryBrowse || host != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     if (supportsInventoryBrowse) {
                         ThemedButton(
@@ -962,7 +963,7 @@ private fun BuildStudioLegacyTextureCard(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.world_build_studio_local_texture_badge),
@@ -972,7 +973,7 @@ private fun BuildStudioLegacyTextureCard(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             ThemedButton(
                                 onClick = { onPromoteLocalTexture(parsedLegacyUuid) },

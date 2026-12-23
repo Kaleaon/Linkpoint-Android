@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -327,7 +328,7 @@ internal fun ShapeXmlImportPreviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("shape_import_preview_list"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 item(key = "file_summary") {
                     ThemedSurface(
@@ -343,7 +344,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                 .fillMaxWidth()
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                         ) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
@@ -363,7 +364,7 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Text(
                                     text = preview.fileName,
@@ -404,7 +405,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Info,
@@ -446,7 +447,7 @@ internal fun ShapeXmlImportPreviewSheet(
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
@@ -582,7 +583,7 @@ internal fun ShapeXmlImportPreviewSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_import_preview_footer"),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(

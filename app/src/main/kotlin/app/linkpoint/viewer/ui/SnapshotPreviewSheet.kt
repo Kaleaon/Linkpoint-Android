@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -578,7 +579,7 @@ fun SnapshotPreviewSheet(
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 // Drag handle
                 Box(
@@ -1315,7 +1316,7 @@ private fun SnapshotPreviewDestinationRow(
             .fillMaxWidth()
             .selectableGroup()
             .testTag("snapshot_preview_destination_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SnapshotDestination.entries.forEach { dest ->
@@ -1382,7 +1383,7 @@ private fun SnapshotPreviewDeviceSection(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedButton(
             onClick = onSaveToDevice,
@@ -1448,7 +1449,7 @@ private fun SnapshotPreviewProfileFeedSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_profile_feed_section"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedTextField(
             value = caption,
@@ -1574,7 +1575,7 @@ private fun SnapshotPreviewPostcardSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_postcard_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedTextField(
             value = recipientEmail,
@@ -1752,7 +1753,7 @@ private fun SnapshotPreviewHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = sheetTitle,
@@ -1894,7 +1895,7 @@ private fun SnapshotPreviewResolutionAndFormatSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
@@ -2011,7 +2012,7 @@ private fun SnapshotPreviewCutoutSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_cutout_section"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         ThemedSwitchRow(
             title = stringResource(R.string.snapshot_preview_cutout_label),
@@ -2180,7 +2181,7 @@ private fun SnapshotPreviewImageCard(
     }
     val splitCurtainActive =
         !retaking && displayBmp != null && !displayBmp.isRecycled && validBeforeBmp != null && splitCurtainEnabled
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

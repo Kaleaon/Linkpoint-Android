@@ -48,6 +48,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -261,7 +262,7 @@ fun SellLandModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
         ) {
             // 1. Compact Parcel Summary Strip
             Text(
@@ -299,7 +300,7 @@ fun SellLandModal(
             )
 
             // 3. Authorized Buyer scope chips
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 ThemedSectionTitle(
                     title = stringResource(R.string.settings_sell_land_authorized_buyer),
                     fillMaxWidth = true,
@@ -342,7 +343,7 @@ fun SellLandModal(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WarningAmber,
@@ -361,7 +362,7 @@ fun SellLandModal(
 
             // 4. Specific Resident search, suggestions, and UUID fallback
             if (sellToSpecificResident) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
                     ThemedTextField(
                         value = residentQuery,
                         onValueChange = { residentQuery = it },

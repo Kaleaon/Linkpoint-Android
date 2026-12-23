@@ -59,6 +59,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.SnapshotJournalStore
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -122,7 +123,7 @@ internal fun OfflineTravelJournalTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_journal_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -203,7 +204,7 @@ internal fun OfflineTravelJournalTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_journal_list"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     for (group in groupedRegions) {
@@ -418,7 +419,7 @@ private fun OfflineJournalEntryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Text(
                     text = landmarkItem?.title ?: entry.fileName,
@@ -453,7 +454,7 @@ private fun OfflineJournalEntryCard(
                 if (landmarkItem != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         ThemedButton(
                             onClick = { onCopySlurl(landmarkItem.slurl) },

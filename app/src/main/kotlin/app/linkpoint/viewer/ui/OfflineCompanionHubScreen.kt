@@ -90,6 +90,7 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -207,7 +208,7 @@ internal fun OfflineCompanionHubScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Icon(
                     imageVector = Icons.Filled.CloudOff,
@@ -232,7 +233,7 @@ internal fun OfflineCompanionHubScreen(
             }
 
             if (accountOptions.isNotEmpty() && selectedAccount != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                     Text(
                         text = stringResource(R.string.offline_hub_accounts_label),
                         style = MaterialTheme.typography.labelMedium,
@@ -524,12 +525,12 @@ private fun OfflineChatLogsTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_chat_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = pluralStringResource(
@@ -772,7 +773,7 @@ private fun OfflineChatLogsTab(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("offline_hub_chat_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 items(
@@ -963,7 +964,7 @@ private fun OfflineLandmarksTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_landmarks_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -1040,7 +1041,7 @@ private fun OfflineLandmarksTab(
                     .fillMaxWidth()
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 contentPadding = PaddingValues(bottom = 12.dp),
             ) {
                 if (favorites.isNotEmpty()) {
@@ -1132,7 +1133,7 @@ private fun OfflineLandmarkCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Icon(
                     imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Filled.History,
@@ -1159,7 +1160,7 @@ private fun OfflineLandmarkCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 ThemedButton(
                     onClick = onCopySlurl,
@@ -1278,7 +1279,7 @@ private fun OfflineOutfitsTab(
         modifier = Modifier
             .fillMaxSize()
             .testTag("offline_hub_outfits_tab"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         ThemedTextField(
             value = searchQuery,
@@ -1404,8 +1405,8 @@ private fun OfflineOutfitsTab(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_outfits_grid"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
@@ -1581,7 +1582,7 @@ private fun OfflineOutfitCard(
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,
@@ -1602,7 +1603,7 @@ private fun OfflineOutfitCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = displayTitle,
