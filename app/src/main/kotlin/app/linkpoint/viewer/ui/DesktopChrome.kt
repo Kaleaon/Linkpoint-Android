@@ -559,6 +559,11 @@ internal fun DesktopMenuButtonsRow(
                                             navState,
                                             restoreFocus = false,
                                         )
+                                        resolveDesktopMenuActionSound(
+                                            action = shortcut,
+                                            floaters = desktopChrome.floaters,
+                                            isDesktopFloatersMode = isDesktopFloatersMode,
+                                        )?.let(performUiAudio)
                                         dispatchAction(shortcut)
                                         true
                                     } else {
