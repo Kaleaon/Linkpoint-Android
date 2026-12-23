@@ -2500,7 +2500,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(dispatch_inputs["soft_threshold_pct"]["default"], "35")
         self.assertEqual(dispatch_inputs["hard_threshold_pct"]["default"], "50")
         self.assertEqual(dispatch_inputs["p95_hard_threshold_pct"]["default"], "75")
-        self.assertEqual(dispatch_inputs["min_samples"]["default"], "15")
+        self.assertEqual(dispatch_inputs["min_samples"]["default"], "30")
         self.assertEqual(dispatch_inputs["opensim_samples"]["default"], "5")
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
