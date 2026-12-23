@@ -323,7 +323,9 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.loadBuildGridSettings
+import app.linkpoint.viewer.data.loadLslPreprocessorConfig
 import app.linkpoint.viewer.data.saveBuildGridSettings
+import app.linkpoint.viewer.data.saveLslPreprocessorConfig
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -2172,7 +2174,10 @@ class ViewerHost(
         onNotecardCached = { assetId ->
             recordCachedNotecardAsync(assetId)
         },
-    )
+    ).apply {
+        lslPreprocessorConfigProvider = { lslPreprocessorConfig.value }
+        lslLocalIncludeReader = { includeName -> readSafLslInclude(includeName) }
+    }
 
     private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
 
@@ -5302,6 +5307,81 @@ class ViewerHost(
         if (next == buildGridSettings.value) return
         prefs.saveBuildGridSettings(next)
         buildGridSettings.value = next
+    }
+
+    val lslPreprocessorConfig = MutableStateFlow(prefs.loadLslPreprocessorConfig())
+
+    fun updateLslPreprocessorConfig(
+        transform: (app.linkpoint.core.lsl.LslPreprocessorConfig) -> app.linkpoint.core.lsl.LslPreprocessorConfig,
+    ) {
+        val next = transform(lslPreprocessorConfig.value).sanitized()
+        if (next == lslPreprocessorConfig.value) return
+        prefs.saveLslPreprocessorConfig(next)
+        lslPreprocessorConfig.value = next
+    }
+
+    private fun readSafLslInclude(includeName: String): String? {
+        val treeUriStr = lslPreprocessorConfig.value.localIncludeFolderUri?.takeIf(String::isNotBlank) ?: return null
+        val treeUri = runCatching { android.net.Uri.parse(treeUriStr) }.getOrNull() ?: return null
+        val segments = includeName.trim().replace('\\', '/').trimStart('/').split('/').filter(String::isNotEmpty)
+        if (segments.isEmpty()) return null
+        val cr = app.contentResolver
+        var currentDocId = runCatching {
+            android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+        }.getOrNull() ?: return null
+
+        val leafName = segments.last()
+        val leafCandidates = buildSet {
+            val _ = add(leafName)
+            if (leafName.endsWith(".lsl", ignoreCase = true)) {
+                val _ = add(leafName.dropLast(4))
+            } else {
+                val _ = add("$leafName.lsl")
+            }
+        }
+
+        for ((index, segment) in segments.withIndex()) {
+            val isLast = index == segments.lastIndex
+            val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
+            val projection = arrayOf(
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+            var matchedDocId: String? = null
+            val _ = runCatching {
+                cr.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val docId = cursor.getString(0) ?: continue
+                        val displayName = cursor.getString(1) ?: continue
+                        val mimeType = cursor.getString(2) ?: ""
+                        val isDir = mimeType == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+                        if (!isLast) {
+                            if (isDir && displayName.equals(segment, ignoreCase = true)) {
+                                matchedDocId = docId
+                                break
+                            }
+                        } else if (!isDir) {
+                            if (displayName == leafName) {
+                                matchedDocId = docId
+                                break
+                            }
+                            if (matchedDocId == null && leafCandidates.any { it.equals(displayName, ignoreCase = true) }) {
+                                matchedDocId = docId
+                            }
+                        }
+                    }
+                }
+            }
+            currentDocId = matchedDocId ?: return null
+        }
+
+        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
+        return runCatching {
+            cr.openInputStream(docUri)?.use { stream ->
+                stream.bufferedReader(Charsets.UTF_8).readText()
+            }
+        }.getOrNull()
     }
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
