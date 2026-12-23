@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +41,7 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -254,7 +253,7 @@ fun HopItineraryHudPill(
                                 .testTag("hop_hud_pause"),
                         ) {
                             Icon(
-                                imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                imageVector = if (paused) LinkpointIcons.Media.Play else Icons.Filled.Pause,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
@@ -277,7 +276,7 @@ fun HopItineraryHudPill(
                                 .testTag("hop_hud_exit"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )

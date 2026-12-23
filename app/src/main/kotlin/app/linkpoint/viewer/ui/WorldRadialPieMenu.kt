@@ -86,6 +86,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -103,6 +104,7 @@ import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -650,7 +652,6 @@ internal fun WorldRadialPieMenuContent(
     var moreActionsFocused by remember { mutableStateOf(false) }
     val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
     val handleDismiss: () -> Unit = {
         transitionAudio.emitCloseOnce()
@@ -1039,10 +1040,13 @@ internal fun WorldRadialPieMenuContent(
                 onClick = handleDismiss,
                 playInteractionSound = false,
                 role = ThemedSurfaceRole.CARD,
-                shape = LocalLinkpointLook.current.buttonShape,
+                shape = look.buttonShape,
                 color = cs.surfaceContainer.copy(alpha = 0.94f),
                 contentColor = cs.onSurface,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                border = resolveRadialPieButtonBorder(
+                    look = look,
+                    fallbackColor = cs.outlineVariant.copy(alpha = 0.7f),
+                ),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(geometry.hubDiameterDp)
@@ -1100,10 +1104,13 @@ internal fun WorldRadialPieMenuContent(
         ThemedClickableSurface(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = look.buttonShape,
             color = cs.hudOverlaySurface(),
             contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            border = resolveRadialPieButtonBorder(
+                look = look,
+                fallbackColor = cs.outlineVariant.copy(alpha = 0.6f),
+            ),
             modifier = Modifier
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
@@ -1166,4 +1173,18 @@ internal fun WorldRadialPieMenuContent(
             }
         }
     }
+}
+
+/**
+ * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
+ * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
+ * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active.
+ */
+internal fun resolveRadialPieButtonBorder(
+    look: ResolvedLook,
+    fallbackColor: Color,
+): BorderStroke? = if (look.usesRetroBevelChrome()) {
+    null
+} else {
+    BorderStroke(1.dp, fallbackColor)
 }
