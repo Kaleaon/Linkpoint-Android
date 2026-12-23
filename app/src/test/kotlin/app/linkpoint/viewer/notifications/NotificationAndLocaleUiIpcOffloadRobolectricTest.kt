@@ -212,6 +212,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             }
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
             assertTrue("ON_RESUME check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
             assertEquals(2, checkCount.get())
             assertNotEquals(mainThread, checkThreads.last())
@@ -238,6 +239,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             }
             ShadowLooper.idleMainLooper()
             composeRule.mainClock.advanceTimeByFrame()
+            ShadowLooper.idleMainLooper()
             assertTrue("Permission result check must start on IO dispatcher", checkEntered.get().await(5, TimeUnit.SECONDS))
             assertEquals(3, checkCount.get())
             assertNotEquals(mainThread, checkThreads.last())
@@ -384,11 +386,11 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
 
         val mainThread = Looper.getMainLooper().thread
-        val gate = CountDownLatch(1)
+        val currentGate = AtomicReference(CountDownLatch(0))
         val ioThread = AtomicReference<Thread?>(null)
         val (executor, gatedDispatcher) = newGatedDispatcher(
             threadNamePrefix = "test-missed-call-io",
-            gateProvider = { gate },
+            gateProvider = { currentGate.get() },
             onDispatchedThread = { ioThread.set(it) },
         )
 
@@ -399,6 +401,13 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             notificationIoDispatcher = gatedDispatcher,
         )
         try {
+            runBlocking<Unit> {
+                host.backgroundNotifications.awaitInitialChannelRegistration()
+                host.renderBackendProbeJob?.join()
+            }
+            ioThread.set(null)
+            currentGate.set(CountDownLatch(1))
+
             val sessionId = UUID.randomUUID()
             val missedCall = IncomingVoiceCall(
                 callId = "missed-call-1",
@@ -438,7 +447,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
                 nm.getNotificationChannel(retiredChannelId),
             )
 
-            gate.countDown()
+            currentGate.get().countDown()
             val _ = executor.submit {}.get(5, TimeUnit.SECONDS)
 
             assertNull(
@@ -453,7 +462,7 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
             assertNotEquals(mainThread, ioThread.get())
             assertTrue(ioThread.get()!!.name.startsWith("test-missed-call-io"))
         } finally {
-            gate.countDown()
+            currentGate.get().countDown()
             host.close()
             val _ = executor.shutdownNow()
         }
@@ -466,6 +475,10 @@ class NotificationAndLocaleUiIpcOffloadRobolectricTest {
         val shadowNm = shadowOf(nm)
 
         val host = app.host
+        runBlocking<Unit> {
+            host.backgroundNotifications.awaitInitialChannelRegistration()
+            host.renderBackendProbeJob?.join()
+        }
         val originalNotificationIoDispatcher = host.notificationIoDispatcher
         val mainThread = Looper.getMainLooper().thread
         val gate = CountDownLatch(1)

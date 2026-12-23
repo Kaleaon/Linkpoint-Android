@@ -457,6 +457,8 @@
     <string name="hud_visibility_action_cluster_title">Grupo de acciones</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Redactor de chat local e historial rápido</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barra inferior de chat</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Barra rápida de preajustes de cámara y lecturas gráficas</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Barra integrada de cámara y gráficos</string>
     <string name="hud_visibility_minimap_summary">Superposición flotante del minimapa 3D de la región</string>
     <string name="hud_visibility_minimap_title">Minimapa</string>
     <string name="hud_visibility_movement_pad_summary">Joystick en pantalla o botones direccionales</string>
@@ -2140,6 +2142,7 @@
     <string name="world_cam_state_following">Siguiendo a %1$s</string>
     <string name="world_cam_state_orbit">Órbita libre activa</string>
     <string name="world_cam_state_pan">Paneo de cámara activo</string>
+    <string name="world_cam_toggle_inline_strip_action">Alternar barra integrada de cámara y gráficos</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">División por cero</string>
     <string name="world_chat_error_calc_expected_number">Se esperaba un número</string>
@@ -3232,6 +3235,7 @@
     <string name="world_oxp_backup_deny_not_creator">Creado por otro residente</string>
     <string name="world_oxp_backup_deny_not_owner">No te pertenece</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Tipo de recurso no compatible con la exportación .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">Exportación detenida: %1$s supera el límite de %2$d MB por recurso de este dispositivo.</string>
     <string name="world_oxp_backup_export_button">Exportar .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">Faltan %1$d recursos y %2$d elementos de contenido que no se pudieron descargar.</string>
     <string name="world_oxp_backup_failed_summary">Error en la exportación (%1$d de %2$d recursos descargados): %3$s</string>
@@ -3240,6 +3244,7 @@
     <string name="world_oxp_backup_interrupted_summary">Desconectado durante la exportación (%1$d de %2$d recursos descargados).</string>
     <string name="world_oxp_backup_inventory_load_warning">No se pudo cargar el inventario de tareas para: %1$s. Es posible que falten algunos contenidos.</string>
     <string name="world_oxp_backup_item_permitted">Permitido</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">Exportación detenida: el archivo superó el límite de %1$d MB de este dispositivo (%2$d de %3$d recursos descargados).</string>
     <string name="world_oxp_backup_open_output_error">No se pudo abrir el archivo de destino para escribir.</string>
     <string name="world_oxp_backup_phase_auditing">Inspeccionando prims: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">Descargando %1$d/%2$d: %3$s</string>
@@ -3303,6 +3308,7 @@
     <string name="world_oxp_import_error_missing_manifest">Al archivo le falta un manifiesto LLSD.</string>
     <string name="world_oxp_import_error_open_file">No se pudo abrir el archivo seleccionado.</string>
     <string name="world_oxp_import_error_safety_limit">El archivo excede los límites de seguridad de descompresión.</string>
+    <string name="world_oxp_import_error_too_large">El archivo supera el límite de %1$d MB de este dispositivo.</string>
     <string name="world_oxp_import_error_unsupported_version">Versión de formato .oxp no compatible: %1$d (máx. %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">Tarifa de carga estimada:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">Sin cotizar</string>
@@ -3317,6 +3323,7 @@
     <string name="world_oxp_import_legacy_coords_summary">Compone las posiciones y rotaciones de los prims hijos en relación con el prim raíz antes de crear.</string>
     <string name="world_oxp_import_legacy_coords_toggle">Recuperar coordenadas locales heredadas</string>
     <string name="world_oxp_import_load_error">No se pudo cargar el archivo .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">Se borró el archivo cargado para liberar memoria. Selecciona el archivo .oxp de nuevo para continuar.</string>
     <string name="world_oxp_import_parcel_label">Parcela: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creación de objetos: Permitida</string>
     <string name="world_oxp_import_permission_denied">Creación de objetos: Denegada</string>
