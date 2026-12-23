@@ -211,7 +211,8 @@ class ProtocolAndLlsdFixesTest {
             assertEquals(listOf(504), idleStatuses.toList())
             assertEquals(listOf(1), transientFailures.toList())
             assertEquals(1L, eq.pollLatencySnapshot().idleTimeoutCount)
-            assertEquals(1L, eq.pollLatencySnapshot().errorPollCount)
+            // Fast 504 transient failure + terminating HTTP 404 exit are both counted as error polls.
+            assertEquals(2L, eq.pollLatencySnapshot().errorPollCount)
         } finally {
             scope.cancel()
         }
