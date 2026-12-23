@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -306,7 +306,7 @@ internal fun NotificationDndRotationGuardDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
@@ -880,8 +880,8 @@ internal fun NotificationAlertsAndTonesPanel(
                 put(Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID, vipMissedVoiceTitle)
                 put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
             }
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
+            ThemedSurface(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
@@ -892,7 +892,7 @@ internal fun NotificationAlertsAndTonesPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.sound_notif_dnd_reenable_title),
@@ -1134,7 +1134,7 @@ private fun VipDndOverrideStatusSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (channelLabel != null) {
             Text(

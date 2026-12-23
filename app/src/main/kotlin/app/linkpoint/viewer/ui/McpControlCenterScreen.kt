@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipboardManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -184,7 +183,7 @@ fun McpControlCenterScreen(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
         item { Spacer(Modifier.height(4.dp)) }
@@ -236,11 +235,11 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(Icons.Filled.SmartToy, contentDescription = null, tint = cs.primary)
                         Column(modifier = Modifier.weight(1f)) {
@@ -412,7 +411,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_public_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpPublicEndpointUrl(publicUrlInput)
@@ -480,7 +479,7 @@ fun McpControlCenterScreen(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("mcp_relay_url_input"),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = {
                                     host.setMcpRelayUrl(relayUrlInput)
@@ -512,7 +511,7 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             Text(
                                 text = primaryDisplayUrl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -551,7 +550,7 @@ fun McpControlCenterScreen(
                                     .testTag("mcp_tls_fingerprint_text"),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                             ThemedButton(
                                 onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint) },
                                 variant = ThemedButtonVariant.OUTLINED,
@@ -750,7 +749,7 @@ fun McpControlCenterScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                         ThemedButton(
                             onClick = { showToken = !showToken },
                             modifier =
@@ -924,7 +923,7 @@ fun McpControlCenterScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -952,8 +951,8 @@ fun McpControlCenterScreen(
                         Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
                         for (perm in McpToolPermission.entries) {
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
@@ -1036,7 +1035,7 @@ fun McpControlCenterScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1112,7 +1111,7 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
             .testTag("mcp_quick_routines_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.quick_routines_section_title),
@@ -1308,7 +1307,7 @@ private fun ExternalRoutineIntentCard(
                     modifier = Modifier.testTag("mcp_external_routine_intent_token"),
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = onCopyToken,
@@ -1461,7 +1460,7 @@ private fun McpKillSwitchCard(
     ThemedCard(
         containerColor = if (killEngaged) errorColors.container else null,
         contentColor = if (killEngaged) errorColors.content else null,
-        border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+        border = if (killEngaged) LocalLinkpointLook.current.borderStroke(color = cs.error, width = 2.dp) else null,
         accentBarColor = if (killEngaged) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1506,7 +1505,7 @@ private fun McpKillSwitchCard(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 if (killEngaged) {
                     ThemedButton(
                         onClick = onResetKillSwitch,

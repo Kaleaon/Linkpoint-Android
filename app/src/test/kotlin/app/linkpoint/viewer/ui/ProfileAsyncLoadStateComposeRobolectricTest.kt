@@ -529,8 +529,19 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("resident_pass_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("qr_sheet_copy_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
         assertEquals(1, copiedEntries.size)
         assertEquals("secondlife:///app/agent/$testAvatarId/about", copiedEntries[0].second)
+
+        val _ = composeRule.onNodeWithTag("tool_panel_close").performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("profile_feedback_banner")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.social_profile_copied_uri))
