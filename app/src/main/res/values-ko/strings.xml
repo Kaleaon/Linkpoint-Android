@@ -7475,8 +7475,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">웹 링크</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">텔레메트리 숨기기</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, 신호 세기 %3$d / %4$d</string>
+    <string name="shell_pipboy_telemetry_show">텔레메트리 표시</string>
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
+    <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
+    <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 기다려 주세요.</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다.</string>
     <string name="shell_redo_action">다시 실행</string>
@@ -12219,8 +12223,10 @@
     <string name="world_perf_overlay_thermal">열 제어: %1$s · %2$s (여유 %3$s) · GM %4$s · GPU 과부하 %5$s</string>
     <string name="world_phototools_aperture_label">조리개 (f-값)</string>
     <string name="world_phototools_arcore_exit_cd">카메라 패스스루 종료</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">기기 성능 유지를 위해 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_front_camera">전면 카메라에서는 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_install_required">6DoF 추적을 위해 AR용 Google Play 서비스를 설치하세요. 2D 패스스루를 사용합니다.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">프레임 예산 절약 중에는 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_session_failed">ARCore 추적을 사용할 수 없어 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_fallback_unsupported">이 기기는 ARCore를 지원하지 않아 2D 패스스루를 사용합니다.</string>
     <string name="world_phototools_arcore_hint">표면을 탭해 고정하고, 드래그해 회전, 핀치해 크기를 조절하세요.</string>

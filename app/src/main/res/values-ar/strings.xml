@@ -8575,8 +8575,12 @@
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">رابط ويب</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">إخفاء القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s، قوة الإشارة %3$d من %4$d</string>
+    <string name="shell_pipboy_telemetry_show">إظهار القياس عن بُعد</string>
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
+    <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
+    <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_redo_action">إعادة</string>
@@ -14214,8 +14218,10 @@
     <string name="world_perf_overlay_thermal">الحرارة: %1$s · %2$s (هامش %3$s) · وضع %4$s · حمل GPU %5$s</string>
     <string name="world_phototools_aperture_label">فتحة العدسة (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">إنهاء عرض الكاميرا المباشر</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">استخدام التمرير ثنائي الأبعاد للحفاظ على أداء الجهاز.</string>
     <string name="world_phototools_arcore_fallback_front_camera">استخدام التمرير ثنائي الأبعاد للكاميرا الأمامية.</string>
     <string name="world_phototools_arcore_fallback_install_required">ثبّت خدمات Google Play للواقع المعزز للتتبع 6DoF؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">استخدام التمرير ثنائي الأبعاد أثناء تقليص ميزانية الإطارات.</string>
     <string name="world_phototools_arcore_fallback_session_failed">تتبع ARCore غير متاح؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore غير مدعوم على هذا الجهاز؛ يتم استخدام التمرير ثنائي الأبعاد.</string>
     <string name="world_phototools_arcore_hint">انقر على سطح للتثبيت، اسحب للتدوير، قرّب للتكبير.</string>

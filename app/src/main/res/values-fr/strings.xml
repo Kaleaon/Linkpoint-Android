@@ -7915,8 +7915,12 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Lien Web</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s : %2$s</string>
+    <string name="shell_pipboy_telemetry_hide">Masquer la télémétrie</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s : %2$s, intensité du signal %3$d sur %4$d</string>
+    <string name="shell_pipboy_telemetry_show">Afficher la télémétrie</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
+    <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
+    <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecter au simulateur. Veuillez patienter jusqu\'à ce qu\'il soit connecté.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecter au simulateur. Les actions du simulateur s\'arrêtent jusqu\'à ce qu\'elles soient connectées.</string>
     <string name="shell_redo_action">Rétablir</string>
@@ -13010,8 +13014,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_perf_overlay_thermal">Thermique : %1$s · %2$s (marge %3$s) · GM %4$s · GPU OL %5$s</string>
     <string name="world_phototools_aperture_label">Ouverture (f-stop)</string>
     <string name="world_phototools_arcore_exit_cd">Quitter le passthrough caméra</string>
+    <string name="world_phototools_arcore_fallback_constrained_tier">Passthrough 2D utilisé pour préserver les performances de l\'appareil.</string>
     <string name="world_phototools_arcore_fallback_front_camera">Passthrough 2D utilisé sur la caméra frontale.</string>
     <string name="world_phototools_arcore_fallback_install_required">Installez Services Google Play pour la RA pour le suivi 6DoF ; passthrough 2D utilisé.</string>
+    <string name="world_phototools_arcore_fallback_performance_budget">Passthrough 2D utilisé pendant la conservation du budget d\'images.</string>
     <string name="world_phototools_arcore_fallback_session_failed">Suivi ARCore indisponible ; passthrough 2D utilisé.</string>
     <string name="world_phototools_arcore_fallback_unsupported">ARCore n’est pas pris en charge sur cet appareil ; passthrough 2D utilisé.</string>
     <string name="world_phototools_arcore_hint">Touchez une surface pour ancrer, glissez pour pivoter, pincez pour redimensionner.</string>
