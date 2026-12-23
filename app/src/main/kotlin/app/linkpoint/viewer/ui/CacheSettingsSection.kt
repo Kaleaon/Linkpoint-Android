@@ -668,6 +668,15 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES ->
         stringResource(R.string.settings_cache_shared_studio_local_textures_label)
 
+    AssetCacheManager.CONTRIBUTOR_UPDATE_APKS ->
+        stringResource(R.string.settings_cache_shared_update_apks_label)
+
+    AssetCacheManager.CONTRIBUTOR_SHARED_EXPORTS ->
+        stringResource(R.string.settings_cache_shared_exports_label)
+
+    AssetCacheManager.CONTRIBUTOR_UI_SOUNDS ->
+        stringResource(R.string.settings_cache_shared_ui_sounds_label)
+
     else ->
         contributorId
             .split('_', '-')

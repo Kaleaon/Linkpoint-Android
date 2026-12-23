@@ -41,6 +41,7 @@ import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.AvatarOverrideRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -542,7 +543,11 @@ private fun AvatarRenderSegmentButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        borderColor = borderColor,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)

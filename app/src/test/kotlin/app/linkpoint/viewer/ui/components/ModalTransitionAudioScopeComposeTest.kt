@@ -305,6 +305,7 @@ class ModalTransitionAudioScopeComposeTest {
                     if (showModalDialog) {
                         ThemedModalDialog(
                             onDismissRequest = { showModalDialog = false },
+                            paneTitle = "Modal Tool",
                             canDismiss = canDismiss,
                             onDismissBlocked = { blockedCount++ },
                         ) { dismiss ->

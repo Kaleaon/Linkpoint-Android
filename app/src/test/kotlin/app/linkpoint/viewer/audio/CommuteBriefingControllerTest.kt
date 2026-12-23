@@ -21,16 +21,19 @@ class CommuteBriefingControllerTest {
     private data class SpokenRecord(
         val utteranceId: String,
         val text: String,
+        val volume: Float,
         val onDone: (String) -> Unit,
         val onError: (String, Int) -> Unit,
     )
 
-    private class FakeTtsEngine : SpokenReadoutTtsEngine {
+    private class FakeTtsEngine(
+        var initStatus: SpokenReadoutEngineStatus = SpokenReadoutEngineStatus.READY,
+    ) : SpokenReadoutTtsEngine {
         val spoken = mutableListOf<SpokenRecord>()
         var stopCount = 0
 
         override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
-            onReady(SpokenReadoutEngineStatus.READY)
+            onReady(initStatus)
         }
 
         override fun refreshLocale(locale: Locale?): SpokenReadoutEngineStatus? = null
@@ -49,6 +52,7 @@ class CommuteBriefingControllerTest {
             spoken += SpokenRecord(
                 utteranceId = utteranceId,
                 text = text,
+                volume = volume,
                 onDone = onDone,
                 onError = onError,
             )
@@ -67,7 +71,10 @@ class CommuteBriefingControllerTest {
         override fun shutdown() = Unit
     }
 
-    private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
+    private class FakeFocusBridge(
+        var nextSpokenResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+        var onRequestSpoken: (() -> Unit)? = null,
+    ) : AppAudioFocusCoordinator.FocusBridge {
         var spokenRequestCount = 0
         var spokenAbandonCount = 0
 
@@ -77,7 +84,8 @@ class CommuteBriefingControllerTest {
 
         override fun requestSpokenReadoutFocus(token: Long, onFocusChange: (Int) -> Unit): Int {
             spokenRequestCount++
-            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            onRequestSpoken?.invoke()
+            return nextSpokenResult
         }
 
         override fun abandonSpokenReadoutFocus(token: Long) {
@@ -89,14 +97,35 @@ class CommuteBriefingControllerTest {
         override fun abandonMediaFocus(token: Long) = Unit
     }
 
-    private fun createEnvironment(
+    private class FakePolicyBridge(
+        var mode: Int = AudioManager.MODE_NORMAL,
+        var ringer: Int = AudioManager.RINGER_MODE_NORMAL,
+        var interruptionFilter: Int = android.app.NotificationManager.INTERRUPTION_FILTER_ALL,
+        var soundEffects: Boolean = true,
+    ) : SystemAudioPolicyGate.PolicyBridge {
+        override fun getAudioMode(): Int = mode
+        override fun getRingerMode(): Int = ringer
+        override fun getCurrentInterruptionFilter(): Int = interruptionFilter
+        override fun isSoundEffectsEnabled(): Boolean = soundEffects
+    }
+
+    private data class BriefingEnv(
+        val controller: CommuteBriefingController,
+        val spokenReadout: SpokenReadoutCoordinator,
+        val tts: FakeTtsEngine,
+        val focus: AppAudioFocusCoordinator,
+        val focusBridge: FakeFocusBridge,
+    )
+
+    private fun createFullEnvironment(
         digests: Map<String, ChatDigestUiState>,
         privacyShieldActive: () -> Boolean = { false },
         hideLocationActive: () -> Boolean = { false },
         masterMuted: () -> Boolean = { false },
-    ): Triple<CommuteBriefingController, FakeTtsEngine, AppAudioFocusCoordinator> {
-        val tts = FakeTtsEngine()
-        val focusBridge = FakeFocusBridge()
+        tts: FakeTtsEngine = FakeTtsEngine(),
+        focusBridge: FakeFocusBridge = FakeFocusBridge(),
+        policyGate: SystemAudioPolicyGate? = null,
+    ): BriefingEnv {
         val focusCoordinator = AppAudioFocusCoordinator(focusBridge)
         val spokenReadout = SpokenReadoutCoordinator(
             engine = tts,
@@ -109,6 +138,7 @@ class CommuteBriefingControllerTest {
                     spokenReadoutHeadsetOnly = true,
                 )
             },
+            policyGate = policyGate,
             isPrivacyShieldActive = privacyShieldActive,
             isHeadsetConnected = { false },
         )
@@ -117,9 +147,29 @@ class CommuteBriefingControllerTest {
             spokenReadout = spokenReadout,
             isPrivacyShieldActive = privacyShieldActive,
             isHideLocationActive = hideLocationActive,
-            isMasterMuted = masterMuted,
         )
-        return Triple(controller, tts, focusCoordinator)
+        return BriefingEnv(
+            controller = controller,
+            spokenReadout = spokenReadout,
+            tts = tts,
+            focus = focusCoordinator,
+            focusBridge = focusBridge,
+        )
+    }
+
+    private fun createEnvironment(
+        digests: Map<String, ChatDigestUiState>,
+        privacyShieldActive: () -> Boolean = { false },
+        hideLocationActive: () -> Boolean = { false },
+        masterMuted: () -> Boolean = { false },
+    ): Triple<CommuteBriefingController, FakeTtsEngine, AppAudioFocusCoordinator> {
+        val env = createFullEnvironment(
+            digests = digests,
+            privacyShieldActive = privacyShieldActive,
+            hideLocationActive = hideLocationActive,
+            masterMuted = masterMuted,
+        )
+        return Triple(env.controller, env.tts, env.focus)
     }
 
     private fun digestState(threadKey: String, vararg bullets: ChatDigestBullet): ChatDigestUiState.Ready = ChatDigestUiState.Ready(
@@ -297,7 +347,7 @@ class CommuteBriefingControllerTest {
     }
 
     @Test
-    fun masterMuteBlocksBriefingStart() {
+    fun masterMuteDoesNotBlockBriefingStartAndSpeaksAtConfiguredVolume() {
         val localKey = ChatIntelligenceController.localThreadKey()
         val digests = linkedMapOf<String, ChatDigestUiState>(
             localKey to digestState(localKey, ChatDigestBullet.RawText("Hello world")),
@@ -307,8 +357,121 @@ class CommuteBriefingControllerTest {
             masterMuted = { true },
         )
 
-        assertFalse(controller.startOrResume())
-        assertTrue(tts.spoken.isEmpty())
-        assertFalse(controller.state.value.isActive)
+        assertTrue(controller.startOrResume())
+        assertTrue(controller.state.value.isActive)
+        assertTrue(controller.state.value.isPlaying)
+        assertEquals(1, tts.spoken.size)
+        assertEquals("Hello world", tts.spoken.single().text)
+        assertEquals(0.85f, tts.spoken.single().volume, 0.001f)
+    }
+
+    @Test
+    fun privacyShieldEmptyQueueSpeaksDedicatedPrivacyHiddenAnnouncementVerbatim() {
+        val imKey = ChatIntelligenceController.imThreadKey("55555555-5555-5555-5555-555555555555")
+        val privateOnlyDigests = linkedMapOf<String, ChatDigestUiState>(
+            imKey to digestState(
+                imKey,
+                ChatDigestBullet.SpeakerTurn(senderName = "SecretFriend", snippet = "Hidden message"),
+            ),
+        )
+        val (controller, tts, _) = createEnvironment(
+            digests = privateOnlyDigests,
+            privacyShieldActive = { true },
+        )
+
+        assertEquals(0, controller.availableDigestCount())
+        assertTrue(controller.startOrResume())
+        assertEquals(1, tts.spoken.size)
+        assertEquals(
+            CommuteBriefingStrings().privacyHiddenAnnouncement,
+            tts.spoken.single().text,
+        )
+
+        val (emptyController, emptyTts, _) = createEnvironment(
+            digests = emptyMap(),
+            privacyShieldActive = { true },
+        )
+        assertTrue(emptyController.startOrResume())
+        assertEquals(1, emptyTts.spoken.size)
+        assertEquals(
+            CommuteBriefingStrings().privacyHiddenAnnouncement,
+            emptyTts.spoken.single().text,
+        )
+    }
+
+    @Test
+    fun briefingTransitionsOutOfPlayingOnSkipMuteInitFailurePolicyBlockFocusDenialAndSupersededFocus() {
+        val localKey = ChatIntelligenceController.localThreadKey()
+        val digests = linkedMapOf<String, ChatDigestUiState>(
+            localKey to digestState(localKey, ChatDigestBullet.RawText("Briefing segment")),
+        )
+
+        // 1. skipCurrent
+        val skipEnv = createFullEnvironment(digests)
+        assertTrue(skipEnv.controller.startOrResume())
+        assertTrue(skipEnv.controller.state.value.isPlaying)
+        skipEnv.spokenReadout.skipCurrent()
+        assertFalse(skipEnv.controller.state.value.isPlaying)
+        assertTrue(skipEnv.controller.state.value.isPaused)
+
+        // 2. setMuted(true)
+        val muteEnv = createFullEnvironment(digests)
+        assertTrue(muteEnv.controller.startOrResume())
+        assertTrue(muteEnv.controller.state.value.isPlaying)
+        muteEnv.spokenReadout.setMuted(true)
+        assertFalse(muteEnv.controller.state.value.isPlaying)
+        assertTrue(muteEnv.controller.state.value.isPaused)
+
+        // 3. TTS init failure (UNAVAILABLE)
+        val unavailableEnv = createFullEnvironment(
+            digests = digests,
+            tts = FakeTtsEngine(initStatus = SpokenReadoutEngineStatus.UNAVAILABLE),
+        )
+        val _ = unavailableEnv.controller.startOrResume()
+        assertFalse(unavailableEnv.controller.state.value.isPlaying)
+        assertTrue(unavailableEnv.tts.spoken.isEmpty())
+
+        // 4. Policy block during drainNext (ringer switches to SILENT before segment 2 drains)
+        val groupKey = ChatIntelligenceController.groupThreadKey("66666666-6666-6666-6666-666666666666")
+        val twoSegmentDigests = linkedMapOf<String, ChatDigestUiState>(
+            groupKey to digestState(groupKey, ChatDigestBullet.RawText("Segment one")),
+            localKey to digestState(localKey, ChatDigestBullet.RawText("Segment two")),
+        )
+        val policyBridge = FakePolicyBridge()
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val policyEnv = createFullEnvironment(digests = twoSegmentDigests, policyGate = policyGate)
+        assertTrue(policyEnv.controller.startOrResume())
+        assertTrue(policyEnv.controller.state.value.isPlaying)
+        policyBridge.ringer = AudioManager.RINGER_MODE_SILENT
+        policyEnv.tts.completeLatest()
+        assertFalse(policyEnv.controller.state.value.isPlaying)
+
+        // 5. Focus denial
+        val deniedEnv = createFullEnvironment(
+            digests = digests,
+            focusBridge = FakeFocusBridge(nextSpokenResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED),
+        )
+        val _ = deniedEnv.controller.startOrResume()
+        assertFalse(deniedEnv.controller.state.value.isPlaying)
+        assertTrue(deniedEnv.controller.state.value.isPaused)
+        assertTrue(deniedEnv.tts.spoken.isEmpty())
+
+        // 6. Superseded focus acquisition (policy blocks while focus request is in flight)
+        val supersededPolicyBridge = FakePolicyBridge()
+        val supersededPolicyGate = SystemAudioPolicyGate(supersededPolicyBridge)
+        val supersededFocusBridge = FakeFocusBridge(
+            onRequestSpoken = {
+                supersededPolicyBridge.ringer = AudioManager.RINGER_MODE_SILENT
+            },
+        )
+        val supersededEnv = createFullEnvironment(
+            digests = digests,
+            focusBridge = supersededFocusBridge,
+            policyGate = supersededPolicyGate,
+        )
+        val _ = supersededEnv.controller.startOrResume()
+        assertFalse(supersededEnv.controller.state.value.isPlaying)
+        assertTrue(supersededEnv.controller.state.value.isPaused)
+        assertTrue(supersededEnv.tts.spoken.isEmpty())
     }
 }

@@ -707,6 +707,18 @@ object ColorContrast {
         return ensureMinContrast(pref, bg, minRatio)
     }
 
+    /**
+     * Returns the achromatic anchor (`Color.White` or `Color.Black`) with higher WCAG contrast
+     * against [background], used when pushing a container color away from an outer backdrop.
+     */
+    fun maxContrastAnchor(background: Color): Color = if (
+        contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)
+    ) {
+        Color.White
+    } else {
+        Color.Black
+    }
+
     private fun lerpSrgb(fg: Color, target: Color, t: Float): Color {
         val f = t.coerceIn(0f, 1f)
         return Color(

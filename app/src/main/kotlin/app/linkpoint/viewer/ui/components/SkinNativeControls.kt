@@ -1,6 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -46,10 +51,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,6 +78,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal data class XmbSwitchColors(
     val trackLine: Color,
@@ -2668,3 +2679,220 @@ internal fun skeuomorphRecessedWellBrush(lighting: SkeuomorphRecessedLighting): 
         1.0f to lighting.bottomCatchlightColor,
     ),
 )
+
+/**
+ * Skin-native Retro OS (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) linear progress
+ * indicator rendered inside a sharp `RectangleShape` [sunkenWellBevel] track with classic
+ * segmented rectangular fill blocks for determinate progress and stepped marquee blocks for
+ * indeterminate progress.
+ */
+@Composable
+internal fun SkinRetroLinearProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    val retroBevel = look.retroControlBevel
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = progress?.invoke()?.let { value ->
+        if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+    }
+    val marqueePhase = if (clampedProgress == null && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "win95_linear_progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "win95_linear_marquee_phase",
+        )
+        animated
+    } else {
+        0.35f
+    }
+
+    val rangeInfo = if (clampedProgress != null) {
+        ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+    } else {
+        ProgressBarRangeInfo.Indeterminate
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+            }
+            .defaultMinSize(minWidth = 240.dp, minHeight = 16.dp)
+            .clip(RectangleShape)
+            .background(trackColor)
+            .sunkenWellBevel(
+                thickness = retroBevel.thickness,
+                doubleBevel = retroBevel.doubleBevel,
+            ),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("skin_progress_linear_win95"),
+        ) {
+            val insetPx = (retroBevel.thickness + 2.dp).toPx()
+            val innerWidth = size.width - insetPx * 2f
+            val innerHeight = size.height - insetPx * 2f
+            if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
+
+            val blockWidthPx = 8.dp.toPx()
+            val gapPx = 2.dp.toPx()
+            val pitchPx = blockWidthPx + gapPx
+            val totalBlocks = ((innerWidth + gapPx) / pitchPx).toInt().coerceAtLeast(1)
+
+            if (clampedProgress != null) {
+                val filledBlocks = if (clampedProgress <= 0f) {
+                    0
+                } else {
+                    (totalBlocks * clampedProgress).roundToInt().coerceIn(1, totalBlocks)
+                }
+                for (i in 0 until filledBlocks) {
+                    val left = insetPx + i * pitchPx
+                    val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
+                    if (drawWidth > 0f) {
+                        drawRect(
+                            color = color,
+                            topLeft = Offset(left, insetPx),
+                            size = Size(drawWidth, innerHeight),
+                        )
+                    }
+                }
+            } else {
+                val marqueeBlocks = 3.coerceAtMost(totalBlocks)
+                val stepCount = totalBlocks + marqueeBlocks
+                val startIdx = if (reducedMotion) {
+                    ((totalBlocks - marqueeBlocks) / 2).coerceAtLeast(0)
+                } else {
+                    floor(marqueePhase * stepCount).toInt() - marqueeBlocks + 1
+                }
+                for (offset in 0 until marqueeBlocks) {
+                    val idx = startIdx + offset
+                    if (idx in 0 until totalBlocks) {
+                        val left = insetPx + idx * pitchPx
+                        val drawWidth = (insetPx + innerWidth - left).coerceAtMost(blockWidthPx)
+                        if (drawWidth > 0f) {
+                            drawRect(
+                                color = color,
+                                topLeft = Offset(left, insetPx),
+                                size = Size(drawWidth, innerHeight),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Skin-native Retro OS (`NavChrome.WIN95_CLASSIC` and `NavChrome.WINAMP_CLASSIC`) circular
+ * progress indicator rendered inside a [circularSunkenBevel] well with stepped retro segments.
+ */
+@Composable
+internal fun SkinRetroCircularProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    val retroBevel = look.retroControlBevel
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = progress?.invoke()?.let { value ->
+        if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+    }
+    val segmentCount = 8
+    val activeStep = if (clampedProgress == null && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "win95_circular_progress")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = segmentCount.toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 960, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "win95_circular_step",
+        )
+        floor(animated).toInt().mod(segmentCount)
+    } else {
+        0
+    }
+
+    val rangeInfo = if (clampedProgress != null) {
+        ProgressBarRangeInfo(current = clampedProgress, range = 0f..1f)
+    } else {
+        ProgressBarRangeInfo.Indeterminate
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = rangeInfo
+            }
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .circularSunkenBevel(thickness = retroBevel.thickness),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("skin_progress_circular_win95"),
+        ) {
+            val minDim = size.minDimension
+            if (minDim <= 0f) return@Canvas
+
+            val radius = minDim / 2f
+            drawCircle(
+                color = trackColor,
+                radius = radius,
+                center = center,
+            )
+
+            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.4f).coerceAtLeast(1.5.dp.toPx())
+            val insetPx = (retroBevel.thickness + 3.dp).toPx() + strokePx / 2f
+            val arcDiameter = (minDim - insetPx * 2f).coerceAtLeast(0f)
+            if (arcDiameter <= 0f) return@Canvas
+
+            val arcTopLeft = Offset(
+                x = (size.width - arcDiameter) / 2f,
+                y = (size.height - arcDiameter) / 2f,
+            )
+            val arcSize = Size(arcDiameter, arcDiameter)
+            val stepDegrees = 360f / segmentCount
+            val sweepDegrees = stepDegrees * 0.62f
+            val inactiveColor = color.copy(alpha = 0.20f)
+
+            val filledCount = clampedProgress?.let { value ->
+                if (value <= 0f) 0 else (segmentCount * value).roundToInt().coerceIn(1, segmentCount)
+            }
+
+            for (i in 0 until segmentCount) {
+                val isActive = if (filledCount != null) {
+                    i < filledCount
+                } else {
+                    val dist = (i - activeStep).mod(segmentCount)
+                    dist < 3
+                }
+                drawArc(
+                    color = if (isActive) color else inactiveColor,
+                    startAngle = -90f + i * stepDegrees,
+                    sweepAngle = sweepDegrees,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Butt),
+                )
+            }
+        }
+    }
+}
