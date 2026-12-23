@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.AutoFixNormal
@@ -919,10 +918,11 @@ internal fun LocalTextureSketchpadDialog(
                         bg = swatchColor,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
+                    val swatchShape = LocalLinkpointLook.current.badgeShape
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLook.current.buttonShape)
                             .audioSelectable(
                                 selected = isSelected,
                                 role = Role.RadioButton,
@@ -939,12 +939,12 @@ internal fun LocalTextureSketchpadDialog(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
+                                .clip(swatchShape)
                                 .background(swatchColor)
                                 .themedBorder(
                                     color = if (isSelected) cs.primary else cs.outline,
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    shape = CircleShape,
+                                    shape = swatchShape,
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {

@@ -53,8 +53,10 @@ import app.linkpoint.core.tools.HopTourShareCodec
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -320,7 +322,7 @@ private fun HopItineraryCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.tileShape,
-        containerColor = if (isActive) cs.primaryContainer.copy(alpha = 0.25f) else cs.surfaceContainerLow,
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         border = LocalLinkpointLook.current.borderStroke(color = if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), width = if (isActive) 1.5.dp else look.controlBorderWidth),
         modifier = Modifier
             .fillMaxWidth()

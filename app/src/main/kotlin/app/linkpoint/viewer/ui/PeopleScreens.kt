@@ -142,6 +142,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -562,7 +564,7 @@ internal fun PeopleSubScreenFilterStrip(
     val selectedBg = if (isPipBoy) {
         cs.primary
     } else {
-        cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
+        cs.subtleContainerTint(ContainerTone.PRIMARY).compositeOver(trackColor)
     }
     val selectedFg = when {
         isPipBoy -> ColorContrast.ensureMinContrast(
@@ -2282,7 +2284,7 @@ internal fun RadarScreenContent(
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
-                    val portraitFontScale = LocalDensity.current.fontScale
+                    val portraitFontScale = currentEffectiveFontScale()
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2584,7 +2586,7 @@ private fun RadarPlotPanel(
         }
 
         BoxWithConstraints(modifier = mod) {
-            val fontScale = LocalDensity.current.fontScale
+            val fontScale = currentEffectiveFontScale()
             val hPad = if (compactLayout) 8.dp else 10.dp
             val vPad = if (compactLayout) 4.dp else 6.dp
             val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
@@ -2659,7 +2661,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_nearest_readout"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        containerColor = cs.hudOverlaySurface(),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Text(
@@ -2677,7 +2679,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_ring_legend"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                        containerColor = cs.hudOverlaySurface(),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         FlowRow(

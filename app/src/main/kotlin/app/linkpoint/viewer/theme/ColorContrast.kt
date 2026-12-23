@@ -808,6 +808,21 @@ object ColorContrast {
         Color.Black
     }
 
+    /**
+     * Returns the achromatic foreground ink anchor (`Color.Black` for light themes, `Color.White` for dark themes).
+     */
+    fun anchorInk(isLight: Boolean): Color = if (isLight) Color.Black else Color.White
+
+    /**
+     * Returns the achromatic surface tint anchor (`Color.White` for light themes, `Color.Black` for dark themes).
+     */
+    fun anchorSurface(isLight: Boolean): Color = if (isLight) Color.White else Color.Black
+
+    /**
+     * Returns true when dark ink (`Color.Black`) has higher WCAG contrast than light ink (`Color.White`) on [background].
+     */
+    fun isLightBackground(background: Color): Boolean = contrastRatio(Color.Black, background) > contrastRatio(Color.White, background)
+
     private fun lerpSrgb(fg: Color, target: Color, t: Float): Color {
         val f = t.coerceIn(0f, 1f)
         return Color(

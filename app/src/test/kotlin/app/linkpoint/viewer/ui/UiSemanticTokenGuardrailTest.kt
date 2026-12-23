@@ -477,7 +477,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 18,
+        "components/SkinNativeControls.kt" to 16,
         "components/ThemedToolChrome.kt" to 4,
     )
 
