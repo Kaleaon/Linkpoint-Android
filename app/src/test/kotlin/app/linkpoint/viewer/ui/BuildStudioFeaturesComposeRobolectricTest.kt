@@ -84,13 +84,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BuildStudioFeaturesTab(
-                    host = app.host,
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inspectInfo = null,
                     inventoryState = InventoryState(),
                     capabilities = emptyMap(),
                     isConnected = false,
-                    disconnectedMsg = "Disconnected",
+                    host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -123,13 +126,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BuildStudioFeaturesTab(
-                    host = app.host,
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inspectInfo = noModInfo,
                     inventoryState = InventoryState(),
                     capabilities = mapOf("GetObjectPhysicsData" to "https://sim.example.org/cap/physics"),
                     isConnected = true,
-                    disconnectedMsg = "Disconnected",
+                    host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -166,13 +172,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 BuildStudioFeaturesTab(
-                    host = app.host,
+                    backend = LiveSessionBuildBackend(
+                        session = app.host.session,
+                        disconnectedMessage = "Disconnected",
+                    ),
                     selectedObject = selected,
                     inspectInfo = modifiableInfo,
                     inventoryState = InventoryState(),
                     capabilities = emptyMap(),
                     isConnected = true,
-                    disconnectedMsg = "Disconnected",
+                    host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
                 )
@@ -219,13 +228,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         .verticalScroll(rememberScrollState()),
                 ) {
                     BuildStudioFeaturesTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = modifiableInfo,
                         inventoryState = InventoryState(),
                         capabilities = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
                     )
@@ -437,13 +449,16 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         .verticalScroll(rememberScrollState()),
                 ) {
                     BuildStudioFeaturesTab(
-                        host = app.host,
+                        backend = LiveSessionBuildBackend(
+                            session = app.host.session,
+                            disconnectedMessage = "Disconnected",
+                        ),
                         selectedObject = selected,
                         inspectInfo = modifiableInfo,
                         inventoryState = InventoryState(),
                         capabilities = emptyMap(),
                         isConnected = true,
-                        disconnectedMsg = "Disconnected",
+                        host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
                     )

@@ -20,6 +20,8 @@ import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -66,6 +68,8 @@ internal fun InventorySearchAndStatusSection(
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
+    wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
+    wornAttachmentIds: Set<UUID> = emptySet(),
     showSearchAndUtility: Boolean = true,
 ) {
     with(uiState) {
@@ -82,6 +86,8 @@ internal fun InventorySearchAndStatusSection(
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 visible = visible,
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
             )
         }
         val sectionLabelRes = when (filterState.tab) {
