@@ -788,9 +788,6 @@
     <string name="inbound_share_login_ready_text_choose">로그인 후 공유 텍스트의 대상을 선택할 수 있습니다.</string>
     <string name="inbound_share_login_ready_texture_mode">로그인 후 텍스처 업로드 스튜디오가 열립니다.</string>
     <string name="inbound_share_preview_quoted">「%1$s」</string>
-    <string name="inbound_share_queue_progress">사진 %1$d / %2$d (%3$d개 완료)</string>
-    <string name="inbound_share_queue_skip">건너뛰기</string>
-    <string name="inbound_share_queue_uploaded_cd">업로드됨</string>
     <string name="inbound_share_recent_conversations">최근 대화</string>
     <string name="inbound_share_sheet_close_cd">공유 시트 닫기</string>
     <string name="inbound_share_sheet_title">Linkpoint로 공유</string>

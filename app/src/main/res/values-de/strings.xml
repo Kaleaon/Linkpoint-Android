@@ -810,9 +810,6 @@
     <string name="inbound_share_login_ready_text_choose">Geteilter Text nach der Anmeldung zur Auswahl bereit.</string>
     <string name="inbound_share_login_ready_texture_mode">Das Textur-Upload-Studio öffnet sich nach der Anmeldung.</string>
     <string name="inbound_share_preview_quoted">„%1$s“</string>
-    <string name="inbound_share_queue_progress">Foto %1$d von %2$d (%3$d erledigt)</string>
-    <string name="inbound_share_queue_skip">Überspringen</string>
-    <string name="inbound_share_queue_uploaded_cd">Hochgeladen</string>
     <string name="inbound_share_recent_conversations">Letzte Unterhaltungen</string>
     <string name="inbound_share_sheet_close_cd">Freigabeblatt schließen</string>
     <string name="inbound_share_sheet_title">Mit Linkpoint teilen</string>
