@@ -24,6 +24,16 @@
         <item quantity="other">%1$d temporanei</item>
     </plurals>
     <string name="blacklist_type_all">Tutti i tipi</string>
+    <string name="calendar_duration_custom_label">Personalizzato (min)</string>
+    <string name="calendar_duration_label">Durata</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">Conferma</string>
+    <string name="calendar_share_ics_short">Condividi .ics</string>
+    <string name="calendar_start_date_label">Data di inizio</string>
+    <string name="calendar_start_time_label">Ora di inizio</string>
+    <string name="calendar_tab_events">Eventi</string>
+    <string name="calendar_tab_land_watchdog">Monitoraggio terreni</string>
+    <string name="calendar_tab_land_watchdog_short">Monitor</string>
     <string name="custom_grid_nearby_heading">Grid nelle vicinanze</string>
     <string name="custom_grid_nearby_item_cd">Seleziona grid vicino %1$s su %2$s</string>
     <string name="custom_grid_nearby_scanning">Ricerca sulla rete Wi-Fi…</string>
@@ -144,7 +154,8 @@
     <string name="event_action_reminder_set">Promemoria attivo</string>
     <string name="event_action_save_to_calendar">Salva nel calendario</string>
     <string name="event_error_share_failed">Impossibile condividere l’evento del calendario su questo dispositivo.</string>
-    <string name="event_planner_manual_form_title">Crea evento manuale</string>
+    <string name="event_planner_new_event_action">Nuovo evento</string>
+    <string name="event_planner_new_event_title">Nuovo evento</string>
     <string name="event_planner_reminder_meta">%1$s · Avviso %2$d min prima</string>
     <string name="event_planner_upcoming_empty">Nessun promemoria programmato. Salva un promemoria dalla ricerca nella griglia o da un avviso di gruppo.</string>
     <string name="event_planner_upcoming_title">Prossimi eventi</string>
@@ -339,6 +350,28 @@
     <string name="notif_channel_event_reminders_name">Promemoria eventi</string>
     <string name="notif_channel_mcp_approvals_desc">Avvisi ad alta priorità per approvare, rifiutare o estendere le richieste degli strumenti dell’agente MCP in background o in modalità Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approvazioni MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">%1$d prim eliminato</item>
+        <item quantity="many">%1$d prim eliminati</item>
+        <item quantity="other">%1$d prim eliminati</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Crea prim</string>
+    <string name="offline_build_edit_kind_delete">Elimina prim</string>
+    <string name="offline_build_edit_kind_nudge">Spostamento fine</string>
+    <string name="offline_build_edit_kind_position">Posizione</string>
+    <string name="offline_build_edit_kind_prim_params">Parametri forma</string>
+    <string name="offline_build_edit_kind_rotation">Rotazione</string>
+    <string name="offline_build_edit_kind_scale">Scala</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Ripristinato %1$s (%2$d prim)</item>
+        <item quantity="many">Ripristinato %1$s (%2$d prim)</item>
+        <item quantity="other">Ripristinato %1$s (%2$d prim)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Annullato %1$s (%2$d prim)</item>
+        <item quantity="many">Annullato %1$s (%2$d prim)</item>
+        <item quantity="other">Annullato %1$s (%2$d prim)</item>
+    </plurals>
     <string name="offline_build_shape_box">Cubo</string>
     <string name="offline_build_shape_cylinder">Cilindro</string>
     <string name="offline_build_shape_prism">Prisma</string>
@@ -349,7 +382,11 @@
     <string name="offline_build_studio_delete">Elimina</string>
     <string name="offline_build_studio_empty_scene">Nessun prim nella scena locale. Tocca Crea prim per iniziare.</string>
     <string name="offline_build_studio_position_section">Posizione (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d prim · %2$d selezionati</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d selezionato</item>
+        <item quantity="many">%1$d prim · %2$d selezionati</item>
+        <item quantity="other">%1$d prim · %2$d selezionati</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
@@ -878,7 +915,11 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Facce con ripetizione TextureEntry invertita: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Ultimo errore di caricamento: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint si è arrestato in modo anomalo durante la sessione precedente. Password, token di autenticazione, ID sessione, URL di capacità e IP pubblici sono stati oscurati automaticamente.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s facce · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d faccia · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d facce · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d facce · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Gli stack trace lunghi verranno troncati per rispettare i limiti URL di GitHub; il report completo anonimizzato verrà anche copiato automaticamente negli appunti.</string>
     <string name="shell_bug_report_manual_general">Generale</string>
     <string name="shell_bug_report_manual_notes_title">Rapporto bug manuale (%1$s)</string>
@@ -1090,6 +1131,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">HUD CAM</string>
     <string name="shell_desktop_floater_open">Apri</string>
+    <string name="shell_desktop_menu_build">Costruisci</string>
+    <string name="shell_desktop_menu_edit">Modifica</string>
+    <string name="shell_desktop_menu_file">File</string>
+    <string name="shell_desktop_menu_help">Aiuto</string>
+    <string name="shell_desktop_menu_view">Vista</string>
+    <string name="shell_desktop_menu_world">Mondo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat nelle vicinanze…</string>
     <string name="shell_desktop_say_button">PARLA</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
@@ -1421,11 +1468,9 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Contatto \"%1$s\" eliminato</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: Levetta S Movimento · Levetta D Telecamera · Salto %1$s · Volo %2$s</string>
     <string name="shell_more_copy">Copia</string>
-    <string name="shell_more_create_and_share_ics">Crea e condividi .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Impostazioni sviluppatore (HUD 3D: %1$s · Esportazione log: %2$s · Prest.: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filtra residenti, oggetti e suoni bloccati</string>
     <string name="shell_more_invite_code">Codice invito: %1$s</string>
-    <string name="shell_more_length_in_minutes">Durata in minuti</string>
     <string name="shell_more_links">Collegamenti</string>
     <string name="shell_more_mute_all_channels_off">Tutti i canali silenziati sono disattivati. Questa voce non è più silenziata finché non riattivi un canale o la sblocchi.</string>
     <string name="shell_more_mute_flag_particles">Particelle</string>
@@ -1436,10 +1481,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Nota</string>
     <string name="shell_more_remove">Rimuovi</string>
     <string name="shell_more_return_to_tab">Torna a %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Inizio (locale, es. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">L\'indirizzo di condivisione appare dopo l\'avvio del server. I visitatori lo inseriscono come URL di accesso di una grid personalizzata.</string>
     <string name="shell_more_title">Titolo</string>
-    <string name="shell_more_turn_an_event_you_read">Trasforma un evento letto in un avviso di gruppo in un file calendario per qualsiasi app calendario.</string>
     <string name="shell_more_unblock">Sblocca</string>
     <string name="shell_more_username_id_or_address">Nome utente, ID o indirizzo</string>
     <string name="shell_more_visual_game_controller_key_mapping">Mappatura visiva controller di gioco e tasti (predefiniti SL)</string>
@@ -1670,10 +1713,22 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
     <string name="shell_update_download_detail_checksum">Il download non ha superato il controllo del checksum SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Il download ha superato la dimensione massima consentita di %1$d byte</string>
-    <string name="shell_update_download_detail_exceeds">Il download supera la dimensione massima consentita di %1$d byte</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+        <item quantity="many">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+        <item quantity="other">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Il download supera la dimensione massima consentita di %1$d byte</item>
+        <item quantity="many">Il download supera la dimensione massima consentita di %1$d byte</item>
+        <item quantity="other">Il download supera la dimensione massima consentita di %1$d byte</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download non riuscito (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download incompleto: ricevuti %1$d di %2$d byte</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download incompleto: ricevuto %1$d di %2$d byte</item>
+        <item quantity="many">Download incompleto: ricevuti %1$d di %2$d byte</item>
+        <item quantity="other">Download incompleto: ricevuti %1$d di %2$d byte</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
@@ -1715,6 +1770,16 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_outfits">Seleziona un completo salvato per ispezionarne elementi e controlli.</string>
     <string name="split_detail_empty_parcel">Nessun dettaglio del lotto caricato.</string>
     <string name="split_detail_empty_transactions">Seleziona una transazione per ispezionarne ricevuta e azioni.</string>
+    <string name="split_detail_inventory_rename_failed">Impossibile rinominare \"%1$s\"</string>
+    <string name="split_detail_inventory_renamed_notice">Rinominato in \"%1$s\"</string>
+    <string name="split_detail_inventory_restore_failed">Impossibile ripristinare \"%1$s\"</string>
+    <string name="split_detail_inventory_restored_notice">\"%1$s\" ripristinato</string>
+    <string name="split_detail_inventory_rez_failed">Impossibile creare \"%1$s\" nel mondo</string>
+    <string name="split_detail_inventory_rezzed_notice">\"%1$s\" creato nel mondo</string>
+    <string name="split_detail_inventory_trash_confirm_body">Spostare \"%1$s\" nel cestino?</string>
+    <string name="split_detail_inventory_trash_failed">Impossibile spostare \"%1$s\" nel cestino</string>
+    <string name="split_detail_inventory_trashed_notice">\"%1$s\" spostato nel cestino</string>
+    <string name="split_detail_inventory_wear_failed">Impossibile indossare \"%1$s\"</string>
     <string name="split_detail_label_area">Area</string>
     <string name="split_detail_label_balance">Saldo</string>
     <string name="split_detail_label_blocked_objects">Oggetti</string>
@@ -1731,6 +1796,23 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_transactions">Transazioni</string>
     <string name="split_detail_label_type">Tipo</string>
     <string name="split_detail_label_worn">Indossati</string>
+    <string name="split_detail_mute_restore_failed">Impossibile ripristinare il blocco per \"%1$s\"</string>
+    <string name="split_detail_mute_restored_notice">Blocco ripristinato per \"%1$s\"</string>
+    <string name="split_detail_mute_unblock_failed">Impossibile sbloccare \"%1$s\"</string>
+    <string name="split_detail_mute_unblocked_notice">\"%1$s\" sbloccato</string>
+    <string name="split_detail_object_mute_failed">Impossibile silenziare \"%1$s\"</string>
+    <string name="split_detail_object_muted_notice">\"%1$s\" silenziato</string>
+    <string name="split_detail_object_sat_notice">Seduto su \"%1$s\"</string>
+    <string name="split_detail_object_sit_failed">Impossibile sedersi su \"%1$s\"</string>
+    <string name="split_detail_object_take_failed">Impossibile prendere \"%1$s\"</string>
+    <string name="split_detail_object_taken_notice">\"%1$s\" spostato nell’inventario</string>
+    <string name="split_detail_object_touch_failed">Impossibile toccare \"%1$s\"</string>
+    <string name="split_detail_object_touched_notice">\"%1$s\" toccato</string>
+    <string name="split_detail_object_unmute_failed">Impossibile riattivare \"%1$s\"</string>
+    <string name="split_detail_object_unmuted_notice">\"%1$s\" riattivato</string>
+    <string name="split_detail_outfit_action_add">Aggiungi all’abito</string>
+    <string name="split_detail_outfit_action_remove">Rimuovi abito</string>
+    <string name="split_detail_outfit_action_wear">Indossa abito</string>
     <string name="split_detail_rename_label">Nuovo nome</string>
     <string name="state_block_loading_progress_cd">Avanzamento caricamento</string>
     <string name="system_dialog_experience_allow">Consenti</string>

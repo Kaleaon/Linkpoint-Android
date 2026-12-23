@@ -1388,6 +1388,115 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun allFrostedPacksHudSurfaceAndModalChromeUseSurfaceContainerHighAndPreserveMacAqua() {
+        val typo = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val (_, hudRefBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} hudSurfaceColors refBg must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    hudRefBg,
+                )
+
+                val modalGlassOn = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                val modalGlassOff = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    glassEnabled = false,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=true) opaqueSurfaceRef must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    modalGlassOn.opaqueSurfaceRef,
+                )
+                assertEquals(Color.Transparent, modalGlassOn.surfaceColor)
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=false) opaqueSurfaceRef must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    modalGlassOff.opaqueSurfaceRef,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=false) surfaceColor must promote surfaceContainerHigh to opaque",
+                    cs.surfaceContainerHigh.copy(alpha = 1f),
+                    modalGlassOff.surfaceColor,
+                )
+            }
+
+            // Non-regression: MAC_AQUA stays on AQUA_PORCELAIN and does not enter the FROSTED surfaceContainerHigh branch
+            val aquaCs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+            val aquaExtra = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+            val aquaResolved = LookResolver.resolve(LayoutPacks.MAC_AQUA, aquaCs, aquaExtra)
+            val (_, aquaHudRefBg) = hudSurfaceColors(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+            )
+            assertEquals(
+                "${palette.key} MAC_AQUA hudSurfaceColors refBg must stay on viewportOverlaySurface",
+                aquaResolved.viewportOverlaySurface.copy(alpha = 1f),
+                aquaHudRefBg,
+            )
+
+            val aquaModalGlassOn = modalChromeTokens(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+                glassEnabled = true,
+            )
+            val aquaModalGlassOff = modalChromeTokens(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${palette.key} MAC_AQUA modalChromeTokens opaqueSurfaceRef must stay on panelSurface",
+                aquaResolved.panelSurface.copy(alpha = 1f),
+                aquaModalGlassOn.opaqueSurfaceRef,
+            )
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOn.surfaceColor)
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOff.opaqueSurfaceRef)
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOff.surfaceColor)
+        }
+    }
+
+    @Test
     fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
         val palette = Palettes.ALL.first()
         val typo = Typography()

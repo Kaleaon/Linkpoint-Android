@@ -703,6 +703,7 @@ internal fun SettingsScreen(
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
     onOpenSoundNotifications: () -> Unit = {},
+    onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: (() -> Unit)? = host::requestHud2dEditLayoutMode,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -965,7 +966,7 @@ internal fun SettingsScreen(
             .background(cs.background)
             .testTag("settings_screen_root"),
         maxWidth = 760.dp,
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner settings header and LazyColumn own scroll insets
         contentModifier = Modifier.testTag("settings_screen_content"),
     ) {
         Column(
@@ -1210,6 +1211,7 @@ internal fun SettingsScreen(
                                 GraphicsSettingsPanel(
                                     host = host,
                                     presetGroup = activeGroup,
+                                    onOpenAvatarRenderSettings = onOpenAvatarRenderSettings,
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
                                     onToggleExpanded = togglePanel,
