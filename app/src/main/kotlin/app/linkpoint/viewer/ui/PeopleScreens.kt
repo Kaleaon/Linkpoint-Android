@@ -127,6 +127,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
@@ -175,6 +176,7 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -3046,6 +3048,8 @@ private fun RadarPlotCanvas(
     val lp = LocalLinkpoint.current
     val navChrome = LocalLinkpointLayout.current.navChrome
     val crtEnabled = LocalCrtEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val highContrast = rememberHighContrastEnabled()
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
@@ -3097,6 +3101,32 @@ private fun RadarPlotCanvas(
                 tertiary = tertiary,
                 okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
+            )
+        } else {
+            null
+        }
+    }
+    val artDecoRadarColors = remember(
+        navChrome,
+        lp.metallic,
+        primary,
+        secondary,
+        tertiary,
+        okColor,
+        radarSurfaceColor,
+        reducedMotion,
+        highContrast,
+    ) {
+        if (navChrome == NavChrome.LEFT_RAIL) {
+            resolveArtDecoRadarColors(
+                metallic = lp.metallic,
+                primary = primary,
+                secondary = secondary,
+                tertiary = tertiary,
+                okColor = okColor,
+                radarSurfaceColor = radarSurfaceColor,
+                reducedMotion = reducedMotion,
+                highContrast = highContrast,
             )
         } else {
             null
@@ -3302,6 +3332,7 @@ private fun RadarPlotCanvas(
                 NavChrome.STARGATE_COMMAND -> reticleStroke.copy(alpha = 0.55f)
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).crosshair
                 NavChrome.TOP_PIVOT -> primary.copy(alpha = 0.45f)
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).crosshair
                 else -> outline.copy(alpha = 0.40f)
             }
             drawLine(
@@ -3332,12 +3363,14 @@ private fun RadarPlotCanvas(
             radarSurfaceColor = radarSurfaceColor,
             cyberpunkRadarColors = cyberpunkRadarColors,
             pipBoyTokens = pipBoyTokens,
+            artDecoRadarColors = artDecoRadarColors,
         )
 
         // Three concentric self-centered polar rings: SHOUT 100m, CHAT 20m, WHISPER 10m
         drawCircle(
             color = when (navChrome) {
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).shoutRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).shoutRing
                 NavChrome.PIP_BOY -> shoutRingColor.copy(alpha = PIP_BOY_SHOUT_RING_ALPHA)
                 else -> shoutRingColor.copy(alpha = 0.45f)
             },
@@ -3349,10 +3382,10 @@ private fun RadarPlotCanvas(
             ),
         )
         drawCircle(
-            color = if (navChrome == NavChrome.CYBERPUNK) {
-                requireNotNull(cyberpunkRadarColors).chatRing
-            } else {
-                chatRingColor.copy(alpha = 0.55f)
+            color = when (navChrome) {
+                NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).chatRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).chatRing
+                else -> chatRingColor.copy(alpha = 0.55f)
             },
             radius = chatRadius,
             center = scopeCenter,
@@ -3361,6 +3394,7 @@ private fun RadarPlotCanvas(
         drawCircle(
             color = when (navChrome) {
                 NavChrome.CYBERPUNK -> requireNotNull(cyberpunkRadarColors).whisperRing
+                NavChrome.LEFT_RAIL -> requireNotNull(artDecoRadarColors).whisperRing
                 NavChrome.PIP_BOY -> whisperRingColor.copy(alpha = PIP_BOY_WHISPER_RING_ALPHA)
                 else -> whisperRingColor.copy(alpha = 0.65f)
             },
