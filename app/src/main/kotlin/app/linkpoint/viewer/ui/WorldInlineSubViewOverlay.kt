@@ -90,24 +90,6 @@ internal fun shouldShowWorldInlineSubViewOverlay(
     (!hudMacroStripVisible || hasMacroStripClearance) &&
     hasVerticalClearance
 
-/**
- * Pure-Kotlin predicate shared between [WorldViewportAndOverlayHost] and
- * [WorldHudBottomControlsOverlay] to determine when [HudMacroStripOverlay] actively occupies
- * the bottom-center band.
- */
-internal fun isHudMacroStripActive(
-    zenMode: Boolean,
-    anyOverlayOpen: Boolean,
-    hudLoupeActive: Boolean,
-    hudMacroStripVisible: Boolean,
-    hasMacros: Boolean,
-    recordModeEnabled: Boolean,
-): Boolean = !zenMode &&
-    !anyOverlayOpen &&
-    !hudLoupeActive &&
-    hudMacroStripVisible &&
-    (hasMacros || recordModeEnabled)
-
 /** Computes the remaining vertical clearance (in dp) between top HUD/banners and the inline strip bottom. */
 internal fun computeWorldInlineAvailableVerticalClearance(
     viewportHeightDp: Dp,

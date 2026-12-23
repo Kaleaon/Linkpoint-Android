@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
@@ -306,7 +304,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Map,
+                            imageVector = LinkpointIcons.Nav.WorldMap,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
@@ -338,7 +336,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.ContentCopy,
+                            imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
