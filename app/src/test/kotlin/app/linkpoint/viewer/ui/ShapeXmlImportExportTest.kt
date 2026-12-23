@@ -4,10 +4,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.WearableType
@@ -128,7 +131,7 @@ class ShapeXmlImportExportTest {
         )
 
         assertEquals(3, preview.totalChangedCount)
-        assertEquals(80, preview.unchangedCount)
+        assertEquals(76, preview.unchangedCount)
         assertTrue("Sex change from Female to Male must be detected", preview.sexChanges)
         assertFalse(preview.beforeIsMale)
         assertTrue(preview.afterIsMale)
@@ -139,6 +142,153 @@ class ShapeXmlImportExportTest {
         // Unchecking Body leaves only Head parameters in the filtered map.
         val headOnly = BodyShapeEditorLogic.filterImportedParamsByCategories(preview, setOf("Head"))
         assertEquals(setOf(headSpec.id), headOnly.keys)
+    }
+
+    @Test
+    fun buildImportDiffPreviewExcludesOppositeSexSlidersForSameSexImport() {
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val femaleOnlyIds = setOf(105, 507, 649, 684)
+        val maleOnlyIds = setOf(678, 685, 879)
+        val sexRestrictedSpecs = VisualParams.EDITABLE_SLIDERS.filter { it.id in femaleOnlyIds || it.id in maleOnlyIds }
+
+        val femaleCurrent = VisualParams.defaultParams().also { params ->
+            params[maleSpec.paramIndex] = 0.toByte()
+            params[heightSpec.paramIndex] = 100.toByte()
+            for (spec in sexRestrictedSpecs) {
+                params[spec.paramIndex] = 64.toByte()
+            }
+        }
+        val maleCurrent = femaleCurrent.copyOf().also { params ->
+            params[maleSpec.paramIndex] = 255.toByte()
+        }
+
+        val imported = buildMap {
+            put(heightSpec.id, VisualParams.normalizedToWearableFloat(heightSpec, 0.85f))
+            for (spec in sexRestrictedSpecs) {
+                put(spec.id, VisualParams.normalizedToWearableFloat(spec, 0.90f))
+            }
+        }
+
+        // Female target: 80 applicable sliders (76 unisex + 4 female-only).
+        val femalePreview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "female_shape.xml",
+            archetypeName = "Female",
+            currentParams = femaleCurrent,
+            importedParams = imported,
+        )
+        assertFalse(femalePreview.sexChanges)
+        assertFalse(femalePreview.afterIsMale)
+        assertEquals(5, femalePreview.totalChangedCount)
+        assertEquals(75, femalePreview.unchangedCount)
+        assertFalse("Legs should not contain male-only slider 879 for female avatar", "Legs" in femalePreview.changedByCategory)
+        assertEquals(femaleOnlyIds, femalePreview.changedByCategory["Torso"].orEmpty().map { it.spec.id }.toSet())
+        val femaleFiltered = BodyShapeEditorLogic.filterImportedParamsByCategories(
+            femalePreview,
+            femalePreview.changedByCategory.keys,
+        )
+        assertEquals(femaleOnlyIds + heightSpec.id, femaleFiltered.keys)
+
+        // Male target: 79 applicable sliders (76 unisex + 3 male-only).
+        val malePreview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "male_shape.xml",
+            archetypeName = "Male",
+            currentParams = maleCurrent,
+            importedParams = imported,
+        )
+        assertFalse(malePreview.sexChanges)
+        assertTrue(malePreview.afterIsMale)
+        assertEquals(4, malePreview.totalChangedCount)
+        assertEquals(75, malePreview.unchangedCount)
+        assertEquals(setOf(678, 685), malePreview.changedByCategory["Torso"].orEmpty().map { it.spec.id }.toSet())
+        assertEquals(setOf(879), malePreview.changedByCategory["Legs"].orEmpty().map { it.spec.id }.toSet())
+        val maleFiltered = BodyShapeEditorLogic.filterImportedParamsByCategories(
+            malePreview,
+            malePreview.changedByCategory.keys,
+        )
+        assertEquals(maleOnlyIds + heightSpec.id, maleFiltered.keys)
+    }
+
+    @Test
+    fun crossSexImportWithBodyCheckedVsUncheckedFiltersByEffectiveSex() {
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val torsoUnisexSpec = VisualParams.EDITABLE_SLIDERS.first {
+            it.category == "Torso" && VisualParams.matchesAvatarSex(it, isMale = true) && VisualParams.matchesAvatarSex(it, isMale = false)
+        }
+        val femaleOnlyIds = setOf(105, 507, 649, 684)
+        val maleOnlyIds = setOf(678, 685, 879)
+        val sexRestrictedSpecs = VisualParams.EDITABLE_SLIDERS.filter { it.id in femaleOnlyIds || it.id in maleOnlyIds }
+
+        val femaleCurrent = VisualParams.defaultParams().also { params ->
+            params[maleSpec.paramIndex] = 0.toByte()
+            params[torsoUnisexSpec.paramIndex] = 80.toByte()
+            for (spec in sexRestrictedSpecs) {
+                params[spec.paramIndex] = 64.toByte()
+            }
+        }
+        val toMaleImported = buildMap {
+            put(maleSpec.id, 1.0f)
+            put(torsoUnisexSpec.id, VisualParams.normalizedToWearableFloat(torsoUnisexSpec, 0.85f))
+            for (spec in sexRestrictedSpecs) {
+                put(spec.id, VisualParams.normalizedToWearableFloat(spec, 0.90f))
+            }
+        }
+
+        val toMalePreview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "to_male.xml",
+            archetypeName = "Male Shape",
+            currentParams = femaleCurrent,
+            importedParams = toMaleImported,
+        )
+        assertTrue(toMalePreview.sexChanges)
+        assertFalse(toMalePreview.beforeIsMale)
+        assertTrue(toMalePreview.afterIsMale)
+        assertEquals(5, toMalePreview.totalChangedCount) // Gender + Torso unisex + 678 + 685 + 879
+        assertEquals(74, toMalePreview.unchangedCount) // 79 - 5
+
+        // Body checked -> effective sex is Male, male-only sliders included.
+        val allSelected = setOf("Body", "Torso", "Legs")
+        assertTrue(BodyShapeEditorLogic.effectiveIsMale(toMalePreview, allSelected))
+        assertTrue(BodyShapeEditorLogic.effectiveSexChanges(toMalePreview, allSelected))
+        assertEquals(
+            setOf(maleSpec.id, torsoUnisexSpec.id, 678, 685, 879),
+            BodyShapeEditorLogic.filterImportedParamsByCategories(toMalePreview, allSelected).keys,
+        )
+
+        // Body unchecked -> effective sex reverts to Female, male-only sliders excluded, Legs hidden.
+        val withoutBody = setOf("Torso", "Legs")
+        assertFalse(BodyShapeEditorLogic.effectiveIsMale(toMalePreview, withoutBody))
+        assertFalse(BodyShapeEditorLogic.effectiveSexChanges(toMalePreview, withoutBody))
+        val effectiveWithoutBody = BodyShapeEditorLogic.effectiveChangedByCategory(toMalePreview, withoutBody)
+        assertTrue("Body must remain visible so user can re-check it", "Body" in effectiveWithoutBody)
+        assertFalse("Legs has only male-only slider 879 and must be omitted", "Legs" in effectiveWithoutBody)
+        assertEquals(listOf(torsoUnisexSpec.id), effectiveWithoutBody["Torso"].orEmpty().map { it.spec.id })
+        assertEquals(
+            setOf(torsoUnisexSpec.id),
+            BodyShapeEditorLogic.filterImportedParamsByCategories(toMalePreview, withoutBody).keys,
+        )
+
+        // Male -> Female import with Body unchecked excludes female-only sliders (105, 507, 649, 684).
+        val maleCurrent = femaleCurrent.copyOf().also { it[maleSpec.paramIndex] = 255.toByte() }
+        val toFemaleImported = toMaleImported + (maleSpec.id to 0.0f)
+        val toFemalePreview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "to_female.xml",
+            archetypeName = "Female Shape",
+            currentParams = maleCurrent,
+            importedParams = toFemaleImported,
+        )
+        assertTrue(toFemalePreview.sexChanges)
+        assertTrue(toFemalePreview.beforeIsMale)
+        assertFalse(toFemalePreview.afterIsMale)
+        assertEquals(6, toFemalePreview.totalChangedCount) // Gender + Torso unisex + 105 + 507 + 649 + 684
+        assertEquals(74, toFemalePreview.unchangedCount) // 80 - 6
+
+        assertTrue(BodyShapeEditorLogic.effectiveIsMale(toFemalePreview, setOf("Torso")))
+        assertFalse(BodyShapeEditorLogic.effectiveSexChanges(toFemalePreview, setOf("Torso")))
+        assertEquals(
+            setOf(torsoUnisexSpec.id),
+            BodyShapeEditorLogic.filterImportedParamsByCategories(toFemalePreview, setOf("Torso")).keys,
+        )
     }
 
     @Test
@@ -331,5 +481,92 @@ class ShapeXmlImportExportTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shape_import_preview_apply").assertIsNotEnabled()
+    }
+
+    @Test
+    fun composeCrossSexImportUncheckingBodyHidesBannerAndSexRestrictedDiffsAndRestoresOnRecheck() {
+        val maleSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_MALE }
+        val torsoUnisexSpec = VisualParams.EDITABLE_SLIDERS.first {
+            it.category == "Torso" && VisualParams.matchesAvatarSex(it, isMale = true) && VisualParams.matchesAvatarSex(it, isMale = false)
+        }
+        val pectoralsSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 685 }
+        val packageSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == 879 }
+
+        val current = VisualParams.defaultParams().also {
+            it[maleSpec.paramIndex] = 0.toByte()
+            it[torsoUnisexSpec.paramIndex] = 80.toByte()
+            it[pectoralsSpec.paramIndex] = 64.toByte()
+            it[packageSpec.paramIndex] = 64.toByte()
+        }
+        val preview = BodyShapeEditorLogic.buildImportDiffPreview(
+            fileName = "cross_sex_male.xml",
+            archetypeName = "Male Shape",
+            currentParams = current,
+            importedParams = mapOf(
+                maleSpec.id to 1.0f,
+                torsoUnisexSpec.id to VisualParams.normalizedToWearableFloat(torsoUnisexSpec, 0.85f),
+                pectoralsSpec.id to VisualParams.normalizedToWearableFloat(pectoralsSpec, 0.90f),
+                packageSpec.id to VisualParams.normalizedToWearableFloat(packageSpec, 0.90f),
+            ),
+        )
+
+        var appliedCategories: Set<String>? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ShapeXmlImportPreviewSheet(
+                    preview = preview,
+                    onDismiss = {},
+                    onApply = { appliedCategories = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially Body is checked -> sex change banner, Legs card, and all 4 diffs are active.
+        val _ = composeRule.onNodeWithTag("shape_import_preview_sex_change_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_apply")
+            .assertIsEnabled()
+            .assertTextContains("4", substring = true)
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_card_Legs"))
+        val _ = composeRule.onNodeWithTag("shape_import_cat_card_Legs").assertIsDisplayed()
+
+        // Scroll back to Body and uncheck it -> banner hides, Legs card disappears, Apply count drops to 1.
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_checkbox_Body"))
+        val _ = composeRule.onNodeWithTag("shape_import_cat_checkbox_Body").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shape_import_preview_sex_change_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("shape_import_cat_card_Legs").assertDoesNotExist()
+        composeRule.onNodeWithTag("shape_import_diff_row_685").assertDoesNotExist()
+        composeRule.onNodeWithTag("shape_import_diff_row_879").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_apply")
+            .assertIsEnabled()
+            .assertTextContains("1", substring = true)
+
+        // Re-check Body -> banner, Legs card (still selected), and full count of 4 are restored.
+        val _ = composeRule.onNodeWithTag("shape_import_cat_checkbox_Body").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shape_import_preview_sex_change_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_apply")
+            .assertIsEnabled()
+            .assertTextContains("4", substring = true)
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_card_Legs"))
+        val _ = composeRule.onNodeWithTag("shape_import_cat_card_Legs").assertIsDisplayed()
+
+        // Uncheck Body again and Apply -> filtered params exclude Gender and male-only sliders.
+        val _ = composeRule.onNodeWithTag("shape_import_preview_list")
+            .performScrollToNode(hasTestTag("shape_import_cat_checkbox_Body"))
+        val _ = composeRule.onNodeWithTag("shape_import_cat_checkbox_Body").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_apply").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(appliedCategories)
+        val appliedParams = BodyShapeEditorLogic.filterImportedParamsByCategories(preview, appliedCategories!!)
+        assertEquals(setOf(torsoUnisexSpec.id), appliedParams.keys)
     }
 }

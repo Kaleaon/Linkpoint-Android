@@ -284,9 +284,10 @@ data class ResolvedDensityTokens(
 }
 
 /**
- * Canonical control bevel tokens for Retro OS (`NavChrome.WIN95_CLASSIC`) controls,
- * matching `linkpoint-design/docs/retro-os.json` (2dp raised bevels for idle buttons/chips/tabs
- * and 2dp sunken bevels for pressed/selected controls and inset input wells) and
+ * Canonical control bevel tokens for Retro OS (`NavChrome.WIN95_CLASSIC`, 2dp double bevel)
+ * and Winamp Classic (`NavChrome.WINAMP_CLASSIC`, 1.25dp single bevel) controls,
+ * matching `linkpoint-design/docs/retro-os.json` (raised bevels for idle buttons/chips/tabs
+ * and sunken bevels for pressed/selected controls and inset input wells) and
  * `linkpoint-design/docs/react/src/__tests__/pipboyRetroOs.test.jsx` (28dp × 28dp 0dp-radius
  * floater close buttons).
  */
@@ -294,6 +295,7 @@ data class ResolvedDensityTokens(
 data class RetroControlBevelTokens(
     val enabled: Boolean,
     val thickness: Dp,
+    val doubleBevel: Boolean = thickness >= 2.dp,
     val raisedPolarity: Boolean = true,
     val sunkenPolarity: Boolean = false,
     val closeButtonSize: Dp = 28.dp,
@@ -665,22 +667,35 @@ object LookResolver {
     }
 
     /**
-     * Resolves canonical Retro OS control bevel tokens for [NavChrome.WIN95_CLASSIC]
-     * (2dp bevel thickness, raised/sunken polarities, and 28dp × 28dp 0dp-radius close button).
+     * Resolves canonical retro control bevel tokens for [NavChrome.WIN95_CLASSIC]
+     * (2dp double bevel) and [NavChrome.WINAMP_CLASSIC] (1.25dp single bevel), including
+     * raised/sunken polarities and 28dp × 28dp 0dp-radius close button geometry.
      */
-    fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = if (layout.navChrome == NavChrome.WIN95_CLASSIC) {
-        RetroControlBevelTokens(
+    fun retroControlBevelFor(layout: LayoutPack): RetroControlBevelTokens = when (layout.navChrome) {
+        NavChrome.WIN95_CLASSIC -> RetroControlBevelTokens(
             enabled = true,
             thickness = 2.dp,
+            doubleBevel = true,
             raisedPolarity = true,
             sunkenPolarity = false,
             closeButtonSize = 28.dp,
             closeButtonCornerRadius = 0.dp,
         )
-    } else {
-        RetroControlBevelTokens(
+
+        NavChrome.WINAMP_CLASSIC -> RetroControlBevelTokens(
+            enabled = true,
+            thickness = 1.25.dp,
+            doubleBevel = false,
+            raisedPolarity = true,
+            sunkenPolarity = false,
+            closeButtonSize = 28.dp,
+            closeButtonCornerRadius = 0.dp,
+        )
+
+        else -> RetroControlBevelTokens(
             enabled = false,
             thickness = 0.dp,
+            doubleBevel = false,
             raisedPolarity = true,
             sunkenPolarity = false,
             closeButtonSize = 28.dp,
@@ -1890,9 +1905,10 @@ object LookResolver {
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val chromeProfile = chromeProfileFor(layout)
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-        val frostedCardEnvelope = if (look.card == CardStyle.FROSTED) {
+        val frostedCardEnvelope = if (isFrosted) {
             val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = cardContrastSurface,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
@@ -1910,7 +1926,7 @@ object LookResolver {
             emptyList()
         }
         val cardContentColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
@@ -1943,7 +1959,7 @@ object LookResolver {
             else -> colorScheme.outlineVariant
         }
         val safeBorderColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 rawBorderColor,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_CHROME,

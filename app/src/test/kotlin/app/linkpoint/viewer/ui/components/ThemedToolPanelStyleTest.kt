@@ -900,6 +900,42 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun panelChromeStyleDecouplesZeroGapPacksAndPreservesPositiveGapPacks() {
+        val palette = Palettes.ALL.first()
+        val typo = Typography()
+        for (pack in listOf(LayoutPacks.PRESS, LayoutPacks.RULE_RAIL)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals("${pack.key} look.gap must remain 0.dp for quiet/ruled card stacks", 0.dp, pack.look.gap)
+            assertEquals("${pack.key} bodySpacing must fall back to 6.dp compact floor", 6.dp, style.bodySpacing)
+        }
+
+        for (pack in LayoutPacks.ALL.filter { it.look.gap > 0.dp }) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typo,
+                extra = extra,
+            )
+            assertEquals(
+                "${pack.key} bodySpacing must preserve positive look.gap.coerceIn(4.dp, 16.dp)",
+                pack.look.gap.coerceIn(4.dp, 16.dp),
+                style.bodySpacing,
+            )
+        }
+    }
+
+    @Test
     fun artDecoRuleRailUsesDoubleEditorialDividerAndPackDrivenTracking() {
         val pack = LayoutPacks.RULE_RAIL
         val palette = Palettes.ALL.first()
@@ -1352,6 +1388,115 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun allFrostedPacksHudSurfaceAndModalChromeUseSurfaceContainerHighAndPreserveMacAqua() {
+        val typo = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, LookResolver.surfaceTreatmentFor(LayoutPacks.MAC_AQUA))
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val (_, hudRefBg) = hudSurfaceColors(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} hudSurfaceColors refBg must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    hudRefBg,
+                )
+
+                val modalGlassOn = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    glassEnabled = true,
+                )
+                val modalGlassOff = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typo,
+                    extra = extra,
+                    glassEnabled = false,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=true) opaqueSurfaceRef must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    modalGlassOn.opaqueSurfaceRef,
+                )
+                assertEquals(Color.Transparent, modalGlassOn.surfaceColor)
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=false) opaqueSurfaceRef must use surfaceContainerHigh",
+                    cs.surfaceContainerHigh,
+                    modalGlassOff.opaqueSurfaceRef,
+                )
+                assertEquals(
+                    "${palette.key} ${pack.key} modalChromeTokens(glassEnabled=false) surfaceColor must promote surfaceContainerHigh to opaque",
+                    cs.surfaceContainerHigh.copy(alpha = 1f),
+                    modalGlassOff.surfaceColor,
+                )
+            }
+
+            // Non-regression: MAC_AQUA stays on AQUA_PORCELAIN and does not enter the FROSTED surfaceContainerHigh branch
+            val aquaCs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+            val aquaExtra = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+            val aquaResolved = LookResolver.resolve(LayoutPacks.MAC_AQUA, aquaCs, aquaExtra)
+            val (_, aquaHudRefBg) = hudSurfaceColors(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+            )
+            assertEquals(
+                "${palette.key} MAC_AQUA hudSurfaceColors refBg must stay on viewportOverlaySurface",
+                aquaResolved.viewportOverlaySurface.copy(alpha = 1f),
+                aquaHudRefBg,
+            )
+
+            val aquaModalGlassOn = modalChromeTokens(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+                glassEnabled = true,
+            )
+            val aquaModalGlassOff = modalChromeTokens(
+                pack = LayoutPacks.MAC_AQUA,
+                accentColor = aquaCs.primary,
+                colorScheme = aquaCs,
+                typography = typo,
+                extra = aquaExtra,
+                resolvedLook = aquaResolved,
+                glassEnabled = false,
+            )
+            assertEquals(
+                "${palette.key} MAC_AQUA modalChromeTokens opaqueSurfaceRef must stay on panelSurface",
+                aquaResolved.panelSurface.copy(alpha = 1f),
+                aquaModalGlassOn.opaqueSurfaceRef,
+            )
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOn.surfaceColor)
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOff.opaqueSurfaceRef)
+            assertEquals(aquaResolved.panelSurface.copy(alpha = 1f), aquaModalGlassOff.surfaceColor)
+        }
+    }
+
+    @Test
     fun disabledGlassDisablesFrostedShaderBackdropAndPromotesOpaqueContainerColor() {
         val palette = Palettes.ALL.first()
         val typo = Typography()
@@ -1658,5 +1803,100 @@ class ThemedToolPanelStyleTest {
 
         assertTrue("Expected metro_magenta in canonical palettes", "metro_magenta" in seenKeys)
         assertTrue("Expected bauhaus in canonical palettes", "bauhaus" in seenKeys)
+    }
+
+    @Test
+    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val cs = buildLinkpointColorScheme(palette, aquaPack)
+        val extra = buildLinkpointExtraColors(palette, aquaPack)
+        val aquaLook = LookResolver.resolve(aquaPack, cs, extra)
+
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
+        assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
+        assertEquals(4.dp, aquaLook.cardTonalElevation)
+        assertEquals(4.dp, aquaLook.cardShadowElevation)
+
+        val tileStyle = resolveThemedSurfaceStyle(
+            look = aquaLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
+
+        val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
+        val flatTileStyle = resolveThemedSurfaceStyle(
+            look = flatAquaLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertEquals("ShadowPolicy.NONE TILE tonalElevation must be 0.dp", 0.dp, flatTileStyle.tonalElevation)
+        assertEquals("ShadowPolicy.NONE TILE shadowElevation must be 0.dp", 0.dp, flatTileStyle.shadowElevation)
+    }
+
+    @Test
+    fun resolveThemedSurfacePolicyDisablingSurfaceTreatmentPreservesCallerChromeAcrossTreatments() {
+        val palette = Palettes.ALL.first()
+        val packsToCheck = listOf(
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.WIN95,
+        )
+
+        for (pack in packsToCheck) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val callerBorder = BorderStroke(1.dp, cs.outlineVariant)
+
+            for (glassEnabled in listOf(true, false)) {
+                val callerColor = resolveChromeSurfaceContainerColor(
+                    pack = pack,
+                    fallbackContainerColor = look.panelSurface,
+                    glassEnabled = glassEnabled,
+                )
+                val (_, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    role = ThemedSurfaceRole.PANEL,
+                    containerColor = callerColor,
+                    border = callerBorder,
+                    useDefaultBorder = false,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    allowSurfaceTreatment = false,
+                )
+                assertFalse(
+                    "${pack.key} (glass=$glassEnabled) must disable inner shader backdrop when allowSurfaceTreatment=false",
+                    policy.useShaderBackdrop,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve caller containerColor",
+                    callerColor,
+                    policy.surfaceColor,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve caller border",
+                    callerBorder,
+                    policy.surfaceBorder,
+                )
+                val expectedTonal = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+                val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve tonalElevation",
+                    expectedTonal,
+                    policy.tonalElevation,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve shadowElevation",
+                    expectedShadow,
+                    policy.shadowElevation,
+                )
+            }
+        }
     }
 }

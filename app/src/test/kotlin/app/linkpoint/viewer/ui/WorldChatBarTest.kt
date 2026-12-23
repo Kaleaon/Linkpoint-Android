@@ -1189,4 +1189,52 @@ class WorldChatBarTest {
             skeuoFocused.border,
         )
     }
+
+    @Test
+    fun macAquaChatBarUsesTransparentSurfaceForGelAndPreservesFocusBorders() {
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val colorScheme = buildLinkpointColorScheme(palette, aquaPack)
+            val aquaLook = LookResolver.resolve(
+                aquaPack,
+                colorScheme,
+                buildLinkpointExtraColors(palette, aquaPack),
+            )
+
+            for (glassEnabled in listOf(true, false)) {
+                for (inputFocused in listOf(false, true)) {
+                    val config = resolveWorldChatBarSurfaceConfig(
+                        navChrome = NavChrome.MAC_AQUA,
+                        look = aquaLook,
+                        inputFocused = inputFocused,
+                        glassEnabled = glassEnabled,
+                    )
+                    val expectedBorder = aquaLook.borderStroke(
+                        color = if (inputFocused) aquaLook.inputFocusedBorder else aquaLook.inputUnfocusedBorder,
+                    )
+                    assertEquals(aquaLook.inputShape, config.shape)
+                    assertEquals(Color.Transparent, config.containerColor)
+                    assertEquals(expectedBorder, config.border)
+
+                    val policy = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = aquaLook.surfaceTreatment,
+                        colorScheme = colorScheme,
+                        glassEnabled = glassEnabled,
+                        resolvedContainerColor = config.containerColor,
+                        defaultBorder = aquaLook.panelBorder,
+                        callerBorder = config.border,
+                        useDefaultBorder = false,
+                        shadowElevation = 0.dp,
+                    )
+                    assertFalse(policy.useShaderBackdrop)
+                    assertEquals(Color.Transparent, policy.surfaceColor)
+                    assertEquals(expectedBorder, policy.surfaceBorder)
+                    assertEquals(0.dp, policy.shadowElevation)
+                }
+            }
+        }
+    }
 }

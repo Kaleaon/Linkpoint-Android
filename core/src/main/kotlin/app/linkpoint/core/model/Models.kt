@@ -1699,6 +1699,18 @@ data class InventoryState(
         inTrash
     }
 
+    private val trashDescendantCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val trashId = trashFolderIdCached ?: return@lazy 0
+        var total = 0
+        for (folderId in trashSubtreeIds) {
+            if (folderId != trashId && !isSystemProtectedFolder(folderId)) {
+                total++
+            }
+            total += items[folderId]?.size ?: 0
+        }
+        total
+    }
+
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy 0
         var total = 0
@@ -1928,6 +1940,12 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /**
+     * Total number of non-system subfolders and loaded items residing inside Trash
+     * (directly in Trash or inside any subfolder under Trash), excluding the Trash root itself.
+     */
+    fun trashDescendantCount(): Int = trashDescendantCountCached
 
     /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
     fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
@@ -3912,6 +3930,7 @@ object TeleportMessages {
     const val CODE_PARCEL_FULL = "parcel_full"
     const val CODE_REGION_RESTARTING = "region_restarting"
     const val CODE_ACCESS_DENIED = "access_denied"
+    const val CODE_BLOCKED = "blocked_tport"
     const val CODE_MATURITY_RESTRICTED = "maturity_restricted"
     const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
     const val CODE_IN_PROGRESS = "in_progress"
@@ -3942,6 +3961,10 @@ object TeleportMessages {
         "destination is restarting",
         "region is shutting down",
         "teleport refused",
+        "teleport is blocked",
+        "teleports are blocked",
+        "teleporting is blocked",
+        "blocked from teleporting",
         "you are banned",
         "not allowed to enter",
         "not allowed to teleport",
@@ -3972,6 +3995,9 @@ object TeleportMessages {
         val normalized = trimmed.lowercase().replace('-', '_').replace(' ', '_')
         return when (normalized) {
             "no_host",
+            "nohost_tport",
+            "offline_tport",
+            "tport_offline",
             "cannot_find_destination",
             "could_not_find_destination",
             "no_destination",
@@ -3998,8 +4024,10 @@ object TeleportMessages {
 
             "could_not_find_landmark",
             "no_landmark",
+            "no_landmark_tport",
             "landmark_not_found",
             "invalid_landmark",
+            "invalid_landmark_tport",
             "bad_landmark",
             -> ClassifiedFailure(
                 message = "The landmark destination could not be found.",
@@ -4008,7 +4036,10 @@ object TeleportMessages {
             )
 
             "region_full",
+            "region_full_tport",
             "destination_full",
+            "full_tport",
+            "tport_full",
             -> ClassifiedFailure(
                 message = "The destination region is full.",
                 reasonCode = CODE_REGION_FULL,
@@ -4016,6 +4047,7 @@ object TeleportMessages {
             )
 
             "parcel_full",
+            "parcel_full_tport",
             "parcel_at_capacity",
             -> ClassifiedFailure(
                 message = "The destination parcel is full.",
@@ -4027,9 +4059,21 @@ object TeleportMessages {
             "region_shutting_down",
             "sim_restarting",
             "restarting",
+            "restarting_tport",
+            "tport_restarting",
             -> ClassifiedFailure(
                 message = "The destination region is restarting. Please try again in a few minutes.",
                 reasonCode = CODE_REGION_RESTARTING,
+                expectedUserError = true,
+            )
+
+            "blocked_tport",
+            "blocked_teleport",
+            "tport_blocked",
+            "teleport_blocked",
+            -> ClassifiedFailure(
+                message = "Teleporting into that region is blocked right now. Try again later or choose another destination.",
+                reasonCode = CODE_BLOCKED,
                 expectedUserError = true,
             )
 
@@ -4038,11 +4082,26 @@ object TeleportMessages {
             "noaccess_teleport",
             "no_access",
             "banned",
+            "banned_tport",
+            "tport_banned",
+            "teleport_banned",
             "estate_banned",
             "parcel_banned",
             "blocked",
             "telehub_blocked",
+            "telehub_only",
+            "direct_teleport_blocked",
+            "parcel_teleport_blocked",
+            "region_teleport_blocked",
+            "estate_teleport_blocked",
+            "experience_teleport_blocked",
             "access_denied",
+            "denied_tport",
+            "tport_denied",
+            "teleport_denied",
+            "refused_tport",
+            "tport_refused",
+            "teleport_refused",
             "access_list",
             "not_on_access_list",
             "parcel_access_denied",
@@ -4149,6 +4208,8 @@ object TeleportMessages {
             )
 
             "sitting",
+            "sitting_tport",
+            "tport_sitting",
             "cannot_teleport_while_sitting",
             "avatar_sitting",
             -> ClassifiedFailure(
@@ -4159,12 +4220,28 @@ object TeleportMessages {
 
             else -> {
                 val lower = trimmed.lowercase()
-                val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
-                ClassifiedFailure(
-                    message = trimmed,
-                    reasonCode = null,
-                    expectedUserError = isExpectedProse,
-                )
+                // Any other simulator *_tport / tport_* token is still a known-shape server
+                // refusal: never surface the raw code or auto-file it as a bug.
+                val isRawTportToken =
+                    trimmed.all { it.isLetterOrDigit() || it == '_' || it == '-' } &&
+                        (
+                            (normalized.endsWith("_tport") && normalized.removeSuffix("_tport").any { it.isLetterOrDigit() }) ||
+                                (normalized.startsWith("tport_") && normalized.removePrefix("tport_").any { it.isLetterOrDigit() })
+                            )
+                if (isRawTportToken) {
+                    ClassifiedFailure(
+                        message = "Problem encountered processing your teleport request. Please try again, or log out and back in if the issue persists.",
+                        reasonCode = CODE_INVALID_TELEPORT,
+                        expectedUserError = true,
+                    )
+                } else {
+                    val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
+                    ClassifiedFailure(
+                        message = trimmed,
+                        reasonCode = null,
+                        expectedUserError = isExpectedProse,
+                    )
+                }
             }
         }
     }

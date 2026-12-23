@@ -75,6 +75,21 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
+
+    /**
+     * Explicit allowlist of UI files permitted to use `// guardrail-allow-container-alpha: <reason>`
+     * on translucent `(primary|secondary|tertiary|error)Container.copy(alpha = ...)` fills.
+     *
+     * Active HUD banners, badges, and buttons must use `ColorScheme.opaqueContainerColors(...)`
+     * (`1.0f` alpha) so live 3D viewport backdrops cannot bleed through and drop contrast below
+     * WCAG 2.1 AA. Do not add new HUD overlays here; remove entries as remaining exemptions are
+     * verified or migrated.
+     */
+    private val verifiedContainerAlphaExemptionFiles = setOf(
+        "LslScriptEditorDialog.kt",
+        "WorldMovementPadOverlay.kt",
+        "crystal/TeleportModalSheet.kt",
+    )
     private val selfTintedSemanticFillRegex = Regex(
         """\b(?:lp\.(?:ok|warn)|cs\.error)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
@@ -365,7 +380,7 @@ class UiSemanticTokenGuardrailTest {
         "InventoryScreen.kt" to 1,
         "LoginScreen.kt" to 2,
         "OutfitLookbookSheet.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 2,
+        "SavedOutfitLookbookCard.kt" to 2,
         "ParcelAdminScreen.kt" to 2,
         "ProfileScreen.kt" to 2,
         "Root.kt" to 1,
@@ -573,10 +588,11 @@ class UiSemanticTokenGuardrailTest {
      * and lower/remove entries as files are migrated.
      */
     private val legacyModifierBorderAllowlist = mapOf(
+        "AppearanceEditorTab.kt" to 1,
         "AppearancePicker.kt" to 3,
         "AssetUploadPreviewCards.kt" to 2,
         "BuildStudioMediaSection.kt" to 1,
-        "BuildStudioSheet.kt" to 1,
+        "BuildStudioControlRows.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,
         "ContactSetsUi.kt" to 2,
         "ControllerMappingDiagram.kt" to 1,
@@ -585,7 +601,6 @@ class UiSemanticTokenGuardrailTest {
         "InboundShareDestinationSheet.kt" to 1,
         "MapScreen.kt" to 3,
         "MoreScreens.kt" to 1,
-        "OutfitsAppearanceScreen.kt" to 1,
         "ProfileScreen.kt" to 2,
         "QuickPrefsDrawer.kt" to 1,
         "RecentPeopleScreen.kt" to 1,
@@ -1777,6 +1792,7 @@ class UiSemanticTokenGuardrailTest {
     private fun findMidAlphaContainerFillViolations(
         relPath: String,
         lines: List<String>,
+        allowInlineExemption: Boolean = relPath in verifiedContainerAlphaExemptionFiles,
     ): List<String> {
         if (lines.isEmpty()) return emptyList()
         val joined = lines.joinToString("\n")
@@ -1801,7 +1817,7 @@ class UiSemanticTokenGuardrailTest {
             val startTrimmed = lines[startLineIdx].trim()
             if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
             if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
-            val hasExemption = (startLineIdx..endLineIdx).any { lineIdx ->
+            val hasExemption = allowInlineExemption && (startLineIdx..endLineIdx).any { lineIdx ->
                 inlineContainerAlphaExemptionRegex.find(lines[lineIdx]) != null
             }
             if (hasExemption) return@forEach
@@ -1817,15 +1833,31 @@ class UiSemanticTokenGuardrailTest {
     fun noUiScreenUsesMidAlphaContainerFills() {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
+        val activeAllowlistedExemptions = mutableSetOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            violations += findMidAlphaContainerFillViolations(relPath, readSourceLines(file))
+            val lines = readSourceLines(file)
+            violations += findMidAlphaContainerFillViolations(relPath, lines)
+            if (relPath in verifiedContainerAlphaExemptionFiles &&
+                findMidAlphaContainerFillViolations(relPath, lines, allowInlineExemption = false).isNotEmpty()
+            ) {
+                activeAllowlistedExemptions += relPath
+            }
         }
+
+        val staleAllowlistEntries = (verifiedContainerAlphaExemptionFiles - activeAllowlistedExemptions).sorted()
+        assertTrue(
+            "Found stale entries in verifiedContainerAlphaExemptionFiles that no longer need " +
+                "guardrail-allow-container-alpha exemptions; remove them to lock in progress:\n" +
+                staleAllowlistEntries.joinToString("\n"),
+            staleAllowlistEntries.isEmpty(),
+        )
 
         assertTrue(
             "Found forbidden translucent (> 0.0f and < 1.0f) *Container.copy(alpha = ...) fills under viewer/ui/ " +
-                "(use cs.opaqueContainerColors(...) for high-emphasis surfaces, cs.subtleContainerTint(...) for subtle " +
-                "selection tints, or add a documented '// guardrail-allow-container-alpha: <reason>' exemption):\n" +
+                "(use cs.opaqueContainerColors(...) for high-emphasis HUD/banner surfaces or cs.subtleContainerTint(...) " +
+                "for subtle selection tints; blanket '// guardrail-allow-container-alpha: <reason>' comments are only " +
+                "permitted for verified entries in verifiedContainerAlphaExemptionFiles):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1879,9 +1911,9 @@ class UiSemanticTokenGuardrailTest {
             ")",
             "*/",
         )
-        val violations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
+        val unallowlistedViolations = findMidAlphaContainerFillViolations("SampleScreen.kt", sampleLines)
         assertEquals(
-            "Expected exactly 9 unexempted translucent container fill violations with accurate starting lines, got: $violations",
+            "Expected non-allowlisted files to reject blanket guardrail-allow-container-alpha exemptions as well as unguarded fills, got: $unallowlistedViolations",
             listOf(
                 "SampleScreen.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
                 "SampleScreen.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
@@ -1890,10 +1922,33 @@ class UiSemanticTokenGuardrailTest {
                 "SampleScreen.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
                 "SampleScreen.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
                 "SampleScreen.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
+                "SampleScreen.kt:9: val i = cs.primaryContainer.copy(alpha = 0.92f) // guardrail-allow-container-alpha: near-opaque HUD overlay",
                 "SampleScreen.kt:12: val k = cs.primaryContainer.copy(",
                 "SampleScreen.kt:15: val l = cs.tertiaryContainer.copy(",
+                "SampleScreen.kt:18: val m = cs.secondaryContainer.copy(",
+                "SampleScreen.kt:21: val n = cs.errorContainer.copy( // guardrail-allow-container-alpha: near-opaque HUD overlay",
             ),
-            violations,
+            unallowlistedViolations,
+        )
+
+        val allowlistedViolations = findMidAlphaContainerFillViolations(
+            relPath = "LslScriptEditorDialog.kt",
+            lines = sampleLines,
+        )
+        assertEquals(
+            "Expected allowlisted files to permit documented guardrail-allow-container-alpha exemptions while still rejecting empty or unguarded fills, got: $allowlistedViolations",
+            listOf(
+                "LslScriptEditorDialog.kt:1: val a = cs.primaryContainer.copy(alpha = 0.35f)",
+                "LslScriptEditorDialog.kt:2: val b = cs.secondaryContainer.copy(alpha = 0.6f)",
+                "LslScriptEditorDialog.kt:3: val c = cs.tertiaryContainer.copy(alpha = 0.45f)",
+                "LslScriptEditorDialog.kt:4: val d = cs.errorContainer.copy(alpha = 0.70f)",
+                "LslScriptEditorDialog.kt:5: val e = cs.primaryContainer.copy(alpha = 0.50f) // guardrail-allow-container-alpha:",
+                "LslScriptEditorDialog.kt:6: val f = cs.primaryContainer.copy(alpha = 0.22f)",
+                "LslScriptEditorDialog.kt:7: val g = cs.primaryContainer.copy(alpha = 0.16f)",
+                "LslScriptEditorDialog.kt:12: val k = cs.primaryContainer.copy(",
+                "LslScriptEditorDialog.kt:15: val l = cs.tertiaryContainer.copy(",
+            ),
+            allowlistedViolations,
         )
     }
 

@@ -187,21 +187,18 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|\.github/workflows/baseline-profile-refresh\.yml$"
     r"|\.github/workflows/pss-soak-baseline-refresh\.yml$"
     r"|tools/ci/report_benchmarks\.py$"
+    r"|tools/ci/strict_json\.py$"
     r"|core/src/main/kotlin/app/linkpoint/core/[^/]+\.kt$"
-    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|env|image|inventory|net|scene|sim|terrain)/"
-    r"|core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics\.kt$"
+    r"|core/src/main/kotlin/app/linkpoint/core/(appearance|audio|cache|diagnostics|env|image|inventory|net|scene|sim|terrain)/"
     r"|core/src/main/kotlin/app/linkpoint/core/voice/VoiceProcessingSettings\.kt$"
     r"|core/build\.gradle"
     r"|\.github/actions/setup-(android-(sdk|gmd)|ccache|filament-matc)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/(LinkpointApp|MainActivity|ViewerService|LocalGridService|McpBridgeService|ViewerHost|BackgroundNotificationManager|MemoryBudgetProfile|MemorySoakTelemetry|BoundedBitmapDecoder|CacheOperationCoordinator|TerrainTileBitmapPipeline)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/(media|net|notifications|search|tiles|voice|widgets|xr)/"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/(diagnostics|media|net|notifications|search|tiles|ui|voice|widgets|xr)/"
     r"|app/src/main/kotlin/app/linkpoint/viewer/audio/(AndroidVorbisAudioTranscoder|NativeVorbisEncoder)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/data/Prefs\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter\.kt$"
+    r"|app/src/main/kotlin/app/linkpoint/viewer/data/(Prefs|.*CacheController)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/theme/(Palettes|Theme)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/(Root|LoginScreen|LoginScreenLogic|MapScreen|WorldScreen|WorldHudCoordinator|WorldTouchCockpit|WorldPerformanceOverlay|WorldMinimapOverlay|ProjectedWorldLabelOverlay|ViewportHoverTooltipOverlay|AssetUploadLogic)\.kt$"
-    r"|app/src/main/kotlin/app/linkpoint/viewer/ui/components/(AccessibleControls|LinkifiedMessageText)\.kt$"
     r"|app/src/main/kotlin/app/linkpoint/viewer/world/"
     r"|world/src/main/"
     r"|world/build\.gradle"
@@ -222,6 +219,7 @@ OPENSIM_RE = re.compile(
     r"|tools/ci/opensim_live_latency_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
     r"|tools/ci/report_junit\.py$"
+    r"|tools/ci/strict_json\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
     r"|gradle/"
     r"|gradlew$"
@@ -267,6 +265,7 @@ BENCHMARKS_RE = re.compile(
     r"^("
     r"tools/ci/benchmark_baseline\.json$"
     r"|tools/ci/report_benchmarks\.py$"
+    r"|tools/ci/strict_json\.py$"
     r"|\.github/workflows/benchmark-baseline-refresh\.yml$"
     r")"
 )
@@ -630,14 +629,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("Running Filament matc setup, Android app unit tests, and lint (shader/material changes detected).")
     elif job == "app-lint-debug":
         if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and debug lint.")
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
         else:
-            lines.append("Running Android SDK, Filament matc setup, and Android debug lint.")
+            lines.append("Running Android SDK setup and Android debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
-            lines.append("No app, core main, or material changes detected; skipping Android SDK, Filament matc, and release lint.")
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and release lint.")
         else:
-            lines.append("Running Android SDK, Filament matc setup, and Android release lint.")
+            lines.append("Running Android SDK setup and Android release lint.")
     elif job == "app-build":
         if not flags["app_build"]:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")
@@ -667,7 +666,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, budget, exporter, native C++, debug source, Android manifest/resource, "
+                "No import-build manifest, exporter, native C++, debug source, Android manifest/resource, "
                 "core resource, shader source, material tooling, Gradle build, or Android SDK tooling changes "
                 "detected; skipping slim import-build debug APK check."
             )

@@ -216,11 +216,55 @@ class DesktopMousePipelineTest {
     }
 
     @Test
-    fun altPrimaryDragOrbitsInFocusModeWithoutCouplingAvatarHeading() {
+    fun ctrlAltPrimaryDragOrbitsYawAndPitchInFocusModeWithoutCouplingAvatarHeading() {
         val rig = CameraRig().apply {
             selectMode(CameraMode.ORBIT)
             yaw = 0.0f
             pitch = 0.2f
+        }
+        val view = RecordingView()
+        var focusDownCoords: Pair<Float, Float>? = null
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onAltPrimaryFocusDown = { _, x, y ->
+                focusDownCoords = x to y
+                rig.focusOn(Vec3(128f, 128f, 25f), focusDistance = 5.0f)
+                true
+            },
+        )
+
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+            ),
+        )
+        assertEquals(400f to 300f, focusDownCoords)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertFalse("FOCUS mode must not couple avatar heading", rig.mode.couplesAvatarHeading)
+
+        controller.dispatchMouseMove(480f, 260f)
+        controller.dispatchMouseUp(view, pointerId = 0, x = 480f, y = 260f)
+
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertNotEquals("Ctrl+Alt+Left drag must orbit camera yaw", 0.0f, rig.yaw)
+        assertNotEquals("Ctrl+Alt+Left drag must orbit camera pitch", 0.2f, rig.pitch)
+        assertEquals("Ctrl+Alt+Left drag must not trigger performClick()", 0, view.performClickCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun altPrimaryDragOrbitsYawAndDollyZoomsVerticallyWithoutChangingPitch() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.0f
+            pitch = 0.2f
+            distance = 5.0f
         }
         val view = RecordingView()
         var focusDownCoords: Pair<Float, Float>? = null
@@ -246,15 +290,162 @@ class DesktopMousePipelineTest {
         )
         assertEquals(400f to 300f, focusDownCoords)
         assertEquals(CameraMode.FOCUS, rig.mode)
-        assertFalse("FOCUS mode must not couple avatar heading", rig.mode.couplesAvatarHeading)
 
-        controller.dispatchMouseMove(480f, 260f)
-        controller.dispatchMouseUp(view, pointerId = 0, x = 480f, y = 260f)
-
+        // Dragging right + up orbits yaw and dollys in (decreases distance) without altering pitch.
+        controller.dispatchMouseMove(480f, 240f)
         assertEquals(CameraMode.FOCUS, rig.mode)
-        assertNotEquals("Alt+Left drag must orbit camera yaw", 0.0f, rig.yaw)
-        assertNotEquals("Alt+Left drag must orbit camera pitch", 0.2f, rig.pitch)
+        assertNotEquals("Alt+Left horizontal drag must orbit yaw", 0.0f, rig.yaw)
+        assertEquals("Alt+Left vertical drag must not alter pitch", 0.2f, rig.pitch, 1e-5f)
+        assertTrue("Alt+Left upward drag must zoom in", rig.distance < 5.0f)
+
+        val zoomedInDistance = rig.distance
+        // Dragging down dollys out (increases distance) without altering pitch.
+        controller.dispatchMouseMove(480f, 360f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals("Alt+Left downward drag must not alter pitch", 0.2f, rig.pitch, 1e-5f)
+        assertTrue("Alt+Left downward drag must zoom out", rig.distance > zoomedInDistance)
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 480f, y = 360f)
         assertEquals("Alt+Left drag must not trigger performClick()", 0, view.performClickCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun ctrlAltShiftPrimaryDragPansCameraWithoutFocusPickOrPrimaryTap() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            distance = 6.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        var focusDownCount = 0
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            touchSlopPx = 16f,
+            onAltPrimaryFocusDown = { _, _, _ ->
+                focusDownCount++
+                true
+            },
+        )
+
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 500f,
+                y = 500f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON,
+            ),
+        )
+        assertEquals("Ctrl+Alt+Shift+Left must not invoke focus pick", 0, focusDownCount)
+        assertTrue(controller.isPointerGestureActive)
+
+        controller.dispatchMouseMove(560f, 440f)
+        controller.dispatchMouseUp(view, pointerId = 0, x = 560f, y = 440f)
+
+        assertEquals("Ctrl+Alt+Shift+Left drag must enter FREE_PAN", CameraMode.FREE_PAN, rig.mode)
+        assertNotEquals("Ctrl+Alt+Shift+Left drag must update camera freeOffset", Vec3.ZERO, rig.freeOffset)
+        assertEquals("Ctrl+Alt+Shift+Left drag must not trigger performClick()", 0, view.performClickCount)
+        assertFalse(controller.isPointerGestureActive)
+    }
+
+    @Test
+    fun midDragModifierTransitionsSwitchAltPrimaryCameraModesWithoutReleasingButton() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0.0f
+            pitch = 0.2f
+            distance = 5.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 16f)
+
+        // Start with plain Alt+Primary (dolly-orbit).
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 400f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON,
+            ),
+        )
+        assertEquals(CameraMode.FOCUS, rig.mode)
+
+        // Move vertically with plain Alt: distance changes, pitch stays unchanged.
+        controller.dispatchMouseMove(400f, 250f, KeyEvent.META_ALT_ON)
+        assertTrue("Alt vertical drag must dolly in", rig.distance < 5.0f)
+        assertEquals("Alt vertical drag must keep pitch unchanged", 0.2f, rig.pitch, 1e-5f)
+
+        // Press Ctrl mid-drag -> Ctrl+Alt orbit changes pitch without changing distance.
+        val distBeforeOrbit = rig.distance
+        controller.dispatchMouseMove(430f, 210f, KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertNotEquals("Ctrl+Alt mid-drag must orbit pitch", 0.2f, rig.pitch)
+        assertEquals("Ctrl+Alt mid-drag must not dolly distance", distBeforeOrbit, rig.distance, 1e-5f)
+
+        // Press Shift mid-drag -> Ctrl+Alt+Shift pan enters FREE_PAN and updates freeOffset.
+        controller.dispatchMouseMove(
+            490f,
+            250f,
+            KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON,
+        )
+        assertEquals("Ctrl+Alt+Shift mid-drag must enter FREE_PAN", CameraMode.FREE_PAN, rig.mode)
+        assertNotEquals("Ctrl+Alt+Shift mid-drag must update freeOffset", Vec3.ZERO, rig.freeOffset)
+
+        // Release Shift mid-drag -> back to Ctrl+Alt orbit in FOCUS mode.
+        val pitchBeforeReOrbit = rig.pitch
+        controller.dispatchMouseMove(490f, 290f, KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON)
+        assertEquals("Releasing Shift mid-drag must return to FOCUS mode", CameraMode.FOCUS, rig.mode)
+        assertNotEquals("Returning to Ctrl+Alt mid-drag must resume pitch orbit", pitchBeforeReOrbit, rig.pitch)
+
+        // Release Alt mid-drag -> keeps active Alt-primary drag alive until ACTION_UP without firing tap.
+        val pitchBeforeAltRelease = rig.pitch
+        controller.dispatchMouseMove(490f, 330f, 0)
+        assertTrue("Releasing Alt mid-drag must keep pointer gesture active", controller.isPointerGestureActive)
+        assertNotEquals("Releasing Alt mid-drag must continue active drag", pitchBeforeAltRelease, rig.pitch)
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 490f, y = 330f)
+        assertFalse(controller.isPointerGestureActive)
+        assertEquals("Mid-drag modifier transitions must not trigger performClick()", 0, view.performClickCount)
+    }
+
+    @Test
+    fun altPrimaryMouseDragsRespectRlvaForcedMouselookLock() {
+        val rig = CameraRig().apply {
+            applyDistanceLimits(minMeters = 0f, maxMeters = 0f, allowCameraUnlock = false)
+        }
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertTrue(rig.isMouselookForced())
+
+        val view = RecordingView()
+        val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 16f)
+
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 300f,
+                y = 300f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON,
+            ),
+        )
+        controller.dispatchMouseMove(340f, 380f, KeyEvent.META_ALT_ON)
+        assertEquals("Forced mouselook must block Alt+Primary zoom exit", CameraMode.MOUSELOOK, rig.mode)
+
+        controller.dispatchMouseMove(
+            380f,
+            340f,
+            KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON,
+        )
+        assertEquals("Forced mouselook must block Ctrl+Alt+Shift pan", CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 380f, y = 340f)
         assertFalse(controller.isPointerGestureActive)
     }
 
