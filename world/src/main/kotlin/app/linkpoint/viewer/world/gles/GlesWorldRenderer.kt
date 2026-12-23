@@ -1031,8 +1031,8 @@ class GlesWorldRenderer(
             peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
-    private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
-    private val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS * 4)
+    private val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
+    private val lightColorIntBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
     private val colorUniformBuf = FloatArray(4)
     private val emissiveUniformBuf = FloatArray(3)
     private val bucketBoundTextures = IntArray(6) { -1 }
@@ -4163,8 +4163,9 @@ class GlesWorldRenderer(
             )
         }
         val effectsBudget = resolveEffectsBudget()
-        val maxLights = effectsBudget.maxGlesLocalLights.coerceAtMost(
-            GlesShaderCatalog.MAX_POINT_LIGHTS,
+        val maxLights = resolveGlesMaxPointLights(
+            maxGlesLocalLights = effectsBudget.maxGlesLocalLights,
+            isEs3 = useEs3Pipeline,
         )
         // Client-only studio portrait light, resolved exactly as the
         // Filament renderer resolves it (same placement, color
@@ -4224,6 +4225,7 @@ class GlesWorldRenderer(
                     g = l.colorG,
                     b = l.colorB,
                     intensity = l.intensity,
+                    falloff = l.falloff,
                 )
         }
         val selected =
@@ -4243,17 +4245,12 @@ class GlesWorldRenderer(
             studio = resolvedStudio?.let { glesStudioLightUniform(it) },
             maxLights = maxLights,
         )
-        for (i in activeLights.indices) {
-            val l = activeLights[i]
-            lightPosRangeBuf[i * 4] = l.x
-            lightPosRangeBuf[i * 4 + 1] = l.y
-            lightPosRangeBuf[i * 4 + 2] = l.z
-            lightPosRangeBuf[i * 4 + 3] = l.radius
-            lightColorIntBuf[i * 4] = l.r
-            lightColorIntBuf[i * 4 + 1] = l.g
-            lightColorIntBuf[i * 4 + 2] = l.b
-            lightColorIntBuf[i * 4 + 3] = l.intensity
-        }
+        val _ = packGlesPointLightUniforms(
+            lights = activeLights,
+            posRangeOut = lightPosRangeBuf,
+            colorFalloffOut = lightColorIntBuf,
+            maxLights = maxLights,
+        )
         activeProjectors.clear()
         activeProjectors += resolvedProjectors.projectors
         projectorUniformBuffers.pack(activeProjectors)
@@ -7210,15 +7207,16 @@ class GlesWorldRenderer(
                 GLES20.glUniform3fv(prog.uniform("uLightColor"), 1, lighting.lightColor, 0)
                 GLES20.glUniform3fv(prog.uniform("uAmbientColor"), 1, lighting.ambient, 0)
                 GLES20.glUniform3fv(prog.uniform("uFogInscatterColor"), 1, aurora.fogInscatterColor, 0)
-                GLES20.glUniform1i(prog.uniform("uLightCount"), activeLights.size)
-                if (activeLights.isNotEmpty()) {
+                val clampedLights = activeLights.size.coerceIn(0, GlesShaderCatalog.MAX_POINT_LIGHTS_ES2)
+                GLES20.glUniform1i(prog.uniform("uLightCount"), clampedLights)
+                if (clampedLights > 0) {
                     val posRangeLoc = prog.uniform("uLightPosRange")
                     if (posRangeLoc >= 0) {
-                        GLES20.glUniform4fv(posRangeLoc, activeLights.size, lightPosRangeBuf, 0)
+                        GLES20.glUniform4fv(posRangeLoc, clampedLights, lightPosRangeBuf, 0)
                     }
                     val colorIntLoc = prog.uniform("uLightColorInt")
                     if (colorIntLoc >= 0) {
-                        GLES20.glUniform4fv(colorIntLoc, activeLights.size, lightColorIntBuf, 0)
+                        GLES20.glUniform4fv(colorIntLoc, clampedLights, lightColorIntBuf, 0)
                     }
                 }
             }

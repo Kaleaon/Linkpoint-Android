@@ -108,7 +108,7 @@ class WorldRenderOptimizationTest {
 
         for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
             assertEquals(24, preset.maxFilamentLocalLights)
-            assertEquals(8, preset.maxGlesLocalLights)
+            assertEquals(24, preset.maxGlesLocalLights)
             assertEquals(1536, preset.maxParticles)
             assertEquals(1024, preset.maxWeatherDrops)
         }
