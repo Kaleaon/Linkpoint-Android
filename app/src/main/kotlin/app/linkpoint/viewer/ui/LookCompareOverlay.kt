@@ -590,6 +590,8 @@ private fun resolveLiveSplitPostProcessingSupported(
 ): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
     RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
+internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3
+
 @Composable
 internal fun rememberPhototoolsLiveSplitAvailability(
     host: ViewerHost,
@@ -610,6 +612,7 @@ internal fun rememberPhototoolsLiveSplitAvailability(
     )
     val thermalThrottling = displayTelemetry.powerState.thermalTier != ThermalHeadroomTier.NORMAL
     val gpuOverloadedOrConserve = latestWorldStats.isGpuOverloadedOrConserve()
+    val gles3PostProcessSupported = renderBackendStatus.supportsGles3LiveSplitWipe()
     val postProcessingSupported = remember(context, renderBackendStatus) {
         resolveLiveSplitPostProcessingSupported(context, renderBackendStatus)
     }
@@ -619,6 +622,7 @@ internal fun rememberPhototoolsLiveSplitAvailability(
         effectiveStereo,
         renderBackendStatus.activeBackend,
         capturingPanorama,
+        gles3PostProcessSupported,
         deviceTier,
         gpuOverloadedOrConserve,
         postProcessingSupported,
@@ -629,6 +633,7 @@ internal fun rememberPhototoolsLiveSplitAvailability(
             stereoPreviewEnabled = effectiveStereo,
             isFilamentBackend = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT,
             capturingPanorama = capturingPanorama,
+            isGles3PostProcessSupported = gles3PostProcessSupported,
             deviceTier = deviceTier,
             gpuOverloadedOrConserve = gpuOverloadedOrConserve,
             postProcessingSupported = postProcessingSupported,

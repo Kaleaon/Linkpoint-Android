@@ -260,6 +260,51 @@ class CinematicLookComparisonTest {
             postProcessingSupported = true,
         )
         assertEquals(LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE, constrainedOverGpu.fallbackReason)
+
+        // OpenGL ES 3.0 post-processing qualifies for live split-wipe.
+        val gles3 = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            capturingPanorama = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertTrue(gles3.available)
+        assertNull(gles3.fallbackReason)
+
+        // OpenGL ES 2.0 direct mode still returns GLES_BACKEND fallback.
+        val gles2 = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            capturingPanorama = false,
+            isGles3PostProcessSupported = false,
+        )
+        assertFalse(gles2.available)
+        assertEquals(LiveSplitWipeFallbackReason.GLES_BACKEND, gles2.fallbackReason)
+
+        // Guardrail fallbacks still take precedence over ES 3.0 post-processing.
+        val gles3Battery = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = true,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertFalse(gles3Battery.available)
+        assertEquals(LiveSplitWipeFallbackReason.BATTERY_SAVER, gles3Battery.fallbackReason)
+
+        val gles3Thermal = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = true,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertFalse(gles3Thermal.available)
+        assertEquals(LiveSplitWipeFallbackReason.THERMAL_THROTTLING, gles3Thermal.fallbackReason)
     }
 
     @Test

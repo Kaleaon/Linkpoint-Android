@@ -17,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -44,7 +42,6 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -53,7 +50,6 @@ import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
@@ -72,10 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -85,11 +78,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -100,7 +90,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
@@ -109,7 +98,6 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.PendingOffer
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -121,7 +109,6 @@ import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -146,7 +133,6 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
@@ -159,7 +145,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -172,9 +157,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -192,15 +175,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** True when [friend] is online, not the local resident, and has granted map location permission. */
 internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = friend.id != selfId && friend.online == true && (friend.rightsHas and FriendRights.MAP) != 0
@@ -4015,7 +3990,13 @@ private fun RadarAvatarCard(
                                             report = complexityReport,
                                             avatarOverride = avatarOverride,
                                             maxAvatarComplexity = maxAvatarComplexity,
-                                            onSetOverride = { host.setAvatarOverride(a.id, it) },
+                                            onSetOverride = {
+                                                host.setAvatarOverride(
+                                                    avatarId = a.id,
+                                                    override = it,
+                                                    displayName = residentDisplayName,
+                                                )
+                                            },
                                         )
                                     }
                                 }
@@ -4531,482 +4512,6 @@ private fun RadarAvatarModerationPanel(
                     },
                     modifier = Modifier.testTag("radar_action_report_abuse"),
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RadarPresenceAlertsBottomSheet(
-    chatRangeEnabled: Boolean,
-    onChatRangeChange: (Boolean) -> Unit,
-    drawDistanceEnabled: Boolean,
-    onDrawDistanceChange: (Boolean) -> Unit,
-    regionEnabled: Boolean,
-    onRegionChange: (Boolean) -> Unit,
-    localChatEnabled: Boolean,
-    onLocalChatChange: (Boolean) -> Unit,
-    toastEnabled: Boolean,
-    onToastChange: (Boolean) -> Unit,
-    soundEnabled: Boolean,
-    onSoundChange: (Boolean) -> Unit,
-    backgroundEnabled: Boolean,
-    onBackgroundChange: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        title = stringResource(R.string.radar_alerts_sheet_title),
-        scrollableBody = true,
-        closeTestTag = "radar_alerts_sheet_close",
-        modifier = Modifier.testTag("radar_alerts_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.radar_alerts_section_zones),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
-            )
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_chat_range_title),
-                        summary = stringResource(R.string.radar_alert_chat_range_desc),
-                        checked = chatRangeEnabled,
-                        onCheckedChange = onChatRangeChange,
-                        modifier = Modifier.testTag("radar_alert_chat_range_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_draw_distance_title),
-                        summary = stringResource(R.string.radar_alert_draw_distance_desc),
-                        checked = drawDistanceEnabled,
-                        onCheckedChange = onDrawDistanceChange,
-                        modifier = Modifier.testTag("radar_alert_draw_distance_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_region_title),
-                        summary = stringResource(R.string.radar_alert_region_desc),
-                        checked = regionEnabled,
-                        onCheckedChange = onRegionChange,
-                        modifier = Modifier.testTag("radar_alert_region_switch"),
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.radar_alerts_section_delivery),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
-            )
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_local_chat_title),
-                        checked = localChatEnabled,
-                        onCheckedChange = onLocalChatChange,
-                        modifier = Modifier.testTag("radar_alert_local_chat_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_toast_title),
-                        checked = toastEnabled,
-                        onCheckedChange = onToastChange,
-                        modifier = Modifier.testTag("radar_alert_toast_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_sound_title),
-                        checked = soundEnabled,
-                        onCheckedChange = onSoundChange,
-                        modifier = Modifier.testTag("radar_alert_sound_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_background_title),
-                        summary = stringResource(R.string.radar_alert_background_desc),
-                        checked = backgroundEnabled,
-                        onCheckedChange = onBackgroundChange,
-                        modifier = Modifier.testTag("radar_alert_background_switch"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-internal object RadarElevationLogic {
-    private val COMPASS_POINTS = arrayOf(
-        R.string.social_radar_compass_north,
-        R.string.social_radar_compass_north_north_east,
-        R.string.social_radar_compass_north_east,
-        R.string.social_radar_compass_east_north_east,
-        R.string.social_radar_compass_east,
-        R.string.social_radar_compass_east_south_east,
-        R.string.social_radar_compass_south_east,
-        R.string.social_radar_compass_south_south_east,
-        R.string.social_radar_compass_south,
-        R.string.social_radar_compass_south_south_west,
-        R.string.social_radar_compass_south_west,
-        R.string.social_radar_compass_west_south_west,
-        R.string.social_radar_compass_west,
-        R.string.social_radar_compass_west_north_west,
-        R.string.social_radar_compass_north_west,
-        R.string.social_radar_compass_north_north_west,
-    )
-
-    /**
-     * Rounded elevation delta, or null when either altitude is NaN
-     * (unknown, shown as hidden by the badge). Infinite or overflowing
-     * deltas saturate instead of throwing in roundToInt.
-     */
-    fun computeElevationDeltaMeters(targetZ: Float, selfZ: Float): Int? = RadarAccessibility.saturatingRoundedMeters(targetZ - selfZ)
-
-    fun formatElevationDelta(deltaMeters: Int): String = when {
-        deltaMeters > 0 -> "+${deltaMeters}m"
-        deltaMeters < 0 -> "${deltaMeters}m"
-        else -> "LEVEL"
-    }
-
-    fun computeCompassBearing(dx: Float, dy: Float): Int? {
-        // Non-finite offset: no bearing, never a fabricated "N".
-        if (!dx.isFinite() || !dy.isFinite()) return null
-        // Same position: bearing undefined, omit it (never North).
-        if (dx == 0f && dy == 0f) return null
-        // In SL coordinates +Y is North and +X is East.
-        val deg = (Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())) + 360.0) % 360.0
-        val index = ((deg + 11.25) / 22.5).toInt() % COMPASS_POINTS.size
-        return COMPASS_POINTS[index]
-    }
-}
-
-@Composable
-internal fun RadarElevationBadge(
-    deltaMeters: Int?,
-    hideLocation: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
-    val label = when {
-        hideLocation || deltaMeters == null -> stringResource(R.string.radar_elevation_hidden)
-        deltaMeters == 0 -> stringResource(R.string.radar_elevation_level)
-        else -> RadarElevationLogic.formatElevationDelta(deltaMeters)
-    }
-    val containerColor: Color
-    val borderColor: Color
-    val contentColor: Color
-    when {
-        hideLocation || deltaMeters == null || deltaMeters == 0 -> {
-            containerColor = cs.surfaceContainerHigh
-            borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-                fg = cs.outlineVariant,
-                bg1 = parentSurface,
-                bg2 = containerColor,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            contentColor = ColorContrast.ensureMinContrast(
-                fg = cs.onSurfaceVariant,
-                bg = containerColor,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-        }
-
-        deltaMeters > 0 -> {
-            containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY)
-            val effectiveBg = ColorContrast.compositeOver(containerColor, parentSurface)
-            borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-                fg = cs.outlineVariant,
-                bg1 = parentSurface,
-                bg2 = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-            contentColor = ColorContrast.ensureMinContrast(
-                fg = cs.tertiary,
-                bg = effectiveBg,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-        }
-
-        else -> {
-            val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
-                tone = StatusBadgeTone.WARNING,
-                surface = parentSurface,
-                surfaceVariant = cs.surfaceVariant,
-                onSurface = cs.onSurface,
-                onSurfaceVariant = cs.onSurfaceVariant,
-                primary = cs.primary,
-                error = cs.error,
-                ok = lp.ok,
-                warn = lp.warn,
-                outlineVariant = cs.outlineVariant,
-                blendFraction = 0.22f,
-            )
-            containerColor = badgeColors.containerColor
-            borderColor = badgeColors.borderColor
-            contentColor = badgeColors.textTint
-        }
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        modifier = modifier.testTag("radar_elevation_badge"),
-        shape = MaterialTheme.shapes.small,
-        containerColor = containerColor,
-        borderColor = borderColor,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = contentColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun RadarDistanceChip(
-    distanceMeters: Float,
-    inChatRange: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val parentSurface = LocalLinkpointLook.current.cardContrastSurface
-    val bgColor: Color
-    val borderColor: Color
-    val textColor: Color
-    if (inChatRange) {
-        val badgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
-            tone = StatusBadgeTone.POSITIVE,
-            surface = parentSurface,
-            surfaceVariant = cs.surfaceVariant,
-            onSurface = cs.onSurface,
-            onSurfaceVariant = cs.onSurfaceVariant,
-            primary = cs.primary,
-            error = cs.error,
-            ok = lp.ok,
-            warn = lp.warn,
-            outlineVariant = cs.outlineVariant,
-            blendFraction = 0.14f,
-        )
-        bgColor = badgeColors.containerColor
-        borderColor = badgeColors.borderColor
-        textColor = badgeColors.textTint
-    } else {
-        bgColor = cs.surfaceContainerLow
-        borderColor = ColorContrast.ensureMinContrastAgainstBoth(
-            fg = cs.outlineVariant,
-            bg1 = parentSurface,
-            bg2 = bgColor,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-        textColor = ColorContrast.ensureMinContrast(
-            fg = cs.onSurface,
-            bg = bgColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        modifier = modifier.testTag("radar_distance_chip"),
-        shape = MaterialTheme.shapes.small,
-        containerColor = bgColor,
-        borderColor = borderColor,
-    ) {
-        Text(
-            text = RadarAccessibility.displayRoundedMeters(distanceMeters)
-                ?.let { "${it}m" } ?: "—",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = textColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun RadarMarkerIcon(
-    kind: RadarMarkerKind,
-    color: Color,
-    outlineColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier.size(16.dp)) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = min(size.width, size.height) * 0.42f
-        when (kind) {
-            RadarMarkerKind.FRIEND -> {
-                val diamond = Path().apply {
-                    moveTo(c.x, c.y - r)
-                    lineTo(c.x + r, c.y)
-                    lineTo(c.x, c.y + r)
-                    lineTo(c.x - r, c.y)
-                    close()
-                }
-                drawPath(diamond, color = color)
-            }
-
-            RadarMarkerKind.BLOCKED -> {
-                drawRect(
-                    color = outlineColor,
-                    topLeft = Offset(c.x - r, c.y - r),
-                    size = Size(r * 2f, r * 2f),
-                    style = Stroke(width = 1.75f),
-                )
-                val x = r * 0.6f
-                drawLine(outlineColor, Offset(c.x - x, c.y - x), Offset(c.x + x, c.y + x), strokeWidth = 1.75f)
-                drawLine(outlineColor, Offset(c.x + x, c.y - x), Offset(c.x - x, c.y + x), strokeWidth = 1.75f)
-            }
-
-            RadarMarkerKind.RESIDENT -> {
-                drawCircle(color = color, radius = r, center = c)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RadarShapeLegend(
-    friendColor: Color,
-    residentColor: Color,
-    blockedColor: Color,
-    selfColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val radarLegendCd = stringResource(R.string.social_radar_legend_cd)
-    FlowRow(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("radar_shape_legend")
-            .semantics(mergeDescendants = true) {
-                contentDescription = radarLegendCd
-            },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RadarMarkerIcon(kind = RadarMarkerKind.FRIEND, color = friendColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_friend), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RadarMarkerIcon(kind = RadarMarkerKind.RESIDENT, color = residentColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_resident), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RadarMarkerIcon(kind = RadarMarkerKind.BLOCKED, color = blockedColor, outlineColor = blockedColor)
-            Text(stringResource(R.string.social_people_radar_legend_blocked), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Canvas(modifier = Modifier.size(14.dp)) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(color = selfColor, radius = size.minDimension * 0.42f, center = c, style = Stroke(width = 1.75f))
-                drawCircle(color = selfColor, radius = size.minDimension * 0.18f, center = c)
-            }
-            Text(stringResource(R.string.social_people_radar_legend_you), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun RadarRingLegendRow(
-    label: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            maxLines = 1,
-        )
-        Canvas(modifier = Modifier.size(8.dp)) {
-            drawCircle(
-                color = color,
-                radius = size.minDimension * 0.42f,
-                style = Stroke(width = 1.5f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RadarModerationBar(
-    headerText: String,
-    permissionHint: String?,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
-    val headerColor = ColorContrast.ensureMinContrast(
-        fg = cs.error,
-        bg = cs.surfaceContainerLow,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
-        containerColor = barBg,
-        borderColor = cs.error.copy(alpha = 0.45f),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Gavel,
-                    contentDescription = null,
-                    tint = headerColor,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = headerText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = headerColor,
-                )
-            }
-            if (!permissionHint.isNullOrBlank()) {
-                Text(
-                    text = permissionHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
-            ) {
-                content()
             }
         }
     }
