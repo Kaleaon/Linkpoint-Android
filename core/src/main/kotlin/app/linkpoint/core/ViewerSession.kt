@@ -6329,9 +6329,8 @@ class ViewerSession(
             var extendedForHandshake = false
             while (true) {
                 val remaining = deadline - monotonicClock()
-                if (remaining <= 0) throw TimeoutCancellationException("arrival timeout")
                 try {
-                    withTimeout(remaining) { done.await() }
+                    withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
                     break
                 } catch (e: TimeoutCancellationException) {
                     if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
@@ -32763,6 +32762,21 @@ class ViewerSession(
     /** Teleport all residents in the estate home via `teleporthomeallusers`. */
     fun teleportHomeAllUsers() {
         sendEstateOwnerMessage("teleporthomeallusers", listOf(agentId.toString()))
+    }
+
+    /**
+     * Assign a new estate covenant notecard by asset UUID (or pass [Messages.NULL_UUID] to reset
+     * the covenant) via `EstateOwnerMessage("estatechangecovenantid", ...)`, then request a
+     * refreshed covenant reply.
+     */
+    fun changeEstateCovenant(assetId: UUID) {
+        sendEstateOwnerMessage("estatechangecovenantid", listOf(assetId.toString()))
+        requestEstateCovenant()
+    }
+
+    /** Send an estate-wide instant message to residents across all regions in the estate. */
+    fun sendEstateMessage(senderName: String, message: String) {
+        sendEstateOwnerMessage("instantmessage", listOf(senderName, message))
     }
 
     /**
