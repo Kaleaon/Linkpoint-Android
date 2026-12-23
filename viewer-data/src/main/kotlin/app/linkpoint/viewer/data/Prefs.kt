@@ -113,8 +113,8 @@ class Prefs(
     fun hasPersistedKey(key: String): Boolean = sp.contains(key)
 
     var paletteKey: String
-        get() = sp.getString("palette", "ink") ?: "ink"
-        set(v) = sp.edit { putString("palette", v) }
+        get() = LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs)
+        set(v) = LayoutPackPrefsMigration.writePaletteKey(sp, v)
     var layoutKey: String
         get() = LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs)
         set(v) = LayoutPackPrefsMigration.writeLayoutKey(sp, v)
@@ -841,6 +841,7 @@ class Prefs(
         const val PREFS_NAME = "linkpoint"
         const val LOCALE_PREFS_NAME = "locale_prefs"
         const val DEFAULT_LAYOUT_KEY = LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY
+        const val DEFAULT_PALETTE_KEY = LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_CUSTOM_THEME_JSON = "custom_theme_v1"
         const val KEY_INVENTORY_LAYOUT_MODE = "inventory_layout_mode"
