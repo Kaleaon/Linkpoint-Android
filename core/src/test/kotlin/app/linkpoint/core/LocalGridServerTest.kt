@@ -865,6 +865,81 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun multiColliderImmediateNegativeXImpactPreservesTravelVelocityInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+        // Mirror the existing positive-X overlap regression: the second collider's midpoint
+        // is ahead of the entry position, so zeroing vx mid-loop would snap into the wall.
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 203L,
+            x = 127.20f,
+            y = 128.0f,
+            z = terrain + 1.5f,
+            sx = 1.0f,
+            sy = 4.0f,
+            sz = 3.0f,
+        )
+        val trim = LocalSimPhysics.PrimCollider(
+            localId = 204L,
+            x = 128.025f,
+            y = 128.0f,
+            z = terrain + 1.5f,
+            sx = 0.45f,
+            sy = 4.0f,
+            sz = 3.0f,
+        )
+        val walkNegX = LocalSimPhysics.AvatarControlInput(controlFlags = app.linkpoint.core.net.AgentControl.AT_NEG)
+        val expectedX = trim.maxX + LocalSimPhysics.AVATAR_RADIUS
+        for (colliders in listOf(listOf(wall, trim), listOf(trim, wall))) {
+            val stepped = LocalSimPhysics.step(start, walkNegX, colliders, terrain)
+            assertEquals(expectedX, stepped.x, 1e-4f)
+            assertEquals(start.y, stepped.y, 1e-4f)
+            assertEquals(0f, stepped.vx, 1e-4f)
+            assertFalse(LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders))
+        }
+    }
+
+    @Test
+    fun multiColliderImmediateYImpactPreservesTravelVelocityAndOrthogonalPositionInBothOrders() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT
+        val start = LocalSimPhysics.AvatarPhysicsState(x = 128.0f, y = 128.0f, z = z, yaw = 0f)
+        // Both faces are initially clear and intersect the next single-tick destination.
+        // Check this exact impact tick, not only the eventual stop after several ticks.
+        for (direction in listOf(1f, -1f)) {
+            val wall = LocalSimPhysics.PrimCollider(
+                localId = 211L,
+                x = 128.0f,
+                y = 128.0f + direction * 0.95f,
+                z = terrain + 1.5f,
+                sx = 4.0f,
+                sy = 1.0f,
+                sz = 3.0f,
+            )
+            val trim = LocalSimPhysics.PrimCollider(
+                localId = 212L,
+                x = 128.0f,
+                y = 128.0f + direction * 0.88f,
+                z = terrain + 1.5f,
+                sx = 4.0f,
+                sy = 1.0f,
+                sz = 3.0f,
+            )
+            val control = if (direction > 0f) app.linkpoint.core.net.AgentControl.LEFT_POS else app.linkpoint.core.net.AgentControl.LEFT_NEG
+            val walk = LocalSimPhysics.AvatarControlInput(controlFlags = control)
+            val expectedY = if (direction > 0f) trim.minY - LocalSimPhysics.AVATAR_RADIUS else trim.maxY + LocalSimPhysics.AVATAR_RADIUS
+            for (colliders in listOf(listOf(wall, trim), listOf(trim, wall))) {
+                val stepped = LocalSimPhysics.step(start, walk, colliders, terrain)
+                assertEquals(start.x, stepped.x, 1e-4f)
+                assertEquals(expectedY, stepped.y, 1e-4f)
+                assertEquals(0f, stepped.vy, 1e-4f)
+                assertFalse(LocalSimPhysics.intersectsAnyCollider(stepped.x, stepped.y, stepped.z, stepped.halfHeight, colliders))
+            }
+        }
+    }
+
+    @Test
     fun gravityDescendsSmoothlyWhenFlyTurnsOffMidAir() {
         val startZ = LocalGridServer.TERRAIN_HEIGHT + 11f
         var state = LocalSimPhysics.AvatarPhysicsState(
