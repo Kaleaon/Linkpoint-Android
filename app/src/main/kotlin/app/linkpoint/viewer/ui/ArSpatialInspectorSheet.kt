@@ -321,6 +321,7 @@ internal fun ArSpatialInspectorSheet(
 
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = stringResource(R.string.ar_inspector_viewport_cd, subject.title),
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,

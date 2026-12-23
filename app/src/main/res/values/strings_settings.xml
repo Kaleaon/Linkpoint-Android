@@ -532,6 +532,12 @@
     <string name="settings_background_battery_opt_title">Android Battery Optimization</string>
     <string name="settings_background_battery_opt_unavailable">Could not open system battery settings automatically. Open Android Settings, go to Apps, select Linkpoint, and choose Battery.</string>
     <string name="settings_background_battery_opt_unrestricted">Unrestricted — Android will not pause Linkpoint in the background. Tap to review system settings.</string>
+    <string name="settings_background_exact_alarm_allowed">Allowed — Linkpoint can schedule exact 25-second background keepalive alarms during Doze. Tap to review system settings.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Allowed</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Restricted</string>
+    <string name="settings_background_exact_alarm_restricted">Restricted — Android may delay 25-second background keepalive alarms under Doze and drop idle sessions. Tap to allow Alarms &amp; reminders.</string>
+    <string name="settings_background_exact_alarm_title">Alarms &amp; reminders</string>
+    <string name="settings_background_exact_alarm_unavailable">Could not open Alarms &amp; reminders settings automatically. Open Android Settings, go to Apps, select Linkpoint, and allow Alarms &amp; reminders.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while active, on voice calls, or reconnecting, and releases it when idle in the background</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
@@ -653,6 +659,7 @@
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
     <string name="settings_cache_shared_build_studio_projects_label">Build Studio Projects</string>
     <string name="settings_cache_shared_chat_logs_label">Legacy Chat Transcripts</string>
+    <string name="settings_cache_shared_exports_label">Shared Exports</string>
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
@@ -668,7 +675,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">Build Studio Local Textures</string>
     <string name="settings_cache_shared_track_journal_label">Track Journal</string>
     <string name="settings_cache_shared_translation_models_label">Offline Translation Language Packs (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">UI Sound Cache</string>
     <string name="settings_cache_shared_unknown_contributor_label">Other App Storage</string>
+    <string name="settings_cache_shared_update_apks_label">App Update Packages</string>
     <string name="settings_cache_shared_webview_overhead_label">Shared WebView Overhead</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
@@ -792,6 +801,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Battery Optimized</string>
     <string name="settings_connection_subtitle_battery_restricted">Battery Restricted</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Battery Unrestricted</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Alarms allowed</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Alarms restricted</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-reconnect off</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-reconnect on</string>
     <string name="settings_controller_action_short_crouch_fly_down">Crouch / Dn</string>
