@@ -530,20 +530,31 @@ fun InlineTranscriptSearchBar(
         val searchInputField = remember {
             movableContentOf<Modifier> { inputModifier ->
                 val inputCs = MaterialTheme.colorScheme
+                val inputLook = LocalLinkpointLook.current
                 val inputShape = MaterialTheme.shapes.small
                 val placeholderText = stringResource(R.string.chat_inline_search_placeholder)
                 val queryValue = currentQuery.value
                 Row(
                     modifier = inputModifier
                         .heightIn(min = 48.dp)
-                        .clip(inputShape)
-                        .background(inputCs.surfaceContainerHigh)
-                        .border(
-                            width = 1.dp,
-                            color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
-                            shape = inputShape,
-                        )
-                        .padding(start = 12.dp, end = 2.dp),
+                        .then(
+                            if (inputLook.retroControlBevel.enabled) {
+                                Modifier.retroInputWell(
+                                    look = inputLook,
+                                    testTag = "${currentTestTagPrefix.value}_search_input_well",
+                                )
+                            } else {
+                                Modifier
+                                    .clip(inputShape)
+                                    .background(inputCs.surfaceContainerHigh)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant,
+                                        shape = inputShape,
+                                    )
+                                    .padding(start = 12.dp, end = 2.dp)
+                            },
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
