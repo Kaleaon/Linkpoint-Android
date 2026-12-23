@@ -171,7 +171,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
     }
 
     @Test
-    fun moreHubShowsPlacesTeleportAndDestinationsAndRoutesAllToPlacesDrawer() {
+    fun moreHubRoutesTeleportDestinationsAndLegacyPlacesToPlacesDrawer() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.closePlacesDrawer()
@@ -191,22 +191,8 @@ class PlacesDrawerUnifiedTravelComposeTest {
             }
         }
 
-        val _ = composeRule
-            .onNodeWithTag("more_menu_list")
-            .performScrollToNode(hasTestTag("more_item_places"))
-        val _ = composeRule.onNodeWithTag("more_item_places").assertIsDisplayed()
-
-        // Tapping consolidated Places opens PlacesDrawer on Favorites
-        val _ = composeRule.onNodeWithTag("more_item_places").performClick()
-        composeRule.waitForIdle()
-        assertTrue(host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
-        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
-
-        // Close drawer and verify clean return to More
-        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
-        composeRule.waitForIdle()
-        assertFalse(host.placesDrawerOpen.value)
+        // Canonical More hub exposes Teleport and Destinations rather than a separate Places tile.
+        composeRule.onNodeWithTag("more_item_places").assertDoesNotExist()
 
         // Tapping Teleport in World and Assets opens PlacesDrawer on Landmarks
         val _ = composeRule
@@ -216,6 +202,7 @@ class PlacesDrawerUnifiedTravelComposeTest {
         composeRule.waitForIdle()
         assertTrue(host.placesDrawerOpen.value)
         assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
+        val _ = composeRule.onNodeWithTag("places_drawer").assertIsDisplayed()
         val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)
@@ -231,6 +218,18 @@ class PlacesDrawerUnifiedTravelComposeTest {
         val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
         composeRule.waitForIdle()
         assertFalse(host.placesDrawerOpen.value)
+
+        // Legacy programmatic navigation to PLACES opens PlacesDrawer on FAVORITES with clean back stack
+        composeRule.runOnUiThread {
+            host.pendingMoreNavigation.value = 100L to "PLACES"
+        }
+        composeRule.waitForIdle()
+        assertTrue(host.placesDrawerOpen.value)
+        assertEquals(PlacesTab.FAVORITES, host.placesDrawerTab.value)
+        composeRule.onNodeWithTag("more_back_button").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithContentDescription("Close Places").performClick()
+        composeRule.waitForIdle()
 
         // Legacy programmatic navigation to TELEPORT opens PlacesDrawer on LANDMARKS with clean back stack
         composeRule.runOnUiThread {

@@ -2114,9 +2114,10 @@ class ReportBenchmarksTest(unittest.TestCase):
                 f"Non-zero entry {key} effectiveNoiseFloor ({eff_floor}) blinds softThreshold ({soft_abs})",
             )
         self.assertEqual(non_zero_count, 28)
-        self.assertEqual(zero_count, 4)
+        self.assertEqual(zero_count, 8)
+        self.assertIn(("bomBakeDurationMs", "ms", "lower_is_better"), report_benchmarks.OPENSIM_WORKLOAD_METRICS)
 
-        # Single healthy sparse-baseline PR run with --min-samples 1 emits zero warnings
+        # Single healthy sparse-baseline PR run with --min-samples 1 and --fail-on-new emits zero warnings
         with tempfile.TemporaryDirectory() as tmp:
             report_path = os.path.join(tmp, "sparse-baseline.json")
             summary_path = os.path.join(tmp, "summary.md")
@@ -2133,6 +2134,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                     "--baseline", opensim_path,
                     "--suite", "sparse-baseline",
                     "--min-samples", "1",
+                    "--fail-on-new",
                     "--summary-file", summary_path,
                 ])
             self.assertEqual(rc, 0)

@@ -92,6 +92,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
+import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
 import kotlinx.coroutines.Dispatchers
@@ -4351,48 +4352,49 @@ class WorldRenderer(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
-            try {
-                update(dt, frameTimeNanos)
-                runPreViewFramePasses(renderer)
-                view.viewport = Viewport(0, 0, extW, extH)
-                camera.setProjection(
-                    fovDegrees.toDouble(),
-                    extAspect,
-                    CAMERA_NEAR.toDouble(),
-                    CAMERA_FAR.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-                lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
-                setScreenOverlayLayerEnabled(true)
-                renderMonoOffscreenPassesAndMainView(
-                    renderer = renderer,
-                    activeWidth = extW,
-                    activeHeight = extH,
-                    activeAspect = extAspect,
-                )
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                    val uiRenderStartNs = System.nanoTime()
-                    hudRenderer.setViewport(extW, extH)
-                    hudRenderer.render(renderer)
-                    if (viewportWidth > 0 && viewportHeight > 0) {
-                        hudRenderer.setViewport(viewportWidth, viewportHeight)
-                    }
-                    frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
-                }
-                val hdrRequest = pendingHdrCapture.getAndSet(null)
-                if (hdrRequest != null) {
-                    executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
-                }
-            } finally {
-                val swapStartNs = System.nanoTime()
-                Trace.beginSection("Linkpoint.GpuSubmitSwap")
+            WorldFrameTrace.frame {
                 try {
-                    renderer.endFrame()
+                    update(dt, frameTimeNanos)
+                    runPreViewFramePasses(renderer)
+                    view.viewport = Viewport(0, 0, extW, extH)
+                    camera.setProjection(
+                        fovDegrees.toDouble(),
+                        extAspect,
+                        CAMERA_NEAR.toDouble(),
+                        CAMERA_FAR.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                    lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                    setScreenOverlayLayerEnabled(true)
+                    WorldFrameTrace.render {
+                        renderMonoOffscreenPassesAndMainView(
+                            renderer = renderer,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                    }
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
+                        val uiRenderStartNs = System.nanoTime()
+                        hudRenderer.setViewport(extW, extH)
+                        hudRenderer.render(renderer)
+                        if (viewportWidth > 0 && viewportHeight > 0) {
+                            hudRenderer.setViewport(viewportWidth, viewportHeight)
+                        }
+                        frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
+                    }
+                    val hdrRequest = pendingHdrCapture.getAndSet(null)
+                    if (hdrRequest != null) {
+                        executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
+                    }
                 } finally {
-                    Trace.endSection()
+                    val swapStartNs = System.nanoTime()
+                    WorldFrameTrace.swapAndSubmit {
+                        renderer.endFrame()
+                    }
+                    val submitEndNs = System.nanoTime()
+                    frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                 }
-                val submitEndNs = System.nanoTime()
-                frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
@@ -5109,17 +5111,14 @@ class WorldRenderer(
     }
 
     private fun updateFpsStatsWindow(frameTimeNanos: Long) {
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        val sample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        ) ?: return
+        publishFrameTelemetryStats(sample.normalizedFps, sample.avgFrameMs, frameTimeNanos)
+        frames = 0
+        fpsClock = frameTimeNanos
     }
 
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
@@ -5459,7 +5458,7 @@ class WorldRenderer(
             val frameCubemapToken = cubemapCapture.beginFrame()
             activeFrameCubemapToken = frameCubemapToken
             var cubemapRenderedThisFrame = false
-            CoreTrace.section("Linkpoint.Frame") {
+            WorldFrameTrace.frame {
                 try {
                     update(dt, frameTimeNanos)
                     runPreViewFramePasses(renderer)
@@ -5679,7 +5678,7 @@ class WorldRenderer(
                                 attachedSurface?.invalidateVirtualNodes()
                             }
                         }
-                        CoreTrace.section("Linkpoint.Render") {
+                        WorldFrameTrace.render {
                             renderMonoOffscreenPassesAndMainView(
                                 renderer = renderer,
                                 activeWidth = viewportWidth,
@@ -5701,7 +5700,7 @@ class WorldRenderer(
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
-                    CoreTrace.section("Linkpoint.Swap") {
+                    WorldFrameTrace.swapAndSubmit {
                         renderer.endFrame()
                     }
                     frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
@@ -5790,17 +5789,7 @@ class WorldRenderer(
             )
             applyPostFrameGovernorResult(frameResult)
         }
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        updateFpsStatsWindow(frameTimeNanos)
     }
 
     private fun applyPostFrameGovernorResult(
@@ -9805,6 +9794,7 @@ class WorldRenderer(
         priorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
         distanceSq: Float = 0f,
         allowSecondaryMaps: Boolean = true,
+        resolvedBase: ResolvedAvatarTexture? = null,
     ): Pair<MaterialInstance, String> {
         if (o.isAvatar) {
             val baseApp = if (tex != null) WHITE_APPEARANCE else avatarFallbackAppearance(f.faceIndex)
@@ -9842,12 +9832,14 @@ class WorldRenderer(
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(app)
+        val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
-            o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID },
+            mediaIdForFace,
         )
-        val isInvisibleTex = AvatarTextureSlots.isInvisibleTexture(effectiveRawTexId)
+        val effectiveResolvedBase = resolveInstanceBaseTexture(resolvedBase, effectiveRawTexId)
+        val isInvisibleTex = effectiveResolvedBase.isInvisible
         val effectiveAlpha = if (resolved != null) {
             (app.color[3] * resolved.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
         } else {
@@ -9910,11 +9902,11 @@ class WorldRenderer(
                     isRg8 = fallbackLuminanceBumpTex.pixelFormat == TexturePixelFormat.RG8,
                 )
             } else {
-                val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-                val isMediaBase = isSyntheticMediaTextureId(effectiveRawTexId, mediaIdForFace)
+                val resolvedDiffuseId = effectiveResolvedBase.textureId
+                val isMediaBase = isSyntheticMediaTextureId(resolvedDiffuseId, mediaIdForFace)
                 legacyBumpCache.getOrCreate(
                     bumpiness = legacyBumpiness,
-                    diffuseTextureId = if (isMediaBase) null else effectiveRawTexId,
+                    diffuseTextureId = if (isMediaBase) null else resolvedDiffuseId,
                     priorityTier = priorityTier,
                     distanceSq = distanceSq,
                 )
@@ -10617,6 +10609,7 @@ class WorldRenderer(
                     occlusionTex = liveOcclusionTex,
                     specularTex = liveSpecularTex,
                     allowSecondaryMaps = allowSecondaryMaps,
+                    resolvedBase = resolvedBase,
                 )
                 mi = resolvedPair.first
                 shaderLabel = resolvedPair.second
@@ -11193,18 +11186,49 @@ class WorldRenderer(
         val initialPbrAlpha = arrayOfNulls<String>(faces.size)
         val initialInvisibleTex = BooleanArray(faces.size)
         val initialFaceAlpha = FloatArray(faces.size) { 1f }
+        val ownerAvatar = if (!o.isAvatar && !hud && ownerAvatarLocalId != null) {
+            session.scene.get(ownerAvatarLocalId)
+        } else {
+            null
+        }
+        val ownerAppearance = ownerAvatar?.let { session.scene.avatarAppearance(it.fullId) }
+        val ownerBomOverride: ((Int) -> UUID?)? = if (ownerAvatar != null && ownerAvatar.fullId == session.selfId) {
+            session.localTextures::resolveBomOverride
+        } else {
+            null
+        }
         for ((i, f) in faces.withIndex()) {
             val app = faceApp(o, f)
             apps += app
             val pbr = if (o.isAvatar) null else resolvePbr(o, f)
-            val (mi, shaderLabel) = instanceForWithLabel(o, f, null, pbr, hud = hud, allowSecondaryMaps = false)
+            val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            val rawTexId = effectiveBaseColorTexture(pbr, if (app?.hasTexture == true) app.textureId else null, mediaId)
+            val resolvedBase = if (o.isAvatar) {
+                null
+            } else {
+                AvatarAppearanceResolver.resolveFaceTexture(
+                    id = rawTexId,
+                    hasOwnerAvatar = ownerAvatar != null,
+                    state = ownerAppearance,
+                    avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
+                )
+            }
+            val (mi, shaderLabel) = instanceForWithLabel(
+                o,
+                f,
+                null,
+                pbr,
+                hud = hud,
+                isBom = resolvedBase?.isBom == true,
+                allowSecondaryMaps = false,
+                resolvedBase = resolvedBase,
+            )
             initialMaterials[i] = mi
             initialShaderPaths[i] = shaderLabel
             initialPbrAlpha[i] = pbr?.alphaMode?.name
             initialFaceAlpha[i] = app?.color?.getOrElse(3) { 1f } ?: 1f
-            val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
-            val rawTexId = effectiveBaseColorTexture(pbr, if (app?.hasTexture == true) app.textureId else null, mediaId)
-            initialInvisibleTex[i] = AvatarTextureSlots.isInvisibleTexture(rawTexId)
+            initialInvisibleTex[i] = resolvedBase?.isInvisible ?: AvatarTextureSlots.isInvisibleTexture(rawTexId)
             val bx = f.bounds
             val ctr = bx.center
             val h = bx.halfExtent
@@ -11506,6 +11530,7 @@ class WorldRenderer(
                     hasOwnerAvatar = ownerAvatar != null,
                     state = ownerAppearance,
                     avatarObjectTextures = ownerAvatar?.textures,
+                    localBomOverride = ownerBomOverride,
                 )
             }
             val isBaseMedia = isSyntheticMediaTextureId(effectiveId, mediaId)
@@ -12016,6 +12041,7 @@ class WorldRenderer(
                     priorityTier = prioTier,
                     distanceSq = distMeters * distMeters,
                     allowSecondaryMaps = allowSecondaryMaps,
+                    resolvedBase = resolvedBase,
                 )
             }
             applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
@@ -16238,3 +16264,14 @@ internal inline fun flushStoppedTrimTexturesBounded(
     }
     return flushed
 }
+
+/**
+ * Returns the caller-provided [resolvedBase] when present, or falls back to resolving
+ * [effectiveRawTexId] without an owning avatar so synthetic `IMG_USE_BAKED_*` sentinels
+ * never leak into Filament material invisibility checks or luminance bump lookups.
+ */
+internal fun resolveInstanceBaseTexture(
+    resolvedBase: ResolvedAvatarTexture?,
+    effectiveRawTexId: UUID?,
+): ResolvedAvatarTexture = resolvedBase
+    ?: AvatarAppearanceResolver.resolveFaceTexture(effectiveRawTexId, hasOwnerAvatar = false)
