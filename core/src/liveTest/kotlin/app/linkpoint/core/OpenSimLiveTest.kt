@@ -92,7 +92,11 @@ class OpenSimLiveTest {
             println("LIVE objects=${s.scene.size} avatars=${s.scene.snapshot().count { it.isAvatar }} inventoryRoot=${result.inventoryRootId}")
             val chatStartNs = System.nanoTime()
             s.sendChat("hello from Linkpoint core")
-            val _ = eventually(what = "own chat echo") { s.chat.value.lastOrNull { it.text == "hello from Linkpoint core" } }
+            // Observe the actual chat arrival rather than a 50 ms polling tick:
+            // the latency gate should measure the echo, not the test's wait interval.
+            val _ = withTimeout(30_000L) {
+                s.chat.first { entries -> entries.any { it.text == "hello from Linkpoint core" } }
+            }
             recorder.recordOperation("chat_echo", (System.nanoTime() - chatStartNs) / 1_000_000L, recorder.budgets.chatEchoMs)
             recorder.recordCircuit(s.currentCircuit)
             s.logout()
