@@ -6374,6 +6374,9 @@
     <string name="shell_desktop_menu_world">世界</string>
     <string name="shell_desktop_nearby_chat_placeholder">附近聊天…</string>
     <string name="shell_desktop_say_button">发送</string>
+    <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">浮动面板与窗口</string>
     <string name="shell_desktop_theme_studio">主题工作室</string>
     <string name="shell_dest_account_create_failed">无法创建账户：%1$s</string>
     <string name="shell_dest_account_saved">已保存本地账户 %1$s。</string>

@@ -6959,6 +6959,9 @@
     <string name="shell_desktop_menu_world">Мир</string>
     <string name="shell_desktop_nearby_chat_placeholder">Чат рядом…</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Меню рабочего стола</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Плавающие панели и окна</string>
     <string name="shell_desktop_theme_studio">Студия тем</string>
     <string name="shell_dest_account_create_failed">Не удалось создать учётную запись: %1$s</string>
     <string name="shell_dest_account_saved">Локальная учётная запись %1$s сохранена.</string>

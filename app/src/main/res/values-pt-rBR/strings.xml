@@ -6764,6 +6764,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Mundo</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat próximo…</string>
     <string name="shell_desktop_say_button">FALAR</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Modo de construção</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Menu da área de trabalho</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Painéis flutuantes e janelas</string>
     <string name="shell_desktop_theme_studio">Estúdio de temas</string>
     <string name="shell_dest_account_create_failed">Não foi possível criar a conta: %1$s</string>
     <string name="shell_dest_account_saved">Conta local %1$s salva.</string>

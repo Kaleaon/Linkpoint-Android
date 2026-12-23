@@ -6374,6 +6374,9 @@
     <string name="shell_desktop_menu_world">월드</string>
     <string name="shell_desktop_nearby_chat_placeholder">근처 채팅…</string>
     <string name="shell_desktop_say_button">말하기</string>
+    <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">플로터 및 창</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_dest_account_create_failed">계정을 생성할 수 없습니다: %1$s</string>
     <string name="shell_dest_account_saved">로컬 계정 %1$s 저장됨.</string>

@@ -6764,6 +6764,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_menu_world">Monde</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat à proximité…</string>
     <string name="shell_desktop_say_button">DIRE</string>
+    <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
+    <string name="shell_desktop_shortcut_group_desktop_menu">Menu du bureau</string>
+    <string name="shell_desktop_shortcut_group_floaters_windows">Panneaux flottants et fenêtres</string>
     <string name="shell_desktop_theme_studio">Studio de thèmes</string>
     <string name="shell_dest_account_create_failed">Impossible de créer le compte : %1$s</string>
     <string name="shell_dest_account_saved">Compte local %1$s enregistré.</string>
