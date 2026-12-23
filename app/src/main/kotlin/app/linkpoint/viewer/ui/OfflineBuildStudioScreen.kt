@@ -2058,7 +2058,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2146,7 +2146,7 @@ private fun OfflineBuildTexturePanel(
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
                 val activeMapping = LegacyMappingOption.fromWireValue(face.texGen) ?: LegacyMappingOption.DEFAULT
@@ -2154,7 +2154,7 @@ private fun OfflineBuildTexturePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     LegacyMappingOption.entries.forEach { option ->
                         ThemedChip(
