@@ -765,6 +765,8 @@
     <string name="social_display_name_format_display_only">표시 이름 만</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>
     <string name="social_display_name_format_title">표시 이름 형식</string>
+    <string name="social_group_notice_meta_from">보낸 사람: %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · 보낸 사람: %2$s</string>
     <string name="social_group_tab_bans">차단</string>
     <string name="social_group_tab_land_and_money">토지 및 자금</string>
     <string name="social_group_tab_members">멤버</string>

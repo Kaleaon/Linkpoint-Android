@@ -14,20 +14,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -687,7 +678,7 @@ fun InventoryTexturePreviewDialog(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("texture_preview_retry"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.commerce_inventory_shopping_too_retry))
                     }
@@ -934,10 +925,12 @@ fun InventoryTexturePreviewDialog(
                     )
                 }
                 if (zoom > 1.01f) {
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = 4.dp,
+                        verticalSpacing = 4.dp,
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedIconButton(
                             onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
@@ -945,7 +938,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_left"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.commerce_inv_pan_left_cd))
+                            Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = stringResource(R.string.commerce_inv_pan_left_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
@@ -953,7 +946,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_up"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.commerce_inv_pan_up_cd))
+                            Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = stringResource(R.string.commerce_inv_pan_up_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
@@ -961,7 +954,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_down"),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.commerce_inv_pan_down_cd))
+                            Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = stringResource(R.string.commerce_inv_pan_down_cd))
                         }
                         ThemedIconButton(
                             onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
@@ -969,7 +962,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_right"),
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.commerce_inv_pan_right_cd))
+                            Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = stringResource(R.string.commerce_inv_pan_right_cd))
                         }
                         ThemedIconButton(
                             onClick = resetView,
@@ -977,7 +970,7 @@ fun InventoryTexturePreviewDialog(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("texture_preview_pan_reset"),
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.commerce_inv_reset_zoom_pan_cd))
+                            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.commerce_inv_reset_zoom_pan_cd))
                         }
                     }
                 }
@@ -1026,7 +1019,7 @@ fun InventoryTexturePreviewDialog(
                         modifier = Modifier.testTag("texture_preview_copy_uuid"),
                         variant = ThemedButtonVariant.TEXT,
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             if (copiedNotice) {
@@ -1402,7 +1395,7 @@ fun NotecardEditorDialog(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_inventory_shopping_too_saving))
                 } else {
-                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         stringResource(
@@ -1472,7 +1465,7 @@ fun NotecardEditorDialog(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("notecard_editor_attach_button"),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.notecard_editor_attach_item))
                     }
@@ -1803,7 +1796,7 @@ fun InventoryUnpackStatusBanner(
                         .minimumInteractiveComponentSize()
                         .testTag("inventory_unpack_banner_dismiss"),
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.commerce_inv_dismiss_unpack_cd), tint = content)
+                    Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.commerce_inv_dismiss_unpack_cd), tint = content)
                 }
             }
         }
