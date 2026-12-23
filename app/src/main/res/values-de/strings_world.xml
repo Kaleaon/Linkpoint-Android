@@ -150,6 +150,8 @@
     <string name="automation_trigger_battery_thermal">Akku / Wärme</string>
     <string name="automation_trigger_bt_connected">Bluetooth verbunden</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth getrennt</string>
+    <string name="automation_trigger_car_connected">Android Auto verbunden</string>
+    <string name="automation_trigger_car_disconnected">Android Auto getrennt</string>
     <string name="automation_trigger_cat_device">Gerät</string>
     <string name="automation_trigger_cat_location">Ort</string>
     <string name="automation_trigger_cat_schedule">Zeitplan</string>
@@ -165,6 +167,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Auslöser: Wenn Bluetooth-Audio verbunden wird (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Auslöser: Wenn Bluetooth-Audio getrennt wird</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Auslöser: Wenn Bluetooth-Audio getrennt wird (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Wenn Android Auto verbunden wird</string>
+    <string name="automation_trigger_desc_car_disconnected">Wenn Android Auto getrennt wird</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Auslöser: Mindestens %1$d Avatare in der Nähe</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Auslöser: Höchstens %1$d Avatare in der Nähe</string>
     <string name="automation_trigger_desc_friend_nearby_any">Auslöser: Wenn ein Freund in die Nähe kommt</string>
@@ -1326,6 +1330,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Prim-Kapazität: %1$d benötigt / — frei</string>
     <string name="world_build_rez_studio_plan_change_file">Plan ändern</string>
     <string name="world_build_rez_studio_plan_close_button">Schließen</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d Prim hat Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d Prim hat ein Partikelsystem, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d Prim hat Texturanimation, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims haben Texturanimationen, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">%1$d Prim gerezzt und verknüpft.</item>
         <item quantity="other">%1$d Prims gerezzt und verknüpft.</item>
@@ -1337,6 +1357,12 @@
     <plurals name="world_build_rez_studio_plan_completed_unlinked">
         <item quantity="one">%1$d Prim gerezzt.</item>
         <item quantity="other">%1$d Prims gerezzt.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Remote überschreiben</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Konflikte überspringen</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d Prim wurde seit der letzten Synchronisierung in-world bearbeitet. Wählen Sie das Vorgehen.</item>
+        <item quantity="other">%1$d Prims wurden seit der letzten Synchronisierung in-world bearbeitet. Wählen Sie das Vorgehen.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet die verbleibende Parzellenkapazität (%2$d). Prüfe nach dem Rezzen GetObjectCost.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Wähle eine gespeicherte PrimForge-Studio-Datei (.pfs), um Parzellenberechtigungen und Upload-Gebühren zu prüfen.</string>
@@ -1360,6 +1386,7 @@
         <item quantity="one">Verbindung vor dem Verknüpfen von %1$d gerezztem Prim getrennt.</item>
         <item quantity="other">Verbindung vor dem Verknüpfen von %1$d gerezzten Prims getrennt.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Verbindung vor PBR-Material-Upload %1$d von %2$d getrennt.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Verbindung vor Textur-Upload %1$d von %2$d getrennt.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Verbindung während des Rezzens verloren.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1373,6 +1400,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parzelle: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Die Studio-Plan-Datei ist leer.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Ungültiges oder unlesbares .pfs-Studio-Projektarchiv.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">Ungültiges JSON im .pfs-Studio-Plan.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">Einem lokalen Textureintrag fehlt eine gültige localTextureId-UUID.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1380,21 +1408,33 @@
         <item quantity="other">Der Root-Prim-Index %1$d liegt außerhalb des gültigen Bereichs für %2$d Prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Nicht unterstützte .pfs-Schemaversion %1$d (erwartet %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d PBR-Material</item>
+        <item quantity="other">%1$d PBR-Materialien</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Objekterstellung: Erlaubt</string>
     <string name="world_build_rez_studio_plan_permission_denied">Objekterstellung: Verweigert</string>
     <string name="world_build_rez_studio_plan_phase_linking">Verknüpfe Linkset: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Rezze Prim %1$d von %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Prim %1$d von %2$d wird aktualisiert: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Lade Textur %1$d von %2$d hoch: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">PBR-Material %1$d von %2$d wird hochgeladen: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">.pfs-Plan wählen</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d Prim</item>
         <item quantity="other">%1$d Prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Schritt %1$d von %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Für Sync vormerken</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" im Offline-Postausgang für Sync bei Wiederverbindung vorgemerkt.</string>
     <string name="world_build_rez_studio_plan_quote_button">Upload-Gebühren abfragen</string>
     <string name="world_build_rez_studio_plan_quote_error">Upload-Gebühren konnten nicht abgefragt werden: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Geschätzte Upload-Gebühr: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Frage Textur-Upload-Gebühren ab…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">%1$d Prim synchronisiert (%2$d aktualisiert, %3$d übersprungen).</item>
+        <item quantity="other">%1$d Prims synchronisiert (%2$d aktualisiert, %3$d übersprungen).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Plan rezzen</string>
     <string name="world_build_rez_studio_plan_section_plan">Ausgewählter Plan</string>
     <string name="world_build_rez_studio_plan_section_preflight">Parzellen-Vorprüfung</string>

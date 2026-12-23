@@ -151,6 +151,8 @@
     <string name="automation_trigger_battery_thermal">Batería / Térmico</string>
     <string name="automation_trigger_bt_connected">Bluetooth conectado</string>
     <string name="automation_trigger_bt_disconnected">Bluetooth desconectado</string>
+    <string name="automation_trigger_car_connected">Android Auto conectado</string>
+    <string name="automation_trigger_car_disconnected">Android Auto desconectado</string>
     <string name="automation_trigger_cat_device">Dispositivo</string>
     <string name="automation_trigger_cat_location">Ubicación</string>
     <string name="automation_trigger_cat_schedule">Horario</string>
@@ -166,6 +168,8 @@
     <string name="automation_trigger_desc_bt_connected_device">Disparador: Al conectar el audio Bluetooth (%1$s)</string>
     <string name="automation_trigger_desc_bt_disconnected">Disparador: Al desconectar el audio Bluetooth</string>
     <string name="automation_trigger_desc_bt_disconnected_device">Disparador: Al desconectar el audio Bluetooth (%1$s)</string>
+    <string name="automation_trigger_desc_car_connected">Al conectarse Android Auto</string>
+    <string name="automation_trigger_desc_car_disconnected">Al desconectarse Android Auto</string>
     <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">Disparador: La multitud alcanza %1$d+ avatares</string>
     <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">Disparador: La multitud baja a %1$d avatares o menos</string>
     <string name="automation_trigger_desc_friend_nearby_any">Disparador: Cuando llega cualquier amigo cerca</string>
@@ -1378,6 +1382,22 @@
     <string name="world_build_rez_studio_plan_capacity_unknown">Capacidad de prims: %1$d requeridos / — disponibles</string>
     <string name="world_build_rez_studio_plan_change_file">Cambiar plan</string>
     <string name="world_build_rez_studio_plan_close_button">Cerrar</string>
+    <plurals name="world_build_rez_studio_plan_compat_hover_text">
+        <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="other">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_particles">
+        <item quantity="one">%1$d prim tiene un sistema de partículas que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_sculpt">
+        <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_texture_anim">
+        <item quantity="one">%1$d prim tiene animación de textura que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="other">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="one">Se creó y enlazó %1$d prim.</item>
         <item quantity="many">Se crearon y enlazaron %1$d prims.</item>
@@ -1392,6 +1412,12 @@
         <item quantity="one">Se creó %1$d prim.</item>
         <item quantity="many">Se crearon %1$d prims.</item>
         <item quantity="other">Se crearon %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_conflict_overwrite_button">Sobrescribir remoto</string>
+    <string name="world_build_rez_studio_plan_conflict_skip_button">Omitir conflictos</string>
+    <plurals name="world_build_rez_studio_plan_conflict_summary">
+        <item quantity="one">%1$d prim se editó en el mundo desde la última sincronización. Elige cómo continuar.</item>
+        <item quantity="other">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La estimación orientativa (~%1$d LI) supera la capacidad restante de la parcela (%2$d). Verifica GetObjectCost tras rezzear.</string>
     <string name="world_build_rez_studio_plan_empty_hint">Selecciona un archivo PrimForge Studio (.pfs) guardado para revisar los permisos de la parcela y las tarifas de subida.</string>
@@ -1418,6 +1444,7 @@
         <item quantity="many">Desconectado antes de enlazar %1$d prims creados.</item>
         <item quantity="other">Desconectado antes de enlazar %1$d prims creados.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Desconectado antes de subir el material PBR %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Desconectado antes de subir la textura %1$d de %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Se perdió la conexión durante la creación.</string>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
@@ -1433,6 +1460,7 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parcel_label">Parcela: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">El archivo del plan de estudio está vacío.</string>
+    <string name="world_build_rez_studio_plan_parse_invalid_archive">Archivo de proyecto de estudio .pfs no válido o ilegible.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_json">JSON no válido en el plan de estudio .pfs.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_local_texture_id">A una entrada de textura local le falta un UUID localTextureId válido.</string>
     <plurals name="world_build_rez_studio_plan_parse_root_index_out_of_range">
@@ -1441,11 +1469,17 @@
         <item quantity="other">El índice de prim raíz %1$d está fuera de rango para %2$d prims.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versión de esquema .pfs no compatible %1$d (se esperaba %2$d).</string>
+    <plurals name="world_build_rez_studio_plan_pbr_material_count">
+        <item quantity="one">%1$d material PBR</item>
+        <item quantity="other">%1$d materiales PBR</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creación de objetos: Permitida</string>
     <string name="world_build_rez_studio_plan_permission_denied">Creación de objetos: Denegada</string>
     <string name="world_build_rez_studio_plan_phase_linking">Enlazando conjunto: %1$s</string>
     <string name="world_build_rez_studio_plan_phase_rezzing">Creando prim %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_updating">Actualizando prim %1$d de %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_phase_uploading">Subiendo textura %1$d de %2$d: %3$s</string>
+    <string name="world_build_rez_studio_plan_phase_uploading_materials">Subiendo material PBR %1$d de %2$d: %3$s</string>
     <string name="world_build_rez_studio_plan_pick_file">Elegir plan .pfs</string>
     <plurals name="world_build_rez_studio_plan_prim_count">
         <item quantity="one">%1$d prim</item>
@@ -1453,10 +1487,16 @@
         <item quantity="other">%1$d prims</item>
     </plurals>
     <string name="world_build_rez_studio_plan_progress_step">Paso %1$d de %2$d</string>
+    <string name="world_build_rez_studio_plan_queue_offline_button">Poner en cola</string>
+    <string name="world_build_rez_studio_plan_queued_offline_status">\"%1$s\" en cola en la bandeja de salida para sincronizar al reconectar.</string>
     <string name="world_build_rez_studio_plan_quote_button">Calcular tarifas de subida</string>
     <string name="world_build_rez_studio_plan_quote_error">No se pudieron calcular las tarifas de subida: %1$s</string>
     <string name="world_build_rez_studio_plan_quote_total">Tarifa estimada de subida: L$%1$d</string>
     <string name="world_build_rez_studio_plan_quoting">Calculando tarifas de subida de texturas…</string>
+    <plurals name="world_build_rez_studio_plan_reconciled_summary">
+        <item quantity="one">%1$d prim sincronizado (%2$d actualizado, %3$d omitido).</item>
+        <item quantity="other">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan seleccionado</string>
     <string name="world_build_rez_studio_plan_section_preflight">Comprobación de parcela</string>

@@ -5,4 +5,3 @@
 # they reach 0 calls.
 #
 # Format: <repo-relative-path> <max_collect_as_state_calls>
-app/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt 12
