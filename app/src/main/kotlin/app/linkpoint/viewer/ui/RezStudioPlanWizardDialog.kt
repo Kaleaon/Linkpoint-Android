@@ -33,11 +33,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.OxpArchive
 import app.linkpoint.core.scene.OxpArchiveCodec
 import app.linkpoint.core.scene.OxpCodecException
+import app.linkpoint.core.scene.OxpParseFailure
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.StudioPlan
@@ -59,8 +61,7 @@ import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.data.SafDocumentReadResult
-import app.linkpoint.viewer.data.SafDocumentReader
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -78,10 +79,15 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -105,21 +111,28 @@ fun RezStudioPlanWizardDialog(
     accountScope: String = "",
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
+    deviceTierDefaults: DeviceTierDefaults? = null,
+    oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
 ) {
     val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
-    var routedOxpArchive by remember { mutableStateOf<Pair<OxpArchive, String?>?>(null) }
-    val activeOxp = routedOxpArchive
+    var routedOxpState by remember { mutableStateOf<Pair<OxpArchive?, String?>?>(null) }
+    val activeOxp = routedOxpState
     if (activeOxp != null) {
         OxpImportWizardDialog(
             session = session,
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = {
-                routedOxpArchive = null
+                routedOxpState = null
                 onDismiss()
             },
             onStatus = onStatus,
             initialArchive = activeOxp.first,
             initialFileName = activeOxp.second,
+            deviceTierDefaults = deviceTierDefaults,
+            trimMemoryEvent = oxpBackupTrimEvent,
+            onArchiveEvicted = {
+                routedOxpState = null to activeOxp.second
+            },
         )
     } else {
         RezStudioPlanWizardDialog(
@@ -133,8 +146,9 @@ fun RezStudioPlanWizardDialog(
             accountScope = accountScope,
             onQueueOfflineBuild = onQueueOfflineBuild,
             initialTargetParcelBudget = initialTargetParcelBudget,
+            deviceTierDefaults = deviceTierDefaults,
             onOpenOxpArchive = { archive, fileName ->
-                routedOxpArchive = archive to fileName
+                routedOxpState = archive to fileName
             },
         )
     }
@@ -153,13 +167,18 @@ internal fun RezStudioPlanWizardDialog(
     onQueueOfflineBuild: ((project: PrimforgeProject, pfsFilePath: String, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> Boolean)? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    deviceTierDefaults: DeviceTierDefaults? = null,
     onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
     val scope = rememberCoroutineScope()
     val density = LocalLinkpointLook.current.densityTokens
-    val pfsReadLimits = remember(context) { LocalGridRuntime.resolveDeviceTierDefaults(context).pfsReadLimits }
+    val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
+        LocalGridRuntime.resolveDeviceTierDefaults(context)
+    }
+    val pfsReadLimits = resolvedTierDefaults.pfsReadLimits
+    val oxpReadLimits = resolvedTierDefaults.oxpReadLimits
     val coordinator = remember(rezSession, rezObjectTimeoutMs, manifestStore, accountScope) {
         StudioPlanRezCoordinator(
             session = rezSession,
@@ -226,80 +245,147 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
-                val maxReadBytes = if (onOpenOxpArchive != null) {
-                    maxOf(StudioPlanCodec.MAX_PLAN_BYTES, OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES)
-                } else {
-                    StudioPlanCodec.MAX_PLAN_BYTES
+                val oxpMaxBytes = oxpReadLimits.maxTotalUncompressedBytes
+                val metadata = withContext(Dispatchers.IO) {
+                    querySafDocumentMetadata(context, uri)
                 }
-                val readResult = withContext(Dispatchers.IO) {
-                    SafDocumentReader.readDocument(
-                        context = context,
-                        uri = uri,
-                        maxBytes = maxReadBytes,
-                        fallbackDisplayName = "studio-plan.pfs",
+                val displayName = metadata.displayName?.takeIf { it.isNotBlank() } ?: "studio-plan.pfs"
+                val isExplicitOxp = displayName.endsWith(".oxp", ignoreCase = true)
+                val isExplicitPfs = displayName.endsWith(".pfs", ignoreCase = true)
+                val maxReadBytes = when {
+                    onOpenOxpArchive == null -> StudioPlanCodec.MAX_PLAN_BYTES
+                    isExplicitPfs -> StudioPlanCodec.MAX_PLAN_BYTES
+                    isExplicitOxp -> oxpMaxBytes
+                    else -> maxOf(StudioPlanCodec.MAX_PLAN_BYTES, oxpMaxBytes)
+                }
+                val reportedSize = metadata.reportedSize
+                if (reportedSize != null && reportedSize > maxReadBytes) {
+                    selectedProject = null
+                    val maxMb = (maxReadBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                    loadError = resources.getString(
+                        R.string.world_build_rez_studio_plan_load_error,
+                        resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
                     )
+                    return@launch
                 }
-                when (readResult) {
-                    is SafDocumentReadResult.Success -> {
-                        val routeToOxp = withContext(Dispatchers.IO) {
-                            OxpArchiveCodec.looksLikeZipArchive(readResult.bytes) &&
-                                onOpenOxpArchive != null &&
-                                (
-                                    readResult.displayName.endsWith(".oxp", ignoreCase = true) ||
-                                        !looksLikePfsZipArchive(readResult.bytes)
-                                    )
+
+                val streamResult = withContext(Dispatchers.IO) {
+                    val raw = context.contentResolver.openInputStream(uri)
+                        ?: return@withContext null
+                    raw.use { input ->
+                        val buffered = BufferedInputStream(
+                            BoundedOxpInputStream(input, maxReadBytes),
+                            16 * 1024,
+                        )
+                        val header = peekZipMagicHeader(buffered)
+                        val isZip = OxpArchiveCodec.looksLikeZipArchive(header)
+                        val routeToOxp = isZip && onOpenOxpArchive != null && when {
+                            isExplicitOxp -> true
+                            isExplicitPfs -> false
+                            else -> !looksLikePfsZipStream(buffered)
                         }
-                        if (routeToOxp && onOpenOxpArchive != null) {
-                            val archive = withContext(Dispatchers.IO) {
-                                OxpArchiveCodec.readBytes(readResult.bytes)
-                            }
-                            onOpenOxpArchive(
-                                archive,
-                                resolveOxpDisplayName(readResult.displayName, archive.name),
-                            )
-                        } else if (readResult.bytes.size.toLong() > StudioPlanCodec.MAX_PLAN_BYTES) {
-                            selectedProject = null
-                            val maxMb = (StudioPlanCodec.MAX_PLAN_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
-                            loadError = resources.getString(
-                                R.string.world_build_rez_studio_plan_load_error,
-                                resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
-                            )
-                        } else {
-                            selectedProject = withContext(Dispatchers.IO) {
-                                readResult.bytes.inputStream().use { stream ->
-                                    StudioPlanCodec.readProject(stream, limits = pfsReadLimits)
+                        if (isZip && onOpenOxpArchive != null && !isExplicitOxp && !isExplicitPfs) {
+                            // Entry-name probe consumed the stream; reopen to stream cleanly into the selected codec.
+                            val reopen = context.contentResolver.openInputStream(uri)
+                                ?: return@withContext null
+                            reopen.use { secondRaw ->
+                                if (routeToOxp) {
+                                    val oxpStream = BufferedInputStream(
+                                        BoundedOxpInputStream(secondRaw, oxpMaxBytes),
+                                        16 * 1024,
+                                    )
+                                    StudioPlanOrOxpRead.Oxp(
+                                        archive = OxpArchiveCodec.read(oxpStream, limits = oxpReadLimits),
+                                        displayName = displayName,
+                                    )
+                                } else {
+                                    val planStream = BufferedInputStream(
+                                        BoundedOxpInputStream(secondRaw, StudioPlanCodec.MAX_PLAN_BYTES),
+                                        16 * 1024,
+                                    )
+                                    StudioPlanOrOxpRead.Pfs(
+                                        StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
+                                    )
                                 }
                             }
+                        } else if (routeToOxp) {
+                            StudioPlanOrOxpRead.Oxp(
+                                archive = OxpArchiveCodec.read(buffered, limits = oxpReadLimits),
+                                displayName = displayName,
+                            )
+                        } else {
+                            val planStream: InputStream = if (maxReadBytes > StudioPlanCodec.MAX_PLAN_BYTES) {
+                                BoundedOxpInputStream(buffered, StudioPlanCodec.MAX_PLAN_BYTES)
+                            } else {
+                                buffered
+                            }
+                            StudioPlanOrOxpRead.Pfs(
+                                StudioPlanCodec.readProject(planStream, limits = pfsReadLimits),
+                            )
                         }
                     }
+                }
 
-                    is SafDocumentReadResult.TooLarge -> {
+                when (streamResult) {
+                    null -> {
                         selectedProject = null
-                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                         loadError = resources.getString(
                             R.string.world_build_rez_studio_plan_load_error,
-                            resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                            resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
                         )
                     }
 
-                    is SafDocumentReadResult.Unreadable -> {
-                        selectedProject = null
-                        val detail = readResult.message.ifBlank {
-                            resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
-                        }
-                        loadError = resources.getString(
-                            R.string.world_build_rez_studio_plan_load_error,
-                            detail,
+                    is StudioPlanOrOxpRead.Oxp -> {
+                        onOpenOxpArchive?.invoke(
+                            streamResult.archive,
+                            resolveOxpDisplayName(streamResult.displayName, streamResult.archive.name),
                         )
+                    }
+
+                    is StudioPlanOrOxpRead.Pfs -> {
+                        selectedProject = streamResult.project
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OxpCodecException) {
+                selectedProject = null
+                val detail = when (val f = e.failure) {
+                    is OxpParseFailure.TotalSizeLimitExceeded -> {
+                        val maxMb = (f.maxTotalBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                        resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb)
+                    }
+
+                    else -> e.formatLocalized(context)
+                }
+                loadError = resources.getString(
+                    R.string.world_build_rez_studio_plan_load_error,
+                    detail,
+                )
+            } catch (e: FileNotFoundException) {
+                selectedProject = null
+                loadError = resources.getString(
+                    R.string.world_build_rez_studio_plan_load_error,
+                    resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
+                )
+            } catch (e: SecurityException) {
+                selectedProject = null
+                loadError = resources.getString(
+                    R.string.world_build_rez_studio_plan_load_error,
+                    resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
+                )
+            } catch (e: IOException) {
+                selectedProject = null
+                val detail = e.message?.takeIf { it.isNotBlank() }
+                    ?: resources.getString(R.string.world_build_rez_studio_plan_error_open_file)
+                loadError = resources.getString(
+                    R.string.world_build_rez_studio_plan_load_error,
+                    detail,
+                )
             } catch (e: Exception) {
                 selectedProject = null
                 val detail = when (e) {
                     is StudioPlanParseException -> e.formatLocalized(context)
-                    is OxpCodecException -> e.formatLocalized(context)
                     else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 }
                 loadError = resources.getString(
@@ -1185,9 +1271,27 @@ internal fun stageOfflineOutboxBuild(
     return target
 }
 
-private fun looksLikePfsZipArchive(bytes: ByteArray): Boolean {
+private sealed interface StudioPlanOrOxpRead {
+    data class Pfs(val project: PrimforgeProject) : StudioPlanOrOxpRead
+    data class Oxp(val archive: OxpArchive, val displayName: String) : StudioPlanOrOxpRead
+}
+
+private fun peekZipMagicHeader(stream: BufferedInputStream): ByteArray {
+    stream.mark(4)
+    val header = ByteArray(4)
+    var offset = 0
+    while (offset < header.size) {
+        val read = stream.read(header, offset, header.size - offset)
+        if (read < 0) break
+        offset += read
+    }
+    stream.reset()
+    return if (offset == header.size) header else header.copyOf(offset)
+}
+
+private fun looksLikePfsZipStream(input: InputStream): Boolean {
     return runCatching {
-        ZipInputStream(bytes.inputStream()).use { zis ->
+        ZipInputStream(input).use { zis ->
             var scanned = 0
             while (scanned < 64) {
                 val entry = zis.nextEntry ?: break

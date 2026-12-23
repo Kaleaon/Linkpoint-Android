@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldRouteOverlayEscapeToDismissHandler
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -150,9 +150,9 @@ internal fun WorldCameraPassthroughOverlay(
     val topBarChromeModifier = if (isBrutalist) {
         Modifier
             .background(scrimColors.topScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
+            .themedBorder(
                 color = scrimColors.glassPillBorder,
+                width = look.hudOverlayBorderWidth,
                 shape = look.cardShape,
             )
     } else {
@@ -166,9 +166,9 @@ internal fun WorldCameraPassthroughOverlay(
     val bottomBarChromeModifier = if (isBrutalist) {
         Modifier
             .background(scrimColors.bottomScrimStrong)
-            .border(
-                width = look.hudOverlayBorderWidth,
+            .themedBorder(
                 color = scrimColors.glassPillBorder,
+                width = look.hudOverlayBorderWidth,
                 shape = look.cardShape,
             )
     } else {
@@ -692,7 +692,7 @@ private fun ArShutterButton(
         modifier = Modifier
             .size(72.dp)
             .clip(look.buttonShape)
-            .border(width = 4.dp, color = scrimColors.shutterRingColor, shape = look.buttonShape)
+            .themedBorder(color = scrimColors.shutterRingColor, width = 4.dp, shape = look.buttonShape)
             .semantics { contentDescription = cd }
             .audioClickable(
                 enabled = !isCapturingPhoto && !isVideoBusy,
