@@ -355,6 +355,7 @@ object LocalSimPhysics {
         var vy = worldDirY * speed
 
         var halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
+        val collisionZ = if (state.grounded) state.z + (halfH - prevHalfH) else state.z
 
         // 6. Horizontal integration with axis-sliding AABB prim collision resolution.
         var x = state.x + vx * dt
@@ -362,7 +363,7 @@ object LocalSimPhysics {
 
         // Resolve X axis first.
         for (c in colliders) {
-            if (!verticalOverlaps(state.z, halfH, c)) continue
+            if (!verticalOverlaps(collisionZ, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
                 x = resolveAxis(state.x, x, vx, c.minX, c.maxX)
                 vx = 0f
@@ -377,7 +378,7 @@ object LocalSimPhysics {
         // Resolve Y axis second (allows sliding along X-blocked faces and vice versa).
         y = state.y + vy * dt
         for (c in colliders) {
-            if (!verticalOverlaps(state.z, halfH, c)) continue
+            if (!verticalOverlaps(collisionZ, halfH, c)) continue
             if (horizontalOverlaps(x, y, c)) {
                 y = resolveAxis(state.y, y, vy, c.minY, c.maxY)
                 vy = 0f

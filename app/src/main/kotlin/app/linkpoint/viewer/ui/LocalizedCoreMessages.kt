@@ -1066,6 +1066,56 @@ internal fun UploadValidationIssue.formatLocalized(context: Context): String = t
 @Composable
 internal fun UploadValidationIssue.formatLocalized(): String = toSpec().resolveComposable()
 
+private fun SoundFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
+    SoundFormatDescriptor.OggVorbis ->
+        LocalizedStringSpec(R.string.commerce_upload_format_ogg_vorbis)
+
+    SoundFormatDescriptor.RiffWaveToOggVorbis ->
+        LocalizedStringSpec(
+            R.string.commerce_upload_format_wav_to_ogg,
+            listOf(LocaleFormatters.directionalArrow(locale)),
+        )
+
+    SoundFormatDescriptor.RiffWave ->
+        LocalizedStringSpec(R.string.commerce_upload_format_riff_wave)
+
+    is SoundFormatDescriptor.Unknown ->
+        LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(fallbackLabel))
+}
+
+internal fun SoundFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun SoundFormatDescriptor.formatLocalized(): String = toSpec().resolveComposable()
+
+private fun AnimationFormatDescriptor.toSpec(locale: Locale = Locale.getDefault()): LocalizedStringSpec = when (this) {
+    AnimationFormatDescriptor.BvhToSlBinary ->
+        LocalizedStringSpec(
+            R.string.commerce_upload_format_bvh_to_sl_binary,
+            listOf(LocaleFormatters.directionalArrow(locale)),
+        )
+
+    AnimationFormatDescriptor.BiovisionHierarchy ->
+        LocalizedStringSpec(R.string.commerce_upload_format_bvh)
+
+    is AnimationFormatDescriptor.SlBinary ->
+        LocalizedStringSpec(R.string.commerce_upload_format_sl_binary, listOf(version, subVersion))
+
+    AnimationFormatDescriptor.AnimationBinary ->
+        LocalizedStringSpec(R.string.commerce_upload_format_animation_binary)
+
+    AnimationFormatDescriptor.GenericAnimation ->
+        LocalizedStringSpec(R.string.upload_kind_animation_short)
+
+    is AnimationFormatDescriptor.Custom ->
+        LocalizedStringSpec(R.string.core_notice_generic_detail, listOf(fallbackLabel))
+}
+
+internal fun AnimationFormatDescriptor.formatLocalized(context: Context): String = toSpec().resolve(context)
+
+@Composable
+internal fun AnimationFormatDescriptor.formatLocalized(): String = toSpec().resolveComposable()
+
 private fun UploadQuoteFailureReason.toSpec(): LocalizedStringSpec = when (this) {
     is UploadQuoteFailureReason.QuoteFetchFailed -> {
         val clean = detail?.trim()?.takeIf { it.isNotEmpty() }

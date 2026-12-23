@@ -382,6 +382,8 @@ import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
+import app.linkpoint.viewer.ui.InventoryNavigationHistoryState
+import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
@@ -1609,8 +1611,12 @@ class ViewerHost(
         // (typical self-hosted OpenSim), so local endpoints are allowed for
         // that grid only.
         val allowsLocal = grid.key == Grid.LOCAL.key ||
-            (grid.isCustom && EndpointPolicy.isExplicitLocalUrl(grid.loginUrl)) ||
-            (grid.isCustom && grid.allowCleartextCaps)
+            (grid.isCustom && grid.allowCleartextCaps) ||
+            (
+                grid.isCustom &&
+                    EndpointPolicy.isExplicitLocalUrl(grid.loginUrl) &&
+                    runCatching { EndpointPolicy.requireHttpsOrLoopback(grid.loginUrl) }.isSuccess
+                )
         return EndpointPolicy.forGrid(
             allowsLocal = allowsLocal,
             allowCleartextCaps = grid.allowCleartextCaps,
@@ -5470,6 +5476,8 @@ class ViewerHost(
     val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     internal val canUndoQuickRoutineStateFlow = MutableStateFlow(false)
     val canUndoQuickRoutine: StateFlow<Boolean> = canUndoQuickRoutineStateFlow.asStateFlow()
+    internal val recentCommandPaletteIdsStateFlow = MutableStateFlow<List<String>>(emptyList())
+    val recentCommandPaletteIds: StateFlow<List<String>> = recentCommandPaletteIdsStateFlow.asStateFlow()
     internal val customRoutinesState = MutableStateFlow(prefs.loadCustomRoutines(prefs.activeGridCacheKey))
     val customRoutines: StateFlow<List<QuickRoutine>> = customRoutinesState.asStateFlow()
     internal val allRoutinesState = MutableStateFlow(
@@ -5649,6 +5657,12 @@ class ViewerHost(
 
     /** Session-scoped inventory clipboard (Copy/Paste/Paste as Link); never persisted. */
     val inventoryClipboard = MutableStateFlow<List<InventoryClipboardItem>>(emptyList())
+
+    /** Session-scoped inventory Back/Forward folder navigation history; never persisted. */
+    internal val inventoryNavigationHistory = MutableStateFlow(InventoryNavigationHistoryState())
+
+    /** Session-scoped bounded inventory Undo/Redo coordinator; never persisted. */
+    internal val inventoryUndoCoordinator = InventoryUndoCoordinator()
     private val navigationRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
     val activePeopleHubTab = MutableStateFlow<String?>(null)
     val pendingTabNavigation = MutableStateFlow<Pair<Long, String>?>(null)
@@ -9947,6 +9961,8 @@ class ViewerHost(
         subViews.reset()
         buildTransformClipboard.value = BuildTransformClipboard()
         inventoryClipboard.value = emptyList()
+        inventoryNavigationHistory.value = InventoryNavigationHistoryState()
+        inventoryUndoCoordinator.clear()
         appearanceDraft.reset(selfId = null, appearance = null)
         clearSessionLocalTextureBindings()
     }
@@ -13909,6 +13925,13 @@ class ViewerHost(
         arguments: JsonObject = buildJsonObject {},
         clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
     ): McpExecutionResult = mcpController.executeLocalMcpTool(toolName, arguments, clientName)
+
+    suspend fun executeCommandPaletteTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+    ): McpExecutionResult = mcpController.executeCommandPaletteTool(toolName, arguments)
+
+    fun recordRecentCommandPaletteId(commandId: String) = mcpController.recordRecentCommandPaletteId(commandId)
 
     fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
 

@@ -138,6 +138,9 @@ internal val LocalLinkpointShapes = staticCompositionLocalOf<Shapes> { LayoutPac
 /** Semantic resolved look tokens for the active palette × layout pack, memoized per pair. */
 val LocalLinkpointLook = staticCompositionLocalOf { LookResolver.default() }
 
+/** Resolved density and spacing tokens for the active layout pack, synchronized with [LocalLinkpointLook]. */
+val LocalLinkpointDensity = staticCompositionLocalOf { LookResolver.default().densityTokens }
+
 /** Resolved motion tokens for the active layout pack, power/hardware policy, and reduced-motion state. */
 val LocalLinkpointMotion = staticCompositionLocalOf { MotionResolver.default() }
 
@@ -224,11 +227,23 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a scene-safe translucent HUD backdrop fill ([ColorScheme.surfaceContainer] at
- * [HUD_OVERLAY_SURFACE_ALPHA]) that preserves >= 4.5:1 WCAG 2.1 AA text contrast over arbitrary
- * 3D viewports across all 128 canonical palette modes without distorting theme foreground tokens.
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
+ * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
+ * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(): Color = surfaceContainer.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+
+/**
+ * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
+ * Resolves to crisp opaque `1.0f` borders in Brutalist mode and token-driven translucent borders
+ * in other layout packs.
+ */
+fun ColorScheme.hudOverlayBorderColor(
+    look: ResolvedLook,
+    baseColor: Color = outlineVariant,
+    minAlpha: Float = look.hudOverlayBorderAlpha,
+): Color = baseColor.copy(alpha = look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha))
 
 /**
  * Maximum translucent alpha permitted when tinting a surface with a `*Container` token.
@@ -1587,6 +1602,7 @@ fun LinkpointTheme(
         LocalLinkpointLayout provides layout,
         LocalLinkpointPackGeometry provides packGeometry,
         LocalLinkpointLook provides resolvedLook,
+        LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,

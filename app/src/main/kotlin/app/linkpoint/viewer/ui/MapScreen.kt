@@ -878,6 +878,8 @@ fun MapScreen(host: ViewerHost) {
                     activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight(), false, Dp.Unspecified)
                 }
             } else {
+                val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+                val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
                 val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
                 Column(
                     Modifier
@@ -890,27 +892,34 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        worldMapCanvas(Modifier.fillMaxSize(), true, true, 68f)
-                        activeInspectorSheet(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                            true,
-                            expandedMaxHeight,
-                        )
+                        worldMapCanvas(Modifier.fillMaxSize(), true, true, reservedBottomDp)
+                        if (showPortraitBottomChrome || isInspectorExpanded) {
+                            activeInspectorSheet(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(),
+                                true,
+                                expandedMaxHeight,
+                            )
+                        }
                         LinkpointSnackbarHost(
                             hostState = snack,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 12.dp, vertical = 72.dp),
+                                .padding(
+                                    horizontal = 12.dp,
+                                    vertical = if (showPortraitBottomChrome) 72.dp else 8.dp,
+                                ),
                         )
                     }
-                    MapPortraitActionFooter(
-                        isConnected = isConnected,
-                        canTeleport = isConnected && destination.isNotBlank(),
-                        onTeleport = triggerTeleport,
-                        onBookmark = openBookmarkDialog,
-                    )
+                    if (showPortraitBottomChrome) {
+                        MapPortraitActionFooter(
+                            isConnected = isConnected,
+                            canTeleport = isConnected && destination.isNotBlank(),
+                            onTeleport = triggerTeleport,
+                            onBookmark = openBookmarkDialog,
+                        )
+                    }
                 }
             }
         }
@@ -1923,7 +1932,7 @@ private fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
-                    containerColor = cs.hudOverlaySurface(),
+                    containerColor = cs.hudOverlaySurface(mapLook),
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
@@ -2580,11 +2589,12 @@ internal fun WorldMapDirectionalPanBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.hudOverlaySurface(),
+        shape = look.tileShape,
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
     ) {
         FlowRow(
@@ -3762,11 +3772,12 @@ internal fun MiniMapNearbyCountBadge(
     onComposed: (() -> Unit)? = null,
     content: @Composable (Int) -> Unit = { nearbyCount ->
         val cs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
-            shape = LocalLinkpointLook.current.chipShape,
-            containerColor = cs.hudOverlaySurface(),
+            shape = look.chipShape,
+            containerColor = cs.hudOverlaySurface(look),
             borderColor = cs.outlineVariant,
         ) {
             Text(
