@@ -25,9 +25,12 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,25 +102,13 @@ internal fun WorldStatsAndPerformanceOverlay(
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         val look = LocalLinkpointLook.current
+        val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
         val clampedScale = HudOverlayLayoutSettings.clampClusterScale(perfOverlayScale)
         val minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp
-        val scaledStatsStyle = MaterialTheme.typography.labelSmall.scaledForHudOverlay(clampedScale, minMetadataDp)
-        // Compact telemetry strip (toggled via World Tools -> Stats)
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = MaterialTheme.shapes.small,
-            containerColor = cs.hudOverlaySurface(),
-            contentColor = cs.onSurface,
-            border = if (layout.borderWidth > 0.dp) {
-                look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
-            } else {
-                look.viewportOverlayBorder
-            },
-            useDefaultBorder = false,
-            modifier = modifier
-                .widthIn(max = maxOverlayWidth)
-                .testTag("world_render_stats_overlay"),
-        ) {
+        val scaledStatsStyle = MaterialTheme.typography.labelSmall
+            .withTelemetryTabularMono()
+            .scaledForHudOverlay(clampedScale, minMetadataDp)
+        val statsContent: @Composable () -> Unit = {
             Column(Modifier.padding(horizontal = (8f * clampedScale).dp, vertical = (5f * clampedScale).dp)) {
                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
                 val syncSuffix = when {
@@ -167,6 +158,34 @@ internal fun WorldStatsAndPerformanceOverlay(
                     )
                 }
             }
+        }
+        // Compact telemetry strip (toggled via World Tools -> Stats)
+        if (isPipBoy) {
+            ThemedHudSurface(
+                modifier = modifier
+                    .widthIn(max = maxOverlayWidth)
+                    .testTag("world_render_stats_overlay"),
+                accentColor = cs.primary,
+                showTopStrip = false,
+                content = statsContent,
+            )
+        } else {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = cs.hudOverlaySurface(),
+                contentColor = cs.onSurface,
+                border = if (layout.borderWidth > 0.dp) {
+                    look.borderStroke(cs.outlineVariant.copy(alpha = 0.75f), width = layout.borderWidth)
+                } else {
+                    look.viewportOverlayBorder
+                },
+                useDefaultBorder = false,
+                modifier = modifier
+                    .widthIn(max = maxOverlayWidth)
+                    .testTag("world_render_stats_overlay"),
+                content = statsContent,
+            )
         }
     }
 }

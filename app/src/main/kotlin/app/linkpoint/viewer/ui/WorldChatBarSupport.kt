@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -58,7 +59,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
             color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
         )
     }
-    val isFrostedGlassBarActive = (navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD) && glassEnabled
+    val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS || navChrome == NavChrome.ORBITAL_HUD
+    val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
         isFrostedGlassBarActive -> CircleShape
@@ -67,8 +69,17 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
-        navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
-        else -> look.panelSurface.copy(alpha = 0.90f)
+
+        navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+
+        (
+            isFrostedGlassChrome ||
+                look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+                look.surfaceTreatment == SurfaceTreatment.GLOSS
+            ) && !glassEnabled ->
+            look.panelSurface.copy(alpha = 1f)
+
+        else -> look.panelSurface
     }
     val border = when {
         isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
@@ -102,6 +113,12 @@ internal fun resolveWorldChatBarSurfaceConfig(
         liquidGlassBorderColor = liquidGlassBorderColor,
     )
 }
+
+/**
+ * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
+ * so [ColorScheme.onSurfaceVariant] maintains >= 4.5:1 WCAG 2.1 AA contrast over worst-case scenes.
+ */
+internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
 
 /** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
 internal fun worldChatBarSurfaceBorder(
@@ -143,9 +160,31 @@ internal fun resolveWorldChatBarTonalElevation(
     pack.navChrome == NavChrome.M3_EXPRESSIVE ||
     pack.navChrome == NavChrome.SKEUOMORPH
 ) {
-    look.cardElevation
+    look.cardTonalElevation
 } else {
     0.dp
+}
+
+internal fun resolveNearbyChatToastBorder(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    borderAlpha: Float,
+): BorderStroke? = when (pack.navChrome) {
+    NavChrome.M3_EXPRESSIVE -> null
+
+    NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
+        look.borderStroke(Color.Transparent, width = 0.5.dp)
+
+    NavChrome.SKEUOMORPH ->
+        look.borderStroke(
+            color = look.controlBorder.copy(alpha = (borderAlpha + 0.25f).coerceAtMost(1f)),
+            width = look.controlBorderWidth.coerceAtLeast(1.dp),
+        )
+
+    else ->
+        look.borderStroke(
+            color = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+        )
 }
 
 /**

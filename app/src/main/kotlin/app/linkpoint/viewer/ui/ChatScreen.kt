@@ -931,6 +931,8 @@ private fun LocalChat(
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
     val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowNames()
     }
@@ -1139,6 +1141,18 @@ private fun LocalChat(
         val activeChannel = resolveActiveChatChannel(text)
         val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
         val activeInputDescription = resolveWorldChatInputDescription(text, range)
+        val localTypingText = rememberLocalTypingText(
+            typingPeers = localTypingPeers,
+            redactNames = hideNearbyNames || privacyShield.isActive,
+        )
+        if (localTypingText != null) {
+            LocalTypingIndicatorRow(
+                text = localTypingText,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("local_typing_indicator"),
+            )
+        }
         Composer(
             host = host,
             text = text,
@@ -1800,13 +1814,15 @@ private fun Messages(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
                         .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.chat_im_inbox_heading),
@@ -1832,7 +1848,7 @@ private fun Messages(
                         Text(
                             text = stringResource(R.string.chat_im_new_message),
                             maxLines = 1,
-                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
