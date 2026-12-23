@@ -121,9 +121,9 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
-        applyReadingMeasure = false,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
@@ -643,6 +643,7 @@ private fun OutfitsSavedSubView(
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val thumbnailRevision by host.outfitThumbnailRevision.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -862,7 +863,7 @@ private fun OutfitsSavedSubView(
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = 840.dp,
         lookMeasure = look.measure,
-        applyReadingMeasure = false,
+        respectLookMeasure = false,
     )
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -880,6 +881,14 @@ private fun OutfitsSavedSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (tryOnSession != null) {
+                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                    )
+                }
+            }
             item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
                 heroHeader()
             }
@@ -1062,6 +1071,7 @@ private fun OutfitsWornSubView(
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val initialLocalProps = remember(host) { host.filterLocalAttachmentObjectProperties() }
     val localAttachmentProps by host.localAttachmentObjectProperties.collectAsStateWithLifecycle(initialValue = initialLocalProps)
     val cs = MaterialTheme.colorScheme
@@ -1274,7 +1284,7 @@ private fun OutfitsWornSubView(
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = 840.dp,
         lookMeasure = look.measure,
-        applyReadingMeasure = false,
+        respectLookMeasure = false,
     )
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -1292,6 +1302,14 @@ private fun OutfitsWornSubView(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
+            if (tryOnSession != null) {
+                item(key = "outfits_try_on_sandbox_banner", span = { GridItemSpan(maxLineSpan) }) {
+                    TryOnSandboxBannerHost(
+                        host = host,
+                        maxWidth = effectiveMaxWidth.takeIf { it != Dp.Unspecified } ?: 560.dp,
+                    )
+                }
+            }
             item(key = "outfits_header", span = { GridItemSpan(maxLineSpan) }) {
                 heroHeader()
             }

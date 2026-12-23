@@ -16,6 +16,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.DevicePostureKind
 import app.linkpoint.viewer.ui.HingeBoundsPx
 import app.linkpoint.viewer.ui.NavDestination
+import app.linkpoint.viewer.ui.OfflineHubTab
+import app.linkpoint.viewer.ui.OfflineHubWidthMode
 import app.linkpoint.viewer.ui.PersistentSidePaneMode
 import app.linkpoint.viewer.ui.SplitCockpitMode
 import app.linkpoint.viewer.ui.WindowPostureState
@@ -26,6 +28,7 @@ import app.linkpoint.viewer.ui.resolveEffectiveSidePaneMode
 import app.linkpoint.viewer.ui.resolveNonWorldSplitMode
 import app.linkpoint.viewer.ui.shouldCyclePersistentPaneOnKeyEvent
 import app.linkpoint.viewer.ui.shouldStackPersistentBothHorizontally
+import app.linkpoint.viewer.ui.widthMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,31 +55,63 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
-    fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenApplyReadingMeasureIsFalse() {
+    fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenOptedOut() {
         assertEquals(
             520.dp,
-            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, applyReadingMeasure = true),
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = true),
         )
         assertEquals(
-            1100.dp,
-            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
-        )
-        assertEquals(
-            1160.dp,
-            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+            760.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
             840.dp,
-            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1100.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
             1120.dp,
-            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1160.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1200.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1200.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
             Dp.Unspecified,
-            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, applyReadingMeasure = false),
+            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
         )
+    }
+
+    @Test
+    fun offlineHubTabWidthPolicyAssignsWorkspaceGridAndReadingModes() {
+        assertEquals(OfflineHubWidthMode.FULL_WORKSPACE, OfflineHubTab.BUILD_STUDIO.widthMode())
+        assertEquals(Dp.Unspecified, OfflineHubTab.BUILD_STUDIO.widthMode().maxWidth)
+        assertFalse(OfflineHubTab.BUILD_STUDIO.widthMode().respectLookMeasure)
+
+        assertEquals(OfflineHubWidthMode.WIDE_GRID, OfflineHubTab.OUTFITS.widthMode())
+        assertEquals(Dp.Unspecified, OfflineHubTab.OUTFITS.widthMode().maxWidth)
+        assertFalse(OfflineHubTab.OUTFITS.widthMode().respectLookMeasure)
+
+        val readingTabs = listOf(
+            OfflineHubTab.CHAT_LOGS,
+            OfflineHubTab.LANDMARKS,
+            OfflineHubTab.INVENTORY,
+            OfflineHubTab.JOURNAL,
+            OfflineHubTab.OUTBOX,
+        )
+        for (tab in readingTabs) {
+            assertEquals("Expected READING width mode for $tab", OfflineHubWidthMode.READING, tab.widthMode())
+            assertEquals(DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, tab.widthMode().maxWidth)
+            assertTrue("Expected respectLookMeasure=true for $tab", tab.widthMode().respectLookMeasure)
+        }
     }
 
     @Test

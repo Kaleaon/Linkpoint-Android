@@ -67,19 +67,21 @@ fun ThemedContentColumn(
     }
 }
 
+val DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH: Dp = 760.dp
+
 /**
  * Resolves the effective maximum content width for a responsive screen container by taking the
  * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever [applyReadingMeasure] is `true` and both are specified. Multi-column splits
- * and adaptive grids can pass `applyReadingMeasure = false` to preserve [maxWidth] without
- * single-column reading-measure clamping.
+ * `520.dp`) whenever [respectLookMeasure] is `true` and both are specified. Multi-column splits,
+ * adaptive grids, and full-width workspaces can pass `respectLookMeasure = false` to preserve
+ * [maxWidth] without single-column reading-measure clamping.
  */
 fun effectiveResponsiveMaxWidth(
     maxWidth: Dp,
     lookMeasure: Dp?,
-    applyReadingMeasure: Boolean = true,
+    respectLookMeasure: Boolean = true,
 ): Dp = when {
-    !applyReadingMeasure -> maxWidth
+    !respectLookMeasure -> maxWidth
     lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
     lookMeasure != null -> lookMeasure
     else -> maxWidth
@@ -88,19 +90,20 @@ fun effectiveResponsiveMaxWidth(
 /**
  * Shared responsive screen container that centers its child on wide viewports and applies
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
- * [maxWidth] cap and, when [applyReadingMeasure] is `true`, `LocalLinkpointLook.current.measure`
- * (e.g. Press `520.dp`).
+ * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`) unless
+ * [respectLookMeasure] is explicitly set to `false` for multi-column splits, wide grids, or
+ * full-width workspaces.
  */
 @Composable
 fun ResponsiveScreenContainer(
     modifier: Modifier = Modifier,
-    maxWidth: Dp = 760.dp,
+    maxWidth: Dp = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+    respectLookMeasure: Boolean = true,
     fillMaxHeight: Boolean = true,
     contentPadding: PaddingValues? = null,
     recessed: Boolean = false,
     highlighted: Boolean = false,
     contentModifier: Modifier = Modifier,
-    applyReadingMeasure: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -108,7 +111,7 @@ fun ResponsiveScreenContainer(
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = maxWidth,
         lookMeasure = look.measure,
-        applyReadingMeasure = applyReadingMeasure,
+        respectLookMeasure = respectLookMeasure,
     )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
@@ -138,20 +141,20 @@ fun ResponsiveScreenContainer(
 /**
  * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
- * `LocalLinkpointLook.current.measure` when [applyReadingMeasure] is `true`.
+ * `LocalLinkpointLook.current.measure` unless [respectLookMeasure] is `false`.
  */
 @Composable
 fun ResponsiveLazyColumn(
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
     maxWidth: Dp = 760.dp,
+    respectLookMeasure: Boolean = true,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues? = null,
     verticalArrangement: Arrangement.Vertical? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     recessed: Boolean = false,
     highlighted: Boolean = false,
-    applyReadingMeasure: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -161,7 +164,7 @@ fun ResponsiveLazyColumn(
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
         maxWidth = maxWidth,
         lookMeasure = look.measure,
-        applyReadingMeasure = applyReadingMeasure,
+        respectLookMeasure = respectLookMeasure,
     )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)

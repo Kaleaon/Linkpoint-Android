@@ -10,10 +10,10 @@ import java.io.File
 /**
  * Pure-JVM Android 17 platform AppFunctions schema generator and catalog filter.
  *
- * Projects every non-destructive tool in [McpCatalog.TOOLS] (reusing
- * [QuickRoutineRunner.isToolAllowedInRoutine] and additionally excluding `run_app_test_suite`)
- * plus the dynamic [RUN_QUICK_ROUTINE_TOOL_NAME] function into the platform AppFunctions v2 XML
- * asset (`assets/app_functions_v2.xml`) without KSP or Android SDK dependencies in `:core`.
+ * Projects every non-destructive tool in [McpCatalog.TOOLS] (using [isToolAllowedInRoutine]
+ * and additionally excluding `run_app_test_suite`) plus the dynamic [RUN_QUICK_ROUTINE_TOOL_NAME]
+ * function into the platform AppFunctions v2 XML asset (`assets/app_functions_v2.xml`) without
+ * KSP or Android SDK dependencies in `:core`.
  */
 object McpAppFunctionsSchema {
     const val FUNCTION_ID_PREFIX: String = "app.linkpoint.viewer.mcp."
@@ -32,20 +32,36 @@ object McpAppFunctionsSchema {
     private const val TYPE_STRING = 8
 
     /**
+     * Returns `true` iff [tool] is a non-destructive MCP tool allowed inside routines and
+     * eligible for AppFunctions exposure (never [McpToolCategory.WORLD_BUILD] or
+     * [McpToolDefinition.requireConfirmationFloor]).
+     */
+    fun isToolAllowedInRoutine(tool: McpToolDefinition): Boolean = tool.category != McpToolCategory.WORLD_BUILD && !tool.requireConfirmationFloor
+
+    /**
+     * Returns `true` iff [toolName] is a known [McpCatalog.TOOLS] entry that is allowed inside
+     * manual and automated routines (never [McpToolCategory.WORLD_BUILD] or
+     * [McpToolDefinition.requireConfirmationFloor]).
+     */
+    fun isToolAllowedInRoutine(toolName: String): Boolean {
+        val def = McpCatalog.TOOLS_BY_NAME[toolName] ?: return false
+        return isToolAllowedInRoutine(def)
+    }
+
+    /**
      * Returns `true` iff [tool] is safe to expose to Android 17 on-device agents via AppFunctions.
-     * Enforces the same non-destructive boundary as [QuickRoutineRunner.isToolAllowedInRoutine]
+     * Enforces the same non-destructive boundary as [isToolAllowedInRoutine]
      * (never [McpToolCategory.WORLD_BUILD] or [McpToolDefinition.requireConfirmationFloor]) and
      * additionally excludes [EXCLUDED_TOOL_NAMES] (`run_app_test_suite`).
      */
-    fun isToolExposedToAppFunctions(tool: McpToolDefinition): Boolean = tool.category != McpToolCategory.WORLD_BUILD &&
-        !tool.requireConfirmationFloor &&
+    fun isToolExposedToAppFunctions(tool: McpToolDefinition): Boolean = isToolAllowedInRoutine(tool) &&
         tool.name !in EXCLUDED_TOOL_NAMES
 
     /**
      * Returns `true` iff [toolName] is a known [McpCatalog.TOOLS] entry that passes both
-     * [QuickRoutineRunner.isToolAllowedInRoutine] and [EXCLUDED_TOOL_NAMES].
+     * [isToolAllowedInRoutine] and [EXCLUDED_TOOL_NAMES].
      */
-    fun isToolExposedToAppFunctions(toolName: String): Boolean = QuickRoutineRunner.isToolAllowedInRoutine(toolName) &&
+    fun isToolExposedToAppFunctions(toolName: String): Boolean = isToolAllowedInRoutine(toolName) &&
         toolName !in EXCLUDED_TOOL_NAMES
 
     /** Returns all safe MCP tools from [tools] projected to Android 17 AppFunctions. */

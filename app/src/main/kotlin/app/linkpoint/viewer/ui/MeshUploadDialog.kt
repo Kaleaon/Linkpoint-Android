@@ -1754,7 +1754,7 @@ fun AssetUploadScreen(
                         max = effectiveResponsiveMaxWidth(
                             maxWidth = if (isWide) 1160.dp else 720.dp,
                             lookMeasure = LocalLinkpointLook.current.measure,
-                            applyReadingMeasure = !isWide,
+                            respectLookMeasure = !isWide,
                         ),
                     )
                     .fillMaxSize()
