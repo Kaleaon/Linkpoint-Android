@@ -47,6 +47,7 @@ import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
+import app.linkpoint.core.land.LandHoldingsController
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -2669,6 +2670,25 @@ class ViewerSession(
 
     /** Per-group L$ accounting state (planning summary, details, and sales transactions). */
     val groupAccounting: StateFlow<Map<UUID, GroupAccountingState>> get() = groupLandAccounting.groupAccounting
+
+    private val landHoldingsController: LandHoldingsController = LandHoldingsController(
+        requireConnected = { requireConnected() },
+        agentId = { agentId },
+        sessionId = { sessionId },
+        sendPacket = { packet -> circuit!!.send(packet) },
+        requestMoneyBalance = {
+            if (_state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            }
+        },
+        scope = scope,
+    )
+
+    /** Reactive My Land overview state (personal parcels, tier allowance, and active group contributions). */
+    val landHoldings: StateFlow<LandHoldingsState> get() = landHoldingsController.state
+
+    /** Resident land tier allowance totals parsed from `MoneyBalanceReply` (`SquareMetersCredit` / `SquareMetersCommitted`). */
+    val landTier: StateFlow<LandTierSummary> get() = landHoldingsController.tier
     private val groupNoticeSummariesLock = Any()
     private val groupNoticeSummariesBacking =
         SynchronizedLruMap<UUID, List<GroupNoticeSummary>>(tierDefaults.groupNoticeSummariesCacheCap)
@@ -8484,6 +8504,7 @@ class ViewerSession(
                                 null,
                                 false,
                                 nowMs,
+                                ownerId = ownerUuid.takeIf { m.sourceType != 0 },
                             ),
                         )
                     }
@@ -8524,6 +8545,7 @@ class ViewerSession(
                         null,
                         false,
                         chatTimestampMs,
+                        ownerId = m.ownerId.takeIf { m.sourceType != 0 && it != MuteListCodec.NULL_UUID },
                     ),
                 )
             }
@@ -9527,7 +9549,11 @@ class ViewerSession(
 
             is Incoming.CreateGroupReply -> groupAdmin.onCreateGroupReply(m)
 
-            is Incoming.PlacesReply -> groupLandAccounting.onPlacesReply(m)
+            is Incoming.PlacesReply -> {
+                if (!landHoldingsController.onPlacesReply(m)) {
+                    groupLandAccounting.onPlacesReply(m)
+                }
+            }
 
             is Incoming.GroupAccountSummaryReply -> groupLandAccounting.onGroupAccountSummaryReply(m)
 
@@ -11012,6 +11038,7 @@ class ViewerSession(
             g.copy(name = resolved)
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
         _groups.value = merged
+        landHoldingsController.onGroupsUpdated(merged)
         if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
     }
 
@@ -11021,6 +11048,7 @@ class ViewerSession(
         _groups.update { list ->
             list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
         }
+        landHoldingsController.onGroupsUpdated(_groups.value)
         _offers.update { list ->
             list.map { o ->
                 if (o is PendingOffer.GroupInvitation && updates.containsKey(o.groupId)) {
@@ -16187,6 +16215,10 @@ class ViewerSession(
         if (m.success) {
             _balance.value = m.balance
             _balanceReplySequence.update { it + 1L }
+            landHoldingsController.onMoneyBalanceTier(
+                squareMetersCredit = m.squareMetersCredit,
+                squareMetersCommitted = m.squareMetersCommitted,
+            )
         }
         val desc = m.description.trim()
         val hasTxNotice = desc.isNotEmpty() || m.amount > 0 || !m.success
@@ -23806,6 +23838,12 @@ class ViewerSession(
         maturePublish = maturePublish,
     )
 
+    /** Request personal owned parcels (`PlacesQuery`, Low 29 with `DFQ_AGENT_OWNED = 0x08`) and refresh `MoneyBalanceRequest`. */
+    fun requestMyLand(): UUID = landHoldingsController.requestMyLand()
+
+    /** Record an offline or UI-layer dispatch error on the personal holdings state. */
+    fun recordMyLandError(message: String) = landHoldingsController.recordError(message)
+
     /** Request group-owned parcels via `PlacesQuery` (Low 29, `DFQ_GROUP_OWNED = 0x10`). */
     fun requestGroupParcels(groupId: UUID): UUID = groupLandAccounting.requestGroupParcels(groupId)
 
@@ -26498,6 +26536,16 @@ class ViewerSession(
         val _ = scope.launch(Dispatchers.IO) {
             fetchUncachedExperienceSummaries(listOf(prompt.experienceId))
         }
+    }
+
+    /**
+     * Fetches and caches metadata for a single Second Life Experience via `GetExperienceInfo`,
+     * returning the cached [ExperienceSummary] when already known.
+     */
+    suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? {
+        experienceSummaryCache[experienceId]?.let { return it }
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+        return experienceSummaryCache[experienceId]
     }
 
     private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
@@ -36972,6 +37020,7 @@ class ViewerSession(
         ejectGroupWaits.clear()
         groupAdmin.clear()
         groupLandAccounting.clear()
+        landHoldingsController.clear()
         pendingLinkRequests.values.forEach {
             it.deferred.completeExceptionally(
                 java.io.IOException("Session disconnected while awaiting inventory link reply"),
