@@ -672,7 +672,7 @@ private fun PausedAiThreadsSection(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("settings_chat_ai_paused_threads_section"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
             text = stringResource(R.string.settings_chat_ai_paused_threads_header),
@@ -691,7 +691,7 @@ private fun PausedAiThreadsSection(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = label,

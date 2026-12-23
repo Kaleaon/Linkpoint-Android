@@ -40,7 +40,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +117,8 @@ internal fun BoxScope.WorldCamFlyActionCluster(
     onSizeChanged: (Int, Int) -> Unit,
     hudLowerOffsetActive: Boolean = false,
     onToggleHudLowerOffset: (() -> Unit)? = null,
+    inlineCamGfxOverlayVisible: Boolean = false,
+    onToggleInlineCamGfxOverlay: (() -> Unit)? = null,
 ) {
     val hostWindowView = LocalView.current
     val performHaptic = rememberHapticPerformer()
@@ -413,15 +417,31 @@ internal fun BoxScope.WorldCamFlyActionCluster(
         }
 
         val renderCamChip: @Composable () -> Unit = {
+            val toggleInlineStripLabel = stringResource(R.string.world_cam_toggle_inline_strip_action)
             ThemedHudChip(
                 label = stringResource(R.string.world_world_cam),
                 onClick = onToggleCameraControls,
                 icon = LinkpointIcons.Media.Video,
-                selected = camControlsExpanded || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
+                selected = camControlsExpanded || inlineCamGfxOverlayVisible || isCameraDecoupled || abs(localHoverHeight) > 0.004f,
                 enabled = inputEnabled,
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = actionChipMinHeight)
+                    .then(
+                        if (inputEnabled && onToggleInlineCamGfxOverlay != null) {
+                            Modifier.semantics {
+                                customActions = listOf(
+                                    CustomAccessibilityAction(toggleInlineStripLabel) {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        onToggleInlineCamGfxOverlay()
+                                        true
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .testTag("world_cam_controls_toggle"),
             )
         }
