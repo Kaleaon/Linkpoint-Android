@@ -1746,6 +1746,9 @@
         <item quantity="other">%1$d непрочитанных</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Веб-ссылка</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, уровень сигнала %3$d из %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">Недоступно</string>
     <string name="shell_reconnecting_action_unavailable">Переподключение к симулятору. Подождите завершения подключения.</string>
     <string name="shell_reconnecting_simulator_notice">Переподключение к симулятору. Действия симулятора приостановлены до восстановления связи.</string>
     <string name="shell_redo_action">Повторить</string>
