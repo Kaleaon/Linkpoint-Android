@@ -1952,6 +1952,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     val showTileGrid = tileView && !favoritesReorderMode
     val controlsRow: @Composable () -> Unit = {
         AdaptiveContentActionRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalSpacing = 8.dp,
             content = {
                 ThemedSwitchRow(

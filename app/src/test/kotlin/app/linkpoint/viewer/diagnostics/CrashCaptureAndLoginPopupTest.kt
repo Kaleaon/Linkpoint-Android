@@ -198,10 +198,9 @@ class CrashCaptureAndLoginPopupTest {
             .commit()
     }
 
-    private fun resolveAppFile(relativePath: String): File {
+    private fun readAppFile(relativePath: String): String {
         val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
+        return (if (direct.exists()) direct else File("app/$relativePath")).readText()
     }
 
     @Test
@@ -628,19 +627,15 @@ class CrashCaptureAndLoginPopupTest {
 
     @Test
     fun bugReportAndLoginUiEnforceThemeTouchTargetsAndAccessibilityGuardrails() {
-        val bugUiSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt").readText()
+        val bugUiSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
         val meshUiSrc =
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt").readText()
+            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
         val loginSrc =
-            listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
-            ).joinToString("\n") { resolveAppFile(it).readText() }
-        val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
+            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+                "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
+        val rootSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val errorRecoverySrc =
-            resolveAppFile(
-                "src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
-            ).readText()
+            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt")
 
         assertFalse(
             "BugReportUi must not hardcode Color(...) literals",
@@ -771,7 +766,7 @@ class CrashCaptureAndLoginPopupTest {
             "LoginScreen must expose login_send_bug_report_button",
             loginSrc.contains("login_send_bug_report_button"),
         )
-        val stringsShell = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        val stringsShell = readAppFile("src/main/res/values/strings_shell.xml")
         assertTrue(
             "LoginScreen must expose Send bug report label",
             loginSrc.contains("R.plurals.shell_login_send_bug_report_saved") &&
@@ -784,7 +779,7 @@ class CrashCaptureAndLoginPopupTest {
         )
 
         // Zero-permission Play policy guardrail: Downloads export & Photo Picker must never add broad storage permissions.
-        val manifestSrc = resolveAppFile("src/main/AndroidManifest.xml").readText()
+        val manifestSrc = readAppFile("src/main/AndroidManifest.xml")
         assertFalse("Must not request WRITE_EXTERNAL_STORAGE", manifestSrc.contains("WRITE_EXTERNAL_STORAGE"))
         assertFalse("Must not request READ_EXTERNAL_STORAGE", manifestSrc.contains("READ_EXTERNAL_STORAGE"))
     }
