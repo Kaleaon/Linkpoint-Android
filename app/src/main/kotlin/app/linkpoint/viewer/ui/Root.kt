@@ -5602,25 +5602,96 @@ private fun PressEditorialShell(
 
 /**
  * Computes a WCAG 2.2 AA (>= 4.5:1) subtitle foreground color for the Orbital HUD canopy bar
- * against its `surfaceContainerHigh` backdrop across all canonical palettes.
+ * against its `surfaceContainerHigh` backdrop (and against the plain + damped AGSL frosted
+ * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
+ * all canonical palettes.
  */
-internal fun resolveOrbitalCanopySubtitleColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
-    fg = colorScheme.primary,
-    bg = colorScheme.surfaceContainerHigh,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
-)
+internal fun resolveOrbitalCanopySubtitleColor(
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean = false,
+    highlight: Color? = null,
+    isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
+    glassAlpha: Float = 0.82f,
+    refractionStrength: Float = 0.95f,
+): Color {
+    if (!glassEnabled) {
+        return ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = colorScheme.surfaceContainerHigh,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = glassAlpha,
+        highlight = resolvedHighlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val backgrounds = listOf(colorScheme.surfaceContainerHigh.copy(alpha = 1f)) +
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedTint,
+            highlight = resolvedHighlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
 
 /**
- * Resolves the Orbital HUD canopy and dock capsule accent border color so [ColorScheme.primary]
- * meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against both [ColorScheme.surfaceContainerHigh]
- * and [ColorScheme.background].
+ * Resolves the Orbital HUD canopy, dock capsule, and active nav pill accent border color so
+ * [ColorScheme.primary] meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against opaque
+ * [ColorScheme.surfaceContainerHigh] and [ColorScheme.background] as well as the frosted
+ * composite envelopes over `#000000` and `#FFFFFF` scenes.
  */
-internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrastAgainstBoth(
-    fg = colorScheme.primary,
-    bg1 = colorScheme.surfaceContainerHigh,
-    bg2 = colorScheme.background,
-    minRatio = ColorContrast.WCAG_AA_CHROME,
-)
+internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
+    val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = 0.95f,
+    )
+    val railFrostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainer,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = 0.95f,
+    )
+    val backgrounds = buildList {
+        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.background.copy(alpha = 1f))
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = capsuleFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = railFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
 
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
@@ -5630,6 +5701,8 @@ private fun OrbitalHudShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = state.look
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val navShape = look.navIndicatorShape
     val capsuleShape = navShape
     val spacingUnit = state.layout.spacingUnit
@@ -5640,6 +5713,9 @@ private fun OrbitalHudShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val accentBorderColor = resolveOrbitalCapsuleBorderColor(cs)
     val capsuleBorder = look.borderStroke(accentBorderColor, width = chromeRuleWidth)
+    val canopyTitleColor = if (glassEnabled) look.liquidGlassForeground else cs.onSurface
+    val inactiveTabColor = if (glassEnabled) look.liquidGlassSecondaryForeground else cs.onSurfaceVariant
+    val inactivePillBorderColor = if (glassEnabled) look.liquidGlassRimBorder else cs.outlineVariant
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val floatOverWorld = state.selectedDestination == NavDestination.WORLD
@@ -5688,8 +5764,8 @@ private fun OrbitalHudShell(
                     .orbitalNavPillBorder(
                         active = active,
                         chromeRuleWidth = chromeRuleWidth,
-                        activeColor = cs.primary,
-                        inactiveColor = cs.outlineVariant,
+                        activeColor = accentBorderColor,
+                        inactiveColor = inactivePillBorderColor,
                         shape = navShape,
                     ).background(
                         if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f),
@@ -5709,14 +5785,14 @@ private fun OrbitalHudShell(
                         ShellBadgedTabIcon(
                             destination = dest,
                             badgeCount = badgeCount,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             iconSize = 18.dp,
                             active = active,
                         )
                         Text(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            color = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             maxLines = 2,
                             softWrap = true,
                             textAlign = TextAlign.Center,
@@ -5733,7 +5809,7 @@ private fun OrbitalHudShell(
                         ShellBadgedTabIcon(
                             destination = dest,
                             badgeCount = badgeCount,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             iconSize = 18.dp,
                             active = active,
                         )
@@ -5741,7 +5817,7 @@ private fun OrbitalHudShell(
                         Text(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            color = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             maxLines = 2,
                             softWrap = true,
                             textAlign = TextAlign.Center,
@@ -5771,7 +5847,13 @@ private fun OrbitalHudShell(
                 modifier = Modifier.padding(start = 14.dp, end = 6.dp),
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
-                subtitleColor = resolveOrbitalCanopySubtitleColor(cs),
+                titleColor = canopyTitleColor,
+                subtitleColor = resolveOrbitalCanopySubtitleColor(
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    highlight = lp.specularHighlight,
+                    isLight = lp.isLight,
+                ),
                 leadingContent = {
                     Box(
                         Modifier
@@ -5836,8 +5918,8 @@ private fun OrbitalHudShell(
                             .orbitalNavPillBorder(
                                 active = active,
                                 chromeRuleWidth = chromeRuleWidth,
-                                activeColor = cs.primary,
-                                inactiveColor = cs.outlineVariant,
+                                activeColor = accentBorderColor,
+                                inactiveColor = inactivePillBorderColor,
                                 shape = navShape,
                             ).background(if (active) cs.primaryContainer else Color.Transparent)
                             .shellTabSelectable(
@@ -5853,14 +5935,14 @@ private fun OrbitalHudShell(
                         ShellBadgedTabIcon(
                             destination = dest,
                             badgeCount = badgeCount,
-                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            tint = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             iconSize = 18.dp,
                             active = active,
                         )
                         Text(
                             text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            color = if (active) cs.onPrimaryContainer else inactiveTabColor,
                             maxLines = 1,
                             softWrap = false,
                             overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
