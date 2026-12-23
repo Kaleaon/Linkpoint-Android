@@ -3532,7 +3532,7 @@ private fun ParcelLegendDot(
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .clip(LocalLinkpointLook.current.statusDotShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(color),
         )
         Text(

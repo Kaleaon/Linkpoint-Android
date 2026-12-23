@@ -7,13 +7,11 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -53,17 +51,18 @@ class OfflineBuildStudioControllerTest {
         filesDir: File = tempFilesDir,
         assetStore: StudioLocalAssetStore = newAssetStore(),
         debounceMs: Long = 50L,
-        dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
-        scope: CoroutineScope = backgroundScope,
-    ): OfflineBuildStudioController = OfflineBuildStudioController(
-        filesDir = filesDir,
-        studioLocalAssetStore = assetStore,
-        tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
-        scope = scope,
-        ioDispatcher = dispatcher,
-        mainDispatcher = dispatcher,
-        autosaveDebounceMs = debounceMs,
-    )
+    ): OfflineBuildStudioController {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        return OfflineBuildStudioController(
+            filesDir = filesDir,
+            studioLocalAssetStore = assetStore,
+            tierDefaultsProvider = { DeviceTierDefaults.STANDARD },
+            scope = backgroundScope,
+            ioDispatcher = testDispatcher,
+            mainDispatcher = testDispatcher,
+            autosaveDebounceMs = debounceMs,
+        )
+    }
 
     @Test
     fun debouncedAutosavePersistsAndRestoresAcrossFreshControllerInstance() = runTest {
@@ -80,9 +79,9 @@ class OfflineBuildStudioControllerTest {
             it.copy(glow = 0.4f, fullbright = true)
         }
 
-        // Advance virtual time past the 40ms debounce so the autosave fires deterministically.
-        advanceTimeBy(40L)
-        runCurrent()
+        // Advance virtual time past the debounce interval to trigger autosave deterministically.
+        advanceTimeBy(100L)
+        advanceUntilIdle()
         val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
         assertTrue("Expected atomic .pfs project file after debounced autosave", store.projectFile.isFile)
         assertNotNull(controller1.persistenceState.value.lastAutosaveTimestampMs)
