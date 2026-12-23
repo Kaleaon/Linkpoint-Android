@@ -290,6 +290,7 @@
     <string name="mcp_bridge_relay_status_disconnected">Disconnected</string>
     <string name="mcp_bridge_relay_status_off">Off</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">Reconnecting (%1$s)… · retry in %2$ds</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">Offline · waiting for network</string>
     <string name="mcp_bridge_relay_token_matches_bearer">Relay registration token must be separate from the local MCP Bearer token.</string>
     <string name="mcp_bridge_relay_token_too_short">Relay registration token must be at least 16 characters.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">Blocked link-local or cloud metadata host.</string>
@@ -1369,6 +1370,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
         <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
+    <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>
+    <string name="shell_dest_oar_limit_prims">Archive exceeds this device\'s %1$s prim limit.</string>
+    <string name="shell_dest_oar_limit_total_size">Archive exceeds this device\'s %1$s decompressed size limit.</string>
     <string name="shell_dest_oar_open_failed">Unable to open destination OAR file</string>
     <string name="shell_dest_password_reset_failed">Password reset failed: %1$s</string>
     <string name="shell_dest_password_updated">Updated password for %1$s.</string>
