@@ -1738,7 +1738,8 @@ internal fun PspXmbShell(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) { dest, itemModifier, isScrollable ->
                                             val active = state.isDestinationActive(dest)
-                                            Box(
+                                            val badgeCount = state.badgeCount(dest)
+                                            Column(
                                                 modifier = itemModifier
                                                     .minimumInteractiveComponentSize()
                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1750,17 +1751,41 @@ internal fun PspXmbShell(
                                                     )
                                                     .padding(horizontal = if (isScrollable) 10.dp else 4.dp, vertical = 4.dp)
                                                     .testTag("xmb_pivot_tab_${dest.testTagKey}"),
-                                                contentAlignment = Alignment.Center,
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
                                             ) {
-                                                Text(
-                                                    text = localizedTabLabel(dest),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Light,
-                                                    letterSpacing = layout.headerLetterSpacing.sp,
-                                                    color = if (active) cs.onSurface else cs.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    softWrap = !isScrollable,
-                                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                                ) {
+                                                    Text(
+                                                        text = localizedTabLabel(dest),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
+                                                        letterSpacing = layout.headerLetterSpacing.sp,
+                                                        color = if (active) cs.onSurface else cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        softWrap = !isScrollable,
+                                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                        modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
+                                                    )
+                                                    if (badgeCount > 0) {
+                                                        ShellTabBadge(
+                                                            count = badgeCount,
+                                                            destination = dest,
+                                                            active = active,
+                                                            testTag = "xmb_pivot_badge_${dest.testTagKey}",
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(2.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(if (active) 24.dp else 0.dp)
+                                                        .height(2.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (active) cs.primary else Color.Transparent)
+                                                        .then(if (active) Modifier.testTag("xmb_pivot_active_bar_${dest.testTagKey}") else Modifier),
                                                 )
                                             }
                                         }
