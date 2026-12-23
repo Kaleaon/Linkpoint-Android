@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.previewCardTopRuleWidth
 import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
+import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
 import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
@@ -3665,6 +3666,58 @@ class LookTokenAndControlContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun moreHubChromeConfigResolvesSwissTopHairlineRuleAndOmitsRulesForNonRulePacks() {
+        val samplePalettes = listOf(Palettes.byKey("ink"), Palettes.ALL.first(), Palettes.ALL.last()).distinctBy { it.key }
+        for (palette in samplePalettes) {
+            for (pack in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra)
+                val tag = "${palette.key}/${pack.key}"
+
+                for (glassEnabled in listOf(true, false)) {
+                    val config = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = glassEnabled,
+                    )
+                    if (pack.look.card == CardStyle.RULE) {
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided section border", config.sectionCardBorder)
+                        assertNull("$tag (glass=$glassEnabled) CardStyle.RULE must not draw 4-sided profile/tile border", config.profileAndTileBorder)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE must resolve 1dp top rule", 1.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) CardStyle.RULE top rule must use headerDividerColor", look.headerDividerColor, config.topRuleColor)
+                        assertTrue(
+                            "$tag (glass=$glassEnabled) top rule color must meet WCAG AA chrome contrast",
+                            ColorContrast.contrastRatio(config.topRuleColor, look.cardContrastSurface) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    } else {
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have 0dp top rule", 0.dp, config.topRuleWidth)
+                        assertEquals("$tag (glass=$glassEnabled) non-RULE pack must have transparent top rule color", Color.Transparent, config.topRuleColor)
+                    }
+                }
+            }
+        }
+
+        val swissPalette = Palettes.byKey("ink")
+        val swissLook = LookResolver.resolve(
+            LayoutPacks.SWISS,
+            buildLinkpointColorScheme(swissPalette, LayoutPacks.SWISS),
+            buildLinkpointExtraColors(swissPalette, LayoutPacks.SWISS),
+        )
+        assertEquals(RectangleShape, swissLook.cardShape)
+        assertEquals(0.dp, LayoutPacks.SWISS.cornerMedium)
+        val swissConfig = resolveMoreHubChromeConfig(
+            layout = LayoutPacks.SWISS,
+            look = swissLook,
+            glassEnabled = true,
+        )
+        assertEquals(1.dp, swissConfig.topRuleWidth)
+        assertEquals(swissLook.headerDividerColor, swissConfig.topRuleColor)
+        assertNull(swissConfig.sectionCardBorder)
+        assertNull(swissConfig.profileAndTileBorder)
     }
 
     @Test

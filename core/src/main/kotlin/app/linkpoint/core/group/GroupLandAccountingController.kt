@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -184,7 +185,7 @@ class GroupLandAccountingController(
                         totalLandInUse = if (current.hasReceivedReply) snapshot.sumOf { it.actualArea } else current.totalLandInUse,
                         loading = false,
                         complete = current.hasReceivedReply,
-                        error = if (current.hasReceivedReply) null else TIMEOUT_ERROR_MESSAGE,
+                        error = if (current.hasReceivedReply) null else LandRequestError.TimedOut,
                     )
                 }
             }
@@ -274,7 +275,10 @@ class GroupLandAccountingController(
     ) {
         parcelTimeoutJobs.remove(groupId)?.cancel()
         updateGroupParcels(groupId) { existing ->
-            (existing ?: GroupParcelsState(groupId = groupId)).copy(loading = false, error = message)
+            (existing ?: GroupParcelsState(groupId = groupId)).copy(
+                loading = false,
+                error = LandRequestError.Custom(message),
+            )
         }
     }
 
@@ -325,10 +329,11 @@ class GroupLandAccountingController(
             } else {
                 existing
             }
+            val customError = LandRequestError.Custom(message)
             when (subView) {
-                GroupAccountingSubView.PLANNING -> base.copy(loadingSummary = false, summaryError = message)
-                GroupAccountingSubView.DETAILS -> base.copy(loadingDetails = false, detailsError = message)
-                GroupAccountingSubView.SALES -> base.copy(loadingTransactions = false, transactionsError = message)
+                GroupAccountingSubView.PLANNING -> base.copy(loadingSummary = false, summaryError = customError)
+                GroupAccountingSubView.DETAILS -> base.copy(loadingDetails = false, detailsError = customError)
+                GroupAccountingSubView.SALES -> base.copy(loadingTransactions = false, transactionsError = customError)
             }
         }
     }
@@ -386,7 +391,7 @@ class GroupLandAccountingController(
             if (activeSummaryRequests[groupId] == requestId) {
                 updateGroupAccounting(groupId) { current ->
                     if (current == null || !current.loadingSummary) return@updateGroupAccounting null
-                    current.copy(loadingSummary = false, summaryError = TIMEOUT_ERROR_MESSAGE)
+                    current.copy(loadingSummary = false, summaryError = LandRequestError.TimedOut)
                 }
             }
         }
@@ -454,7 +459,7 @@ class GroupLandAccountingController(
             if (activeDetailsRequests[groupId] == requestId) {
                 updateGroupAccounting(groupId) { current ->
                     if (current == null || !current.loadingDetails) return@updateGroupAccounting null
-                    current.copy(loadingDetails = false, detailsError = TIMEOUT_ERROR_MESSAGE)
+                    current.copy(loadingDetails = false, detailsError = LandRequestError.TimedOut)
                 }
             }
         }
@@ -522,7 +527,7 @@ class GroupLandAccountingController(
             if (activeTransactionsRequests[groupId] == requestId) {
                 updateGroupAccounting(groupId) { current ->
                     if (current == null || !current.loadingTransactions) return@updateGroupAccounting null
-                    current.copy(loadingTransactions = false, transactionsError = TIMEOUT_ERROR_MESSAGE)
+                    current.copy(loadingTransactions = false, transactionsError = LandRequestError.TimedOut)
                 }
             }
         }
@@ -828,6 +833,5 @@ class GroupLandAccountingController(
     companion object {
         const val DEFAULT_INTERVAL_DAYS: Int = 7
         const val DEFAULT_REQUEST_TIMEOUT_MS: Long = 10_000L
-        const val TIMEOUT_ERROR_MESSAGE: String = "Request timed out"
     }
 }
