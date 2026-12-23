@@ -950,6 +950,7 @@ class GlesWorldRenderer(
     private var hasPendingMaterialsInBuild: Boolean = false
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
+    private var lastBomMaterialVersion: Long = -1L
     private val renderScaleController = GlesRenderScaleController()
 
     @Volatile private var renderScaleDirty = true
@@ -2996,6 +2997,8 @@ class GlesWorldRenderer(
             projectorShadowSceneMotionDirty = true
         }
 
+        val currentMaterialVersion = materialFetcher?.completionVersion ?: 0L
+        val materialVersionChanged = currentMaterialVersion != lastBomMaterialVersion
         if (
             GlesAvatarSyncCoordinator.syncJointOverridesAndBom(
                 drawn = drawn,
@@ -3003,13 +3006,15 @@ class GlesWorldRenderer(
                 scene = session.scene,
                 drawSetMutated = drawSetMutated,
                 readyAttachmentsVersion = readyAttachmentsVersion,
-                materialVersion = materialFetcher?.completionVersion ?: 0L,
+                materialVersion = currentMaterialVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
                 faceCountLookup = attachmentFaceCountLookup,
+                materialVersionChanged = materialVersionChanged,
             )
         ) {
             retainedDrawCache.invalidate()
         }
+        lastBomMaterialVersion = currentMaterialVersion
 
         if (budget.predictivePreloadsAllowed) {
             textures?.let { runPredictiveTexturePreload(it, nowNanos) }
@@ -4286,6 +4291,20 @@ class GlesWorldRenderer(
         }
         val matVersion = materialFetcher?.completionVersion ?: 0L
         val legacyMatVersion = legacyMaterialFetcher?.completionVersion ?: 0L
+        if (matVersion != lastBomMaterialVersion) {
+            val bomHiddenChanged = avatarTracker.refreshHiddenClassicSlots(
+                session.scene,
+                drawn.keys,
+                readyAttachmentsVersion = readyAttachmentsVersion,
+                materialVersion = matVersion,
+                baseColorResolver = ::resolveBaseColorNoFetch,
+                faceCountLookup = attachmentFaceCountLookup,
+            ).isNotEmpty()
+            lastBomMaterialVersion = matVersion
+            if (bomHiddenChanged) {
+                retainedDrawCache.invalidate()
+            }
+        }
         if (shouldInvalidateDrawCacheForTextures(
                 textureUpdateRequiresRebuild = false,
                 hasPendingDrawTextures = hasPendingDrawTextures,
@@ -7874,6 +7893,9 @@ class GlesWorldRenderer(
         particleStepCoordinator.clear()
         avatarTracker.clear()
         ownerTransformCache.clear()
+        lastMaterialCompletionVersion = -1L
+        lastLegacyMaterialCompletionVersion = -1L
+        lastBomMaterialVersion = -1L
         GlesGeometryBuilder.releaseScratchBuffers()
         glContext.destroy()
     }

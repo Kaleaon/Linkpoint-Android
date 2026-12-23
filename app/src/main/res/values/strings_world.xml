@@ -467,7 +467,10 @@
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_constrained_device">Live split-wipe unavailable on constrained devices; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_gles">Live split-wipe requires Filament; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_gpu_overload">Live split-wipe paused under heavy GPU load; press and hold Compare to preview.</string>
+    <string name="phototools_split_fallback_post_processing">Live split-wipe unavailable without post-processing; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_stereo">Live split-wipe unavailable in stereo preview; press and hold Compare to preview.</string>
     <string name="phototools_split_fallback_thermal">Live split-wipe paused while cooling down; press and hold Compare to preview.</string>
     <string name="planet_action_backward_cd">Move backward</string>

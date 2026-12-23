@@ -365,8 +365,12 @@ fun PhototoolsDrawer(
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
-    val liveSplitAvailability =
-        rememberPhototoolsLiveSplitAvailability(host, effectiveBatterySaver, thermalProtectionActive, renderBackendStatus)
+    val liveSplitAvailability = rememberPhototoolsLiveSplitAvailability(
+        host = host,
+        batterySaverEnabled = batterySaverEnabled,
+        displayTelemetry = displayTelemetry,
+        renderBackendStatus = renderBackendStatus,
+    )
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val envLockedByRlva =

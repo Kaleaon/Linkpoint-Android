@@ -834,15 +834,42 @@ internal fun resolveCyberpunkSwitchColors(
     border = if (checked) resolved.controlTrackOn else resolved.controlBorder,
 )
 
+internal data class ArtDecoCheckboxColors(
+    val boxFill: Color,
+    val border: Color,
+    val checkTint: Color,
+)
+
+internal data class ArtDecoRadioColors(
+    val border: Color,
+    val innerFill: Color,
+)
+
 /**
  * Resolves the diamond stroke color for Art Deco checkbox and radio indicators.
- * Uses [activeColor] when checked/selected and [ResolvedLook.controlBorder] when inactive.
+ * Uses [ResolvedLook.controlTrackOn] when checked/selected and [ResolvedLook.controlBorder] when inactive.
  */
 internal fun artDecoDiamondBorderColor(
     active: Boolean,
-    activeColor: Color,
     resolved: ResolvedLook,
-): Color = if (active) activeColor else resolved.controlBorder
+): Color = if (active) resolved.controlTrackOn else resolved.controlBorder
+
+internal fun resolveArtDecoCheckboxColors(
+    resolved: ResolvedLook,
+    checked: Boolean,
+): ArtDecoCheckboxColors = ArtDecoCheckboxColors(
+    boxFill = if (checked) resolved.controlTrackOn else Color.Transparent,
+    border = artDecoDiamondBorderColor(active = checked, resolved = resolved),
+    checkTint = resolved.controlThumbOn,
+)
+
+internal fun resolveArtDecoRadioColors(
+    resolved: ResolvedLook,
+    selected: Boolean,
+): ArtDecoRadioColors = ArtDecoRadioColors(
+    border = artDecoDiamondBorderColor(active = selected, resolved = resolved),
+    innerFill = resolved.controlTrackOn,
+)
 
 /**
  * Skin-native visual indicator for [ThemedCheckboxRow].
@@ -1065,7 +1092,7 @@ fun SkinCheckboxIndicator(
 
         CheckboxControlStyle.ART_DECO_DIAMOND -> {
             // Art Deco geometric rotated diamond checkbox with upright non-color check mark
-            val borderColor = artDecoDiamondBorderColor(checked, cs.primary, resolved)
+            val colors = resolveArtDecoCheckboxColors(resolved, checked)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1077,14 +1104,14 @@ fun SkinCheckboxIndicator(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .background(if (checked) cs.primary else Color.Transparent)
-                        .border(1.5.dp, borderColor),
+                        .background(colors.boxFill)
+                        .border(1.5.dp, colors.border),
                 )
                 if (checked) {
                     Icon(
                         Icons.Filled.Check,
                         contentDescription = null,
-                        tint = cs.onPrimary,
+                        tint = colors.checkTint,
                         modifier = Modifier
                             .size(12.dp)
                             .testTag("skin_checkbox_artdeco_check"),
@@ -1546,7 +1573,7 @@ fun SkinRadioIndicator(
         }
 
         RadioControlStyle.ART_DECO_DIAMOND -> {
-            val borderColor = artDecoDiamondBorderColor(selected, cs.primary, resolved)
+            val colors = resolveArtDecoRadioColors(resolved, selected)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -1558,14 +1585,14 @@ fun SkinRadioIndicator(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .border(1.5.dp, borderColor),
+                        .border(1.5.dp, colors.border),
                 )
                 if (selected) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
                             .rotate(45f)
-                            .background(cs.primary),
+                            .background(colors.innerFill),
                     )
                 }
             }

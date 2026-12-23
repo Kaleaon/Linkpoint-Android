@@ -32,7 +32,10 @@ import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveArtDecoRadioColors
 import app.linkpoint.viewer.ui.components.resolveBrutalistControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveChamferedSliderInactiveStrokeColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
@@ -2795,6 +2798,42 @@ class LookTokenAndControlContractTest {
             assertMinContrast("$tag XMB_GLOW checkmark vs box fill", checkboxOn.checkTint, checkboxOn.boxFill, ColorContrast.WCAG_AA_TEXT)
             assertMinContrast("$tag XMB_RING unselected ring vs surface", radioOff.ringBorder, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("$tag XMB_ORB border vs orb fill", orb.border, orb.fill, ColorContrast.WCAG_AA_TEXT)
+        }
+    }
+
+    @Test
+    fun artDecoDiamondControlsConsumeResolvedContrastTokensAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val tag = "${palette.key} × ${LayoutPacks.RULE_RAIL.key}"
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val resolved = LookResolver.resolve(LayoutPacks.RULE_RAIL, scheme, extra)
+
+            assertEquals("$tag checkboxStyle must be ART_DECO_DIAMOND", CheckboxControlStyle.ART_DECO_DIAMOND, resolved.controlProfile.checkboxStyle)
+            assertEquals("$tag radioStyle must be ART_DECO_DIAMOND", RadioControlStyle.ART_DECO_DIAMOND, resolved.controlProfile.radioStyle)
+
+            assertEquals("$tag ART_DECO_DIAMOND active border must use controlTrackOn", resolved.controlTrackOn, artDecoDiamondBorderColor(active = true, resolved = resolved))
+            assertEquals("$tag ART_DECO_DIAMOND inactive border must use controlBorder", resolved.controlBorder, artDecoDiamondBorderColor(active = false, resolved = resolved))
+
+            val checkboxOn = resolveArtDecoCheckboxColors(resolved, checked = true)
+            val checkboxOff = resolveArtDecoCheckboxColors(resolved, checked = false)
+            assertEquals("$tag ART_DECO_DIAMOND checked fill must use controlTrackOn", resolved.controlTrackOn, checkboxOn.boxFill)
+            assertEquals("$tag ART_DECO_DIAMOND unchecked fill must be Transparent", Color.Transparent, checkboxOff.boxFill)
+            assertEquals("$tag ART_DECO_DIAMOND checked border must use controlTrackOn", resolved.controlTrackOn, checkboxOn.border)
+            assertEquals("$tag ART_DECO_DIAMOND unchecked border must use controlBorder", resolved.controlBorder, checkboxOff.border)
+            assertEquals("$tag ART_DECO_DIAMOND checkmark tint must use controlThumbOn", resolved.controlThumbOn, checkboxOn.checkTint)
+
+            val radioOn = resolveArtDecoRadioColors(resolved, selected = true)
+            val radioOff = resolveArtDecoRadioColors(resolved, selected = false)
+            assertEquals("$tag ART_DECO_DIAMOND selected border must use controlTrackOn", resolved.controlTrackOn, radioOn.border)
+            assertEquals("$tag ART_DECO_DIAMOND unselected border must use controlBorder", resolved.controlBorder, radioOff.border)
+            assertEquals("$tag ART_DECO_DIAMOND inner diamond fill must use controlTrackOn", resolved.controlTrackOn, radioOn.innerFill)
+
+            assertMinContrast("$tag ART_DECO_DIAMOND unchecked border vs surface", checkboxOff.border, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast("$tag ART_DECO_DIAMOND checkmark vs box fill", checkboxOn.checkTint, checkboxOn.boxFill, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast("$tag ART_DECO_DIAMOND unselected radio border vs surface", radioOff.border, resolved.cardContrastSurface, ColorContrast.WCAG_AA_CHROME)
         }
     }
 
