@@ -73,10 +73,59 @@ OPENSIM_WORKLOAD_METRICS: tuple[tuple[str, str, str], ...] = (
     ("textureDecodeTotalMs", "ms", "lower_is_better"),
     ("meshDecodeTotalMs", "ms", "lower_is_better"),
     ("sculptDecodeTotalMs", "ms", "lower_is_better"),
+    ("materialDecodeTotalMs", "ms", "lower_is_better"),
     ("teleportAvgDurationMs", "ms", "lower_is_better"),
     ("bomBakeDurationMs", "ms", "lower_is_better"),
     ("heapDeltaMb", "MiB", "lower_is_better"),
 )
+
+OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
+    "sparse-baseline": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "heapDeltaMb",
+    }),
+    "dense-pbr": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "materialDecodeTotalMs",
+        "heapDeltaMb",
+    }),
+    "crowded-avatars": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "bomBakeDurationMs",
+        "heapDeltaMb",
+    }),
+    "teleport-churn": frozenset({
+        "loginDurationMs",
+        "streamSettleDurationMs",
+        "primGeometryBuildMs",
+        "textureDecodeTotalMs",
+        "meshDecodeTotalMs",
+        "sculptDecodeTotalMs",
+        "teleportAvgDurationMs",
+        "heapDeltaMb",
+    }),
+}
+
+_OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
+    "sculptDecodeTotalMs": "sculptsRequested",
+    "materialDecodeTotalMs": "materialsRequested",
+    "teleportAvgDurationMs": "teleportCount",
+    "bomBakeDurationMs": "bomWearablesBakedCount",
+}
 
 
 def _is_ci_environment() -> bool:
@@ -175,11 +224,21 @@ def _extract_opensim_workload_samples(
     if not profile:
         raise ValueError("OpenSim workload report missing non-empty 'profile' field")
     commit = payload.get("commit") if isinstance(payload.get("commit"), dict) else None
+    allowed_metrics = OPENSIM_WORKLOAD_METRICS_BY_PROFILE.get(profile)
     samples: list[tuple[str, str, str, str, float, dict[str, Any] | None]] = []
     for metric_name, unit, direction in OPENSIM_WORKLOAD_METRICS:
         if metric_name not in payload:
             continue
+        if allowed_metrics is not None and metric_name not in allowed_metrics:
+            continue
         raw_val = payload[metric_name]
+        if raw_val is None:
+            continue
+        count_field = _OPENSIM_METRIC_COUNT_GUARDS.get(metric_name)
+        if count_field is not None and count_field in payload:
+            count_val = payload[count_field]
+            if isinstance(count_val, (int, float)) and not isinstance(count_val, bool) and count_val <= 0:
+                continue
         if not isinstance(raw_val, (int, float)) or isinstance(raw_val, bool) or not math.isfinite(float(raw_val)):
             raise ValueError(f"OpenSim workload report {profile}::{metric_name} has invalid numeric value {raw_val!r}")
         samples.append((profile, metric_name, unit, direction, float(raw_val), commit))
@@ -1625,6 +1684,74 @@ def extract_p95_only_rerun_suites(
     return sorted(suites)
 
 
+def extract_spread_rerun_suites(
+    records: dict[str, dict[str, Any]],
+    existing_baseline: dict[str, Any] | None = None,
+    *,
+    max_p95_to_median_ratio: float | None = None,
+    parse_errors: list[dict[str, str]] | None = None,
+    file_count: int = 1,
+) -> list[str]:
+    """Return sorted unique suite names whose candidate entries breach maxP95ToMedianRatio without allowBimodalSpread."""
+    if file_count == 0 or parse_errors or not records:
+        return []
+
+    existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
+    existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
+    default_max_spread = (
+        float(max_p95_to_median_ratio)
+        if max_p95_to_median_ratio is not None
+        else (
+            float(existing_defaults["maxP95ToMedianRatio"])
+            if existing_defaults.get("maxP95ToMedianRatio") is not None
+            else None
+        )
+    )
+
+    suites: set[str] = set()
+    for key, rec in records.items():
+        prev = existing_benchmarks.get(key)
+        allow_bimodal = bool(prev.get("allowBimodalSpread", False)) if isinstance(prev, dict) else False
+        if allow_bimodal:
+            continue
+
+        effective_max_spread = (
+            float(prev["maxP95ToMedianRatio"])
+            if isinstance(prev, dict) and prev.get("maxP95ToMedianRatio") is not None
+            else default_max_spread
+        )
+        if effective_max_spread is None:
+            continue
+
+        entry_median = round(float(rec["median"]), 6)
+        entry_p95 = round(float(rec["p95"]), 6)
+        if entry_median > 0.0 and entry_p95 > 0.0 and (entry_p95 / entry_median) > effective_max_spread:
+            suite = str(rec.get("suite") or key.split("::", 1)[0])
+            if suite:
+                suites.add(suite)
+    return sorted(suites)
+
+
+def merge_rerun_suite_records(
+    records: dict[str, dict[str, Any]],
+    rerun_records: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Return a merged record map replacing only suites present in rerun_records."""
+    if not rerun_records:
+        return dict(records)
+    rerun_suites = {
+        str(rec.get("suite") or key.split("::", 1)[0])
+        for key, rec in rerun_records.items()
+    }
+    merged = {
+        key: rec
+        for key, rec in records.items()
+        if str(rec.get("suite") or key.split("::", 1)[0]) not in rerun_suites
+    }
+    merged.update(rerun_records)
+    return merged
+
+
 def apply_p95_confirmation(
     comparison: dict[str, Any],
     confirm_records: dict[str, dict[str, Any]],
@@ -2272,6 +2399,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--write-spread-rerun-suites",
+        default="",
+        help=(
+            "Write sorted suite names (one per line) to this path when candidate entries breach "
+            "maxP95ToMedianRatio without allowBimodalSpread; otherwise write an empty file."
+        ),
+    )
+    ap.add_argument(
         "--confirm-results-dir",
         dest="confirm_results",
         action="append",
@@ -2280,6 +2415,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
             "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
             "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
             "when the confirmation pass is below p95HardThresholdPct."
+        ),
+    )
+    ap.add_argument(
+        "--merge-results-dir",
+        dest="merge_results",
+        action="append",
+        default=[],
+        help=(
+            "Directory, JSON file, or glob pattern containing targeted rerun reports (may be "
+            "repeated). Replaces only matching suite records before comparison and candidate "
+            "baseline generation."
         ),
     )
     ap.add_argument(
@@ -2353,6 +2499,14 @@ def main(argv: list[str] | None = None) -> int:
     result_inputs = list(args.results) + list(args.paths)
     records, parse_errors, file_count = parse_benchmark_reports(result_inputs)
 
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.merge_results and not upstream_failed:
+        merge_records, merge_parse_errors, _ = parse_benchmark_reports(list(args.merge_results))
+        parse_errors.extend(merge_parse_errors)
+        records = merge_rerun_suite_records(records, merge_records)
+
     baseline_data: dict[str, Any] | None = None
     if args.baseline:
         try:
@@ -2376,9 +2530,6 @@ def main(argv: list[str] | None = None) -> int:
         require_gpu_backed=args.require_gpu_backed,
         fail_on_new=args.fail_on_new,
     )
-
-    normalized_step_outcome = (args.step_outcome or "").strip().lower()
-    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
 
     if args.confirm_results and not upstream_failed:
         confirm_records, confirm_parse_errors, _ = parse_benchmark_reports(list(args.confirm_results))
@@ -2405,6 +2556,25 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.write_p95_rerun_suites, "w", encoding="utf-8") as fh:
             if rerun_suites:
                 fh.write("\n".join(rerun_suites) + "\n")
+
+    if args.write_spread_rerun_suites:
+        spread_rerun_suites = (
+            []
+            if upstream_failed
+            else extract_spread_rerun_suites(
+                records,
+                existing_baseline=baseline_data,
+                max_p95_to_median_ratio=args.max_p95_to_median_ratio,
+                parse_errors=parse_errors,
+                file_count=file_count,
+            )
+        )
+        spread_parent = os.path.dirname(os.path.abspath(args.write_spread_rerun_suites))
+        if spread_parent:
+            os.makedirs(spread_parent, exist_ok=True)
+        with open(args.write_spread_rerun_suites, "w", encoding="utf-8") as fh:
+            if spread_rerun_suites:
+                fh.write("\n".join(spread_rerun_suites) + "\n")
 
     if args.write_baseline and records and not upstream_failed:
         out_doc = build_baseline_document(
