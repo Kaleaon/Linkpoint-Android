@@ -374,6 +374,7 @@ class UiSemanticTokenGuardrailTest {
      * migrated; ceilings only ratchet downward.
      */
     private val legacyLiteralSpacedByAllowlist = mapOf(
+        "ActiveOutfitHeroCard.kt" to 3,
         "AdaptiveSplitCockpit.kt" to 2,
         "AddCustomGridDialog.kt" to 4,
         "AppearanceEditorSupport.kt" to 1,
@@ -484,7 +485,6 @@ class UiSemanticTokenGuardrailTest {
         "OutfitFolderActionBar.kt" to 3,
         "OutfitLookbookSheet.kt" to 7,
         "OutfitTagsUi.kt" to 9,
-        "OutfitsAppearanceScreen.kt" to 4,
         "ParcelBanDurationDialog.kt" to 10,
         "PbrPackUploadCoordinator.kt" to 1,
         "PhototoolsDrawer.kt" to 29,
@@ -538,6 +538,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldRadialPieMenu.kt" to 1,
         "WorldToolsMenuSheet.kt" to 12,
         "WorldTouchCockpit.kt" to 9,
+        "WornAttachmentRowCard.kt" to 1,
         "WornHudPanel.kt" to 14,
         "components/AccessibleControls.kt" to 12,
         "components/KeywordAlertBadge.kt" to 1,

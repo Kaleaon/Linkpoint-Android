@@ -47,6 +47,12 @@ interface TextureCacheBackend<T : Any> {
     fun isPreviewMip(texture: T): Boolean
     fun targetMaxDimension(texture: T): Int
     fun supportsFormat(format: TexturePixelFormat): Boolean
+    fun isUploadCompatible(
+        data: TextureData,
+        entry: SharedTextureEntry?,
+        colorSpace: TextureColorSpace,
+        allowCompactRgb565: Boolean,
+    ): Boolean = supportsFormat(data.pixelFormat)
     fun isValid(texture: T): Boolean = true
     fun estimateBytes(data: TextureData): Long
     fun estimateBytes(
@@ -600,7 +606,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                     lru.recordTouch(LruEntryKey.Asset(key))
                 }
                 if (!backend.isPreviewMip(existing) && !shouldPromote(existing, entry.data)) continue
-                if (!backend.supportsFormat(entry.data.pixelFormat)) {
+                if (!backend.isUploadCompatible(entry.data, entry, colorSpace, uploadAllowCompactRgb565)) {
                     purgeIncompatibleAndReRequest(
                         id,
                         highPriority = req.highPriority,
@@ -618,7 +624,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 if (upgraded !== existing) anyUploaded = true
                 continue
             }
-            if (!backend.supportsFormat(entry.data.pixelFormat)) {
+            if (!backend.isUploadCompatible(entry.data, entry, colorSpace, uploadAllowCompactRgb565)) {
                 purgeIncompatibleAndReRequest(
                     id,
                     highPriority = req.highPriority,
@@ -772,7 +778,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (textures.containsKey(key)) continue
             val pooled = sharedPool?.peekTexture(id)?.takeIf { isUsageCompatible(it.data, usage) }
             val mip = pooled?.data ?: fetcher.peekMip(id, usage) ?: continue
-            if (!backend.supportsFormat(mip.pixelFormat)) {
+            if (!backend.isUploadCompatible(mip, pooled, resolvedCs, allowCompactRgb565)) {
                 purgeIncompatible(id, usage)
                 if (mip.isPreviewMip) {
                     val _ = fetcher.requestMip(id, mip.targetMaxDimension, usage = usage)
@@ -842,7 +848,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             var current = existing
             val pooled = sharedPool?.peekTexture(id)?.takeIf { isUsageCompatible(it.data, usage) }
             if (pooled != null) {
-                if (!backend.supportsFormat(pooled.data.pixelFormat)) {
+                if (!backend.isUploadCompatible(pooled.data, pooled, existingKey.colorSpace, existingKey.allowCompactRgb565)) {
                     purgeIncompatible(id, usage)
                 } else if (shouldPromote(current, pooled.data)) {
                     current = promoteFromPreview(existingKey, current, pooled.data, pooled, existingKey.allowCompactRgb565)
@@ -886,7 +892,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             val data = pooled.data
             if (data.targetMaxDimension > activeCap) {
                 val _ = sharedPool.removeTexture(id)
-            } else if (!backend.supportsFormat(data.pixelFormat)) {
+            } else if (!backend.isUploadCompatible(data, pooled, resolvedColorSpace, allowCompactRgb565)) {
                 purgeIncompatible(id, usage)
             } else {
                 if (data.isPreviewMip) {
@@ -999,7 +1005,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         entry: SharedTextureEntry?,
         allowCompactRgb565: Boolean,
     ): T {
-        if (!backend.supportsFormat(fullData.pixelFormat)) {
+        if (!backend.isUploadCompatible(fullData, entry, key.colorSpace, allowCompactRgb565)) {
             purgeIncompatibleAndReRequest(key.id, highPriority = false, targetMaxDimension = fullData.targetMaxDimension, usage = key.usage)
             return existing
         }

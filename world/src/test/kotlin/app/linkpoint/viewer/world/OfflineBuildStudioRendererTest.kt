@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
@@ -1080,10 +1081,13 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, stagingPool.pooledCount)
 
         val events = ArrayList<String>()
-        val evicted = trimCoordinator.executeNormalTrim(
+        val result = trimCoordinator.executeNormalTrim(
             cancelTextureLoad = { val _ = events.add("cancelLoad") },
             clearPrimScene = { val _ = events.add("clearPrimScene") },
-            flushAndWait = { val _ = events.add("flush") },
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
             onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
             destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
             trimMaterials = { val _ = events.add("trimMaterials") },
@@ -1101,7 +1105,8 @@ class OfflineBuildStudioRendererTest {
             requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
         )
 
-        assertEquals(2, evicted)
+        assertTrue(result.completed)
+        assertEquals(2, result.evictedTextures)
         assertEquals(0, controller.residentCount)
         assertEquals(0L, controller.residentBytes)
         assertTrue(controller.textureMetadata.isEmpty())
@@ -1157,6 +1162,116 @@ class OfflineBuildStudioRendererTest {
             ),
         )
         assertEquals(1, reloadCalls)
+    }
+
+    @Test
+    fun normalTrimFlushTimeoutSkipsNativeTeardownPreservesTexturesAndRearmsPendingTrim() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val trimCoordinator = BuildStudioTrimCoordinator(controller)
+        val stagingPool = DressingRoomStagingBufferPool(maxBuffers = 4, maxTotalBytes = 32L * 1024L)
+        val pendingTrim = PendingTrimSignal()
+        pendingTrim.request(MemoryTrimTier.NORMAL)
+
+        val texId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { _, _ -> "gpu-tex" },
+        )
+        val pooledBuf = stagingPool.acquire(1024)
+        stagingPool.release(pooledBuf)
+        assertEquals(1, stagingPool.pooledCount)
+
+        val consumedTier = pendingTrim.consumeTier()!!
+        val events = ArrayList<String>()
+        val timedOutResult = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = { val _ = events.add("cancelLoad") },
+            clearPrimScene = { val _ = events.add("clearPrimScene") },
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            clearStagingPool = {
+                stagingPool.clear()
+                val _ = events.add("clearStagingPool")
+            },
+            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
+            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
+            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
+            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
+        )
+        if (!timedOutResult.completed) {
+            pendingTrim.request(consumedTier)
+        }
+
+        assertFalse(timedOutResult.completed)
+        assertEquals(0, timedOutResult.evictedTextures)
+        assertEquals(1, controller.residentCount)
+        assertNotNull(controller.colorTexture(texId))
+        assertFalse(trimCoordinator.texturesEvictedByTrim)
+        assertEquals(0, stagingPool.pooledCount)
+        assertEquals(
+            listOf(
+                "cancelLoad",
+                "flush:false",
+                "clearStagingPool",
+                "clearSessionCaches",
+                "releaseScratchBuffers",
+            ),
+            events,
+        )
+        assertTrue(pendingTrim.isPending)
+
+        // Retry once flush succeeds: scene is cleared, texture is evicted, and materials are reclaimed.
+        events.clear()
+        val retryTier = pendingTrim.consumeTier()!!
+        assertEquals(MemoryTrimTier.NORMAL, retryTier)
+        val retryResult = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = { val _ = events.add("cancelLoad") },
+            clearPrimScene = { val _ = events.add("clearPrimScene") },
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            clearStagingPool = { val _ = events.add("clearStagingPool") },
+            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
+            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
+            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
+            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
+        )
+
+        assertTrue(retryResult.completed)
+        assertEquals(1, retryResult.evictedTextures)
+        assertEquals(0, controller.residentCount)
+        assertNull(controller.colorTexture(texId))
+        assertTrue(trimCoordinator.texturesEvictedByTrim)
+        assertFalse(pendingTrim.isPending)
+        val flushIdx = events.indexOf("flush:true")
+        val clearIdx = events.indexOf("clearPrimScene")
+        val destroyIdx = events.indexOfFirst { it.startsWith("destroy:") }
+        val reclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(flushIdx in 0 until clearIdx)
+        assertTrue(clearIdx < destroyIdx)
+        assertTrue(destroyIdx < reclaimIdx)
     }
 
     @Test

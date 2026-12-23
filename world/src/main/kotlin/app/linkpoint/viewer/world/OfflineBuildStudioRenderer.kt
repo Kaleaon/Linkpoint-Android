@@ -1354,7 +1354,7 @@ class OfflineBuildStudioRenderer(
             destroy()
             return
         }
-        val _ = trimCoordinator.executeNormalTrim(
+        val result = trimCoordinator.executeNormalTrim(
             cancelTextureLoad = {
                 textureLoadQueue.clearPendingAndInFlight()
                 textureLoadJob?.cancel()
@@ -1362,7 +1362,16 @@ class OfflineBuildStudioRenderer(
             },
             clearPrimScene = ::clearPrimScene,
             flushAndWait = {
-                val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
+                flushFilamentEngineBounded(
+                    timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+                    flushAndWait = { ns -> engine.flushAndWait(ns) },
+                    onTimeout = { waitedNanos ->
+                        Log.w(
+                            TAG,
+                            "Filament engine.flushAndWait($waitedNanos ns) timed out during build studio memory trim ($tier); deferring GPU teardown",
+                        )
+                    },
+                )
             },
             onBeforeDestroyTexture = { tex ->
                 materials?.onBeforeDestroyTexture(tex, null)
@@ -1396,6 +1405,9 @@ class OfflineBuildStudioRenderer(
             },
         )
         textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
+        if (!result.completed) {
+            pendingTrim.request(tier)
+        }
     }
 
     private fun applyRenderProfileToView(profile: BuildStudioRenderProfile) {
