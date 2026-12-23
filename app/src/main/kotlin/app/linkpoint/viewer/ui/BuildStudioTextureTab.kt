@@ -98,6 +98,9 @@ internal fun BuildStudioTextureTab(
     } else {
         emptyList()
     }
+    LaunchedEffect(host?.studioLocalAssetStore) {
+        host?.studioLocalAssetStore?.ensureLoadedAsync()
+    }
     val sessionLocalEntries = if (host != null) {
         host.session.localTextures.activeEntries.collectAsStateWithLifecycle().value
     } else {

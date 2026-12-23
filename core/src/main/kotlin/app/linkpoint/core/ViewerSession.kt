@@ -584,6 +584,8 @@ class ViewerSession(
             maxDimension = localTextureBudget.maxDimension,
             maxEntries = localTextureBudget.maxEntries,
             maxTotalBytes = localTextureBudget.maxTotalBytes,
+            maxDiskEntries = localTextureBudget.maxDiskEntries,
+            maxDiskBytes = localTextureBudget.maxDiskBytes,
         )
 
         taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
