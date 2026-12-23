@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -157,7 +156,7 @@ internal fun InventoryFilterSheet(
                                 onClick = { onSelectAssetFilter(assetFilter) },
                                 label = { Text(stringResource(labelRes)) },
                                 leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else {
                                     null
                                 },
@@ -192,7 +191,7 @@ internal fun InventoryFilterSheet(
                                 onClick = { onToggleExtraAssetType(chip) },
                                 label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else {
                                     null
                                 },
@@ -222,7 +221,7 @@ internal fun InventoryFilterSheet(
                                 onClick = { onTogglePermissionFilter(permFilter) },
                                 label = { Text(stringResource(labelRes)) },
                                 leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else {
                                     null
                                 },

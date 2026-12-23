@@ -95,6 +95,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.PipBoyHeaderTelemetryRule
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -110,6 +111,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.world.ExternalPresentationState
@@ -214,6 +217,7 @@ fun WorldTouchCockpit(
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -223,6 +227,15 @@ fun WorldTouchCockpit(
     } else {
         null
     }
+    val pipBoyAccent = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.background,
+        )
+    } else {
+        null
+    }
+    val dividerColor = stargateColors?.divider ?: pipBoyAccent ?: Color.Unspecified
     var internalSelectedTab by rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
     val activeTab = selectedTab ?: internalSelectedTab
     val selectTab: (TouchCockpitTab) -> Unit = { nextTab ->
@@ -241,13 +254,18 @@ fun WorldTouchCockpit(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (stargateColors != null) {
-                    Modifier.stargateTacticalFrame(
+                when {
+                    stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
                     )
-                } else {
-                    Modifier
+
+                    pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
+                        enabled = true,
+                        color = pipBoyAccent,
+                    )
+
+                    else -> Modifier
                 },
             )
             .testTag("world_touch_cockpit"),
@@ -266,19 +284,19 @@ fun WorldTouchCockpit(
                 onToggleShowWornHuds = onToggleShowWornHuds,
                 onExitTheaterMode = onExitTheaterMode,
             )
-            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
+            ThemedHorizontalDivider(color = dividerColor)
             TouchCockpitTabStrip(
                 selectedTab = activeTab,
                 onSelectTab = selectTab,
             )
-            ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
+            ThemedHorizontalDivider(color = dividerColor)
             if (driveState.isSeated) {
                 TouchCockpitSeatedStandBanner(
                     isConnected = driveState.isConnected,
                     rlvaCanUnsit = driveState.rlvaCanUnsit,
                     onStandUp = driveCallbacks.onStandUp,
                 )
-                ThemedHorizontalDivider(color = stargateColors?.divider ?: Color.Unspecified)
+                ThemedHorizontalDivider(color = dividerColor)
             }
             val showExitMouselook = driveState.camMode == CameraMode.MOUSELOOK
             val showReleaseKeys = shouldShowReleaseKeysChip(driveState.scriptControls)
@@ -291,7 +309,7 @@ fun WorldTouchCockpit(
                     onToggleMouselook = driveCallbacks.onToggleMouselook,
                     onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
                 )
-                ThemedHorizontalDivider()
+                ThemedHorizontalDivider(color = dividerColor)
             }
             Box(
                 modifier = Modifier
@@ -533,9 +551,18 @@ private fun TouchCockpitHeader(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.viewportOverlaySurface,
+        )
+    } else {
+        null
+    }
+    val pipBoyAccent = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
         )
@@ -561,14 +588,21 @@ private fun TouchCockpitHeader(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (stargateColors != null) {
-                    Modifier.stargateTacticalFrame(
+                when {
+                    stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
                         chamferSize = 6.dp,
                     )
-                } else {
-                    Modifier
+
+                    pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
+                        enabled = true,
+                        color = pipBoyAccent,
+                        armLength = 8.dp,
+                        strokeWidth = 1.5.dp,
+                    )
+
+                    else -> Modifier
                 },
             ),
     ) {
@@ -587,6 +621,16 @@ private fun TouchCockpitHeader(
                         .fillMaxWidth()
                         .height(5.dp)
                         .testTag("world_touch_cockpit_stargate_chevron_accent"),
+                )
+            } else if (isPipBoy) {
+                PipBoyHeaderTelemetryRule(
+                    activeIndex = activeTab.ordinal,
+                    accentColor = cs.primary,
+                    surfaceBackground = look.viewportOverlaySurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .testTag("world_touch_cockpit_pipboy_telemetry_rule"),
                 )
             }
             Row(
@@ -763,6 +807,15 @@ private fun CameraTrackpadPane(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
+    val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+    val pipBoyTrackpadAccent = if (isPipBoy) {
+        resolvePipBoyTacticalAccentColor(
+            accentColor = cs.primary,
+            surfaceBackground = cs.surfaceContainerLow,
+        )
+    } else {
+        cs.primary
+    }
     val trackpadCd = stringResource(R.string.world_touch_cockpit_trackpad_cd)
     val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
     val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
@@ -823,6 +876,10 @@ private fun CameraTrackpadPane(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(look.panelShape)
+                    .pipBoyTacticalPanelFrame(
+                        enabled = isPipBoy,
+                        color = pipBoyTrackpadAccent,
+                    )
                     .linkpointDpadCapture(
                         shape = look.panelShape,
                         captureEnabled = !worldKeyboardFocusActive,

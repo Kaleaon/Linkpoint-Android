@@ -1716,6 +1716,124 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun enterMultiSelectResetsStaleIdsOutsideMultiSelectAndPreservesUnionInsideMultiSelect() {
+        val staleId = UUID.fromString("50000000-0000-4000-8000-000000000010")
+        val freshId = UUID.fromString("50000000-0000-4000-8000-000000000011")
+        val secondId = UUID.fromString("50000000-0000-4000-8000-000000000012")
+
+        // Stale IDs while outside multi-select mode are discarded on fresh entry with an initial ID
+        val staleOutside = InventorySelectionState(isMultiSelectMode = false, selectedIds = setOf(staleId))
+        val enteredWithId = staleOutside.enterMultiSelect(freshId)
+        assertTrue(enteredWithId.isMultiSelectMode)
+        assertEquals(setOf(freshId), enteredWithId.selectedIds)
+
+        // Stale IDs while outside multi-select mode are cleared on toolbar entry with null initialId
+        val enteredEmpty = staleOutside.enterMultiSelect(null)
+        assertTrue(enteredEmpty.isMultiSelectMode)
+        assertTrue(enteredEmpty.selectedIds.isEmpty())
+
+        // Already in multi-select mode preserves existing selection and unions initialId
+        val unioned = enteredWithId.enterMultiSelect(secondId)
+        assertTrue(unioned.isMultiSelectMode)
+        assertEquals(setOf(freshId, secondId), unioned.selectedIds)
+
+        val unchanged = unioned.enterMultiSelect(null)
+        assertTrue(unchanged.isMultiSelectMode)
+        assertEquals(setOf(freshId, secondId), unchanged.selectedIds)
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkOperationDecouplesNonSelectionOperations() {
+        val activeId = UUID.fromString("50000000-0000-4000-8000-000000000021")
+        val failedDemoId = UUID.fromString("50000000-0000-4000-8000-000000000022")
+        val partialFailure = BulkInventoryResult(
+            succeeded = 2,
+            failed = 1,
+            failedIds = setOf(failedDemoId),
+            errors = listOf("Demo item: failed"),
+        )
+        val fullSuccess = BulkInventoryResult(succeeded = 3, failed = 0)
+
+        // Non-selection bulk partial failure outside multi-select leaves selection untouched
+        val outside = InventorySelectionState()
+        assertEquals(
+            outside,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = outside,
+                result = partialFailure,
+                syncSelection = false,
+            ),
+        )
+
+        // Defensive guard: even with syncSelection=true, outside multi-select never writes failedIds
+        assertEquals(
+            outside,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = outside,
+                result = partialFailure,
+                syncSelection = true,
+            ),
+        )
+
+        // Non-selection bulk operation triggered during active multi-select preserves active selection
+        val activeMultiSelect = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = setOf(activeId),
+        )
+        assertEquals(
+            activeMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = activeMultiSelect,
+                result = partialFailure,
+                syncSelection = false,
+            ),
+        )
+        assertEquals(
+            activeMultiSelect,
+            InventoryActionLogic.resolveSelectionAfterBulkOperation(
+                selectionState = activeMultiSelect,
+                result = fullSuccess,
+                syncSelection = false,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveSelectionAfterBulkOperationRetainsFailedIdsAndExitsOnFullSuccessInMultiSelect() {
+        val okId = UUID.fromString("50000000-0000-4000-8000-000000000031")
+        val failedId = UUID.fromString("50000000-0000-4000-8000-000000000032")
+        val activeMultiSelect = InventorySelectionState(
+            isMultiSelectMode = true,
+            selectedIds = setOf(okId, failedId),
+        )
+
+        // Partial failure in multi-select keeps only failed IDs selected
+        val partialFailure = BulkInventoryResult(
+            succeeded = 1,
+            failed = 1,
+            failedIds = setOf(failedId),
+            errors = listOf("Failed item"),
+        )
+        val afterPartial = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = activeMultiSelect,
+            result = partialFailure,
+            syncSelection = true,
+        )
+        assertTrue(afterPartial.isMultiSelectMode)
+        assertEquals(setOf(failedId), afterPartial.selectedIds)
+
+        // Full success in multi-select exits multi-select and clears selection
+        val fullSuccess = BulkInventoryResult(succeeded = 2, failed = 0)
+        val afterSuccess = InventoryActionLogic.resolveSelectionAfterBulkOperation(
+            selectionState = activeMultiSelect,
+            result = fullSuccess,
+            syncSelection = true,
+        )
+        assertFalse(afterSuccess.isMultiSelectMode)
+        assertTrue(afterSuccess.selectedIds.isEmpty())
+    }
+
+    @Test
     fun bulkCapabilitiesComputeIntersectionForWearableDetachMoveTrashAndShare() {
         val shirt = InventoryItem(
             id = UUID.fromString("60000000-0000-4000-8000-000000000001"),

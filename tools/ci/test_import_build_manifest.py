@@ -56,6 +56,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             (
                 "app/src/main/",
                 "app/src/debug/",
+                "build-logic/",
                 "core/src/main/",
                 "world/src/main/",
                 "gradle/",
@@ -99,6 +100,9 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         included = [
             "app/src/main/kotlin/App.kt",
             "app/src/debug/AndroidManifest.xml",
+            "build-logic/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/LinkpointBuildLogicPlugin.kt",
             "core/src/main/kotlin/Core.kt",
             "gradle/libs.versions.toml",
             "materials/prim.mat",

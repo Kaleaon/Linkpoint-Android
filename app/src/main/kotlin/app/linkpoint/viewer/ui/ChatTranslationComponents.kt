@@ -170,6 +170,8 @@ internal data class OutgoingTranslationPreviewState(
     val sourceText: String = "",
 )
 
+private val EMPTY_OUTGOING_TRANSLATION_PREVIEW = OutgoingTranslationPreviewState()
+
 /**
  * Debounced outgoing translation preview helper enforcing slash-command, RLVa, gesture-trigger,
  * and SLURL guardrails before sending.
@@ -182,6 +184,9 @@ internal fun rememberOutgoingTranslationPreview(
     replyLanguageCode: String,
     isLocalChat: Boolean,
 ): OutgoingTranslationPreviewState {
+    if (!enabled) {
+        return EMPTY_OUTGOING_TRANSLATION_PREVIEW
+    }
     val activeGestures by host.session.activeGestures.collectAsState()
     val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsState()
     val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsState()
@@ -202,6 +207,7 @@ internal fun rememberOutgoingTranslationPreview(
         chatAutoReplaceLists,
         sessionEpoch,
     ) {
+        ChatDraftRecompositionHooks.onOutgoingTranslationEffectLaunched?.invoke()
         if (!enabled) {
             previewState = OutgoingTranslationPreviewState()
             return@LaunchedEffect
