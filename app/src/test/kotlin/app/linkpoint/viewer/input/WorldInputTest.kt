@@ -1039,6 +1039,7 @@ class WorldInputTest {
             ?: error("Could not locate WorldScreen.kt from ${java.io.File(".").absolutePath}")
         val src = listOf(
             worldScreenFile,
+            java.io.File(worldScreenFile.parentFile, "WorldInputHandlerEffects.kt"),
             java.io.File(worldScreenFile.parentFile, "WorldMovementPadOverlay.kt"),
             java.io.File(worldScreenFile.parentFile, "WorldViewportLabelsAndReticle.kt"),
         ).joinToString("\n") { it.readText() }
