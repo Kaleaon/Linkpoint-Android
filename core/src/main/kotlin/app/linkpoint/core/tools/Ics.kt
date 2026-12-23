@@ -24,6 +24,33 @@ data class IcsEvent(
     val reminders: List<Int> = emptyList(),
 )
 
+/** Localized text labels for RFC 5545 `.ics` generation, defaulting to English for headless/core callers. */
+data class IcsLabels(
+    val defaultSummary: String = DEFAULT_SUMMARY,
+    val defaultGroupNoticeSummary: String = DEFAULT_GROUP_NOTICE_SUMMARY,
+    val reminderDescription: String = DEFAULT_REMINDER_DESCRIPTION,
+    val groupHeaderFormat: String = DEFAULT_GROUP_HEADER_FORMAT,
+    val fromHeaderFormat: String = DEFAULT_FROM_HEADER_FORMAT,
+) {
+    internal fun formatGroupHeader(groupName: String): String = formatHeader(groupHeaderFormat, groupName)
+
+    internal fun formatFromHeader(senderName: String): String = formatHeader(fromHeaderFormat, senderName)
+
+    private fun formatHeader(template: String, value: String): String = when {
+        template.contains("%1\$s") -> template.replace("%1\$s", value)
+        template.contains("%s") -> template.replace("%s", value)
+        else -> "$template $value"
+    }
+
+    companion object {
+        const val DEFAULT_SUMMARY = "Second Life notice"
+        const val DEFAULT_GROUP_NOTICE_SUMMARY = "Second Life group notice"
+        const val DEFAULT_REMINDER_DESCRIPTION = "Reminder"
+        const val DEFAULT_GROUP_HEADER_FORMAT = "Group: %1\$s"
+        const val DEFAULT_FROM_HEADER_FORMAT = "From: %1\$s"
+    }
+}
+
 object Ics {
     private val FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
     private val SLT_ZONE: ZoneId = ZoneId.of("America/Los_Angeles")
@@ -62,17 +89,22 @@ object Ics {
         return out.joinToString("\r\n")
     }
 
-    fun build(e: IcsEvent): String {
+    fun build(
+        e: IcsEvent,
+        labels: IcsLabels = IcsLabels(),
+    ): String {
         require(e.uid.isNotEmpty() && e.uid.none { it == '\r' || it == '\n' }) { "The event needs a plain-text id." }
         require(e.end.isAfter(e.start)) { "The event must end after it starts." }
+        val fallbackSummary = labels.defaultSummary.ifBlank { IcsLabels.DEFAULT_SUMMARY }
+        val valarmDescription = escape(labels.reminderDescription.ifBlank { IcsLabels.DEFAULT_REMINDER_DESCRIPTION })
         val lines = mutableListOf(
             "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Linkpoint Viewer//Group notices//EN", "CALSCALE:GREGORIAN",
             "BEGIN:VEVENT", "UID:${e.uid}", "DTSTAMP:${date(e.stamp)}", "DTSTART:${date(e.start)}", "DTEND:${date(e.end)}",
-            "SUMMARY:${escape(e.summary.ifEmpty { "Second Life notice" })}",
+            "SUMMARY:${escape(e.summary.ifBlank { fallbackSummary })}",
         )
         e.description?.takeIf { it.isNotEmpty() }?.let { lines += "DESCRIPTION:${escape(it)}" }
         e.location?.takeIf { it.isNotEmpty() }?.let { lines += "LOCATION:${escape(it)}" }
-        for (m in e.reminders) if (m in 0..40320) lines += listOf("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-PT${m}M", "END:VALARM")
+        for (m in e.reminders) if (m in 0..40320) lines += listOf("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:$valarmDescription", "TRIGGER:-PT${m}M", "END:VALARM")
         lines += listOf("END:VEVENT", "END:VCALENDAR")
         return lines.joinToString("\r\n") { fold(it) } + "\r\n"
     }
@@ -97,6 +129,7 @@ object Ics {
         now: Instant = Instant.now(),
         defaultZone: ZoneId = ZoneOffset.UTC,
         durationMinutes: Long = 60L,
+        labels: IcsLabels = IcsLabels(),
     ): IcsEvent {
         val combined = "${notice.subject}\n${notice.body}"
         val effectiveZone = when {
@@ -107,16 +140,21 @@ object Ics {
         val start = parseNoticeStartInstant(combined, now, effectiveZone)
         val location = SLURL_REGEX.find(combined)?.value
         val header = buildString {
-            if (notice.groupName.isNotBlank() && notice.groupName != "—") append("Group: ").append(notice.groupName).append('\n')
-            if (notice.senderName.isNotBlank()) append("From: ").append(notice.senderName).append('\n')
+            if (notice.groupName.isNotBlank() && notice.groupName != "—") {
+                append(labels.formatGroupHeader(notice.groupName)).append('\n')
+            }
+            if (notice.senderName.isNotBlank()) {
+                append(labels.formatFromHeader(notice.senderName)).append('\n')
+            }
             if (notice.body.isNotBlank()) {
                 if (isNotEmpty()) append('\n')
                 append(notice.body.trim())
             }
         }.ifBlank { null }
+        val fallbackSummary = labels.defaultGroupNoticeSummary.ifBlank { IcsLabels.DEFAULT_GROUP_NOTICE_SUMMARY }
         return IcsEvent(
             uid = "${notice.id}@linkpoint",
-            summary = notice.subject.ifBlank { notice.groupName.takeIf { it != "—" } ?: "Second Life group notice" },
+            summary = notice.subject.ifBlank { notice.groupName.takeIf { it != "—" } ?: fallbackSummary },
             start = start,
             end = start.plus(durationMinutes.coerceAtLeast(15L), ChronoUnit.MINUTES),
             description = header,
