@@ -596,7 +596,64 @@ object LayoutPacks {
         desktopAdaptation = FRUTIGER_AERO_DESKTOP_ADAPTATION,
     )
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
-    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
+    private val PRESS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.EDITORIAL,
+            cornerStyle = DesktopCornerStyle.QUIET,
+            panelRadius = 3.dp,
+            controlRadius = 2.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 6.dp,
+                blurRadius = 16.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.08f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 3.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 2.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 2.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 3.dp,
+            buttonRadius = 2.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 4.dp,
+                blurRadius = 12.dp,
+                color = Color(0x1F000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 26.dp,
+            titleCapRadius = 3.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS.copy(
+        desktopAdaptation = PRESS_DESKTOP_ADAPTATION,
+    )
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
@@ -608,6 +665,7 @@ object LayoutPacks {
         when (pack.key) {
             LCARS.key -> LCARS
             FRUTIGER_AERO.key -> FRUTIGER_AERO
+            PRESS.key -> PRESS
             else -> pack
         }
     }

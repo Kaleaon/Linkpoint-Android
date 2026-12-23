@@ -1855,6 +1855,8 @@ object LookResolver {
      * Enforces WCAG 2.2 AA contrast (`>= 4.5:1` for titlebar, elbow badge, and action button text;
      * `>= 3.0:1` for active/inactive window borders) with zero Android framework dependencies.
      */
+    private fun isPressEditorialLayout(layout: LayoutPack): Boolean = layout.look.head == HeadStyle.EDITORIAL && layout.look.card == CardStyle.QUIET
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -1864,10 +1866,12 @@ object LookResolver {
     ): ResolvedFloaterChrome {
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
-        val headerStyle = wc.headerStyle
-        val cornerStyle = wc.cornerStyle
+        val isEditorialPress = isPressEditorialLayout(layout)
+        val headerStyle = if (isEditorialPress) DesktopHeaderStyle.EDITORIAL else wc.headerStyle
+        val cornerStyle = if (isEditorialPress) DesktopCornerStyle.QUIET else wc.cornerStyle
         val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
-        val isSweepDesk = (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
+        val isSweepDesk = !isEditorialPress &&
+            (layout.look.head == HeadStyle.SWEEP || (!isGlossTreatment && headerStyle == DesktopHeaderStyle.LCARS_ELBOW)) &&
             layout.look.card != CardStyle.CHAMFER
         val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
         val shadowPolicy = layout.shadowPolicy
@@ -1878,10 +1882,11 @@ object LookResolver {
             layout.cornerProfile == CornerProfile.SHARP &&
             layout.cornerMedium <= 0.dp &&
             cornerStyle == DesktopCornerStyle.SHARP
-        val isGlassChrome = !isBevelFrame &&
+        val isGlassChrome = !isEditorialPress &&
+            !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
-            (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
         val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
@@ -2108,8 +2113,12 @@ object LookResolver {
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
         val capRadius = sweep.titleCapRadius.coerceAtMost(24.dp)
-        val elbowBadgeVisible = (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
-            (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
+        val showElbowBar = !isEditorialPress && sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER
+        val elbowBadgeVisible = !isEditorialPress &&
+            (
+                (isSweepDesk && (layout.look.head == HeadStyle.SWEEP || sweep.showElbowBar)) ||
+                    (sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER)
+                )
         val elbowBadge = FloaterElbowBadgeTokens(
             visible = elbowBadgeVisible,
             label = if (isActive) "LCARS" else "SYS",
@@ -2194,7 +2203,7 @@ object LookResolver {
             titleLetterSpacingEm = titleLetterSpacingEm,
             headerAccentRuleColor = headerAccentRuleColor,
             useMonospaceTitle = useMonospaceTitle,
-            showElbowBar = sweep.showElbowBar && layout.look.card != CardStyle.CHAMFER,
+            showElbowBar = showElbowBar,
             elbowWidth = sweep.elbowWidth,
             titleCapRadius = sweep.titleCapRadius,
             accentBand = sweep.accentBand,
@@ -2218,7 +2227,11 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val resolvedDesktopAdaptation = if (isPressEditorialLayout(layout)) {
+            layout.desktopAdaptation
+        } else {
+            paletteDesktopAdaptation ?: layout.desktopAdaptation
+        }
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
