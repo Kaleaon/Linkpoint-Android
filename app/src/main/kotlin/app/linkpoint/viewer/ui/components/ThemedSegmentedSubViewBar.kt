@@ -60,7 +60,6 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -77,7 +76,7 @@ internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke?
     SegStyle.FILL -> if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
         null
     } else {
-        look.cardBorder ?: BorderStroke(look.controlBorderWidth, look.headerDividerColor)
+        look.cardBorder ?: look.borderStroke(color = look.headerDividerColor)
     }
 
     SegStyle.PIVOT, SegStyle.TEXT -> null
@@ -140,6 +139,55 @@ val LocalLcarsRailHostedSubViewKey = compositionLocalOf<String?> { null }
  * the bar suppresses itself only while [LocalLcarsRailHostedSubViewKey] indicates that the wide
  * LCARS side rail is actively hosting sub-views.
  */
+internal data class FrostedSegmentedBarBorders(
+    val outerBorder: Color,
+    val activeBorder: Color,
+)
+
+internal fun resolveFrostedSegmentedBarBorders(
+    look: ResolvedLook,
+    primary: Color,
+    outlineVariant: Color,
+): FrostedSegmentedBarBorders {
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val inactiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.segInactiveContainer,
+        alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = look.isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val activeEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = look.segActiveContainer,
+        alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+        highlight = look.specularHighlight,
+        isLight = ColorContrast.isLightSurface(look.segActiveContainer),
+        refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+    )
+    val outerBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = outlineVariant,
+        backgrounds = inactiveEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val activeBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = primary,
+        backgrounds = activeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return FrostedSegmentedBarBorders(
+        outerBorder = outerBorder,
+        activeBorder = activeBorder,
+    )
+}
+
 @Composable
 fun ThemedSegmentedSubViewBar(
     entries: List<SubViewEntry>,
@@ -163,7 +211,6 @@ fun ThemedSegmentedSubViewBar(
     if (hideOnLcars && isHostedByLcarsRail) return
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
 
@@ -200,24 +247,17 @@ fun ThemedSegmentedSubViewBar(
     }
     val dividerColor = look.headerDividerColor
 
-    val frostedContainerSurface = if (useFrostedGlass) {
-        resolveFrostedControlSurface(
-            baseContainer = inactiveContainer,
-            alpha = 0.72f,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            rawBorderColor = cs.outlineVariant,
+    val frostedBorders = if (useFrostedGlass) {
+        resolveFrostedSegmentedBarBorders(
             look = look,
-            highlight = lp.specularHighlight,
-            isLight = lp.isLight,
+            primary = cs.primary,
+            outlineVariant = cs.outlineVariant,
         )
     } else {
         null
     }
-    val frostedActiveBorder = ColorContrast.ensureMinContrast(
-        fg = cs.primary,
-        bg = activeContainer.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    val frostedOuterBorder = frostedBorders?.outerBorder ?: cs.outlineVariant
+    val frostedActiveBorder = frostedBorders?.activeBorder ?: cs.primary
     val containerColor = when {
         isPipBoy -> pipBoySurface
         useFrostedGlass -> Color.Transparent
@@ -313,19 +353,13 @@ fun ThemedSegmentedSubViewBar(
         // Scrolling keeps every label whole (Vince, 2.0.490 Friends panel).
         // Avoid BoxWithConstraints (SubcomposeLayout) so IntrinsicSize.Min parents (e.g. LCARS
         // PanelSpineContainer) can measure safely without throwing.
-        val frostedContainerModifier = if (frostedContainerSurface != null) {
-            Modifier.liquidGlassSurface(
-                tint = frostedContainerSurface.tint,
-                accent = cs.primary,
-                highlight = lp.specularHighlight,
+        val frostedContainerModifier = if (useFrostedGlass) {
+            Modifier.themedLiquidGlass(
                 cornerRadius = layout.cornerLarge,
-                isLight = lp.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                glassEnabled = true,
-                borderColor = frostedContainerSurface.rimBorderColor,
-                overlayColor = look.paletteOverlayColor,
-                overlayOpacity = look.paletteOverlayOpacity,
-                overlayBlendMode = look.paletteOverlayBlendMode,
+                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                borderColor = frostedOuterBorder,
+                tintOverride = inactiveContainer,
             )
         } else {
             Modifier
@@ -530,15 +564,13 @@ fun ThemedSegmentedSubViewBar(
                         val segmentFillModifier = when {
                             isPipBoy -> Modifier.background(segBg)
 
-                            useFrostedGlass && selected -> Modifier.liquidGlassSurface(
-                                tint = activeContainer.copy(alpha = 0.78f),
-                                accent = cs.primary,
-                                highlight = lp.specularHighlight,
+                            useFrostedGlass && selected -> Modifier.themedLiquidGlass(
                                 cornerRadius = layout.cornerLarge,
-                                isLight = lp.isLight,
-                                refractionStrength = 0.85f,
-                                glassEnabled = true,
+                                alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+                                refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
                                 borderColor = frostedActiveBorder,
+                                tintOverride = activeContainer,
+                                isLightOverride = ColorContrast.isLightSurface(activeContainer),
                             )
 
                             useFrostedGlass -> Modifier
@@ -597,7 +629,7 @@ fun ThemedSegmentedSubViewBar(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                 ) {
                                     Text(
                                         text = displayLabel,
@@ -728,7 +760,7 @@ internal fun ThemedHairlineChipTab(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     leadingIcon?.invoke()
                     label()

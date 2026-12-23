@@ -260,6 +260,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -1438,6 +1439,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1453,6 +1455,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1468,6 +1471,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }

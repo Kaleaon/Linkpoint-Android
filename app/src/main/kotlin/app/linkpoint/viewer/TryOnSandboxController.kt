@@ -32,6 +32,7 @@ internal interface TryOnSandboxGateway {
     fun captureSnapshot(): TryOnOutfitSnapshot
     fun computeDiff(baseline: TryOnOutfitSnapshot): TryOnOutfitDiff
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
+    suspend fun restoreWearableSlotOrder(snapshot: TryOnOutfitSnapshot, slot: WearableType): OutfitActionResult
     fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult
     fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
     fun takeOffWearable(itemId: UUID): OutfitActionResult
@@ -64,13 +65,40 @@ internal class TryOnSandboxController(
         val cleanName = demoName.ifBlank { "Demo" }
         val existing = _session.value
         val baseline = existing?.baseline ?: gateway.captureSnapshot()
-        val result = wearAction()
-        if (result is OutfitActionResult.Success) {
-            val updatedFolderIds = if (existing != null) {
-                if (folderId in existing.triedFolderIds) existing.triedFolderIds else existing.triedFolderIds + folderId
+        val updatedFolderIds = if (existing != null) {
+            if (folderId in existing.triedFolderIds) existing.triedFolderIds else existing.triedFolderIds + folderId
+        } else {
+            listOf(folderId)
+        }
+        val initialSession = existing ?: TryOnSessionState(
+            activeDemoName = cleanName,
+            triedFolderIds = updatedFolderIds,
+            baseline = baseline,
+            diff = gateway.computeDiff(baseline),
+            isReverting = false,
+            lastNotice = null,
+            lastNoticeIsError = false,
+        )
+        if (existing == null) {
+            _session.value = initialSession
+        }
+        val result = try {
+            wearAction()
+        } catch (t: Throwable) {
+            val diffAfter = runCatching { gateway.computeDiff(baseline) }.getOrElse { initialSession.diff }
+            if (existing == null && !diffAfter.hasChanges) {
+                if (_session.value?.baseline == baseline) {
+                    _session.value = null
+                }
             } else {
-                listOf(folderId)
+                val active = _session.value
+                if (active != null && active.baseline == baseline) {
+                    _session.value = active.copy(diff = diffAfter)
+                }
             }
+            throw t
+        }
+        if (result is OutfitActionResult.Success) {
             val diff = gateway.computeDiff(baseline)
             _session.value = TryOnSessionState(
                 activeDemoName = cleanName,
@@ -81,12 +109,23 @@ internal class TryOnSandboxController(
                 lastNotice = null,
                 lastNoticeIsError = false,
             )
-        } else if (existing != null) {
-            _session.value = existing.copy(
-                diff = gateway.computeDiff(existing.baseline),
-                lastNotice = result.toUserMessage(),
-                lastNoticeIsError = true,
-            )
+        } else {
+            val diff = gateway.computeDiff(baseline)
+            if (existing != null) {
+                _session.value = existing.copy(
+                    diff = diff,
+                    lastNotice = result.toUserMessage(),
+                    lastNoticeIsError = true,
+                )
+            } else if (diff.hasChanges) {
+                _session.value = initialSession.copy(
+                    diff = diff,
+                    lastNotice = result.toUserMessage(),
+                    lastNoticeIsError = true,
+                )
+            } else if (_session.value?.baseline == baseline) {
+                _session.value = null
+            }
         }
         result
     }
@@ -128,32 +167,46 @@ internal class TryOnSandboxController(
     suspend fun revert(): TryOnRevertResult = mutex.withLock {
         val current = _session.value ?: return@withLock TryOnRevertResult()
         _session.value = current.copy(isReverting = true, lastNotice = null, lastNoticeIsError = false)
-        val result = gateway.revertToSnapshot(current.baseline)
-        when {
-            result.failureMessage != null -> {
-                _session.value = current.copy(
-                    isReverting = false,
-                    diff = gateway.computeDiff(current.baseline),
-                    lastNotice = result.failureMessage,
-                    lastNoticeIsError = true,
-                )
-            }
+        var completed = false
+        try {
+            val result = gateway.revertToSnapshot(current.baseline)
+            completed = true
+            when {
+                result.failureMessage != null -> {
+                    _session.value = current.copy(
+                        isReverting = false,
+                        diff = gateway.computeDiff(current.baseline),
+                        lastNotice = result.failureMessage,
+                        lastNoticeIsError = true,
+                    )
+                }
 
-            result.blockedSlots.isNotEmpty() -> {
-                val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
-                _session.value = current.copy(
-                    isReverting = false,
-                    diff = gateway.computeDiff(current.baseline),
-                    lastNotice = "RLVa blocked revert for: $blockedNames",
-                    lastNoticeIsError = true,
-                )
-            }
+                result.blockedSlots.isNotEmpty() -> {
+                    val blockedNames = result.blockedSlots.map { it.slotLabel }.distinct().joinToString(", ")
+                    _session.value = current.copy(
+                        isReverting = false,
+                        diff = gateway.computeDiff(current.baseline),
+                        lastNotice = "RLVa blocked revert for: $blockedNames",
+                        lastNoticeIsError = true,
+                    )
+                }
 
-            else -> {
-                _session.value = null
+                else -> {
+                    _session.value = null
+                }
+            }
+            result
+        } finally {
+            if (!completed) {
+                val latest = _session.value
+                if (latest != null && latest.isReverting) {
+                    _session.value = latest.copy(
+                        isReverting = false,
+                        diff = runCatching { gateway.computeDiff(latest.baseline) }.getOrElse { latest.diff },
+                    )
+                }
             }
         }
-        result
     }
 
     /** Per-item remove/restore toggle for an attachment row in the Try-On Diff Sheet. */
@@ -209,18 +262,7 @@ internal class TryOnSandboxController(
                 gateway.restoreWearable(prevId, entry.slot)
             }
 
-            TryOnWearableDiffKind.LAYER_REORDERED -> {
-                val revertRes = gateway.revertToSnapshot(current.baseline)
-                if (revertRes.failureMessage != null) {
-                    OutfitActionResult.Failed(revertRes.failureMessage!!)
-                } else if (revertRes.blockedSlots.isNotEmpty()) {
-                    OutfitActionResult.BlockedByRlva(
-                        revertRes.blockedSlots.joinToString(", ") { it.slotLabel },
-                    )
-                } else {
-                    OutfitActionResult.Success()
-                }
-            }
+            TryOnWearableDiffKind.LAYER_REORDERED -> gateway.restoreWearableSlotOrder(current.baseline, entry.slot)
         }
         val updatedDiff = gateway.computeDiff(current.baseline)
         _session.value = current.copy(
