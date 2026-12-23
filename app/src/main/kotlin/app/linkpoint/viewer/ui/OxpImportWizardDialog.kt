@@ -53,6 +53,7 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
+import app.linkpoint.core.scene.detectLegacyParentLocalOxpArchive
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -132,6 +133,12 @@ internal fun OxpImportWizardDialog(
 
     var uploadBundledAssets by remember { mutableStateOf(true) }
     var restoreScriptsAndNotecards by remember { mutableStateOf(true) }
+    val legacyParentLocalDetected = remember(selectedArchive) {
+        selectedArchive?.let(::detectLegacyParentLocalOxpArchive) == true
+    }
+    var recoverLegacyParentLocal by remember(selectedArchive) {
+        mutableStateOf(legacyParentLocalDetected)
+    }
     var isQuoting by remember { mutableStateOf(false) }
     var quoteSummary by remember { mutableStateOf<OxpUploadQuoteSummary?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
@@ -272,6 +279,7 @@ internal fun OxpImportWizardDialog(
                         uploadBundledAssets = uploadBundledAssets,
                         restoreScriptsAndNotecards = restoreScriptsAndNotecards,
                         prequotedUploads = confirmedQuote?.quotesByAssetId.orEmpty(),
+                        useLegacyParentLocalRecovery = recoverLegacyParentLocal,
                         onProgress = { snapshot -> progress = snapshot },
                     )
                     outcome = result
@@ -422,6 +430,13 @@ internal fun OxpImportWizardDialog(
 
                 if (selectedArchive != null && preflight != null) {
                     OxpImportPreflightSection(preflight = preflight)
+
+                    if (legacyParentLocalDetected) {
+                        OxpImportLegacyCoordinatesSection(
+                            recoverLegacyParentLocal = recoverLegacyParentLocal,
+                            onRecoverLegacyParentLocalChange = { recoverLegacyParentLocal = it },
+                        )
+                    }
 
                     OxpImportCrossGridAssetsSection(
                         uploadBundledAssets = uploadBundledAssets,
@@ -779,6 +794,39 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
             tone = StatusBadgeTone.ERROR,
             modifier = Modifier.testTag("oxp_import_blocker_$idx"),
         )
+    }
+}
+
+@Composable
+private fun OxpImportLegacyCoordinatesSection(
+    recoverLegacyParentLocal: Boolean,
+    onRecoverLegacyParentLocalChange: (Boolean) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.world_oxp_import_legacy_coords_banner),
+        tone = StatusBadgeTone.WARNING,
+        modifier = Modifier.testTag("oxp_import_legacy_coords_banner"),
+    )
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("oxp_import_legacy_coords_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_oxp_import_legacy_coords_toggle),
+                summary = stringResource(R.string.world_oxp_import_legacy_coords_summary),
+                checked = recoverLegacyParentLocal,
+                onCheckedChange = onRecoverLegacyParentLocalChange,
+                modifier = Modifier.testTag("oxp_import_legacy_coords_toggle"),
+            )
+        }
     }
 }
 

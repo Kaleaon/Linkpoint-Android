@@ -3583,6 +3583,9 @@
     <string name="world_oxp_import_estimated_fee_value">&#x2066;L$ %1$d&#x2069;</string>
     <string name="world_oxp_import_failed_summary">فشل الاستيراد بعد %1$d بريم: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
+    <string name="world_oxp_import_legacy_coords_banner">تم اكتشاف أرشيف Linkpoint قديم: يبدو أن الكائنات الفرعية تستخدم إحداثيات محلية بالنسبة للأصل. فعّل الاستعادة لتركيب تحويلات الكائنات الفرعية نسبة إلى الكائن الجذري.</string>
+    <string name="world_oxp_import_legacy_coords_summary">يركّب مواضع ودورانات الكائنات الفرعية نسبة إلى الكائن الجذري قبل الإنشاء.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">استعادة الإحداثيات المحلية القديمة للأصل</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>

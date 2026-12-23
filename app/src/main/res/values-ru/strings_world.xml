@@ -3349,6 +3349,9 @@
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <string name="world_oxp_import_failed_summary">Ошибка импорта после %1$d примов: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Обнаружен устаревший архив Linkpoint: дочерние примы, похоже, используют локальные координаты родителя. Включите восстановление, чтобы пересчитать их относительно корневого прима.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Пересчитывает позиции и повороты дочерних примов относительно корневого прима перед резом.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Восстановить устаревшие локальные координаты</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>

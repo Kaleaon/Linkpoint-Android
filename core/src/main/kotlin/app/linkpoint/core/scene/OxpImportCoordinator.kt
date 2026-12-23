@@ -328,6 +328,7 @@ class OxpImportCoordinator(
         restoreScriptsAndNotecards: Boolean = true,
         prequotedUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         anchorOverride: Vec3? = null,
+        useLegacyParentLocalRecovery: Boolean = detectLegacyParentLocalOxpArchive(archive),
         onProgress: (OxpImportProgress) -> Unit = {},
     ): OxpImportOutcome {
         val preflight = evaluatePreflight(archive)
@@ -419,7 +420,10 @@ class OxpImportCoordinator(
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
             val basePos = anchorOverride ?: session.agentPosition.value ?: Vec3(128f, 128f, 30f)
-            val rootSourcePos = archive.linkset.getOrNull(archive.rootIndex)?.position ?: Vec3.ZERO
+            val rootSource = archive.linkset.getOrNull(archive.rootIndex)
+            val rootSourcePos = rootSource?.position ?: Vec3.ZERO
+            val rootSourceRot = (rootSource?.rotation ?: Quat.IDENTITY).normalized()
+            val applyLegacyParentLocal = useLegacyParentLocalRecovery && isEligibleForLegacyParentLocalRecovery(archive)
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> knownLocalIds += obj.localId }
 
@@ -484,12 +488,19 @@ class OxpImportCoordinator(
 
                 val offset = if (index == archive.rootIndex) {
                     Vec3.ZERO
+                } else if (applyLegacyParentLocal) {
+                    rootSourceRot.rotate(prim.position)
                 } else {
                     Vec3(
                         prim.position.x - rootSourcePos.x,
                         prim.position.y - rootSourcePos.y,
                         prim.position.z - rootSourcePos.z,
                     )
+                }
+                val targetRotation = if (index == archive.rootIndex || !applyLegacyParentLocal) {
+                    prim.rotation
+                } else {
+                    (rootSourceRot * prim.rotation).normalized()
                 }
                 val targetPosition = Vec3(
                     x = (basePos.x + offset.x).coerceIn(0f, 256f),
@@ -501,7 +512,7 @@ class OxpImportCoordinator(
                 session.editObjectTransform(
                     localId = assignedLocalId,
                     position = targetPosition,
-                    rotationXyz = prim.rotation.toPackedXyz(),
+                    rotationXyz = targetRotation.toPackedXyz(),
                     scale = prim.scale,
                 )
                 session.renameObject(assignedLocalId, prim.name, prim.description)
@@ -761,6 +772,46 @@ class OxpImportCoordinator(
         (params.profileCurve and 0x0F) == 2 -> PrimPreset.PRISM
         else -> PrimPreset.BOX
     }
+}
+
+/** Maximum Second Life linkset span in meters used to detect legacy parent-local `.oxp` archives. */
+const val OXP_MAX_LINK_DISTANCE_METERS: Float = 54f
+
+/**
+ * Returns `true` when [archive] is an unmarked Linkpoint-Android multi-prim archive eligible
+ * for legacy parent-local coordinate recovery. Firestorm archives and archives declaring
+ * `coordinate_space = "region"` are always excluded.
+ */
+internal fun isEligibleForLegacyParentLocalRecovery(archive: OxpArchive): Boolean = archive.linkset.size >= 2 &&
+    archive.client.equals(OxpArchiveCodec.DEFAULT_CLIENT_NAME, ignoreCase = true) &&
+    !archive.hasRegionCoordinateSpace
+
+/**
+ * Detects unmarked Linkpoint-Android `.oxp` archives whose child prims were exported with
+ * parent-local coordinates instead of region-space transforms.
+ *
+ * Triggers only when [archive] is eligible via [isEligibleForLegacyParentLocalRecovery], at least
+ * one child prim exceeds the 54 m link limit under region-space subtraction, and every child prim
+ * fits within 54 m under parent-local composition against the root prim.
+ */
+fun detectLegacyParentLocalOxpArchive(archive: OxpArchive): Boolean {
+    if (!isEligibleForLegacyParentLocalRecovery(archive)) return false
+    val rootIndex = archive.rootIndex
+    val root = archive.linkset.getOrNull(rootIndex) ?: return false
+    val rootPos = root.position
+    val rootRot = root.rotation.normalized()
+    var anyExceedsRegionLimit = false
+    for ((index, prim) in archive.linkset.withIndex()) {
+        if (index == rootIndex) continue
+        val regionDist = (prim.position - rootPos).length()
+        val localDist = rootRot.rotate(prim.position).length()
+        if (!regionDist.isFinite() || !localDist.isFinite()) return false
+        if (localDist > OXP_MAX_LINK_DISTANCE_METERS) return false
+        if (regionDist > OXP_MAX_LINK_DISTANCE_METERS) {
+            anyExceedsRegionLimit = true
+        }
+    }
+    return anyExceedsRegionLimit
 }
 
 /** Pure-Kotlin parcel preflight evaluator for Firestorm `.oxp` v2 linkset imports. */

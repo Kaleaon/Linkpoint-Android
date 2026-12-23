@@ -3225,6 +3225,9 @@
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <string name="world_oxp_import_failed_summary">Importazione fallita dopo %1$d prim: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Rilevato archivio Linkpoint legacy: i prim figli sembrano usare coordinate locali rispetto al genitore. Attiva il ripristino per comporre le trasformazioni rispetto al prim radice.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Compone posizioni e rotazioni dei prim figli rispetto al prim radice prima del rez.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Ripristina coordinate locali legacy</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parcella: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Creazione oggetti: Consentita</string>

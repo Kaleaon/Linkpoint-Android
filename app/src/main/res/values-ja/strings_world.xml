@@ -2998,6 +2998,9 @@
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <string name="world_oxp_import_failed_summary">%1$d プリム後にインポート失敗: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
+    <string name="world_oxp_import_legacy_coords_banner">旧バージョンのLinkpointアーカイブを検出しました。子プリムが親ローカル座標を使用しているようです。ルートプリム基準で変換を合成するには復元を有効にしてください。</string>
+    <string name="world_oxp_import_legacy_coords_summary">レズ前に子プリムの位置と回転をルートプリム基準で合成します。</string>
+    <string name="world_oxp_import_legacy_coords_toggle">旧親ローカル座標を復元</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>

@@ -3115,6 +3115,9 @@
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <string name="world_oxp_import_failed_summary">Import nach %1$d Prims fehlgeschlagen: %2$s</string>
     <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Älteres Linkpoint-Archiv erkannt: Untergeordnete Prims scheinen lokale Koordinaten relativ zum Eltern-Prim zu verwenden. Aktiviere die Wiederherstellung, um ihre Transformationen am Root-Prim auszurichten.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Berechnet Positionen und Drehungen untergeordneter Prims vor dem Rezzen relativ zum Root-Prim.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Lokale Koordinaten älterer Archive wiederherstellen</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
     <string name="world_oxp_import_parcel_label">Parzelle: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Objekterstellung: Erlaubt</string>

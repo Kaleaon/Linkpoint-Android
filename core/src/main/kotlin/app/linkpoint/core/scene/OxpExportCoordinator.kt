@@ -478,9 +478,20 @@ class OxpExportCoordinator(
 
             // Build sanitized OxpPrim list containing ONLY permitted prims, permitted texture/material UUIDs, and permitted contents.
             val permittedAssetIds = audit.permittedAssets.map { it.assetId }.toHashSet()
+            val auditedRootPrim = audit.primEntries.firstOrNull { it.isRoot }?.prim
+                ?: audit.primEntries.firstOrNull()?.prim
+            val rootWorldTransform = auditedRootPrim?.let { root ->
+                session.scene.worldTransform(root)?.let { (pos, rot) -> pos to rot.normalized() }
+                    ?: (root.position to root.rotation.normalized())
+            }
             val oxpPrims = audit.permittedPrims.mapIndexed { idx, entry ->
                 val prim = entry.prim
                 val props = entry.properties
+                val (worldPos, worldRot) = resolveExportWorldTransform(
+                    prim = prim,
+                    auditedRootPrim = auditedRootPrim,
+                    rootWorldTransform = rootWorldTransform,
+                )
                 val sanitizedTextures = prim.textures?.let { te ->
                     sanitizeTextureEntryForExport(te, permittedAssetIds)
                 }
@@ -503,8 +514,8 @@ class OxpExportCoordinator(
                     description = props?.description.orEmpty(),
                     pcode = prim.pcode,
                     clickAction = prim.clickAction,
-                    position = prim.position,
-                    rotation = prim.rotation,
+                    position = worldPos,
+                    rotation = worldRot,
                     scale = prim.scale,
                     params = prim.params,
                     flags = flags,
@@ -553,6 +564,7 @@ class OxpExportCoordinator(
                 creationDateIso = Instant.now().toString(),
                 linkset = oxpPrims,
                 assets = bundledAssets,
+                coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
             )
             val writeResult = OxpArchiveCodec.write(archive, output)
             OxpExportOutcome.Completed(
@@ -580,6 +592,27 @@ class OxpExportCoordinator(
                 )
             }
         }
+    }
+
+    private fun resolveExportWorldTransform(
+        prim: SimObject,
+        auditedRootPrim: SimObject?,
+        rootWorldTransform: Pair<Vec3, Quat>?,
+    ): Pair<Vec3, Quat> {
+        session.scene.worldTransform(prim)?.let { (pos, rot) ->
+            return pos to rot.normalized()
+        }
+        if (prim.parentId != 0L &&
+            auditedRootPrim != null &&
+            prim.localId != auditedRootPrim.localId &&
+            rootWorldTransform != null
+        ) {
+            val (rootPos, rootRot) = rootWorldTransform
+            val composedPos = rootPos + rootRot.rotate(prim.position)
+            val composedRot = (rootRot * prim.rotation).normalized()
+            return composedPos to composedRot
+        }
+        return prim.position to prim.rotation.normalized()
     }
 
     private suspend fun fetchContentBytes(entry: OxpContentAuditEntry): ByteArray? {
