@@ -244,8 +244,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     suspend fun awaitCubemapFaceReady(
         timeoutMs: Long = app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
     ): Boolean
-    var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
-    var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
+    var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
+    var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
     var onStylusContextMenu: ((PickHit) -> Unit)?
         get() = null

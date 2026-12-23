@@ -2792,10 +2792,10 @@ class WorldRenderer(
     private val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
     private val categoryBeaconCollector = CategoryBeaconCollector()
 
-    /** Optional listener notified of camera eye/center each frame for Ears-at-Camera 3D audio. */
-    @Volatile override var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)? = null
+    /** Optional listener notified of camera pose each frame for Ears-at-Camera 3D audio. */
+    @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
 
-    @Volatile override var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)? = null
+    @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
 
     /**
      * One-shot callback invoked once after Filament's backend completes the first window frame
@@ -6136,8 +6136,8 @@ class WorldRenderer(
         val _ = cameraRig.stepCameraRail(dt)
         val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
         lastCameraPose = pose
-        onCameraPoseUpdated?.invoke(pose.eye, pose.center)
-        onSpatialPoseUpdated?.invoke(pose.eye, pose.center, avatarPos)
+        onCameraPoseUpdated?.invoke(pose)
+        onSpatialPoseUpdated?.invoke(pose, avatarPos)
         camPos[0] = pose.eye.x
         camPos[1] = pose.eye.y
         camPos[2] = pose.eye.z
