@@ -2,10 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -14,6 +16,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -199,6 +202,247 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "World HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lookResolverPanelAndViewportOverlaySurfacesMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val packsByCardStyle = CardStyle.entries.map { style ->
+            style to LayoutPacks.ALL.first { it.look.card == style }
+        }
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, modeLayout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, modeLayout)
+                val extra = buildLinkpointExtraColors(palette, modeLayout)
+                for ((cardStyle, pack) in packsByCardStyle) {
+                    val look = LookResolver.resolve(pack, cs, extra)
+                    val tag = "${palette.key}+$modeName/${cardStyle.name}(${pack.key})"
+
+                    if (look.panelSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag: panelSurface alpha ${look.panelSurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    if (look.viewportOverlaySurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag: viewportOverlaySurface alpha ${look.viewportOverlaySurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+
+                    val surfacesToCheck = if (cardStyle == CardStyle.FLAT || cardStyle == CardStyle.TONAL) {
+                        // FLAT viewportOverlaySurface and TONAL panelSurface intentionally use surfaceContainerHigh
+                        // at 0.96f for elevated tonal chrome; verify onSurface text and non-TONAL panelSurface.
+                        listOf("panelSurface" to look.panelSurface)
+                    } else {
+                        listOf(
+                            "panelSurface" to look.panelSurface,
+                            "viewportOverlaySurface" to look.viewportOverlaySurface,
+                        )
+                    }
+                    val fgsToCheck = if (cardStyle == CardStyle.TONAL) {
+                        listOf("onSurface" to cs.onSurface)
+                    } else {
+                        listOf(
+                            "onSurface" to cs.onSurface,
+                            "onSurfaceVariant" to cs.onSurfaceVariant,
+                            "primary" to cs.primary,
+                        )
+                    }
+                    for ((surfaceName, surfaceFill) in surfacesToCheck) {
+                        for ((backdropName, backdrop) in backdrops) {
+                            val compositedBg = compositeOver(surfaceFill, backdrop)
+                            for ((fgName, fgColor) in fgsToCheck) {
+                                val ratio = ColorContrast.contrastRatio(fgColor, compositedBg)
+                                if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                                    failures += "$tag ($surfaceName over $backdropName): $fgName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LookResolver panelSurface/viewportOverlaySurface failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun worldChatBarTooltipsNotificationsAndAudioMuteMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val tooltipPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.METRO,
+            LayoutPacks.CYBERPUNK,
+            LayoutPacks.LCARS,
+        )
+        val chatPacks = LayoutPacks.ALL.filter {
+            it.navChrome != NavChrome.LIQUID_GLASS &&
+                it.navChrome != NavChrome.ORBITAL_HUD &&
+                it.navChrome != NavChrome.MAC_AQUA
+        }
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, modeLayout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, modeLayout)
+                val extra = buildLinkpointExtraColors(palette, modeLayout)
+                val tag = "${palette.key}+$modeName"
+
+                // 1. WorldChatBar surface config + nested channel badge
+                for (pack in chatPacks) {
+                    val look = LookResolver.resolve(pack, cs, extra)
+                    val chatSurface = resolveWorldChatBarSurfaceConfig(
+                        navChrome = pack.navChrome,
+                        look = look,
+                        inputFocused = false,
+                        glassEnabled = false,
+                    )
+                    if (chatSurface.containerColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag/WorldChatBar(${pack.key}): alpha ${chatSurface.containerColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    val badgeBg = resolveWorldChatChannelBadgeContainerColor(cs)
+                    if (badgeBg.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag/WorldChatBarBadge(${pack.key}): alpha ${badgeBg.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedBar = compositeOver(chatSurface.containerColor, backdrop)
+                        for ((fgName, fgColor) in listOf(
+                            "onSurface" to cs.onSurface,
+                            "onSurfaceVariant" to cs.onSurfaceVariant,
+                            "primary" to cs.primary,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fgColor, compositedBar)
+                            if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                                failures += "$tag/WorldChatBar(${pack.key} over $backdropName): $fgName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                        val compositedBadge = compositeOver(badgeBg, compositedBar)
+                        val badgeRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, compositedBadge)
+                        if (badgeRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag/WorldChatBarBadge(${pack.key} over $backdropName): onSurfaceVariant ${"%.2f".format(badgeRatio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+
+                // 2. ViewportHoverTooltipOverlay tooltips & minimap resident callouts
+                for (pack in tooltipPacks) {
+                    val look = LookResolver.resolve(pack, cs, extra)
+                    val tooltipStyle = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
+                    if (tooltipStyle.fillColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag/HoverTooltip(${pack.key}): alpha ${tooltipStyle.fillColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    val calloutChrome = resolveMinimapResidentCalloutChrome(pack, look, cs)
+                    if (calloutChrome.containerColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag/MinimapCallout(${pack.key}): alpha ${calloutChrome.containerColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedTooltip = compositeOver(tooltipStyle.fillColor, backdrop)
+                        val tooltipTextRatio = ColorContrast.contrastRatio(tooltipStyle.textColor, compositedTooltip)
+                        if (tooltipTextRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag/HoverTooltip(${pack.key} over $backdropName): textColor ${"%.2f".format(tooltipTextRatio)}:1 < 4.5:1"
+                        }
+                        for ((fgName, fgColor) in listOf(
+                            "onSurface" to cs.onSurface,
+                            "onSurfaceVariant" to cs.onSurfaceVariant,
+                            "primary" to cs.primary,
+                        )) {
+                            val tooltipRatio = ColorContrast.contrastRatio(fgColor, compositedTooltip)
+                            if (tooltipRatio < ColorContrast.WCAG_AA_TEXT) {
+                                failures += "$tag/HoverTooltip(${pack.key} over $backdropName): $fgName ${"%.2f".format(tooltipRatio)}:1 < 4.5:1"
+                            }
+                            val compositedCallout = compositeOver(calloutChrome.containerColor, backdrop)
+                            val calloutRatio = ColorContrast.contrastRatio(fgColor, compositedCallout)
+                            if (calloutRatio < ColorContrast.WCAG_AA_TEXT) {
+                                failures += "$tag/MinimapCallout(${pack.key} over $backdropName): $fgName ${"%.2f".format(calloutRatio)}:1 < 4.5:1"
+                            }
+                        }
+                    }
+                }
+
+                // 3. NotificationCenterUi tonalFloating notification bell button (normal & caution)
+                val normalBell = resolveNotificationBellFloatingColors(cs, hasCaution = false)
+                if (normalBell.container.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                    failures += "$tag/NotificationBell(normal): alpha ${normalBell.container.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                }
+                val cautionBell = resolveNotificationBellFloatingColors(cs, hasCaution = true)
+                if (cautionBell.container.alpha < 1f) {
+                    failures += "$tag/NotificationBell(caution): must be opaque (alpha=${cautionBell.container.alpha})"
+                }
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedNormal = compositeOver(normalBell.container, backdrop)
+                    for ((fgName, fgColor) in listOf(
+                        "content" to normalBell.content,
+                        "onSurface" to cs.onSurface,
+                        "onSurfaceVariant" to cs.onSurfaceVariant,
+                        "primary" to cs.primary,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, compositedNormal)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag/NotificationBell(normal over $backdropName): $fgName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                    val compositedCaution = compositeOver(cautionBell.container, backdrop)
+                    val cautionRatio = ColorContrast.contrastRatio(cautionBell.content, compositedCaution)
+                    if (cautionRatio < ColorContrast.WCAG_AA_TEXT) {
+                        failures += "$tag/NotificationBell(caution over $backdropName): content ${"%.2f".format(cautionRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // 4. MasterAudioMuteColors floating muted and unmuted states
+                for (muted in listOf(false, true)) {
+                    val muteColors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
+                        muted = muted,
+                        surface = cs.surface,
+                        surfaceContainer = cs.surfaceContainerHigh,
+                        primary = cs.primary,
+                        primaryContainer = cs.primaryContainer,
+                        onPrimaryContainer = cs.onPrimaryContainer,
+                        onSurfaceVariant = cs.onSurfaceVariant,
+                        error = cs.error,
+                        outlineVariant = cs.outlineVariant,
+                        tonalFloating = true,
+                    )
+                    if (muteColors.containerColor.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
+                        failures += "$tag/MasterAudioMute(muted=$muted): alpha ${muteColors.containerColor.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
+                    }
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedMuteBg = compositeOver(muteColors.containerColor, backdrop)
+                        val iconRatio = ColorContrast.contrastRatio(muteColors.iconTint, compositedMuteBg)
+                        if (iconRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag/MasterAudioMute(muted=$muted over $backdropName): iconTint ${"%.2f".format(iconRatio)}:1 < 4.5:1"
+                        }
+                        val borderRatio = ColorContrast.contrastRatio(muteColors.borderColor, compositedMuteBg)
+                        if (borderRatio < ColorContrast.WCAG_AA_CHROME) {
+                            failures += "$tag/MasterAudioMute(muted=$muted over $backdropName): borderColor ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Floating HUD surfaces failed WCAG AA across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

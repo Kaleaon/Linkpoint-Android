@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -60,8 +61,8 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val containerColor = when {
         isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
-        navChrome == NavChrome.SKEUOMORPH -> look.panelSurface
-        else -> look.panelSurface.copy(alpha = 0.90f)
+        navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
+        else -> look.panelSurface
     }
     val border = when {
         isFrostedGlassBarActive || (navChrome == NavChrome.BOTTOM_DOCK && glassEnabled) -> null
@@ -83,6 +84,12 @@ internal fun resolveWorldChatBarSurfaceConfig(
         border = border,
     )
 }
+
+/**
+ * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
+ * so [ColorScheme.onSurfaceVariant] maintains >= 4.5:1 WCAG 2.1 AA contrast over worst-case scenes.
+ */
+internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
 
 /** Omits duplicate frosted Surface borders for [NavChrome.LIQUID_GLASS] and active [NavChrome.BOTTOM_DOCK]. */
 internal fun worldChatBarSurfaceBorder(

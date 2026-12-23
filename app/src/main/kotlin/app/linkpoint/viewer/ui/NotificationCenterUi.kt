@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -103,8 +104,10 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -228,12 +231,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val cautionColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+        val floatingColors = resolveNotificationBellFloatingColors(cs, hasCaution)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (hasCaution) cautionColors.container else cs.surface.copy(alpha = 0.78f),
-                contentColor = if (hasCaution) cautionColors.content else cs.onSurface,
+                containerColor = floatingColors.container,
+                contentColor = floatingColors.content,
             ),
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -251,6 +254,18 @@ fun NotificationBellButton(
             content = iconContent,
         )
     }
+}
+
+internal fun resolveNotificationBellFloatingColors(
+    colorScheme: ColorScheme,
+    hasCaution: Boolean,
+): ContrastSafeContainerColors = if (hasCaution) {
+    colorScheme.opaqueContainerColors(ContainerTone.ERROR)
+} else {
+    ContrastSafeContainerColors(
+        container = colorScheme.hudOverlaySurface(),
+        content = colorScheme.onSurface,
+    )
 }
 
 /**
