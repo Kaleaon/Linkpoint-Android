@@ -23266,7 +23266,7 @@ class ViewerSession(
      * [appearanceSyncState] without re-uploading a Shape asset.
      */
     private suspend fun syncWearableAppearanceToGrid(
-        visualParams: ByteArray,
+        visualParams: ByteArray?,
         successOutcome: AppearanceSyncSuccessReason,
         editedWearableType: WearableType? = null,
         parsedWearablesSeed: Map<UUID, LLWearable> = emptyMap(),
@@ -23492,8 +23492,26 @@ class ViewerSession(
      * parameter baseline in [scene], commit that result as the new persisted baseline, and update
      * only [savedWearable]'s bytes in the live preview array so other dirty slots remain visible
      * locally without leaking to the simulator.
+     *
+     * For multi-layer stackable wearables ([WearableType.allowsMultipleLayers]), when [savedItemId]
+     * does not match the outermost worn layer with a non-null `assetId` (such as an inner stacked
+     * clothing layer or a layer concurrently detached before commit), leaves [scene] untouched and
+     * returns `null` so non-SSA bakes defer to bottom-to-top stack recomputation in
+     * [performLegacyBake].
      */
-    private fun commitSavedWearableVisualParams(savedWearable: LLWearable): ByteArray {
+    private fun commitSavedWearableVisualParams(
+        savedWearable: LLWearable,
+        savedItemId: UUID? = null,
+    ): ByteArray? {
+        val wearableType = savedWearable.wearableType
+        if (wearableType != null && wearableType.allowsMultipleLayers && savedItemId != null) {
+            val outermostLayer = wornWearables.value[wearableType]
+                .orEmpty()
+                .lastOrNull { it.assetId != Messages.NULL_UUID }
+            if (outermostLayer?.itemId != savedItemId) {
+                return null
+            }
+        }
         val myId = selfId
         val prev = scene.avatarAppearance(myId)
         val persistedBase = prev?.persistedVisualParams?.takeIf { it.isNotEmpty() }
@@ -23899,7 +23917,10 @@ class ViewerSession(
             updatedWearables
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(preparedWearable)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = preparedWearable,
+            savedItemId = targetItemId,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
@@ -24044,7 +24065,10 @@ class ViewerSession(
             }
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(prepared)
+        val effectiveVisualParams = commitSavedWearableVisualParams(
+            savedWearable = prepared,
+            savedItemId = newItem.id,
+        )
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
