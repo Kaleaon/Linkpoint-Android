@@ -30,7 +30,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -214,8 +213,8 @@ fun ParcelAudioBar(
     modifier: Modifier = Modifier,
     compactOverride: Boolean? = null,
 ) {
-    val audioState by host.parcelAudio.state.collectAsState()
-    val audioSettings by host.audioSettings.collectAsState()
+    val audioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val beatHapticsEnabled by host.musicBeatHapticsEnabled.collectAsStateWithLifecycle()
     val compact = compactOverride ?: rememberShouldScrollCompactNavBar()
 

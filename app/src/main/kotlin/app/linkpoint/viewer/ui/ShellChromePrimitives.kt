@@ -64,7 +64,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -946,15 +945,18 @@ internal data class ShellCompactHeightPolicy(
  * - Wide landscape phones (`isWide = true, isCompactHeight = true`) keep the start rail, fold
  *   header actions into the rail, and omit the top bar.
  * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
+ * - Keypad / flip-phone mode (`keypadActive = true`) always retains bottom-tab navigation and
+ *   suppresses rail switching while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
+    keypadActive: Boolean = false,
 ): ShellCompactHeightPolicy {
-    val compactLandscapeRail = isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
-    val useStartRail = isWide || compactLandscapeRail
-    val mergeHeaderIntoRail = isWide && isCompactHeight
+    val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
+    val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
     return ShellCompactHeightPolicy(
         isCompactHeight = isCompactHeight,
         useStartRail = useStartRail,
@@ -967,10 +969,12 @@ internal fun resolveShellCompactHeightPolicy(
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
+        keypadActive = keypadActive,
     )
 }
 
@@ -1168,11 +1172,13 @@ internal data class ShellChromeState(
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
+    val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
-    val isDesktopMode: Boolean get() = isWide && desktopChrome.enabled
+    val isDesktopMode: Boolean
+        get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled
     val isUltraCompact: Boolean
         get() = isUltraCompactWidth || isCompactHeight
 
@@ -1200,9 +1206,9 @@ internal fun resolveShellDestinationBadges(
  */
 @Composable
 internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDestination, Int> {
-    val chatUnread by session.chatUnreadState.collectAsState()
-    val unreadNotices by session.unreadNoticeCount.collectAsState()
-    val pendingOffers by session.offers.collectAsState()
+    val chatUnread by session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadNotices by session.unreadNoticeCount.collectAsStateWithLifecycle()
+    val pendingOffers by session.offers.collectAsStateWithLifecycle()
     return remember(chatUnread.totalCount, unreadNotices, pendingOffers.size) {
         resolveShellDestinationBadges(
             chatUnread = chatUnread,

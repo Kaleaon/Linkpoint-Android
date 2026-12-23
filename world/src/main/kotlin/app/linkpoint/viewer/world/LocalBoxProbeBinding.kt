@@ -184,6 +184,17 @@ internal object LocalBoxProbeBindingLogic {
     }
 
     /**
+     * Returns true when a box probe broadcast only needs to visit active lit prim
+     * `MaterialInstance`s (skipping retired pools). Unbinds (`boundTexture == null`) and cubemap
+     * texture swaps (`delta.writeMap`) still visit retired pools to uphold Filament 1.81 cubemap
+     * lifetime safety.
+     */
+    fun shouldTargetActiveInstancesOnly(
+        boundTexture: Any?,
+        delta: BoxProbeUpdateDelta,
+    ): Boolean = boundTexture != null && !delta.writeMap
+
+    /**
      * Dispatch a [BoxProbeUpdateDelta] across active lit prim instances only for active probe
      * bindings, while sweeping both active and retired instances on [BoxProbeUpdateDelta.UNBIND]
      * so disabled or retiring probe cubemaps never leave dangling sampler handles.
@@ -282,11 +293,10 @@ internal class LocalBoxProbeBindingState<T : Any> {
         val writeParams = kotlin.math.abs(nextUniforms.maxMipLevel - prevUniforms.maxMipLevel) > UNIFORM_EPSILON ||
             kotlin.math.abs(nextUniforms.iblIntensity - prevUniforms.iblIntensity) > UNIFORM_EPSILON
         val weightDiff = kotlin.math.abs(nextUniforms.weight - prevUniforms.weight)
-        val prevAtOne = prevUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON
-        val nextAtOne = nextUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON
-        val crossedOneEndpoint = prevAtOne != nextAtOne
-        val writeWeight = weightDiff > WEIGHT_EPSILON ||
-            crossedOneEndpoint ||
+        val settlingToFullWeight = nextUniforms.weight >= 1f - WEIGHT_ENDPOINT_EPSILON &&
+            prevUniforms.weight < 1f - WEIGHT_ENDPOINT_EPSILON
+        val writeWeight = weightDiff >= WEIGHT_UPDATE_QUANTUM ||
+            settlingToFullWeight ||
             ((writeMap || writeGeometry) && weightDiff > UNIFORM_EPSILON)
         val delta = LocalBoxProbeBindingLogic.BoxProbeUpdateDelta(
             writeMap = writeMap,
@@ -337,8 +347,9 @@ internal class LocalBoxProbeBindingState<T : Any> {
         kotlin.math.abs(a.z - b.z) <= UNIFORM_EPSILON
 
     companion object {
+        const val WEIGHT_UPDATE_QUANTUM = 0.25f
         private const val UNIFORM_EPSILON = 1e-3f
-        internal const val WEIGHT_EPSILON = 0.25f
+        internal const val WEIGHT_EPSILON = WEIGHT_UPDATE_QUANTUM
         internal const val WEIGHT_ENDPOINT_EPSILON = 1e-4f
     }
 }
