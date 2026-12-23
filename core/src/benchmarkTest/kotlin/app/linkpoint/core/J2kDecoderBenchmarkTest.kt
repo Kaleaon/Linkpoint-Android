@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
@@ -77,17 +78,23 @@ class J2kDecoderBenchmarkTest {
         val discard1SamplesNs = LongArray(decodeSamples)
         val probeSamplesNs = LongArray(probeSamples)
         var checksum = 0
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until decodeSamples) {
             val t0 = System.nanoTime()
             val imgFull = J2kDecoder.decode(codestream, discardLevels = 0)
+            val fullPixel = imgFull.data[0].toInt() and 0xFF
+            blackhole.consume(fullPixel)
             fullSamplesNs[s] = System.nanoTime() - t0
-            checksum += imgFull.data[0].toInt() and 0xFF
+            checksum += fullPixel
 
             val t1 = System.nanoTime()
             val imgHalf = J2kDecoder.decode(codestream, discardLevels = 1)
+            val halfPixel = imgHalf.data[0].toInt() and 0xFF
+            blackhole.consume(halfPixel)
             discard1SamplesNs[s] = System.nanoTime() - t1
-            checksum += imgHalf.data[0].toInt() and 0xFF
+            checksum += halfPixel
         }
 
         // Measure header probing in a dedicated loop separated from allocating J2K decodes
@@ -100,12 +107,17 @@ class J2kDecoderBenchmarkTest {
             val t2 = System.nanoTime()
             repeat(probeBatch) {
                 val dims = J2kDecoder.probeDimensions(codestream)
-                checksum += dims?.first ?: 0
+                val widthVal = dims?.first ?: 0
+                checksum += widthVal
+                blackhole.consume(widthVal)
             }
             probeSamplesNs[s] = System.nanoTime() - t2
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0)
+        assertTrue("Expected blackhole to consume J2K decode results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "J2kDecoderBenchmarkTest",
@@ -162,20 +174,29 @@ class J2kDecoderBenchmarkTest {
             val fullSamplesNs = LongArray(samples)
             val discard1SamplesNs = LongArray(samples)
             var checksum = 0
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
 
             for (s in 0 until samples) {
                 val t0 = System.nanoTime()
                 val imgFull = J2kDecoder.decode(codestream, discardLevels = 0)
+                val fullPixel = imgFull.data[0].toInt() and 0xFF
+                blackhole.consume(fullPixel)
                 fullSamplesNs[s] = System.nanoTime() - t0
-                checksum += imgFull.data[0].toInt() and 0xFF
+                checksum += fullPixel
 
                 val t1 = System.nanoTime()
                 val imgHalf = J2kDecoder.decode(codestream, discardLevels = 1)
+                val halfPixel = imgHalf.data[0].toInt() and 0xFF
+                blackhole.consume(halfPixel)
                 discard1SamplesNs[s] = System.nanoTime() - t1
-                checksum += imgHalf.data[0].toInt() and 0xFF
+                checksum += halfPixel
             }
 
+            val flushedBlackhole = blackhole.flush()
             assertTrue("Expected positive checksum for ${size}x$size", checksum > 0)
+            assertTrue("Expected blackhole to consume ${size}x$size J2K results", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
             BenchmarkReporter.recordNanos(
                 suite = "J2kDecoderBenchmarkTest",
