@@ -424,4 +424,127 @@ class Hud2dLayoutEditorComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
     }
+
+    @Test
+    fun uncustomizedClusterReportsMeasuredSizeOutsideEditModeAndRemainsUnobstructedByCustomCluster() {
+        val reportedSizesDp = androidx.compose.runtime.mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(0f, 0f),
+        )
+        val viewportWidthDp = 400.dp
+        val viewportHeightDp = 800.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    layoutSettings = customSettings,
+                )
+                val topEssentialsSize = reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS]
+                val fixedObstacles = listOf(
+                    WorldHudSlotLayout.resolveClusterBounds(
+                        position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.TOP_ESSENTIALS),
+                        clusterWidthDp = topEssentialsSize?.first ?: 48f,
+                        clusterHeightDp = topEssentialsSize?.second ?: 48f,
+                        safeArea = safeArea,
+                    ),
+                )
+                val minimapSize = reportedSizesDp[Hud2dClusterId.MINIMAP]
+                val resolvedPlacements = WorldHudSlotLayout.solve2dClusterLayout(
+                    viewportWidthDp = viewportWidthDp.value,
+                    viewportHeightDp = viewportHeightDp.value,
+                    clusters = listOf(
+                        WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            widthDp = minimapSize?.first ?: 48f,
+                            heightDp = minimapSize?.second ?: 48f,
+                            customPosition = customSettings.clusterPositions[Hud2dClusterId.MINIMAP],
+                        ),
+                    ),
+                    layoutSettings = customSettings,
+                    fixedObstacles = fixedObstacles,
+                )
+
+                Box(modifier = Modifier.size(width = viewportWidthDp, height = viewportHeightDp)) {
+                    // Uncustomized TOP_ESSENTIALS renders via defaultAlignment outside Edit Mode.
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.TOP_ESSENTIALS,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopStart,
+                        defaultModeModifier = Modifier.padding(start = 8.dp, top = 8.dp),
+                        onContentSizeMeasured = { wDp, hDp ->
+                            reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS] = wDp to hDp
+                        },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 200.dp, height = 64.dp)
+                                .testTag("default_top_essentials_content"),
+                        )
+                    }
+
+                    // Customized MINIMAP targets the same (0f, 0f) Top-Start corner and must yield.
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.MINIMAP,
+                        editMode = false,
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        layoutSettings = customSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.TopEnd,
+                        resolvedBoundsOverride = resolvedPlacements[Hud2dClusterId.MINIMAP]?.bounds,
+                        onContentSizeMeasured = { wDp, hDp ->
+                            reportedSizesDp[Hud2dClusterId.MINIMAP] = wDp to hDp
+                        },
+                        onCommitPosition = { _, _ -> },
+                        onResetClusterPosition = {},
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 140.dp, height = 100.dp)
+                                .testTag("custom_minimap_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val reportedTopSize = reportedSizesDp[Hud2dClusterId.TOP_ESSENTIALS]
+        assertNotNull("Uncustomized cluster must report measured dimensions outside Edit Mode", reportedTopSize)
+        assertEquals("Uncustomized cluster must report true content width (excluding default padding)", 200f, reportedTopSize!!.first, 1.5f)
+        assertEquals("Uncustomized cluster must report true content height (excluding default padding)", 64f, reportedTopSize.second, 1.5f)
+
+        val defaultBounds = composeRule.onNodeWithTag("default_top_essentials_content").getUnclippedBoundsInRoot()
+        val customBounds = composeRule.onNodeWithTag("custom_minimap_content").getUnclippedBoundsInRoot()
+        val defaultRect = HudRect(
+            left = defaultBounds.left.value,
+            top = defaultBounds.top.value,
+            right = defaultBounds.right.value,
+            bottom = defaultBounds.bottom.value,
+        )
+        val customRect = HudRect(
+            left = customBounds.left.value,
+            top = customBounds.top.value,
+            right = customBounds.right.value,
+            bottom = customBounds.bottom.value,
+        )
+        assertTrue(
+            "Customized MINIMAP ($customRect) must not overlap default TOP_ESSENTIALS ($defaultRect)",
+            !customRect.overlaps(defaultRect),
+        )
+    }
 }
