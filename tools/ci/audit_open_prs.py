@@ -917,6 +917,233 @@ def detect_conflicting_files_git(
         return ()
 
 
+def _ensure_unshallow_git(repo_root: str, *, context: str) -> bool:
+    """Ensure ``repo_root`` is a non-shallow git repository, unshallowing if needed."""
+    try:
+        shallow_check = subprocess.run(
+            ["git", "rev-parse", "--is-shallow-repository"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if shallow_check.returncode != 0:
+            print(
+                f"[audit_open_prs] warning: git rev-parse --is-shallow-repository failed for {context} "
+                f"(exit={shallow_check.returncode}): {shallow_check.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return False
+        if shallow_check.stdout.strip() == "true":
+            unshallow = subprocess.run(
+                ["git", "fetch", "--unshallow", "--no-tags", "origin"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=60,
+            )
+            if unshallow.returncode != 0:
+                print(
+                    f"[audit_open_prs] warning: git fetch --unshallow failed for {context} "
+                    f"(exit={unshallow.returncode}): {unshallow.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return False
+        return True
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(
+            f"[audit_open_prs] warning: git unshallow check failed for {context}: {exc}",
+            file=sys.stderr,
+        )
+        return False
+
+
+def _resolve_base_sha_git(
+    repo_root: str,
+    base_sha: str,
+    base_ref: str | None = None,
+    *,
+    fetch_base_ref: bool = True,
+    context: str = "sweep",
+) -> str | None:
+    """Resolve the base branch tip commit SHA in ``repo_root`` without modifying local branches."""
+    normalized_base_ref = (base_ref or "").strip().removeprefix("refs/heads/")
+    target_base_sha = ""
+    try:
+        if normalized_base_ref and fetch_base_ref:
+            remote_ref = f"refs/remotes/origin/{normalized_base_ref}"
+            fetch_base = subprocess.run(
+                [
+                    "git",
+                    "fetch",
+                    "--no-tags",
+                    "origin",
+                    f"+refs/heads/{normalized_base_ref}:{remote_ref}",
+                ],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            if fetch_base.returncode == 0:
+                resolved_base = subprocess.run(
+                    ["git", "rev-parse", "--verify", f"{remote_ref}^{{commit}}"],
+                    cwd=repo_root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=30,
+                )
+                if resolved_base.returncode == 0 and resolved_base.stdout.strip():
+                    target_base_sha = resolved_base.stdout.strip()
+
+        if not target_base_sha:
+            if not base_sha:
+                return None
+            target_base_sha = base_sha
+            has_base = subprocess.run(
+                ["git", "cat-file", "-e", f"{target_base_sha}^{{commit}}"],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            if has_base.returncode != 0:
+                fetch_sha = subprocess.run(
+                    ["git", "fetch", "--no-tags", "origin", target_base_sha],
+                    cwd=repo_root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=30,
+                )
+                if fetch_sha.returncode != 0:
+                    print(
+                        f"[audit_open_prs] warning: git fetch base commit {target_base_sha} failed for {context} "
+                        f"(exit={fetch_sha.returncode}): {fetch_sha.stderr.strip()}",
+                        file=sys.stderr,
+                    )
+                    return None
+        return target_base_sha
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(
+            f"[audit_open_prs] warning: failed to resolve base commit for {context}: {exc}",
+            file=sys.stderr,
+        )
+        return None
+
+
+def count_first_parent_behind_by_git(
+    repo_root: str,
+    base_sha: str,
+    pr_number: int,
+    head_sha: str,
+    base_ref: str | None = None,
+    *,
+    ensure_unshallow: bool = True,
+    resolved_base_sha: str | None = None,
+    fetch_base_ref: bool = True,
+) -> int | None:
+    """Count first-parent commits on the base branch behind ``pull/{pr_number}/head``.
+
+    Uses read-only local git commands without creating or modifying local branches
+    or rewriting history. Returns ``None`` and logs a warning to stderr on any
+    git failure or timeout so callers can fall back to the REST compare count.
+    """
+    normalized_base_ref = (base_ref or "").strip().removeprefix("refs/heads/")
+    if pr_number <= 0 or not head_sha or (not resolved_base_sha and not base_sha and not normalized_base_ref):
+        return None
+    context = f"PR #{pr_number}"
+    try:
+        if ensure_unshallow and not _ensure_unshallow_git(repo_root, context=context):
+            return None
+
+        target_base_sha = resolved_base_sha
+        if not target_base_sha:
+            target_base_sha = _resolve_base_sha_git(
+                repo_root=repo_root,
+                base_sha=base_sha,
+                base_ref=normalized_base_ref or None,
+                fetch_base_ref=fetch_base_ref,
+                context=context,
+            )
+            if not target_base_sha:
+                print(
+                    f"[audit_open_prs] warning: unable to resolve base commit for {context}",
+                    file=sys.stderr,
+                )
+                return None
+
+        fetch_pr = subprocess.run(
+            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if fetch_pr.returncode != 0:
+            print(
+                f"[audit_open_prs] warning: git fetch pull/{pr_number}/head failed for {context} "
+                f"(exit={fetch_pr.returncode}): {fetch_pr.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return None
+
+        merge_base_proc = subprocess.run(
+            ["git", "merge-base", target_base_sha, "FETCH_HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        merge_base = merge_base_proc.stdout.strip()
+        if merge_base_proc.returncode != 0 or not merge_base:
+            print(
+                f"[audit_open_prs] warning: git merge-base failed for {context} "
+                f"(exit={merge_base_proc.returncode}): {merge_base_proc.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return None
+
+        rev_list_proc = subprocess.run(
+            ["git", "rev-list", "--first-parent", "--count", f"{merge_base}..{target_base_sha}"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if rev_list_proc.returncode != 0:
+            print(
+                f"[audit_open_prs] warning: git rev-list --first-parent --count failed for {context} "
+                f"(exit={rev_list_proc.returncode}): {rev_list_proc.stderr.strip()}",
+                file=sys.stderr,
+            )
+            return None
+
+        try:
+            return int(rev_list_proc.stdout.strip())
+        except ValueError:
+            print(
+                f"[audit_open_prs] warning: invalid first-parent count output for {context}: "
+                f"{rev_list_proc.stdout.strip()!r}",
+                file=sys.stderr,
+            )
+            return None
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(
+            f"[audit_open_prs] warning: first-parent drift calculation failed for {context}: {exc}",
+            file=sys.stderr,
+        )
+        return None
+
+
 def classify_pr(
     pr: PullRequestSnapshot,
     required_checks: Sequence[str],
@@ -2515,11 +2742,44 @@ def audit_pull_requests(
             file=sys.stderr,
         )
     rebases_triggered = 0
+    git_unshallowed: bool | None = None
+    prepared_base_shas: dict[str, str | None] = {}
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
+        if repo_root and (pr.behind_by is None or pr.behind_by > 0):
+            if git_unshallowed is None:
+                git_unshallowed = _ensure_unshallow_git(repo_root, context="sweep")
+            if git_unshallowed:
+                normalized_base_ref = (pr.base_ref_name or "").strip().removeprefix("refs/heads/")
+                resolved_base_sha: str | None = None
+                if normalized_base_ref:
+                    if normalized_base_ref not in prepared_base_shas:
+                        prepared_base_shas[normalized_base_ref] = _resolve_base_sha_git(
+                            repo_root=repo_root,
+                            base_sha="",
+                            base_ref=normalized_base_ref,
+                            fetch_base_ref=True,
+                            context=f"base ref {normalized_base_ref}",
+                        )
+                    resolved_base_sha = prepared_base_shas[normalized_base_ref]
+                first_parent_behind = count_first_parent_behind_by_git(
+                    repo_root=repo_root,
+                    base_sha=pr.base_ref_oid,
+                    pr_number=pr.number,
+                    head_sha=pr.head_ref_oid,
+                    base_ref=pr.base_ref_name,
+                    ensure_unshallow=False,
+                    resolved_base_sha=resolved_base_sha,
+                    fetch_base_ref=False,
+                )
+                if first_parent_behind is not None:
+                    enriched = PullRequestSnapshot(
+                        **{**enriched.__dict__, "behind_by": first_parent_behind}
+                    )
+
         if (
             repo_root
-            and not pr.conflicting_files
+            and not enriched.conflicting_files
             and (pr.mergeable.upper() == "CONFLICTING" or pr.merge_state_status.upper() == "DIRTY")
         ):
             conflict_files = detect_conflicting_files_git(
@@ -2531,7 +2791,7 @@ def audit_pull_requests(
             )
             if conflict_files:
                 enriched = PullRequestSnapshot(
-                    **{**pr.__dict__, "conflicting_files": conflict_files}
+                    **{**enriched.__dict__, "conflicting_files": conflict_files}
                 )
 
         decision = classify_pr(
