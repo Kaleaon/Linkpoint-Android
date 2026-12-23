@@ -923,7 +923,8 @@ class GlesWorldRenderer(
     }
     private var isBuildingDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
-    private var hasPendingDrawTextures: Boolean = true
+
+    @Volatile private var hasPendingDrawTextures: Boolean = true
     private var hasPendingMaterialsInBuild: Boolean = false
     private var lastMaterialCompletionVersion: Long = -1L
     private var lastLegacyMaterialCompletionVersion: Long = -1L
@@ -1898,11 +1899,11 @@ class GlesWorldRenderer(
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
-        val swapStatus = app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Frame") {
+        val swapStatus = app.linkpoint.viewer.world.shared.WorldFrameTrace.frame {
             updateSceneAndCamera(dt, frameTimeNanos)
             val _ = gpuTimerRing.beginFrameQuery()
             try {
-                app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Render") {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.render {
                     renderFrame(frameTimeNanos)
                 }
             } finally {
@@ -1921,10 +1922,8 @@ class GlesWorldRenderer(
             }
             swapStartNs = System.nanoTime()
             workNanos = swapStartNs - workStartNs
-            app.linkpoint.core.diagnostics.CoreTrace.section("Linkpoint.Swap") {
-                glesTraceSection("Linkpoint.GpuSubmitSwap") {
-                    glContext.swapBuffersStatus(presentationTimeNanos)
-                }
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.swapAndSubmit {
+                glContext.swapBuffersStatus(presentationTimeNanos)
             }
         }
         when (swapStatus) {
