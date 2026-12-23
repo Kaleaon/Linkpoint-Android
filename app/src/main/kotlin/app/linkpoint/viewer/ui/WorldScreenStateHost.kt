@@ -448,6 +448,7 @@ internal class WorldScreenState(
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
     var desktopCameraHudVisible by mutableStateOf(host.desktopCameraHudVisible.value)
+    var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
@@ -977,7 +978,7 @@ internal class WorldScreenState(
         }
     }
 
-    fun haltWorldInputs() {
+    fun haltWorldInputs(cancelActiveTouchGestures: Boolean = true) {
         fwdStepJob?.cancel()
         fwdStepJob = null
         strafeStepJob?.cancel()
@@ -994,6 +995,9 @@ internal class WorldScreenState(
         touchJoystickState = TouchJoystickState.NEUTRAL
         host.worldInput.clearHeld()
         host.session.haltMovement()
+        if (cancelActiveTouchGestures) {
+            renderer.cancelActiveTouchGestures()
+        }
     }
 
     fun setTouchFirePressedWithHaptic(pressed: Boolean) {
