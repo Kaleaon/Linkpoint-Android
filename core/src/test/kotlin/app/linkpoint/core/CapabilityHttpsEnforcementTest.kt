@@ -116,7 +116,9 @@ class CapabilityHttpsEnforcementTest {
         }
         assertTrue("No HTTP requests should be sent for rejected cleartext seed", postedUrls.isEmpty())
 
-        // 2. HTTPS seed succeeds, keeps HTTPS caps, drops remote cleartext caps, and counts drops
+        // 2. HTTPS seed succeeds and keeps seed-granted HTTPS and public HTTP capability URLs verbatim
+        // (capability URLs are opaque and never dropped/rewritten for being http://; SSRF/private-IP
+        // targets are still blocked by EndpointPolicy).
         val result = Caps.fetchWithFeatures(
             http = fakeHttp,
             seedUrl = "https://sim.example.org:12043/cap/seed",
@@ -124,16 +126,16 @@ class CapabilityHttpsEnforcementTest {
         )
         assertEquals("https://sim.example.org:12043/cap/eq-https", result.caps["EventQueueGet"])
         assertEquals("https://cdn.example.org/cap/asset-https", result.caps["ViewerAsset"])
-        assertNull("Cleartext remote GetTexture must be dropped", result.caps["GetTexture"])
-        assertNull("Cleartext remote ExtEnvironment must be dropped", result.caps["ExtEnvironment"])
-        assertEquals(2, result.droppedCleartextCount)
+        assertEquals("http://sim.example.org:9000/cap/secret-cleartext-token", result.caps["GetTexture"])
+        assertEquals("http://cdn.example.org/cap/secret-env-token", result.caps["ExtEnvironment"])
+        assertEquals(0, result.droppedCleartextCount)
 
-        // 3. Loopback HTTP seed and returned loopback HTTP caps succeed under ALLOW_LOCAL
+        // 3. Loopback HTTP seed and returned HTTP caps succeed verbatim under ALLOW_LOCAL
         val loopbackReply = Llsd.toXml(
             mapOf(
                 "EventQueueGet" to "http://127.0.0.1:9000/cap/eq",
                 "ExtEnvironment" to "http://localhost:9000/cap/env",
-                "RemoteCleartext" to "http://remote.opensim.example:9000/cap/bad",
+                "RemoteCleartext" to "http://remote.opensim.example:9000/cap/ok",
             ),
         ).toByteArray(Charsets.UTF_8)
         val localHttp = FakeHttp { _, _ -> HttpResponse(200, loopbackReply) }
@@ -144,8 +146,8 @@ class CapabilityHttpsEnforcementTest {
         )
         assertEquals("http://127.0.0.1:9000/cap/eq", localResult.caps["EventQueueGet"])
         assertEquals("http://localhost:9000/cap/env", localResult.caps["ExtEnvironment"])
-        assertNull("Remote cleartext cap must still be dropped even under ALLOW_LOCAL", localResult.caps["RemoteCleartext"])
-        assertEquals(1, localResult.droppedCleartextCount)
+        assertEquals("http://remote.opensim.example:9000/cap/ok", localResult.caps["RemoteCleartext"])
+        assertEquals(0, localResult.droppedCleartextCount)
     }
 
     @Test
@@ -159,8 +161,8 @@ class CapabilityHttpsEnforcementTest {
         ).toByteArray(Charsets.UTF_8)
         val fakeHttp = FakeHttp { _, _ -> HttpResponse(200, reply) }
 
-        // Strict (Agni-like): only the official ViewerAsset CDN cleartext path
-        // survives verbatim; other cleartext caps drop and are named.
+        // Strict (Agni-like): seed-granted public http:// capability URLs survive verbatim
+        // (including ViewerAsset, GetTexture, EventQueueGet), never dropped or rewritten.
         val strict = Caps.fetchWithFeatures(
             http = fakeHttp,
             seedUrl = "https://sim.example.org:12043/cap/seed",
@@ -170,10 +172,10 @@ class CapabilityHttpsEnforcementTest {
             "http://asset-cdn.glb.agni.lindenlab.com/cap/asset",
             strict.caps["ViewerAsset"],
         )
-        assertNull(strict.caps["EventQueueGet"])
-        assertNull(strict.caps["GetTexture"])
-        assertEquals(setOf("EventQueueGet", "GetTexture"), strict.droppedCleartextCaps.toSet())
-        assertEquals(2, strict.droppedCleartextCount)
+        assertEquals("http://sim.example.org:9000/CAPS/eq", strict.caps["EventQueueGet"])
+        assertEquals("http://sim.example.org:9000/CAPS/tex", strict.caps["GetTexture"])
+        assertTrue(strict.droppedCleartextCaps.isEmpty())
+        assertEquals(0, strict.droppedCleartextCount)
 
         // Per-grid cleartext opt-in (OpenSim): http seed and http caps verbatim.
         val optInPolicy = EndpointPolicy.withResolver(
@@ -248,7 +250,7 @@ class CapabilityHttpsEnforcementTest {
             }
         }
 
-        // Case B: HTTPS seed returns cleartext remote capability URLs -> emits clear notice
+        // Case B: HTTPS seed returns cleartext public capability URLs -> preserved verbatim without error
         FakeSim().use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = createTestViewerSession(
@@ -290,15 +292,13 @@ class CapabilityHttpsEnforcementTest {
                     raw = emptyMap(),
                 )
                 session.connect(login)
-                val notice = withTimeout(5_000) {
-                    session.notices.first { it is ViewerNotice.Error && it.typedReason is SessionNoticeReason.CapabilitiesUnreachable }
-                } as ViewerNotice.Error
-                assertTrue(
-                    "Expected cleartext explanation naming dropped cap in error notice: ${notice.text}",
-                    notice.text.contains("cleartext", ignoreCase = true) && notice.text.contains("GetTexture"),
+                withTimeout(5_000) {
+                    session.capabilities.first { "GetTexture" in it && "ViewerAsset" in it }
+                }
+                assertEquals(
+                    "http://remote.opensim.example:9000/CAPS/secret-cap-token",
+                    session.capabilities.value["GetTexture"],
                 )
-                assertFalse("Must not expose dropped cap token: ${notice.text}", notice.text.contains("secret-cap-token"))
-                assertNull(session.capabilities.value["GetTexture"])
                 assertEquals("https://sim.example.org/cap/asset", session.capabilities.value["ViewerAsset"])
             } finally {
                 session.logout()

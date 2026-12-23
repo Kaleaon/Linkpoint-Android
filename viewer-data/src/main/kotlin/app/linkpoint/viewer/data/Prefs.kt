@@ -1110,6 +1110,34 @@ class Prefs(
         return loadCustomGrids()
     }
 
+    fun updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
+        val cleanExistingKey = existingKey.trim().lowercase(Locale.US)
+        require(cleanExistingKey.isNotEmpty()) { "Custom grid key cannot be blank." }
+        require(cleanExistingKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
+        val existing = loadCustomGrids()
+        val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
+        require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
+        val preservedKey = existing[existingIndex].key
+        val replacement = updatedGrid.copy(
+            key = preservedKey,
+            loginUrl = normalizedUrl,
+        )
+        val incomingScope = GridCacheKey.fromGrid(replacement)
+        val duplicateOther = existing.withIndex().any { (index, other) ->
+            index != existingIndex && (
+                (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                    GridCacheKey.fromGrid(other) == incomingScope
+                )
+        }
+        require(!duplicateOther) { "Another custom grid already uses this login URI." }
+        val updated = existing.toMutableList().apply {
+            this[existingIndex] = replacement
+        }
+        saveCustomGrids(updated)
+        return loadCustomGrids()
+    }
+
     fun removeCustomGrid(key: String): List<Grid> {
         val rawTrimmed = key.trim()
         val cleanKey = rawTrimmed.lowercase(Locale.US)

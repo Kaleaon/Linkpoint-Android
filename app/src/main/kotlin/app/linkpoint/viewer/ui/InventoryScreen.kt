@@ -813,6 +813,7 @@ fun InventoryScreen(
             unpackProgressState,
             tabContext,
             inv,
+            folders,
             items,
             filterState.tab,
             filterQuery,
@@ -821,6 +822,7 @@ fun InventoryScreen(
             host.session.selfId,
             uiState.outfitNotice,
             uiState.error,
+            uiState.loading,
             uiState.bulkFailureDetails,
         ) {
             val hasUnloadedBanner = visible.unloadedFolderCount > 0 &&
@@ -841,13 +843,15 @@ fun InventoryScreen(
                 activeGridCacheKey = activeGridCacheKey,
                 activeAgentId = host.session.selfId,
             ).isVisible
+            val hasInlineErrorBanner = uiState.error != null &&
+                (folders.isNotEmpty() || items.isNotEmpty() || uiState.loading)
             hasUnloadedBanner ||
                 hasUnpackBanner ||
                 hasTrashBanner ||
                 hasOutfitBar ||
                 hasClipboardBar ||
                 uiState.outfitNotice != null ||
-                uiState.error != null ||
+                hasInlineErrorBanner ||
                 uiState.bulkFailureDetails.isNotEmpty()
         }
         val leadingHeaderItemCount = if (isPipBoyTerminal || filterState.tab == InventoryTab.MARKETPLACE) {
