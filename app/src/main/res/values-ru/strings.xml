@@ -506,9 +506,18 @@
     <string name="frame_rate_cap_auto">Авто</string>
     <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
     <string name="frame_rate_cap_title">Ограничение частоты кадров</string>
+    <string name="friend_presence_alerts_desc">Настройте отображение уведомлений о входе и выходе друзей. Правила наборов контактов по-прежнему имеют приоритет для заглушённых или выделенных друзей.</string>
+    <string name="friend_presence_alerts_title">Уведомления о присутствии друзей</string>
+    <string name="friend_presence_local_chat_desc">Публиковать уведомления о входе и выходе друзей в локальный чат</string>
+    <string name="friend_presence_local_chat_preview">Система: Aria Linden теперь в сети</string>
+    <string name="friend_presence_local_chat_title">Уведомления в локальном чате</string>
     <string name="friend_presence_offline">вышел из сети</string>
     <string name="friend_presence_online">теперь в сети</string>
     <string name="friend_presence_open_profile">Открыть профиль</string>
+    <string name="friend_presence_sound_desc">Воспроизводить звук при входе друга в сеть</string>
+    <string name="friend_presence_sound_title">Звук в активном окне</string>
+    <string name="friend_presence_toast_desc">Показывать всплывающие уведомления при входе и выходе друзей</string>
+    <string name="friend_presence_toast_title">Всплывающие уведомления</string>
     <string name="grid_search_failed">Не удалось начать поиск. Попробуйте снова.</string>
     <string name="grid_search_timed_out">Превышено время ожидания поиска от грида. Попробуйте снова.</string>
     <string name="group_ability_assign_role">Назначать роли участникам</string>
@@ -601,6 +610,13 @@
     <string name="group_filter_role_all">Все роли</string>
     <string name="group_filter_roles_cd">Фильтр участников по роли</string>
     <string name="group_filter_roles_state_active">Фильтр: %1$s</string>
+    <string name="group_insignia_choose">Выбрать</string>
+    <string name="group_insignia_clear">Очистить</string>
+    <string name="group_insignia_manual_uuid_hide">Скрыть ручной ввод UUID текстуры</string>
+    <string name="group_insignia_manual_uuid_show">Ввести UUID текстуры вручную</string>
+    <string name="group_insignia_not_set">Эмблема не выбрана</string>
+    <string name="group_insignia_picker_title">Выбор эмблемы группы</string>
+    <string name="group_insignia_title">Эмблема группы</string>
     <string name="group_invite_candidates_empty">Выберите друга, аватара рядом или найдите по имени.</string>
     <string name="group_invite_failed">Не удалось отправить приглашение в группу.</string>
     <string name="group_invite_role_everyone">Все</string>
@@ -643,6 +659,7 @@
     <string name="group_land_parcels_panel_title">Участки группы</string>
     <string name="group_land_parcels_panel_title_count">Участки группы (%1$d)</string>
     <string name="group_land_refresh_button">Обновить</string>
+    <string name="group_land_request_timeout_error">Время ожидания запроса истекло.</string>
     <string name="group_land_teleport_button">Телепорт</string>
     <string name="group_land_teleport_failed">Не удалось телепортироваться на этот участок.</string>
     <string name="group_land_tier_panel_title">Земля и вклад в лимит</string>
@@ -1103,6 +1120,9 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Папка · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Библиотека (только чтение) · %1$s</string>
+    <string name="inventory_folder_meta_system">Системная папка · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">Проиндексирован %1$d предмет</item>
         <item quantity="few">Проиндексировано %1$d предмета</item>
@@ -1110,6 +1130,8 @@
         <item quantity="other">Проиндексировано %1$d предмета</item>
     </plurals>
     <string name="inventory_indexing_progress">Индексация папок (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Прикреплено · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Надето · слой %1$s</string>
     <string name="inventory_layout_switch_to_grid">Переключить на сетку</string>
     <string name="inventory_layout_switch_to_list">Переключить на список</string>
     <string name="inventory_load_failed">Не удалось загрузить эту папку</string>
@@ -1944,6 +1966,11 @@
     <string name="radar_alerts_section_delivery">Доставка</string>
     <string name="radar_alerts_section_zones">Зоны оповещения</string>
     <string name="radar_alerts_sheet_title">Оповещения радара</string>
+    <string name="relative_age_days_ago">%1$s дн. назад</string>
+    <string name="relative_age_hours_ago">%1$s ч. назад</string>
+    <string name="relative_age_just_now">Только что</string>
+    <string name="relative_age_minutes_ago">%1$s мин. назад</string>
+    <string name="relative_age_months_ago">%1$s мес. назад</string>
     <string name="render_engine_status_gpu">Обнаружен GPU: %1$s · Активно: %2$s</string>
     <string name="render_fallback_dismiss_cd">Закрыть уведомление о переключении рендера</string>
     <string name="render_fallback_settings_action">Настройки графики</string>
