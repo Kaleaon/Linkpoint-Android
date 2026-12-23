@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -1213,6 +1214,7 @@ internal fun FrutigerAeroShell(
     val look = state.look
     val glassEnabled = LocalGlassEffectsEnabled.current
     val aeroColors = resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val navShape = look.navIndicatorShape
     val spacingUnit = layout.spacingUnit
     val listSpacing = look.listSpacing
@@ -1250,8 +1252,8 @@ internal fun FrutigerAeroShell(
                     .clip(railContainerShape)
                     .frutigerAeroGloss(
                         base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled),
-                        accent = cs.secondary,
-                        highlight = cs.onSurface,
+                        accent = aeroGlossColors.accent,
+                        highlight = aeroGlossColors.highlight,
                         cornerRadius = layout.cornerLarge,
                         glassEnabled = glassEnabled,
                     )
@@ -1314,8 +1316,8 @@ internal fun FrutigerAeroShell(
                                 if (active) {
                                     Modifier.frutigerAeroGloss(
                                         base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.88f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                        accent = cs.secondary,
-                                        highlight = cs.onSurface,
+                                        accent = aeroGlossColors.accent,
+                                        highlight = aeroGlossColors.highlight,
                                         cornerRadius = layout.navIndicatorRadius.topStart,
                                         glassEnabled = glassEnabled,
                                     )
@@ -1418,8 +1420,8 @@ internal fun FrutigerAeroShell(
                             .clip(headerContainerShape)
                             .frutigerAeroGloss(
                                 base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                                accent = cs.secondary,
-                                highlight = cs.onSurface,
+                                accent = aeroGlossColors.accent,
+                                highlight = aeroGlossColors.highlight,
                                 cornerRadius = layout.cornerMedium,
                                 glassEnabled = glassEnabled,
                             )
@@ -1443,8 +1445,8 @@ internal fun FrutigerAeroShell(
                         .clip(railContainerShape)
                         .frutigerAeroGloss(
                             base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, glassEnabled),
-                            accent = cs.secondary,
-                            highlight = cs.onSurface,
+                            accent = aeroGlossColors.accent,
+                            highlight = aeroGlossColors.highlight,
                             cornerRadius = layout.cornerLarge,
                             glassEnabled = glassEnabled,
                         )
@@ -1479,8 +1481,8 @@ internal fun FrutigerAeroShell(
                                     if (active) {
                                         Modifier.frutigerAeroGloss(
                                             base = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, glassEnabled), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                            accent = cs.secondary,
-                                            highlight = cs.onSurface,
+                                            accent = aeroGlossColors.accent,
+                                            highlight = aeroGlossColors.highlight,
                                             cornerRadius = layout.navIndicatorRadius.topStart,
                                             glassEnabled = glassEnabled,
                                         )
