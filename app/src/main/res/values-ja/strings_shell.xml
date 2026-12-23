@@ -438,6 +438,8 @@
     <string name="offline_build_shape_sphere">球体</string>
     <string name="offline_build_shape_torus">トーラス</string>
     <string name="offline_build_studio_alpha">アルファ</string>
+    <string name="offline_build_studio_blank_texture">無地</string>
+    <string name="offline_build_studio_clear_texture">クリア</string>
     <string name="offline_build_studio_create_prim">プリム作成</string>
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
@@ -447,6 +449,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
+    <string name="offline_build_studio_texture_label">テクスチャ: %1$s</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
     <string name="offline_build_studio_viewport_cd">オフラインビルドスタジオ 3D ビューポート</string>
     <string name="offline_build_studio_viewport_fallback_body">このデバイスでは 3D プレビューが一時停止中または利用できません。オブジェクト、テクスチャ、整列の数値コントロールはすべて利用できます。</string>
@@ -1866,6 +1869,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">空きストレージ容量が不足しています (必要: %1$s、利用可能: %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>
