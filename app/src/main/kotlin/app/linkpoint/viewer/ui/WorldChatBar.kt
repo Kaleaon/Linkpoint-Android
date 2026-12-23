@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
@@ -2027,6 +2028,14 @@ fun WorldChatBar(
                         ),
                     )
 
+            NavChrome.LEFT_RAIL ->
+                Modifier
+                    .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                        isFocused = inputFocused,
+                    )
+
             else -> Modifier.fillMaxWidth()
         }
 
@@ -2658,16 +2667,11 @@ private fun NearbyChatOverlayStrip(
             .fillMaxWidth()
             .testTag("world_chat_fading_overlay"),
         horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(resolveNearbyChatToastSpacing(pack = pack, look = look)),
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
             val ageFromNewest = (count - 1 - index).coerceAtLeast(0)
-            val surfaceAlpha = when (ageFromNewest) {
-                0 -> 0.88f
-                1 -> 0.80f
-                else -> 0.72f
-            }
             val borderAlpha = when (ageFromNewest) {
                 0 -> 0.55f
                 1 -> 0.45f
@@ -2690,11 +2694,11 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
-            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
-                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
-            } else {
-                surfaceAlpha
-            }
+            val pillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
+                pack = pack,
+                look = look,
+                ageFromNewest = ageFromNewest,
+            )
             val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
@@ -2748,6 +2752,17 @@ private fun NearbyChatOverlayStrip(
                         cutSize = 5.dp,
                         armLength = 6.dp,
                         strokeWidth = 1.5.dp,
+                    )
+
+                NavChrome.LEFT_RAIL ->
+                    Modifier.artDecoSteppedFrame(
+                        fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.25.dp,
+                        stepOuterLength = 7.dp,
+                        stepInnerLength = 3.5.dp,
+                        stepInset = 2.dp,
+                        isFocused = false,
                     )
 
                 else -> Modifier

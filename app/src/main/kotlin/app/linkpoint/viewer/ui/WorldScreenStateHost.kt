@@ -448,6 +448,7 @@ internal class WorldScreenState(
     var camControlsExpanded by mutableStateOf(false)
     var prevCamControlsExpanded by mutableStateOf(false)
     var desktopCameraHudVisible by mutableStateOf(host.desktopCameraHudVisible.value)
+    var hasDesktopTaskbar by mutableStateOf(false)
     var onToggleDesktopCameraHud: () -> Unit = host::toggleDesktopCameraHudVisible
     var onDismissDesktopCameraHud: () -> Unit = { host.setDesktopCameraHudVisible(false) }
     var dockedDragDeltaPx by mutableFloatStateOf(0f)
@@ -663,11 +664,13 @@ internal class WorldScreenState(
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
+        hudLoupeActive ||
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
         showSnapshotPreview ||
         capturing360 ||
+        pendingMacroDraftHit != null ||
         pendingTeleportPrompt != null ||
         pendingChatCommandPrompt != null ||
         pendingRoutineTrigger != null ||

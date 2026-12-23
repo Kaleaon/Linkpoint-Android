@@ -59,21 +59,23 @@ Second Life viewer behaves, and breaking any of them breaks real grids.
   `TextureFetcher.evictRawAfterDecodeFailure`) so poisoned bytes are never
   re-served. A disk-sourced decode failure evicts and refetches once.
 
-## Queued: Range fetching (not yet landed)
+## Range fetching
 
-Official behaviour not yet implemented here; land as its own change, do not
-half-land:
-
-1. Mesh: header-first `Range: bytes=0-4095` GET (`Accept:
-   application/vnd.ll.mesh`), parse the LLSD header for LOD/skin/physics
-   offsets+sizes, then byte-range GETs per slice. Tolerate 200-instead-of-206
-   (full body), missing `Content-Range`, 416, 404, 503 + `Retry-After`.
-   Cache file = preamble + header + slices at header offsets with per-slice
-   presence flags; header mismatch marks all slices missing.
-2. Texture: discard-level-sized Range GETs (`Accept: image/x-j2c`) sized via
-   J2C data-size calculation, with the official offset-overlap trick
-   (requestedOffset-1/size+1) to avoid 416/full-body from grid services that
-   omit `Content-Range` on 206; open-ended Range past the 32 MB heuristic.
+1. Mesh (implemented in `MeshSliceDownloader` / `MeshFetcher`): header-first
+   `Range: bytes=0-4095` GET (`Accept: application/vnd.ll.mesh`), parse the
+   LLSD header for LOD/skin offsets+sizes (never requesting `physics_convex` or
+   `physics_mesh`), then byte-range GETs per slice (combining contiguous LOD +
+   `skin` ranges). Tolerates 200-instead-of-206 (full body), missing
+   `Content-Range`, 416 (header eviction + full-GET fallback), 404/410
+   temporary cooldowns, and 503 + `Retry-After`. Validated headers and slices
+   are persisted under separate `DiskByteCache` keys (`mesh_hdr_<uuid>`,
+   `mesh_slice_<uuid>_<lod>`, `mesh_slice_<uuid>_skin`) via atomic
+   write-temp-then-rename with no persistent negative caching.
+2. Queued — Texture (not yet landed): discard-level-sized Range GETs (`Accept:
+   image/x-j2c`) sized via J2C data-size calculation, with the official
+   offset-overlap trick (requestedOffset-1/size+1) to avoid 416/full-body from
+   grid services that omit `Content-Range` on 206; open-ended Range past the
+   32 MB heuristic.
 3. Transport must keep preserving `Range` across redirects (done) and handle
    partial bodies in the disk cache keyed by (uuid, type), write-temp-then-
    rename, with no persistent negative caching.

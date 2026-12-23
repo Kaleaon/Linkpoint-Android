@@ -53,6 +53,7 @@ fun WorldScreen(
     viewportFocusReturnNonce: Int = 0,
     onFirstViewportFrameReady: () -> Unit = {},
     desktopCameraHudVisible: Boolean? = null,
+    hasDesktopTaskbar: Boolean = false,
     onToggleDesktopCameraHud: (() -> Unit)? = null,
     onDismissDesktopCameraHud: (() -> Unit)? = null,
 ) {
@@ -297,6 +298,7 @@ fun WorldScreen(
         viewportFocusReturnNonce = viewportFocusReturnNonce,
         onFirstViewportFrameReady = onFirstViewportFrameReady,
         desktopCameraHudVisible = effectiveDesktopCameraHudVisible,
+        hasDesktopTaskbar = hasDesktopTaskbar,
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
     )
