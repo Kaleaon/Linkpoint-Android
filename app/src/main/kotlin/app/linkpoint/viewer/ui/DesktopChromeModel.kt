@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 
@@ -10,15 +12,15 @@ import app.linkpoint.viewer.layout.LpLayoutState
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
  */
 internal enum class DesktopMenuId(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     val testTagKey: String,
 ) {
-    FILE("File", "file"),
-    EDIT("Edit", "edit"),
-    VIEW("View", "view"),
-    WORLD("World", "world"),
-    BUILD("Build", "build"),
-    HELP("Help", "help"),
+    FILE(R.string.shell_classic_menu_file, "file"),
+    EDIT(R.string.shell_classic_menu_edit, "edit"),
+    VIEW(R.string.shell_classic_menu_view, "view"),
+    WORLD(R.string.shell_classic_menu_world, "world"),
+    BUILD(R.string.shell_classic_menu_build, "build"),
+    HELP(R.string.shell_classic_menu_help, "help"),
 }
 
 /**
@@ -70,7 +72,8 @@ internal sealed interface DesktopMenuAction {
 @Immutable
 internal data class DesktopMenuItemSpec(
     val id: String,
-    val label: String,
+    @param:StringRes val labelRes: Int? = null,
+    val dynamicLabel: String = "",
     val shortcutLabel: String? = null,
     val checked: Boolean? = null,
     val isSeparator: Boolean = false,
@@ -103,21 +106,21 @@ internal data class DesktopFloaterEntry(
  */
 internal enum class DesktopDockButtonId(
     val id: String,
-    val label: String,
-    val contentDescription: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val contentDescriptionRes: Int,
 ) {
-    FLY("fly", "FLY", "Toggle fly"),
-    SIT("sit", "SIT", "Toggle sit or stand"),
-    SNAP("snap", "SNAP", "Take snapshot"),
-    MINI("mini", "MINI", "Toggle mini-map"),
-    INV("inv", "INV", "Toggle inventory"),
-    HOME("home", "HOME", "Teleport home"),
-    AO("ao", "AO", "Toggle animation override"),
-    SUN("sun", "SUN", "Open environment settings"),
-    BUILD("build", "BUILD", "Open build tools"),
-    MAP("map", "MAP", "Toggle world map"),
-    RADAR("radar", "RADAR", "Toggle radar"),
-    VOICE("voice", "VOICE", "Toggle voice controls"),
+    FLY("fly", R.string.shell_desktop_dock_fly, R.string.shell_desktop_dock_fly_cd),
+    SIT("sit", R.string.shell_desktop_dock_sit, R.string.shell_desktop_dock_sit_cd),
+    SNAP("snap", R.string.shell_desktop_dock_snap, R.string.shell_desktop_dock_snap_cd),
+    MINI("mini", R.string.shell_desktop_dock_mini, R.string.shell_desktop_dock_mini_cd),
+    INV("inv", R.string.shell_desktop_dock_inv, R.string.shell_desktop_dock_inv_cd),
+    HOME("home", R.string.shell_desktop_dock_home, R.string.shell_desktop_dock_home_cd),
+    AO("ao", R.string.shell_desktop_dock_ao, R.string.shell_desktop_dock_ao_cd),
+    SUN("sun", R.string.shell_desktop_dock_sun, R.string.shell_desktop_dock_sun_cd),
+    BUILD("build", R.string.shell_desktop_dock_build, R.string.shell_desktop_dock_build_cd),
+    MAP("map", R.string.shell_desktop_dock_map, R.string.shell_desktop_dock_map_cd),
+    RADAR("radar", R.string.shell_desktop_dock_radar, R.string.shell_desktop_dock_radar_cd),
+    VOICE("voice", R.string.shell_desktop_dock_voice, R.string.shell_desktop_dock_voice_cd),
     ;
 
     companion object {
@@ -233,33 +236,33 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.FILE -> listOf(
         DesktopMenuItemSpec(
             id = "file_upload",
-            label = "Upload Asset...",
+            labelRes = R.string.shell_desktop_menu_file_upload,
             shortcutLabel = "Ctrl+U",
             action = DesktopMenuAction.UploadAsset,
         ),
         DesktopMenuItemSpec(
             id = "file_snapshot",
-            label = "Take Snapshot",
+            labelRes = R.string.shell_desktop_menu_file_snapshot,
             shortcutLabel = "Ctrl+Shift+S",
             action = DesktopMenuAction.TakeSnapshot,
         ),
-        DesktopMenuItemSpec(id = "file_sep_1", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "file_sep_1", isSeparator = true),
         DesktopMenuItemSpec(
             id = "file_preferences",
-            label = "Preferences...",
+            labelRes = R.string.shell_desktop_menu_file_preferences,
             shortcutLabel = "Ctrl+P",
             action = DesktopMenuAction.OpenPreferences,
         ),
         DesktopMenuItemSpec(
             id = "file_appearance",
-            label = "Theme Studio...",
+            labelRes = R.string.shell_desktop_menu_file_appearance,
             shortcutLabel = "Ctrl+Shift+T",
             action = DesktopMenuAction.OpenAppearance,
         ),
-        DesktopMenuItemSpec(id = "file_sep_2", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "file_sep_2", isSeparator = true),
         DesktopMenuItemSpec(
             id = "file_logout",
-            label = "Log Out",
+            labelRes = R.string.shell_desktop_menu_file_logout,
             shortcutLabel = "Ctrl+Q",
             action = DesktopMenuAction.Logout,
         ),
@@ -268,37 +271,37 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.EDIT -> listOf(
         DesktopMenuItemSpec(
             id = "edit_undo",
-            label = "Undo",
+            labelRes = R.string.shell_desktop_menu_edit_undo,
             shortcutLabel = "Ctrl+Z",
             action = DesktopMenuAction.Undo,
         ),
         DesktopMenuItemSpec(
             id = "edit_redo",
-            label = "Redo",
+            labelRes = R.string.shell_desktop_menu_edit_redo,
             shortcutLabel = "Ctrl+Y",
             action = DesktopMenuAction.Redo,
         ),
-        DesktopMenuItemSpec(id = "edit_sep_1", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "edit_sep_1", isSeparator = true),
         DesktopMenuItemSpec(
             id = "edit_profile",
-            label = "My Profile",
+            labelRes = R.string.shell_desktop_menu_edit_profile,
             shortcutLabel = "Ctrl+Shift+P",
             action = DesktopMenuAction.OpenMyProfile,
         ),
         DesktopMenuItemSpec(
             id = "edit_outfits",
-            label = "Outfits & Appearance",
+            labelRes = R.string.shell_desktop_menu_edit_outfits,
             shortcutLabel = "Ctrl+O",
             action = DesktopMenuAction.OpenOutfits,
         ),
         DesktopMenuItemSpec(
             id = "edit_ao",
-            label = "Animation Override (AO)",
+            labelRes = R.string.shell_desktop_menu_edit_ao,
             action = DesktopMenuAction.OpenAo,
         ),
         DesktopMenuItemSpec(
             id = "edit_gestures",
-            label = "Gestures",
+            labelRes = R.string.shell_desktop_menu_edit_gestures,
             shortcutLabel = "Ctrl+G",
             action = DesktopMenuAction.OpenGestures,
         ),
@@ -307,7 +310,7 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.VIEW -> floaters.map { floater ->
         DesktopMenuItemSpec(
             id = "view_floater_${floater.id}",
-            label = floater.title,
+            dynamicLabel = floater.title,
             shortcutLabel = floater.shortcutLabel,
             checked = floater.isVisibleInViewMenu,
             action = DesktopMenuAction.ToggleFloater(floater.id),
@@ -317,50 +320,50 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.WORLD -> listOf(
         DesktopMenuItemSpec(
             id = "world_teleport_home",
-            label = "Teleport Home",
+            labelRes = R.string.shell_desktop_menu_world_teleport_home,
             shortcutLabel = "Ctrl+Shift+H",
             action = DesktopMenuAction.TeleportHome,
         ),
         DesktopMenuItemSpec(
             id = "world_map",
-            label = "World Map",
+            labelRes = R.string.shell_desktop_menu_world_map,
             shortcutLabel = "Ctrl+M",
             action = DesktopMenuAction.ToggleWorldMap,
         ),
         DesktopMenuItemSpec(
             id = "world_minimap",
-            label = "Mini-Map",
+            labelRes = R.string.shell_desktop_menu_world_minimap,
             shortcutLabel = "Ctrl+Shift+M",
             action = DesktopMenuAction.ToggleMiniMap,
         ),
         DesktopMenuItemSpec(
             id = "world_places",
-            label = "Places & Landmarks",
+            labelRes = R.string.shell_desktop_menu_world_places,
             shortcutLabel = "Ctrl+L",
             action = DesktopMenuAction.OpenPlaces,
         ),
-        DesktopMenuItemSpec(id = "world_sep_1", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "world_sep_1", isSeparator = true),
         DesktopMenuItemSpec(
             id = "world_fly",
-            label = "Fly / Stop Flying",
+            labelRes = R.string.shell_desktop_menu_world_fly,
             shortcutLabel = "Home",
             action = DesktopMenuAction.ToggleFly,
         ),
         DesktopMenuItemSpec(
             id = "world_sit",
-            label = "Sit / Stand",
+            labelRes = R.string.shell_desktop_menu_world_sit,
             shortcutLabel = "Alt+Shift+S",
             action = DesktopMenuAction.ToggleSit,
         ),
-        DesktopMenuItemSpec(id = "world_sep_2", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
         DesktopMenuItemSpec(
             id = "world_environment",
-            label = "Environment (EEP)",
+            labelRes = R.string.shell_desktop_menu_world_environment,
             action = DesktopMenuAction.OpenEnvironment,
         ),
         DesktopMenuItemSpec(
             id = "world_parcel",
-            label = "About Land / Parcel",
+            labelRes = R.string.shell_desktop_menu_world_parcel,
             shortcutLabel = "Ctrl+Alt+P",
             action = DesktopMenuAction.OpenParcel,
         ),
@@ -369,44 +372,44 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.BUILD -> listOf(
         DesktopMenuItemSpec(
             id = "build_tools",
-            label = "Build Tools",
+            labelRes = R.string.shell_desktop_menu_build_tools,
             shortcutLabel = "Ctrl+B",
             action = DesktopMenuAction.ToggleBuildTools,
         ),
-        DesktopMenuItemSpec(id = "build_sep_1", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "build_sep_1", isSeparator = true),
         DesktopMenuItemSpec(
             id = "build_focus",
-            label = "Focus / Select",
+            labelRes = R.string.shell_desktop_menu_build_focus,
             shortcutLabel = "Ctrl+1",
             action = DesktopMenuAction.BuildModeFocus,
         ),
         DesktopMenuItemSpec(
             id = "build_move",
-            label = "Move",
+            labelRes = R.string.shell_desktop_menu_build_move,
             shortcutLabel = "Ctrl+2",
             action = DesktopMenuAction.BuildModeMove,
         ),
         DesktopMenuItemSpec(
             id = "build_rotate",
-            label = "Rotate",
+            labelRes = R.string.shell_desktop_menu_build_rotate,
             shortcutLabel = "Ctrl+3",
             action = DesktopMenuAction.BuildModeRotate,
         ),
         DesktopMenuItemSpec(
             id = "build_stretch",
-            label = "Stretch",
+            labelRes = R.string.shell_desktop_menu_build_stretch,
             shortcutLabel = "Ctrl+4",
             action = DesktopMenuAction.BuildModeStretch,
         ),
-        DesktopMenuItemSpec(id = "build_sep_2", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "build_sep_2", isSeparator = true),
         DesktopMenuItemSpec(
             id = "build_script_debug",
-            label = "Script Debug Console",
+            labelRes = R.string.shell_desktop_menu_build_script_debug,
             action = DesktopMenuAction.OpenScriptDebug,
         ),
         DesktopMenuItemSpec(
             id = "build_area_search",
-            label = "Area Search",
+            labelRes = R.string.shell_desktop_menu_build_area_search,
             action = DesktopMenuAction.OpenAreaSearch,
         ),
     )
@@ -414,30 +417,30 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.HELP -> listOf(
         DesktopMenuItemSpec(
             id = "help_shortcuts",
-            label = "Keyboard Shortcuts",
+            labelRes = R.string.shell_desktop_menu_help_shortcuts,
             shortcutLabel = "Meta+/",
             action = DesktopMenuAction.ShowKeyboardShortcuts,
         ),
         DesktopMenuItemSpec(
             id = "help_diagnostics",
-            label = "Diagnostics & Stats",
+            labelRes = R.string.shell_desktop_menu_help_diagnostics,
             shortcutLabel = "Ctrl+Shift+1",
             action = DesktopMenuAction.OpenDiagnostics,
         ),
         DesktopMenuItemSpec(
             id = "help_avatar_health",
-            label = "Avatar Health",
+            labelRes = R.string.shell_desktop_menu_help_avatar_health,
             action = DesktopMenuAction.OpenAvatarHealth,
         ),
         DesktopMenuItemSpec(
             id = "help_cache",
-            label = "Cache & Storage",
+            labelRes = R.string.shell_desktop_menu_help_cache,
             action = DesktopMenuAction.OpenCache,
         ),
-        DesktopMenuItemSpec(id = "help_sep_1", label = "", isSeparator = true),
+        DesktopMenuItemSpec(id = "help_sep_1", isSeparator = true),
         DesktopMenuItemSpec(
             id = "help_about",
-            label = "About Linkpoint",
+            labelRes = R.string.shell_desktop_menu_help_about,
             action = DesktopMenuAction.OpenAbout,
         ),
     )

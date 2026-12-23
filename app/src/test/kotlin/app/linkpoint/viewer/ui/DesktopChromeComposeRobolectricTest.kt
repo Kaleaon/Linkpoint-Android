@@ -9,12 +9,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -49,6 +53,8 @@ class DesktopChromeComposeRobolectricTest {
     @Composable
     private fun makeDesktopState(
         isWide: Boolean = true,
+        selectedDestination: NavDestination = NavDestination.WORLD,
+        onSelectDestination: (NavDestination) -> Unit = {},
         desktopChrome: DesktopChromeState = DesktopChromeState(enabled = true, clockText = "14:25"),
         onOpenBalance: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
@@ -63,8 +69,8 @@ class DesktopChromeComposeRobolectricTest {
         onOpenMyProfile = {},
         onOpenAppearance = onOpenAppearance,
         onLogout = {},
-        selectedDestination = NavDestination.WORLD,
-        onSelectDestination = {},
+        selectedDestination = selectedDestination,
+        onSelectDestination = onSelectDestination,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         telemetry = ShellTelemetrySummary(
@@ -117,6 +123,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
+
+        // Non-Win95 layout packs must NOT render win95_start_button
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
@@ -253,10 +262,18 @@ class DesktopChromeComposeRobolectricTest {
     @Test
     fun win95ClassicShell_rendersInteractiveMenusAndDesktopTaskbarInDesktopMode() {
         val actions = mutableListOf<DesktopMenuAction>()
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.ALL.first(),
+                palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
             ) {
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
@@ -264,8 +281,11 @@ class DesktopChromeComposeRobolectricTest {
                         navChrome = NavChrome.WIN95_CLASSIC,
                         state = makeDesktopState(
                             isWide = true,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
                             desktopChrome = DesktopChromeState(
                                 enabled = true,
+                                floaters = floaters,
                                 onMenuAction = { actions += it },
                             ),
                         ),
@@ -279,11 +299,104 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
+
+        // Start button satisfies 48dp touch target, focus ring traversal, and selects MORE
+        val startBounds = composeRule.onNodeWithTag("win95_start_button").getUnclippedBoundsInRoot()
+        assertTrue("win95_start_button width ${startBounds.width} >= 48.dp", startBounds.width >= 47.5.dp)
+        assertTrue("win95_start_button height ${startBounds.height} >= 48.dp", startBounds.height >= 47.5.dp)
+        val _ = composeRule.onNodeWithTag("win95_start_button").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+
+        // Menu headers and taskbar controls support keyboard focus traversal
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsFocused()
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_item_world_teleport_home").performClick()
         assertEquals(listOf(DesktopMenuAction.TeleportHome), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun desktopChrome_rendersLocalizedMenuAndDockLabelsFromStringResources() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    ) {
+                        Text("Win95 Localized Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // German menu headers loaded from values-de/strings_shell.xml
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen")
+
+        // German dock button labels loaded from values-de/strings_shell.xml
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertTextContains("FLUG")
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_home").assertTextContains("HEIM")
+
+        // Open World menu and verify German menu item label
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_world_teleport_home")
+            .assertTextContains("Nach Hause teleportieren")
+    }
+
+    @Test
+    fun desktopTaskbar_supportsCustomLeadingContentSlot() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        leadingContent = {
+                            Text("Custom", modifier = Modifier.testTag("custom_taskbar_leading"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_taskbar_leading").assertIsDisplayed()
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
     }
 
     @Test
