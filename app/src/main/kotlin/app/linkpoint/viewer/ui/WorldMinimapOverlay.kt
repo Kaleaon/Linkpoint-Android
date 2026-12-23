@@ -2526,9 +2526,9 @@ internal fun MinimapResidentCalloutPill(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
             ) {
                 ThemedHudChip(
                     label = walkLabel,
@@ -2540,7 +2540,6 @@ internal fun MinimapResidentCalloutPill(
                         "resident",
                     ),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_walk_button"),
                 )
@@ -2555,7 +2554,6 @@ internal fun MinimapResidentCalloutPill(
                         "resident",
                     ),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("minimap_callout_tp_button"),
                 )

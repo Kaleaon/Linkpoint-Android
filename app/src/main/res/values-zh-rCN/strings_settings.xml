@@ -563,7 +563,9 @@
     <string name="settings_cache_operation_remove_running">正在移除 %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">刷新缓存统计</string>
     <string name="settings_cache_settings_apply">应用</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">本届大会上,自动清理了%1$s旧资产(%2$s)。</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="other">本次会话已自动清理 %1$d 个较旧资产（%2$s）。</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当自由存储降至阈值以下或缓存达到90%时,自动将更旧的缓存文件驱逐出,使最近的avatar glTF和纹理保存更长.</string>
     <string name="settings_cache_settings_cancel">取消</string>
@@ -1022,8 +1024,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">等待模拟器启动 RAW 地形下载超时。</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">接收来自模拟器的 RAW 地形传输数据包超时。</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 地形下载超出了允许的最大大小。</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 地形下载超出了允许的最大大小（%1$d 字节）。</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 地形文件大小必须正好为 %1$d 字节（当前为 %2$d 字节）。</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 地形下载超出了允许的最大大小（%1$d 字节）。</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 地形文件大小必须正好为 %1$d 字节（当前为 %2$d 字节）。</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 地形传输期间会话已断开连接。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">模拟器中止了 RAW 地形下载（代码 %1$d）。</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">模拟器中止了 RAW 地形上传（代码 %1$d）。</string>
@@ -1613,6 +1619,12 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">已开启 — 未开启勿扰模式时，应用内循环播放铃声，后台通过 CallStyle 提醒</string>
     <string name="settings_notify_incoming_voice_calls_title">语音来电提醒</string>
     <string name="settings_outfit_bom_adds_alongside">保留所选挂点上的现有附件并额外添加。</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="other">%1$d 个 BoM 层</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="other">%1$d 个经典插槽已启用 BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">将目前已磨损的肢体部件、可穿戴物、BoM层和附件链接到 My Outfit 中的新文件夹中。</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">外接名称</string>
     <string name="settings_outfit_bom_dialogs_rebake">复选</string>
@@ -1627,7 +1639,10 @@
     <string name="settings_outfit_bom_dialogs_shape_name">形状名称</string>
     <string name="settings_outfit_bom_dialogs_take_off">脱去</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">网格上的可穿戴和烤箱</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s可穿戴(%2$s BOM层) → %3$s 经典插槽 BOM活性</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s（%2$s）· %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="other">%1$d 个可穿戴项</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">替换所选挂点上的现有附件。</string>
     <string name="settings_outfits_appearance_apply_uuid">应用 UUID</string>
     <string name="settings_outfits_appearance_attachment">附录</string>
@@ -1720,7 +1735,9 @@
     <string name="settings_outfits_appearance_xml_export_failed">无法导出体型 XML：%1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">已导出兼容 Firestorm 的体型 XML</string>
     <string name="settings_outfits_appearance_xml_import">导入 XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">已将 %1$d 个导入的体型滑块应用到草稿</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="other">已将 %1$d 个导入的体型滑块应用到草稿</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">应用到草稿 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">取消</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（已更改 %2$d 项）</string>

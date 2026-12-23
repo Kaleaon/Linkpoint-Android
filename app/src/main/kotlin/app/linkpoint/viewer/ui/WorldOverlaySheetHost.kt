@@ -450,7 +450,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = hudBottomClearance,
                         ),
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = metrics.imeBottomInsetDp,
                         resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.MOVEMENT_PAD]?.bounds,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.MOVEMENT_PAD, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -533,7 +533,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             bottom = hudBottomClearance,
                         ),
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = metrics.imeBottomInsetDp,
                         resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.ACTION_CLUSTER]?.bounds,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.ACTION_CLUSTER, wDp, hDp) },
                         onCommitPosition = host::setHud2dClusterPosition,
@@ -604,6 +604,80 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         }
                     }
                 }
+            }
+
+            if (shouldShowWorldInlineSubViewOverlay(
+                    zenMode = zenMode,
+                    isInPip = isInPip,
+                    imeVisible = imeVisible,
+                    anyOverlayOpen = anyOverlayOpen,
+                    dockedViewportHostActive = dockedViewportHostActive,
+                    hasSelectedPick = pick != null,
+                    hasQuickTouchBanner = banner != null,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                )
+            ) {
+                val baseInlineBottomPadding = resolveDockedBottomCenterBandBottomPadding(
+                    showMovementPad = hudVisibility.showMovementPad,
+                    showActionCluster = hudVisibility.showActionCluster,
+                    hudOverlayLayout = hudOverlayLayout,
+                    isNarrowActionStack = isNarrowActionStack,
+                    useDpad = movementControlStyle == MovementControlStyle.DPAD,
+                    autoHideWhenIdle = bottomSlots.autoHideWhenIdle,
+                    movementPadRevealed = movementPadRevealed,
+                    joystickDiameter = joystickDiameter,
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                    isCompactPhone = isCompactPhone,
+                    imeVisible = imeVisible,
+                    isSeated = isSeated,
+                    isGroundSitting = isGroundSitting,
+                    isFlying = isFlying,
+                    hasWornHud = displayedHud != null && rlvaCanShowHud,
+                    hudAdjustActive = hudEditLayoutMode,
+                    actionChipMinHeight = actionChipMinHeight,
+                    hudBottomClearance = bottomCenterClearance,
+                    measuredMovementPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else Dp.Unspecified,
+                    measuredMovementPadHeight = with(density) { movementPadHeightPx.toDp() },
+                    measuredActionClusterWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else Dp.Unspecified,
+                    measuredActionClusterHeight = with(density) { actionClusterHeightPx.toDp() },
+                    extraHudPadH = extraHudPadH,
+                    trailingDrawerClearance = trailingDrawerClearance,
+                )
+                val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
+                    baseBottomCenterPadding = baseInlineBottomPadding,
+                    isSeated = isSeated,
+                )
+                WorldInlineSubViewOverlayHost(
+                    host = host,
+                    worldSubView = worldSubView,
+                    camMode = camMode,
+                    onSnapFront = {
+                        renderer.cameraRig.snapToPreset(
+                            app.linkpoint.core.scene.CameraSnapPreset.FRONT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectOrbit = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.ORBIT,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    onSelectMouselook = {
+                        renderer.cameraRig.selectMode(
+                            app.linkpoint.core.scene.CameraMode.MOUSELOOK,
+                            host.session.bodyYawRadians,
+                        )
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = 12.dp + extraHudPadH,
+                            end = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                            bottom = inlineBottomPadding,
+                        ),
+                )
             }
 
             if (!zenMode) {
@@ -708,7 +782,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         bottom = 6.dp + extraHudPadBottom,
                     ),
                     trailingDrawerClearanceDp = trailingDrawerClearance,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = metrics.imeBottomInsetDp,
                     resolvedBoundsOverride = resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.bounds,
                     onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                     onCommitPosition = host::setHud2dClusterPosition,

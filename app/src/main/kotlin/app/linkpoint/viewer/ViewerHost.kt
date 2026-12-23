@@ -705,6 +705,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_WORLD = "WORLD"
         const val SCREEN_CHAT = "CHAT"
         const val SCREEN_PEOPLE = "PEOPLE"
+        const val SCREEN_CONTACTS = "CONTACTS"
         const val SCREEN_RADAR = "RADAR"
         const val SCREEN_MAP = "MAP"
         const val SCREEN_INVENTORY = "INVENTORY"
@@ -724,6 +725,7 @@ class ScreenSubViewRegistry(
         const val SCREEN_GRID_CONSOLE = "GRID_CONSOLE"
         const val SCREEN_SEARCH = "SEARCH"
         const val SCREEN_BUILD = "BUILD"
+        const val SCREEN_CALENDAR = "CALENDAR"
 
         /** All 21 canonical screen keys matching `CSUB` in linkpoint-design `constants.js`. */
         val CANONICAL_SCREENS: Set<String> = linkedSetOf(
@@ -758,6 +760,7 @@ class ScreenSubViewRegistry(
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
+            SCREEN_CONTACTS,
             SCREEN_RADAR,
             SCREEN_PROFILE,
             SCREEN_GROUPS,
@@ -833,6 +836,26 @@ class ScreenSubViewRegistry(
                     id = "offline",
                     labelRes = R.string.shell_login_mode_offline,
                     shortLabelRes = R.string.shell_subview_people_offline_short,
+                    code = "03",
+                ),
+            ),
+            SCREEN_CONTACTS to listOf(
+                SubViewEntry(
+                    id = "friends",
+                    labelRes = R.string.social_people_hub_tab_friends,
+                    shortLabelRes = R.string.shell_subview_contacts_friends_short,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "groups",
+                    labelRes = R.string.social_people_hub_tab_groups,
+                    shortLabelRes = R.string.shell_subview_groups_short,
+                    code = "02",
+                ),
+                SubViewEntry(
+                    id = "blocked",
+                    labelRes = R.string.social_people_badge_blocked,
+                    shortLabelRes = R.string.shell_subview_contacts_blocked_short,
                     code = "03",
                 ),
             ),
@@ -1262,6 +1285,20 @@ class ScreenSubViewRegistry(
                     labelRes = R.string.enum_build_studio_tab_align,
                     shortLabelRes = R.string.shell_subview_build_align_short,
                     code = "08",
+                ),
+            ),
+            SCREEN_CALENDAR to listOf(
+                SubViewEntry(
+                    id = "events",
+                    labelRes = R.string.calendar_tab_events,
+                    shortLabelRes = R.string.calendar_tab_events,
+                    code = "01",
+                ),
+                SubViewEntry(
+                    id = "watchdog",
+                    labelRes = R.string.calendar_tab_land_watchdog,
+                    shortLabelRes = R.string.calendar_tab_land_watchdog_short,
+                    code = "02",
                 ),
             ),
         )
