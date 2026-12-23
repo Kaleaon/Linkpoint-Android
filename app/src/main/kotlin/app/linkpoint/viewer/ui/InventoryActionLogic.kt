@@ -2412,10 +2412,15 @@ object InventoryActionLogic {
                 entries.add(ProtectedFolderEntry(folder = folder, parentPath = parentPath))
             }
         }
-        val nameComparator = folderNameComparator(locale = locale)
+        val textComparator = LocaleFormatters.stringComparator(locale = locale)
         entries.sortWith { a, b ->
-            val cmp = nameComparator.compare(a.folder, b.folder)
-            if (cmp != 0) cmp else a.parentPath.compareTo(b.parentPath, ignoreCase = true)
+            val nameCmp = textComparator.compare(a.folder.name, b.folder.name)
+            if (nameCmp != 0) {
+                nameCmp
+            } else {
+                val pathCmp = textComparator.compare(a.parentPath, b.parentPath)
+                if (pathCmp != 0) pathCmp else a.folder.id.compareTo(b.folder.id)
+            }
         }
         return entries
     }

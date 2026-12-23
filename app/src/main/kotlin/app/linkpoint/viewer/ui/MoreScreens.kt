@@ -619,7 +619,11 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
-        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
+        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
+            maxWidth = listMaxWidth,
+            lookMeasure = look.measure,
+            respectLookMeasure = false,
+        )
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
@@ -639,6 +643,7 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                respectLookMeasure = false,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 item(key = "my_profile") {
