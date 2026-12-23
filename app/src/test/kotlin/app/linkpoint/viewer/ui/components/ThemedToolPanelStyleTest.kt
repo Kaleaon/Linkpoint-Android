@@ -1659,4 +1659,99 @@ class ThemedToolPanelStyleTest {
         assertTrue("Expected metro_magenta in canonical palettes", "metro_magenta" in seenKeys)
         assertTrue("Expected bauhaus in canonical palettes", "bauhaus" in seenKeys)
     }
+
+    @Test
+    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val cs = buildLinkpointColorScheme(palette, aquaPack)
+        val extra = buildLinkpointExtraColors(palette, aquaPack)
+        val aquaLook = LookResolver.resolve(aquaPack, cs, extra)
+
+        assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
+        assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
+        assertEquals(4.dp, aquaLook.cardTonalElevation)
+        assertEquals(4.dp, aquaLook.cardShadowElevation)
+
+        val tileStyle = resolveThemedSurfaceStyle(
+            look = aquaLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
+
+        val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
+        val flatTileStyle = resolveThemedSurfaceStyle(
+            look = flatAquaLook,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.TILE,
+        )
+        assertEquals("ShadowPolicy.NONE TILE tonalElevation must be 0.dp", 0.dp, flatTileStyle.tonalElevation)
+        assertEquals("ShadowPolicy.NONE TILE shadowElevation must be 0.dp", 0.dp, flatTileStyle.shadowElevation)
+    }
+
+    @Test
+    fun resolveThemedSurfacePolicyDisablingSurfaceTreatmentPreservesCallerChromeAcrossTreatments() {
+        val palette = Palettes.ALL.first()
+        val packsToCheck = listOf(
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.WIN95,
+        )
+
+        for (pack in packsToCheck) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val callerBorder = BorderStroke(1.dp, cs.outlineVariant)
+
+            for (glassEnabled in listOf(true, false)) {
+                val callerColor = resolveChromeSurfaceContainerColor(
+                    pack = pack,
+                    fallbackContainerColor = look.panelSurface,
+                    glassEnabled = glassEnabled,
+                )
+                val (_, policy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    role = ThemedSurfaceRole.PANEL,
+                    containerColor = callerColor,
+                    border = callerBorder,
+                    useDefaultBorder = false,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    allowSurfaceTreatment = false,
+                )
+                assertFalse(
+                    "${pack.key} (glass=$glassEnabled) must disable inner shader backdrop when allowSurfaceTreatment=false",
+                    policy.useShaderBackdrop,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve caller containerColor",
+                    callerColor,
+                    policy.surfaceColor,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve caller border",
+                    callerBorder,
+                    policy.surfaceBorder,
+                )
+                val expectedTonal = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 6.dp
+                val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE) 0.dp else 8.dp
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve tonalElevation",
+                    expectedTonal,
+                    policy.tonalElevation,
+                )
+                assertEquals(
+                    "${pack.key} (glass=$glassEnabled) must preserve shadowElevation",
+                    expectedShadow,
+                    policy.shadowElevation,
+                )
+            }
+        }
+    }
 }
