@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -62,7 +61,10 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.update.UpdateSettingsRow
@@ -211,11 +213,14 @@ fun SettingsAccentBadge(
     val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
     val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f))
 
-    Surface(
+    ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        color = bg,
+        containerColor = bg,
+        contentColor = fg,
         border = border,
+        useDefaultBorder = false,
     ) {
         val baseStyle = MaterialTheme.typography.labelSmall
         Text(
@@ -401,6 +406,17 @@ fun PresetGroupHeaderStrip(
                         .clip(badgeShape)
                         .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
                         .testTag("preset_group_indicator_mac_aqua"),
+                )
+            }
+
+            NavChrome.FRUTIGER_AERO -> {
+                val badgeShape = LocalLinkpointLook.current.badgeShape
+                Box(
+                    Modifier
+                        .size(width = 18.dp, height = 10.dp)
+                        .clip(badgeShape)
+                        .frutigerAeroGloss(cornerRadius = 999.dp, tint = groupAccent)
+                        .testTag("preset_group_indicator_frutiger_aero"),
                 )
             }
 
