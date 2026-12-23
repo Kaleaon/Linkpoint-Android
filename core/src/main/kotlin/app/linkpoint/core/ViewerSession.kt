@@ -26502,6 +26502,16 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Fetches and caches metadata for a single Second Life Experience via `GetExperienceInfo`,
+     * returning the cached [ExperienceSummary] when already known.
+     */
+    suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? {
+        experienceSummaryCache[experienceId]?.let { return it }
+        fetchUncachedExperienceSummaries(listOf(experienceId))
+        return experienceSummaryCache[experienceId]
+    }
+
     private suspend fun fetchUncachedExperienceSummaries(experienceIds: Collection<UUID>) {
         val capUrl = _capabilities.value["GetExperienceInfo"]?.takeIf { it.isNotBlank() } ?: return
         val uncached = LinkedHashSet<UUID>()

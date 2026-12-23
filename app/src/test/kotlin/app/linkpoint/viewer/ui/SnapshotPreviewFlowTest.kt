@@ -230,8 +230,19 @@ class SnapshotPreviewFlowTest {
             unknownError = "Unknown error",
         )
         assertTrue(failed is SnapshotUploadState.Failed)
-        assertEquals("Insufficient funds", (failed as SnapshotUploadState.Failed).message)
+        assertEquals("Unknown error", (failed as SnapshotUploadState.Failed).message)
         assertEquals(0, confirmCalls.get())
+
+        val mappedFailure = requestSnapshotQuoteAndEncode(
+            name = "Test",
+            description = "",
+            encodeJ2k = { SnapshotJ2kPayload(byteArrayOf(0xFF.toByte(), 0x4F), 16, 16, false) },
+            requestQuote = { _, _ -> throw IOException("raw internal detail") },
+            unknownError = "Unknown error",
+            mapError = { "Localized upload quote error" },
+        )
+        assertTrue(mappedFailure is SnapshotUploadState.Failed)
+        assertEquals("Localized upload quote error", (mappedFailure as SnapshotUploadState.Failed).message)
 
         try {
             requestSnapshotQuoteAndEncode(
