@@ -190,6 +190,7 @@ class McpLocalServer(
                         reason = "Service Unavailable",
                         body = """{"error":"Server busy: too many concurrent connections"}""",
                     )
+                    val _ = runCatching { sock.shutdownOutput() }
                 }
             }
         }

@@ -285,6 +285,7 @@ data class EstateSettingsState(
     val blockFlyOver: Boolean get() = (estateFlags and RegionFlags.BLOCK_FLYOVER) != 0L
     val sunFixed: Boolean get() = (estateFlags and RegionFlags.SUN_FIXED) != 0L
     val allowAccessOverride: Boolean get() = (estateFlags and RegionFlags.ALLOW_ACCESS_OVERRIDE) != 0L
+    val denyBots: Boolean get() = (estateFlags and RegionFlags.DENY_BOTS) != 0L
 }
 
 /** Typed decoded payload for incoming `EstateOwnerMessage` (Low 260) replies. */

@@ -3674,6 +3674,7 @@ internal fun Modifier.themedSurfaceTreatment(
     isSharpBevel: Boolean = false,
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val highlightColor = if (isLight) colorScheme.surfaceContainerLowest else colorScheme.onSurface
     return when {
@@ -3696,6 +3697,9 @@ internal fun Modifier.themedSurfaceTreatment(
             highlight = colorScheme.onSurface,
             cornerRadius = cornerRadius,
             glassEnabled = true,
+            bottomCornerRadius = bottomCornerRadius,
+            drawRim = drawRim,
+            cornerRadii = cornerRadii,
         )
 
         surfaceTreatment == SurfaceTreatment.GLOSS -> drawBehind {

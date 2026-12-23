@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +46,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AgentExperienceAction
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
@@ -126,8 +127,8 @@ internal fun ExperiencesScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
-    val connState by host.session.state.collectAsState()
-    val expState by host.session.agentExperiences.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val expState by host.session.agentExperiences.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
 
     var activeFilter by rememberSaveable { mutableStateOf(ExperienceListFilter.ALLOWED) }
@@ -202,6 +203,8 @@ internal fun ExperiencesScreen(
         }
     }
 
+    val density = LocalLinkpointLook.current.densityTokens
+
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
@@ -212,7 +215,7 @@ internal fun ExperiencesScreen(
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
                     testTag = "experiences_reconnecting_banner",
                 )
             }
@@ -221,7 +224,7 @@ internal fun ExperiencesScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp)
+                        .padding(density.screenPadding)
                         .testTag("experiences_unsupported_state"),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,13 +243,13 @@ internal fun ExperiencesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     val allowedCd = pluralStringResource(R.plurals.experiences_filter_allowed_cd, allowedItems.size, allowedItems.size)
                     val blockedCd = pluralStringResource(R.plurals.experiences_filter_blocked_cd, blockedItems.size, blockedItems.size)
@@ -255,7 +258,7 @@ internal fun ExperiencesScreen(
                         modifier = Modifier
                             .weight(1f)
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedChip(
                             selected = activeFilter == ExperienceListFilter.ALLOWED,
@@ -326,7 +329,7 @@ internal fun ExperiencesScreen(
                             .fillMaxWidth()
                             .testTag("experiences_error_banner"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
                             text = inlineError,
@@ -426,8 +429,8 @@ internal fun ExperiencesScreen(
                             .weight(1f)
                             .fillMaxWidth()
                             .testTag("experiences_list"),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         items(
                             items = filteredItems,
@@ -487,6 +490,7 @@ private fun ExperienceRowCard(
     onAllow: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val idStr = item.experienceId.toString()
     val inspectCd = stringResource(R.string.experiences_detail_open_row_cd, item.displayTitle)
     val forgetCd = stringResource(R.string.experiences_forget_cd, item.displayTitle)
@@ -500,7 +504,7 @@ private fun ExperienceRowCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Column(
                 modifier = Modifier
@@ -511,7 +515,7 @@ private fun ExperienceRowCard(
                     .semantics { contentDescription = inspectCd }
                     .padding(vertical = 2.dp)
                     .testTag("experience_inspect_$idStr"),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
                 Text(
                     text = item.displayTitle,
@@ -540,8 +544,8 @@ private fun ExperienceRowCard(
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onForget,
@@ -597,6 +601,7 @@ internal fun ExperienceDetailSheetContent(
     onAllow: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val closeCd = stringResource(R.string.experiences_detail_close_cd)
     val forgetCd = stringResource(R.string.experiences_forget_cd, item.displayTitle)
     val blockCd = stringResource(R.string.experiences_block_cd, item.displayTitle)
@@ -612,14 +617,14 @@ internal fun ExperienceDetailSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding)
             .testTag("experience_detail_sheet"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
                 imageVector = Icons.Filled.Security,
@@ -710,8 +715,8 @@ internal fun ExperienceDetailSheetContent(
         Spacer(Modifier.size(4.dp))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedButton(
                 onClick = onForget,
