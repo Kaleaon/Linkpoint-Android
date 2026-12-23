@@ -2904,6 +2904,10 @@ class ViewerSession(
 
     /** Reactive estate-level settings from incoming `estateupdateinfo` replies. */
     val estateSettings: StateFlow<EstateSettingsState> = _estateSettings.asStateFlow()
+    internal val _telehubState = MutableStateFlow(TelehubState())
+
+    /** Reactive region Telehub state from incoming `TelehubInfo` (`Low 10`) replies. */
+    val telehubState: StateFlow<TelehubState> = _telehubState.asStateFlow()
     private val landStatLock = Any()
     private val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     private val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -4019,6 +4023,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         _knownGroupNames.value = emptyMap()
         clearLandStatState()
         _offers.value = emptyList()
@@ -6513,6 +6518,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         _parcelAllowsFly.value = true
         _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -9723,6 +9729,8 @@ class ViewerSession(
                 _estateCovenant.value = m.info
                 if (m.info.estateOwnerId != UUID(0, 0)) requestNames(listOf(m.info.estateOwnerId))
             }
+
+            is Incoming.TelehubInfo -> handleTelehubInfoInternal(m)
 
             is Incoming.LandStatReply -> {
                 synchronized(landStatLock) {
@@ -19728,12 +19736,9 @@ class ViewerSession(
                 WornWearablesStore.MutationDecision(updated, layers, commit = true, transmit = true)
             }
         } ?: return OutfitActionResult.NotWorn("${wearableType.label} is not currently worn.")
-        val cofId = currentOutfitFolderId()
         val removedIds = existingList.map { it.itemId }.toSet()
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            if (cofId != null) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, removedIds)
-            }
+            val _ = cofCoordinator.removeLinksMatching(removedIds)
         }
         val removedLabel = if (existingList.size == 1) {
             existingList.first().name.ifBlank { wearableType.label }
@@ -19822,18 +19827,13 @@ class ViewerSession(
         if (committedMatched) {
             val slot = matchedSlot!!
             val targetWearable = matchedTargetWearable!!
-            val cofId = currentOutfitFolderId()
             val targetIds = setOfNotNull(itemId, targetWearable.itemId, unwrappedId)
             val token = mutationToken
             var handedOffToCofSync = false
             try {
                 appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                     try {
-                        val shouldSyncOrder = if (cofId != null) {
-                            cofCoordinator.removeLinksMatching(cofId, targetIds)
-                        } else {
-                            false
-                        }
+                        val shouldSyncOrder = cofCoordinator.removeLinksMatching(targetIds)
                         if (shouldSyncOrder && matchedStackableOrder.isNotEmpty()) {
                             val _ = syncStackableLayerOrders(matchedStackableOrder)
                         }
@@ -20407,12 +20407,8 @@ class ViewerSession(
             addAll(removedTargetIds)
             addAll(cofLinkIdsToRemove)
         }
-        if (cofId != null) {
-            appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.removeLinksMatching(cofId, allCofRemovalTargets)
-            }
-        } else {
-            syncAppearanceToGrid()
+        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+            val _ = cofCoordinator.removeLinksMatching(allCofRemovalTargets)
         }
 
         val itemWord = if (removedCount == 1) "clothing item" else "clothing items"
@@ -33582,6 +33578,21 @@ class ViewerSession(
         circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, "getinfo"))
     }
 
+    /** Request live `TelehubInfo` (`Low 10`) status via `EstateOwnerMessage("telehub", ["info ui"])`. */
+    fun requestTelehubInfo() = requestTelehubInfoInternal()
+
+    /** Connect an in-world object as the region's Telehub via `EstateOwnerMessage("telehub", ["connect", objectId])`. */
+    fun connectTelehub(objectId: UUID) = connectTelehubInternal(objectId)
+
+    /** Disconnect the region's active Telehub via `EstateOwnerMessage("telehub", ["delete"])`. */
+    fun disconnectTelehub() = disconnectTelehubInternal()
+
+    /** Add a Telehub spawnpoint from an in-world object via `EstateOwnerMessage("telehub", ["spawnpoint add", objectId])`. */
+    fun addTelehubSpawnPoint(objectId: UUID) = addTelehubSpawnPointInternal(objectId)
+
+    /** Remove a Telehub spawnpoint by 0-based index via `EstateOwnerMessage("telehub", ["spawnpoint remove", index])`. */
+    fun removeTelehubSpawnPoint(index: Int) = removeTelehubSpawnPointInternal(index)
+
     /**
      * Add or remove an avatar or group from an estate access list using `estateaccessdelta`.
      * [flags] should be a combination of [EstateAccessDeltaFlags].
@@ -38175,6 +38186,7 @@ class ViewerSession(
         _estateCovenant.value = null
         _estateAccess.value = EstateAccessState()
         _estateSettings.value = EstateSettingsState()
+        _telehubState.value = TelehubState()
         clearLandStatState()
         resetAppearanceEditingDirty()
         resetMapStateCoalescing()

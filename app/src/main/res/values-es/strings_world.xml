@@ -1386,18 +1386,22 @@
     <string name="world_build_rez_studio_plan_close_button">Cerrar</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim tiene un sistema de partículas que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim tiene animación de textura que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
         <item quantity="other">%1$d prims tienen animaciones de textura que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -1419,6 +1423,7 @@
     <string name="world_build_rez_studio_plan_conflict_skip_button">Omitir conflictos</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim se editó en el mundo desde la última sincronización. Elige cómo continuar.</item>
+        <item quantity="many">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
         <item quantity="other">%1$d prims se editaron en el mundo desde la última sincronización. Elige cómo continuar.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La estimación orientativa (~%1$d LI) supera la capacidad restante de la parcela (%2$d). Verifica GetObjectCost tras rezzear.</string>
@@ -1473,6 +1478,7 @@
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versión de esquema .pfs no compatible %1$d (se esperaba %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d material PBR</item>
+        <item quantity="many">%1$d materiales PBR</item>
         <item quantity="other">%1$d materiales PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creación de objetos: Permitida</string>
@@ -1497,6 +1503,7 @@
     <string name="world_build_rez_studio_plan_quoting">Calculando tarifas de subida de texturas…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">%1$d prim sincronizado (%2$d actualizado, %3$d omitido).</item>
+        <item quantity="many">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
         <item quantity="other">%1$d prims sincronizados (%2$d actualizados, %3$d omitidos).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Crear plan</string>
@@ -3638,8 +3645,17 @@
     <string name="world_poser_publish_dialog_title">Publicar animación de pose</string>
     <string name="world_poser_publish_ease_in_label">Entrada suave (s)</string>
     <string name="world_poser_publish_ease_out_label">Salida suave (s)</string>
+    <string name="world_poser_publish_emote_anger">Enfado</string>
+    <string name="world_poser_publish_emote_frown">Ceño fruncido</string>
+    <string name="world_poser_publish_emote_kiss">Beso</string>
     <string name="world_poser_publish_emote_label">Emote clásico alternativo (Opcional)</string>
+    <string name="world_poser_publish_emote_laugh">Risa</string>
     <string name="world_poser_publish_emote_none">Ninguno</string>
+    <string name="world_poser_publish_emote_sad">Triste</string>
+    <string name="world_poser_publish_emote_smile">Sonrisa</string>
+    <string name="world_poser_publish_emote_surprise">Sorpresa</string>
+    <string name="world_poser_publish_emote_tooth_smile">Sonrisa amplia</string>
+    <string name="world_poser_publish_emote_wink">Guiño</string>
     <string name="world_poser_publish_error_compile">No se pudo compilar la carga útil .anim.</string>
     <string name="world_poser_publish_error_quote">No se pudo obtener la tarifa de subida de la cuadrícula.</string>
     <string name="world_poser_publish_error_upload">Error al subir la animación.</string>
