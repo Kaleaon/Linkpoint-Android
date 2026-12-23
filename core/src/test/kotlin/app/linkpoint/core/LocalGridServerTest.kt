@@ -4207,6 +4207,7 @@ class LocalGridServerTest {
             val port = server.endpoint.udpPort
 
             DatagramSocket().use { socket ->
+                socket.receiveBufferSize = 2 * 1024 * 1024
                 socket.soTimeout = 150
                 var seq = 1
                 fun sendMsg(msg: Outgoing) {
@@ -4218,13 +4219,24 @@ class LocalGridServerTest {
 
                 val buf = ByteArray(8192)
                 var sawHandshake = false
-                val initDeadline = System.currentTimeMillis() + 2_000
-                while (System.currentTimeMillis() < initDeadline && !sawHandshake) {
+                var initialObjectUpdates = 0
+                var initialTerrainPatches = 0
+                val expectedInitialObjectUpdates = initialPrims.size + 1 // 260 prims + self avatar
+                val expectedInitialTerrainPatches = 256 // 16x16 terrain patches
+                val initDeadline = System.currentTimeMillis() + 3_000
+                while (
+                    System.currentTimeMillis() < initDeadline &&
+                    (!sawHandshake || initialObjectUpdates < expectedInitialObjectUpdates || initialTerrainPatches < expectedInitialTerrainPatches)
+                ) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(dp)
                         val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.RegionHandshake) sawHandshake = true
+                        when (p.messageId) {
+                            Msg.RegionHandshake -> sawHandshake = true
+                            Msg.ObjectUpdate -> initialObjectUpdates++
+                            Msg.LayerData -> initialTerrainPatches++
+                        }
                     } catch (_: java.net.SocketTimeoutException) { }
                 }
                 assertTrue("Expected RegionHandshake", sawHandshake)
