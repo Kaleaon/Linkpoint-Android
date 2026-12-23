@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,10 +79,14 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -247,6 +252,8 @@ private fun PressAndHoldCompareChip(
     )
     val currentActive by rememberUpdatedState(active)
     val currentOnBypassChange by rememberUpdatedState(onBypassChange)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
 
     val bgColor = when {
         !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.5f)
@@ -274,11 +281,17 @@ private fun PressAndHoldCompareChip(
                 ) {
                     when (event.type) {
                         KeyEventType.KeyDown -> {
+                            if (!currentActive) {
+                                LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
+                            }
                             currentOnBypassChange(true)
                             true
                         }
 
                         KeyEventType.KeyUp -> {
+                            if (currentActive) {
+                                LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
+                            }
                             currentOnBypassChange(false)
                             true
                         }
@@ -293,10 +306,12 @@ private fun PressAndHoldCompareChip(
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, true)
                         currentOnBypassChange(true)
                         try {
                             tryAwaitRelease()
                         } finally {
+                            LinkpointUiAudio.performToggle(currentPerformUiAudio, false)
                             currentOnBypassChange(false)
                         }
                     },
@@ -308,7 +323,9 @@ private fun PressAndHoldCompareChip(
                 stateDescription = stateDesc
                 if (enabled) {
                     onClick(label = cd) {
-                        currentOnBypassChange(!currentActive)
+                        val nextActive = !currentActive
+                        LinkpointUiAudio.performToggle(currentPerformUiAudio, nextActive)
+                        currentOnBypassChange(nextActive)
                         true
                     }
                 }
@@ -436,8 +453,29 @@ private fun SplitWipeDividerChrome(
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
+    val splitRange = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO
     val currentRatio by rememberUpdatedState(clampedRatio)
     val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val hapticTracker = remember {
+        SliderHapticTracker(
+            initialValue = clampedRatio,
+            valueRange = splitRange,
+            steps = 0,
+        )
+    }
+    SideEffect {
+        hapticTracker.sync(clampedRatio, splitRange, 0)
+    }
+
+    fun dispatchUserSplitRatioChange(targetRatio: Float) {
+        val next = CinematicLook.clampSplitRatio(targetRatio)
+        if (hapticTracker.onUserValueChange(next, splitRange, 0)) {
+            currentPerformUiAudio(UiInteractionSound.SLIDER_DETENT)
+        }
+        currentOnSplitRatioChange(next)
+    }
     val dividerCd = stringResource(R.string.phototools_compare_divider_cd)
     val percentBefore = (clampedRatio * 100f).roundToInt()
     val dividerState = stringResource(R.string.phototools_compare_divider_state, percentBefore)
@@ -500,12 +538,12 @@ private fun SplitWipeDividerChrome(
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (event.key) {
                         Key.DirectionLeft -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
+                            dispatchUserSplitRatioChange(currentRatio - SPLIT_KEYBOARD_STEP)
                             true
                         }
 
                         Key.DirectionRight -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
+                            dispatchUserSplitRatioChange(currentRatio + SPLIT_KEYBOARD_STEP)
                             true
                         }
 
@@ -515,8 +553,7 @@ private fun SplitWipeDividerChrome(
                 .pointerInput(widthPx) {
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()
-                        val next = CinematicLook.clampSplitRatio(currentRatio + dragAmount / widthPx)
-                        currentOnSplitRatioChange(next)
+                        dispatchUserSplitRatioChange(currentRatio + dragAmount / widthPx)
                     }
                 }
                 .semantics {
@@ -524,10 +561,10 @@ private fun SplitWipeDividerChrome(
                     stateDescription = dividerState
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = clampedRatio,
-                        range = CinematicLook.MIN_SPLIT_WIPE_RATIO..CinematicLook.MAX_SPLIT_WIPE_RATIO,
+                        range = splitRange,
                     )
                     setProgress { target ->
-                        currentOnSplitRatioChange(CinematicLook.clampSplitRatio(target))
+                        dispatchUserSplitRatioChange(target)
                         true
                     }
                 }
