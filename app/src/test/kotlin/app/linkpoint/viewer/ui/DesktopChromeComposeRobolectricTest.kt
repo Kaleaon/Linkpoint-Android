@@ -394,7 +394,7 @@ class DesktopChromeComposeRobolectricTest {
         )
         val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
-        assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Bauwerkzeuge umschalten"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Build-Tools umschalten"]?.keycode)
         assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Stehen"]?.keycode)
     }
 

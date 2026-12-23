@@ -8,12 +8,14 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlin.math.abs
 
 internal fun resolveWorldToolsGridColumns(
     availableWidthDp: Dp,
     fontScale: Float,
-): Int = if (availableWidthDp < 360.dp || fontScale >= 1.15f) 2 else 3
+    largeTypeEnabled: Boolean = false,
+): Int = if (availableWidthDp < 360.dp || effectiveFontScale(fontScale, largeTypeEnabled) >= 1.15f) 2 else 3
 
 internal data class RemappedHardwareAxes(
     val strafeAxis: Float,

@@ -40,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 /** Desktop screen presentation mode matching `linkpoint-design` `constants.js` `desktopMode`. */
@@ -220,6 +221,12 @@ internal fun DesktopFloatersHost(
                         viewport = liveViewport,
                         packKey = layoutState.packKey,
                     )
+                    val defaultRect = resolveDesktopFloaterRect(
+                        panelId = panelId,
+                        panelState = panelState.copy(floatRectDp = null),
+                        viewport = liveViewport,
+                        packKey = layoutState.packKey,
+                    )
                     val isTopFocused = panelState.stackIndex == topStackIndex
                     FloaterWindowFrame(
                         panelId = panelId,
@@ -233,6 +240,7 @@ internal fun DesktopFloatersHost(
                         canClose = panelDef.canClose,
                         onFocus = { host.focusLayoutPanel(panelId) },
                         onRectChange = { updatedRect -> host.floatLayoutPanel(panelId, updatedRect) },
+                        onResetRect = { host.floatLayoutPanel(panelId, defaultRect) },
                         onToggleShade = { host.toggleLayoutPanelShaded(panelId) },
                         onMinimise = { host.minimiseLayoutPanel(panelId) },
                         onClose = { host.closeLayoutPanel(panelId) },
@@ -323,6 +331,7 @@ internal fun DesktopModalOverlayDialog(
 @Composable
 internal fun DesktopOverlayModalContainer(
     modifier: Modifier = Modifier,
+    paneTitle: String = stringResource(R.string.desktop_overlay_login_pane_title),
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -344,6 +353,7 @@ internal fun DesktopOverlayModalContainer(
             modifier = Modifier
                 .widthIn(min = 420.dp, max = 960.dp)
                 .heightIn(max = 760.dp)
+                .accessibleOverlayPane(paneTitle)
                 .testTag("desktop_login_modal_container"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

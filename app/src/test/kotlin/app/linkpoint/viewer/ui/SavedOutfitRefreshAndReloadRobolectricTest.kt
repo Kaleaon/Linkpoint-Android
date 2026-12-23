@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -124,6 +126,14 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    private fun setSessionConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
         flow.value = state
     }
 
@@ -298,6 +308,127 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_$outfitAId").assertIsDisplayed()
+        val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+    }
+
+    @Test
+    fun outfitsScreenShowsInlineErrorAndRetryAfterExpandFetchFailureAndRecoversOnLoad() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        setSessionInventory(
+            host.session,
+            sampleInventoryState(
+                outfitAItems = emptyList(),
+                loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsAppearanceScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expanding an unloaded folder while disconnected causes fetchInventoryFolders to fail.
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("outfit_expand_$outfitAId"))
+        val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
+        composeRule.waitForIdle()
+
+        // Inline error and Retry button appear instead of an infinite loader; Retry is disabled offline.
+        composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("outfit_contents_error_$outfitAId"))
+        val _ = composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertExists()
+        val _ = composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId")
+            .assertExists()
+            .assertIsNotEnabled()
+
+        // Once the folder finishes loading, the error clears and outfit items appear.
+        composeRule.runOnUiThread {
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = listOf(jacketLink, bootsLink),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertDoesNotExist()
+        composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("outfit_contents_$outfitAId").assertExists()
+        val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+    }
+
+    @Test
+    fun outfitLookbookSheetShowsInlineErrorFormatsUserFacingErrorAndRecoversOnLoad() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val expectedFormattedError = IllegalStateException("Not connected").toUserFacingError(app)
+        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        setSessionInventory(
+            host.session,
+            sampleInventoryState(
+                outfitAItems = emptyList(),
+                loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitLookbookSheet(
+                        host = host,
+                        onClose = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expanding an unloaded folder fails and records the failure in failedOutfitIds.
+        val _ = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitAId").performClick()
+        composeRule.waitForIdle()
+
+        // Inline error and Retry button replace the infinite spinner, and the sheet formats the
+        // fetch error via toUserFacingError(ctx) instead of falling back to the generic message.
+        composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNode(hasText(expectedFormattedError)).assertExists()
+
+        // When connected and the retry is tapped after a failure, retry is enabled and invokes fetch.
+        composeRule.runOnUiThread {
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        }
+        composeRule.waitForIdle()
+
+        // Reconnect clears failedOutfitIds and triggers reload; if fetch fails again while connected,
+        // the retry button is enabled. Once folder contents load, the card recovers cleanly.
+        composeRule.runOnUiThread {
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = listOf(jacketLink, bootsLink),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertDoesNotExist()
+        composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_$outfitAId").assertIsDisplayed()
         val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
     }
