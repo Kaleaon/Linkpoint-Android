@@ -14,18 +14,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -34,6 +40,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -45,6 +52,8 @@ import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -640,5 +649,154 @@ class StargateTacticalFramingComposeRobolectricTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun nearbyChatToastOverlayRendersStargateFramingAndPreserves48dpTouchTarget() {
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var toastClicks = 0
+        val sampleToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 42L,
+                timestampMs = 10_000L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Samantha Carter",
+                text = "Chevron seven locked.",
+                outgoing = false,
+            ),
+            expiresAtMs = 18_000L,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("stargate_atlantis"), layout = layout) {
+                val look = LocalLinkpointLook.current
+                NearbyChatOverlayStripForTest(
+                    toasts = listOf(sampleToast),
+                    translationStates = emptyMap(),
+                    privacyShieldActive = false,
+                    shape = look.feedShape,
+                    onTapToast = { toastClicks++ },
+                )
+            }
+        }
+
+        val stargateToast = composeRule.onNodeWithTag("world_chat_toast_item_42")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = stargateToast.performClick()
+        assertEquals(1, toastClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultToast = composeRule.onNodeWithTag("world_chat_toast_item_42")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = defaultToast.performClick()
+        assertEquals(2, toastClicks)
+    }
+
+    @Test
+    fun appearancePreviewCardSuppressesBorderAndRendersUnderStargateCommand() {
+        val stargatePack = LayoutPacks.STARGATE
+        for (palette in listOf(Palettes.ALL.first { it.light }, Palettes.ALL.first { !it.light })) {
+            val cs = buildLinkpointColorScheme(palette, stargatePack)
+            val look = LookResolver.resolve(stargatePack, cs, buildLinkpointExtraColors(palette, stargatePack))
+            assertNull(
+                "STARGATE_COMMAND LiveDesignPreviewCard must suppress duplicate previewCardBorder (${palette.key})",
+                previewCardBorder(look, cs, stargatePack, glassEnabled = true),
+            )
+            assertNull(
+                "STARGATE_COMMAND LiveDesignPreviewCard must suppress duplicate previewCardBorder with glass disabled (${palette.key})",
+                previewCardBorder(look, cs, stargatePack, glassEnabled = false),
+            )
+        }
+
+        val cyberpunkPack = LayoutPacks.CYBERPUNK
+        val defaultPalette = Palettes.ALL.first()
+        val cyberpunkCs = buildLinkpointColorScheme(defaultPalette, cyberpunkPack)
+        val cyberpunkLook = LookResolver.resolve(cyberpunkPack, cyberpunkCs, buildLinkpointExtraColors(defaultPalette, cyberpunkPack))
+        assertNotNull(
+            "Non-Stargate chamfered preview card must retain its border",
+            previewCardBorder(cyberpunkLook, cyberpunkCs, cyberpunkPack, glassEnabled = false),
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.STARGATE.key)
+        app.host.setPalette("stargate_atlantis")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun moreHubSuppressesProfileAndTileBorderAndPreservesTouchTargetsUnderStargateCommand() {
+        val stargatePack = LayoutPacks.STARGATE
+        val palette = Palettes.byKey("stargate_sg1")
+        val stargateLook = LookResolver.resolve(
+            stargatePack,
+            buildLinkpointColorScheme(palette, stargatePack),
+            buildLinkpointExtraColors(palette, stargatePack),
+        )
+        for (glassEnabled in listOf(true, false)) {
+            val config = resolveMoreHubChromeConfig(
+                layout = stargatePack,
+                look = stargateLook,
+                glassEnabled = glassEnabled,
+            )
+            assertNull(
+                "STARGATE_COMMAND MoreHub must suppress profileAndTileBorder (glass=$glassEnabled)",
+                config.profileAndTileBorder,
+            )
+        }
+
+        val cyberpunkPack = LayoutPacks.CYBERPUNK
+        val cyberpunkLook = LookResolver.resolve(
+            cyberpunkPack,
+            buildLinkpointColorScheme(palette, cyberpunkPack),
+            buildLinkpointExtraColors(palette, cyberpunkPack),
+        )
+        val cyberpunkConfig = resolveMoreHubChromeConfig(
+            layout = cyberpunkPack,
+            look = cyberpunkLook,
+            glassEnabled = false,
+        )
+        assertNotNull(
+            "CYBERPUNK MoreHub must preserve profileAndTileBorder",
+            cyberpunkConfig.profileAndTileBorder,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = stargatePack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MoreScreen(host = app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("more_item_my_profile")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
+        val _ = composeRule.onNodeWithTag("more_menu_list")
+            .performScrollToNode(hasTestTag("more_item_settings"))
+        val _ = composeRule.onNodeWithTag("more_item_settings")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(64.dp)
     }
 }

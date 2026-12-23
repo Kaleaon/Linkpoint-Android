@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -58,9 +59,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -428,10 +432,40 @@ internal fun DesktopInlineChatInput(
 }
 
 /**
+ * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
+ * Sharp [CardStyle.BOX] layouts (such as Brutalist and Terminal) keep their canonical
+ * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
+ * layouts emphasize active controls with a thicker `2.dp` border.
+ */
+internal fun resolveDesktopTaskbarControlBorderWidth(
+    look: ResolvedLook,
+    isActive: Boolean,
+): Dp {
+    val isSharpBox = look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP
+    return when {
+        isSharpBox -> look.controlBorderWidth
+        isActive -> maxOf(2.dp, look.controlBorderWidth)
+        else -> look.controlBorderWidth
+    }
+}
+
+/**
+ * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
+ * Sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
+ * other layouts use [CircleShape].
+ */
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP) {
+    RectangleShape
+} else {
+    CircleShape
+}
+
+/**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
- * (active dot + thicker border for active windows, minimize icon + italic styling for minimized
- * windows) to satisfy WCAG 2.2 SC 4.1.2, SC 1.4.1, SC 2.4.7, and SC 2.5.8.
+ * (leading focus marker + semibold text + resolved active border for focused windows, minimize
+ * icon + italic styling for minimized windows) to satisfy WCAG 2.2 SC 4.1.2, SC 1.4.1, SC 2.4.7,
+ * and SC 2.5.8.
  */
 @Composable
 internal fun DesktopTaskbarWindowPill(
@@ -446,6 +480,7 @@ internal fun DesktopTaskbarWindowPill(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val interactionSource = remember { MutableInteractionSource() }
     val pillContainerColor = when {
         isFocused -> cs.primaryContainer
@@ -462,7 +497,8 @@ internal fun DesktopTaskbarWindowPill(
         isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
         else -> cs.outlineVariant
     }
-    val pillBorderWidth = if (isFocused) 2.dp else 1.dp
+    val pillBorderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = isFocused)
+    val focusIndicatorShape = resolveDesktopTaskbarFocusIndicatorShape(look)
     val windowStateLabel = when {
         isFocused -> stringResource(R.string.shell_desktop_window_state_active)
         isMinimized -> stringResource(R.string.shell_desktop_window_state_minimized)
@@ -490,14 +526,14 @@ internal fun DesktopTaskbarWindowPill(
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         when {
             isFocused -> {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(focusIndicatorShape)
                         .background(pillContentColor),
                 )
             }
@@ -529,7 +565,7 @@ internal fun DesktopTaskbarWindowPill(
  *
  * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.audioToggleable],
  * and full descriptive [accessibleLabel] via `contentDescription` (WCAG 2.2 SC 4.1.2). Pairs
- * active container colors with a thicker `2.dp` border and a leading checkmark indicator so state
+ * active container colors with a resolved active border and a leading checkmark indicator so state
  * is never communicated by color alone (WCAG 2.2 SC 1.4.1).
  */
 @Composable
@@ -548,11 +584,12 @@ internal fun DesktopTaskbarToggleButton(
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val interactionSource = remember { MutableInteractionSource() }
     val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary else cs.outlineVariant
-    val borderWidth = if (active) 2.dp else 1.dp
+    val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
     Row(
         modifier = modifier
@@ -576,7 +613,7 @@ internal fun DesktopTaskbarToggleButton(
             )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         if (active) {
             Icon(

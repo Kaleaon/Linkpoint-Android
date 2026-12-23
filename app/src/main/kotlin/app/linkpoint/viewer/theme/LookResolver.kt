@@ -1778,7 +1778,11 @@ object LookResolver {
             isTitlebarChrome -> PaddingValues(start = 8.dp, top = 0.dp, end = 3.dp, bottom = 0.dp)
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
-        val titleLetterSpacingEm = if (isTitlebarChrome) 0.04f else 0.14f
+        val titleLetterSpacingEm = when {
+            isTitlebarChrome -> 0.04f
+            layout.headerLetterSpacing <= 0f -> 0.0f
+            else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+        }
 
         val elbowBadgeBackground = if (isActive) colorScheme.secondary else colorScheme.tertiary
         val elbowBadgeForeground = if (isActive) {

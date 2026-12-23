@@ -213,7 +213,6 @@ object UpdateNotifications {
                 enableLights(priorChannel.shouldShowLights())
                 lockscreenVisibility = priorChannel.lockscreenVisibility
                 setShowBadge(priorChannel.canShowBadge())
-                setBypassDnd(priorChannel.canBypassDnd())
             }
             if (preserveExistingSound && priorChannel != null) {
                 setSound(priorChannel.sound, priorChannel.audioAttributes)
