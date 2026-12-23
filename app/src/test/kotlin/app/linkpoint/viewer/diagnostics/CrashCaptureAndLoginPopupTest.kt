@@ -731,7 +731,7 @@ class CrashCaptureAndLoginPopupTest {
         )
         assertTrue(
             "ErrorRecoveryComponents must enforce 48.dp touch targets and contentDescription",
-            errorRecoverySrc.contains("48.dp") && errorRecoverySrc.contains("contentDescription"),
+            Regex("""(?s)(?=.*48\.dp)(?=.*contentDescription)""").containsMatchIn(errorRecoverySrc),
         )
 
         assertTrue(
