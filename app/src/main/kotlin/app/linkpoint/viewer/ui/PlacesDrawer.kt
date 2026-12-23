@@ -125,11 +125,12 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -190,6 +191,13 @@ internal data class QuickTeleportTarget(
     val y: Float,
     val z: Float,
 )
+
+internal fun shouldUseCompactQuickTeleportIconButton(
+    isCompactBar: Boolean,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = isCompactBar &&
+    effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
 
 internal enum class HistoryDateBucket {
     TODAY,
@@ -1405,9 +1413,12 @@ fun PlacesDrawer(
                             )
                         },
                         primarySubmit = { isCompactBar ->
-                            val isLargeFont =
-                                LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-                            if (isCompactBar && isLargeFont) {
+                            if (
+                                shouldUseCompactQuickTeleportIconButton(
+                                    isCompactBar = isCompactBar,
+                                    fontScale = currentEffectiveFontScale(),
+                                )
+                            ) {
                                 ThemedIconButton(
                                     enabled = canLocationTeleport && slurlInput.isNotBlank(),
                                     onClick = triggerQuickTeleport,

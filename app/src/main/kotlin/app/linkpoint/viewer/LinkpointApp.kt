@@ -261,7 +261,7 @@ open class LinkpointApp : Application() {
         }
     }
 
-    private fun enqueueLocaleRefresh(refreshContext: Context) {
+    internal fun enqueueLocaleRefresh(refreshContext: Context) {
         val jobToStart: Job? = synchronized(localeRefreshLock) {
             pendingLocaleRefreshContext = refreshContext
             val existing = localeRefreshJob
