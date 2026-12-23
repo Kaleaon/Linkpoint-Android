@@ -107,35 +107,67 @@ internal data class FailureTombstone(
  */
 internal class BoundedFailureCache<K : Any>(
     maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val retryAfterMs: Long = DEFAULT_RETRY_AFTER_MS,
 ) {
+    private class Entry(
+        val tombstone: FailureTombstone,
+        val failedAtMs: Long,
+        val attempts: Int,
+    )
+
     private val ceiling: Int = maxEntries.coerceAtLeast(1)
     private val lock = Any()
-    private val map = object : LinkedHashMap<K, FailureTombstone>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, FailureTombstone>?): Boolean = size > ceiling
+    private val map = object : LinkedHashMap<K, Entry>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Entry>?): Boolean = size > ceiling
     }
 
     val maxEntries: Int get() = ceiling
     val size: Int get() = synchronized(lock) { map.size }
 
+    /**
+     * Cooldown before a tombstoned failure may be retried: [retryAfterMs]
+     * doubling per recorded attempt, capped at [MAX_RETRY_AFTER_MS] (the same
+     * shape mesh downloads use). Tombstones used to never expire, so one
+     * transient texture/mesh failure greyed the asset for the whole session;
+     * region re-entry and the passage of the cooldown both allow a retry now.
+     * The entry (and its attempt count) is retained while expired so repeated
+     * failures keep backing off instead of resetting to the base delay.
+     */
+    internal fun cooldownMs(attempts: Int): Long {
+        val base = retryAfterMs.coerceAtLeast(0L)
+        if (base == 0L) return 0L
+        val cap = maxOf(MAX_RETRY_AFTER_MS, base)
+        val shift = (attempts - 1).coerceIn(0, 30)
+        val factor = 1L shl shift
+        return if (base > cap / factor) cap else (base * factor).coerceAtMost(cap)
+    }
+
+    private fun Entry.isCoolingDown(nowMs: Long): Boolean =
+        nowMs - failedAtMs < cooldownMs(attempts)
+
     fun record(key: K, error: Throwable): FailureTombstone? {
         val tombstone = FailureTombstone.from(error) ?: return null
         synchronized(lock) {
-            map[key] = tombstone
+            val prevAttempts = map[key]?.attempts ?: 0
+            map[key] = Entry(tombstone, clock(), prevAttempts + 1)
         }
         return tombstone
     }
 
+    /** The tombstoned failure while its cooldown is running, else null (retry allowed). */
     fun get(key: K): Throwable? = synchronized(lock) {
-        map[key]?.toThrowable()
+        map[key]?.takeIf { it.isCoolingDown(clock()) }?.tombstone?.toThrowable()
     }
 
     fun contains(key: K): Boolean = synchronized(lock) {
-        map.containsKey(key)
+        map[key]?.isCoolingDown(clock()) == true
     }
 
     fun firstMatching(predicate: (K) -> Boolean): Throwable? = synchronized(lock) {
+        val nowMs = clock()
         for ((k, v) in map.entries) {
-            if (predicate(k)) return v.toThrowable()
+            if (predicate(k) && v.isCoolingDown(nowMs)) return v.tombstone.toThrowable()
         }
         null
     }
@@ -154,5 +186,7 @@ internal class BoundedFailureCache<K : Any>(
 
     companion object {
         const val DEFAULT_MAX_ENTRIES: Int = 512
+        const val DEFAULT_RETRY_AFTER_MS: Long = 30_000L
+        const val MAX_RETRY_AFTER_MS: Long = 300_000L
     }
 }

@@ -690,6 +690,10 @@ class McpSessionBridgeImpl(
             host.setPrivacyShieldManualEnabled(v)
             applied += "privacyShieldEnabled=$v"
         }
+        arguments.argBoolean("spokenReadoutEnabled")?.let { v ->
+            host.setSpokenReadoutEnabled(v)
+            applied += "spokenReadoutEnabled=$v"
+        }
 
         if (applied.isEmpty()) {
             return McpExecutionResult(isError = true, text = "No recognized setting fields were supplied.")

@@ -43,7 +43,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
@@ -564,8 +564,8 @@ fun GestureEditorLoaderDialog(
     target: GestureEditorTarget,
     onDismiss: () -> Unit,
 ) {
-    val inv by host.session.inventory.collectAsState()
-    val activeGestures by host.session.activeGestures.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
 
     GestureEditorLoaderDialogContent(
         target = target,
@@ -777,10 +777,10 @@ fun GestureEditorDialog(
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val ctx = LocalContext.current
-    val inv by host.session.inventory.collectAsState()
-    val activeGestures by host.session.activeGestures.collectAsState()
-    val inputConfig by host.worldInput.config.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
+    val inputConfig by host.worldInput.config.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
 

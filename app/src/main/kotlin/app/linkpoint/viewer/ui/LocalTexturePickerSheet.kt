@@ -543,8 +543,12 @@ internal fun LocalTexturePickerSheet(
 
     if (showSketchpadDialog && host != null) {
         val defaultName = remember(sketchpadInitialEntryId) {
-            sketchpadInitialEntryId?.let { textureStore.get(it)?.displayName }
-                ?: "sketch_${System.currentTimeMillis() / 1000L}"
+            val existingName = sketchpadInitialEntryId?.let { textureStore.get(it)?.displayName }
+            if (existingName != null) {
+                existingName
+            } else {
+                "sketch_${System.currentTimeMillis() / 1000L}"
+            }
         }
         LocalTextureSketchpadDialog(
             host = host,
