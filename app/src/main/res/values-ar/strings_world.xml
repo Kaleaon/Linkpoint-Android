@@ -395,6 +395,8 @@
     <string name="land_watchdog_field_box_name">اسم صندوق الإيجار</string>
     <string name="land_watchdog_field_cycle_days">الدورة (يوم)</string>
     <string name="land_watchdog_field_expiry">الانتهاء (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">تاريخ الانتهاء</string>
+    <string name="land_watchdog_field_expiry_time">وقت الانتهاء</string>
     <string name="land_watchdog_field_parcel_name">اسم القطعة</string>
     <string name="land_watchdog_field_slurl">رابط SLURL لصندوق الإيجار</string>
     <string name="land_watchdog_group_fallback">أرض المجموعة</string>

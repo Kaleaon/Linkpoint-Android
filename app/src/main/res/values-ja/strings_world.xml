@@ -390,6 +390,8 @@
     <string name="land_watchdog_field_box_name">レンタルボックス名</string>
     <string name="land_watchdog_field_cycle_days">周期（日）</string>
     <string name="land_watchdog_field_expiry">有効期限（YYYY-MM-DD HH:MM）</string>
+    <string name="land_watchdog_field_expiry_date">期限日</string>
+    <string name="land_watchdog_field_expiry_time">期限時刻</string>
     <string name="land_watchdog_field_parcel_name">区画名</string>
     <string name="land_watchdog_field_slurl">レンタルボックスのSLURL</string>
     <string name="land_watchdog_group_fallback">グループ所有地</string>
