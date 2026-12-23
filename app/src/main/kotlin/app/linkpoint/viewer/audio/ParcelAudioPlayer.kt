@@ -3,6 +3,11 @@ package app.linkpoint.viewer.audio
 import android.content.Context
 import androidx.media3.session.MediaSession
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.audio.MediaDomainFilterStore
+import app.linkpoint.core.audio.MediaDomainPolicy
+import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.audio.MediaFilterSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MediaState
 import app.linkpoint.core.model.ParcelMedia
@@ -120,6 +125,14 @@ data class ParcelAudioState(
      * retains `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK` across transient background pauses and reconnects.
      */
     val mediaContinuityActive: Boolean = false,
+    /** Normalized domain currently blocked by the media filter for parcel music, if any. */
+    val musicFilterBlockedDomain: String? = null,
+    /** Normalized domain awaiting resident approval for parcel music, if any. */
+    val musicFilterPendingDomain: String? = null,
+    /** Normalized domain currently blocked by the media filter for parcel audio media, if any. */
+    val mediaFilterBlockedDomain: String? = null,
+    /** Normalized domain awaiting resident approval for parcel audio media, if any. */
+    val mediaFilterPendingDomain: String? = null,
 ) {
     /** True while parcel audio media is playing, buffering, or actively commanded to play. */
     val isMediaPlaying: Boolean
@@ -196,6 +209,7 @@ class ParcelAudioPlayer(
     private val autoReconnectActive: StateFlow<Boolean> = MutableStateFlow(false),
     private val musicBeatProcessor: ParcelAudioBeatProcessor? = null,
     private val onMusicPlaybackInactive: () -> Unit = {},
+    private val mediaDomainFilter: MediaDomainFilterStore? = null,
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -243,6 +257,10 @@ class ParcelAudioPlayer(
     val mediaNotificationState: StateFlow<ParcelMediaNotificationState> =
         mediaSessionController.notificationState
 
+    @Volatile private var lastUsingCustomUrl = false
+
+    @Volatile private var currentParcelKey: String? = null
+
     internal val music = StreamPlayer(
         context = context,
         scope = scope,
@@ -254,6 +272,20 @@ class ParcelAudioPlayer(
         onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
         ioDispatcher = ioDispatcher,
         mainDispatcher = mainDispatcher,
+        domainFilterEvaluator = mediaDomainFilter?.let { filter ->
+            { candidateUrl ->
+                if (lastUsingCustomUrl || !settings.value.mediaFilterEnabled) {
+                    MediaDomainPolicy.evaluate(candidateUrl, filterEnabled = false, emptySet(), emptySet())
+                } else {
+                    filter.evaluateUrl(candidateUrl, filterEnabled = true)
+                }
+            }
+        },
+        onDomainPromptRequired = mediaDomainFilter?.let { filter ->
+            { candidateUrl ->
+                val _ = filter.requestPrompt(candidateUrl, MediaFilterSource.PARCEL_MUSIC, currentParcelKey)
+            }
+        },
     ) { s, m, meta ->
         val wasPlaying = _state.value.music == StreamStatus.PLAYING
         _state.value = _state.value.copy(music = s, musicMessage = m, musicMeta = meta)
@@ -273,6 +305,16 @@ class ParcelAudioPlayer(
         onAudioBecomingNoisy = ::handleAudioBecomingNoisy,
         ioDispatcher = ioDispatcher,
         mainDispatcher = mainDispatcher,
+        domainFilterEvaluator = mediaDomainFilter?.let { filter ->
+            { candidateUrl ->
+                filter.evaluateUrl(candidateUrl, filterEnabled = settings.value.mediaFilterEnabled)
+            }
+        },
+        onDomainPromptRequired = mediaDomainFilter?.let { filter ->
+            { candidateUrl ->
+                val _ = filter.requestPrompt(candidateUrl, MediaFilterSource.PARCEL_MEDIA, currentParcelKey)
+            }
+        },
     ) { s, m, meta ->
         _state.value = _state.value.copy(mediaStatus = s, mediaMessage = m, mediaMeta = meta)
         recordTrackFromStream(meta = meta, fallbackStreamUrl = _state.value.media?.url)
@@ -307,6 +349,7 @@ class ParcelAudioPlayer(
                     connectionState = st,
                     connected = ParcelAudioPlaybackControlLogic.allowsParcelStreams(st),
                     hasParcelData = parcel != null,
+                    parcelLocalId = parcel?.localId,
                     musicUrl = parcel?.musicUrl?.takeIf { it.isNotBlank() },
                     parcelName = parcel?.name?.takeIf { it.isNotBlank() },
                     media = pm,
@@ -344,7 +387,9 @@ class ParcelAudioPlayer(
                     reconnectContinuityActive = reconnectContinuity,
                 )
             }
-            combine(baseInputs, controlInputs, session.region, meteredInputs) { inp, ctrl, region, policy ->
+            val domainFilterFlow: StateFlow<MediaFilterSnapshot> =
+                mediaDomainFilter?.state ?: MutableStateFlow(MediaFilterSnapshot.EMPTY)
+            combine(baseInputs, controlInputs, session.region, meteredInputs, domainFilterFlow) { inp, ctrl, region, policy, _ ->
                 ApplySnapshot(
                     inputs = inp,
                     override = ctrl.override,
@@ -413,6 +458,7 @@ class ParcelAudioPlayer(
         val connectionState: ConnectionState,
         val connected: Boolean,
         val hasParcelData: Boolean,
+        val parcelLocalId: Int?,
         val musicUrl: String?,
         val parcelName: String?,
         val media: ParcelMedia?,
@@ -1037,6 +1083,16 @@ class ParcelAudioPlayer(
         }
         val usingCustomUrl = effectiveMusicUrl != null && effectiveMusicUrl == custom.takeIf { it.isNotBlank() } &&
             (preferredSource != ParcelAudioSourcePreference.PARCEL_MUSIC || i.musicUrl == null)
+        lastUsingCustomUrl = usingCustomUrl
+        val parcelKey = if (i.connected && i.parcelLocalId != null) {
+            "${regionName.orEmpty()}:${i.parcelLocalId}"
+        } else {
+            null
+        }
+        if (parcelKey != currentParcelKey) {
+            currentParcelKey = parcelKey
+            mediaDomainFilter?.expireParcelPrompts(parcelKey)
+        }
         if (effectiveMusicUrl != lastEffectiveMusicUrl) {
             lastEffectiveMusicUrl = effectiveMusicUrl
             if (paused) userPaused.value = false
@@ -1054,13 +1110,36 @@ class ParcelAudioPlayer(
             stoppedMusicUrl = activeStoppedUrl,
             meteredBlocked = false,
         )
-        val musicConfigured = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
+        val musicConfiguredRaw = ParcelAudioPlaybackControlLogic.shouldPlayMusic(
             allowMusicHere = allowMusicHere,
             effectiveMusicOn = i.cfg.effectiveMusicOn,
             effectiveMusicUrl = effectiveMusicUrl,
             stoppedMusicUrl = activeStoppedUrl,
             meteredBlocked = meteredBlocked,
         )
+        var musicFilterBlockedDomain: String? = null
+        var musicFilterPendingDomain: String? = null
+        val musicFilterHeld = if (musicConfiguredRaw && !usingCustomUrl && effectiveMusicUrl != null &&
+            i.cfg.mediaFilterEnabled && mediaDomainFilter != null
+        ) {
+            when (mediaDomainFilter.evaluateUrl(effectiveMusicUrl, filterEnabled = true)) {
+                MediaDomainEvaluation.ALLOWED -> false
+
+                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                    val _ = mediaDomainFilter.requestPrompt(effectiveMusicUrl, MediaFilterSource.PARCEL_MUSIC, parcelKey)
+                    musicFilterPendingDomain = MediaDomainPolicy.extractNormalizedHost(effectiveMusicUrl)
+                    true
+                }
+
+                MediaDomainEvaluation.BLOCKED, MediaDomainEvaluation.INVALID_HOST -> {
+                    musicFilterBlockedDomain = MediaDomainPolicy.extractNormalizedHost(effectiveMusicUrl)
+                    true
+                }
+            }
+        } else {
+            false
+        }
+        val musicConfigured = musicConfiguredRaw && !musicFilterHeld
 
         val audio = i.media?.takeIf { it.isAudioOnly && it.url.isNotBlank() }
         val currentMediaUrl = audio?.url
@@ -1083,7 +1162,7 @@ class ParcelAudioPlayer(
             override = reconciledOverride,
             meteredBlocked = false,
         )
-        val mediaConfigured = ParcelMediaOverrideLogic.shouldPlayMedia(
+        val mediaConfiguredRaw = ParcelMediaOverrideLogic.shouldPlayMedia(
             connected = i.connected,
             mediaOn = i.cfg.effectiveMediaOn,
             hasAudioMedia = audio != null,
@@ -1091,6 +1170,29 @@ class ParcelAudioPlayer(
             override = reconciledOverride,
             meteredBlocked = meteredBlocked,
         )
+        var mediaFilterBlockedDomain: String? = null
+        var mediaFilterPendingDomain: String? = null
+        val mediaFilterHeld = if (mediaConfiguredRaw && audio != null &&
+            i.cfg.mediaFilterEnabled && mediaDomainFilter != null
+        ) {
+            when (mediaDomainFilter.evaluateUrl(audio.url, filterEnabled = true)) {
+                MediaDomainEvaluation.ALLOWED -> false
+
+                MediaDomainEvaluation.PROMPT_REQUIRED -> {
+                    val _ = mediaDomainFilter.requestPrompt(audio.url, MediaFilterSource.PARCEL_MEDIA, parcelKey)
+                    mediaFilterPendingDomain = MediaDomainPolicy.extractNormalizedHost(audio.url)
+                    true
+                }
+
+                MediaDomainEvaluation.BLOCKED, MediaDomainEvaluation.INVALID_HOST -> {
+                    mediaFilterBlockedDomain = MediaDomainPolicy.extractNormalizedHost(audio.url)
+                    true
+                }
+            }
+        } else {
+            false
+        }
+        val mediaConfigured = mediaConfiguredRaw && !mediaFilterHeld
         val meteredPaused = meteredBlocked && (musicWouldPlayUnmetered || mediaWouldPlayUnmetered)
 
         val effectivePaused = paused && (musicConfigured || mediaConfigured)
@@ -1147,16 +1249,48 @@ class ParcelAudioPlayer(
             i.connectionState == ConnectionState.CONNECTED && !i.hasParcelData -> awaitingPostReconnectParcel
             else -> false
         }
+        val resolvedMusicMessage = when {
+            musicFilterBlockedDomain != null -> appContext.getString(
+                R.string.world_sound_media_filter_blocked_status,
+                musicFilterBlockedDomain,
+            )
+
+            musicFilterPendingDomain != null -> appContext.getString(
+                R.string.world_sound_media_filter_pending_status,
+                musicFilterPendingDomain,
+            )
+
+            else -> _state.value.musicMessage
+        }
+        val resolvedMediaMessage = when {
+            mediaFilterBlockedDomain != null -> appContext.getString(
+                R.string.world_sound_media_filter_blocked_status,
+                mediaFilterBlockedDomain,
+            )
+
+            mediaFilterPendingDomain != null -> appContext.getString(
+                R.string.world_sound_media_filter_pending_status,
+                mediaFilterPendingDomain,
+            )
+
+            else -> _state.value.mediaMessage
+        }
         _state.value = _state.value.copy(
             musicUrl = i.musicUrl,
             customMusicUrl = custom,
             activeMusicUrl = effectiveMusicUrl,
+            musicMessage = resolvedMusicMessage,
             media = i.media,
+            mediaMessage = resolvedMediaMessage,
             mediaOverride = reconciledOverride,
             mediaWanted = mediaWanted,
             meteredPaused = meteredPaused,
             meteredOverrideActive = meteredOverride,
             mediaContinuityActive = mediaContinuityActive,
+            musicFilterBlockedDomain = musicFilterBlockedDomain,
+            musicFilterPendingDomain = musicFilterPendingDomain,
+            mediaFilterBlockedDomain = mediaFilterBlockedDomain,
+            mediaFilterPendingDomain = mediaFilterPendingDomain,
         )
         syncMediaSession(
             parcelNameOverride = i.parcelName,
