@@ -1019,6 +1019,19 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         skipped_msg = detector.format_job_summary("wear-test-and-lint", skipped_flags, "Detected 1 changed file(s).")
         self.assertIn("skipping Android SDK and Wear OS Gradle checks", skipped_msg)
 
+    def test_format_job_summary_for_app_lint_debug_and_release(self) -> None:
+        enabled_flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
+        skipped_flags = detector.classify_changed_files(["wear/src/main/AndroidManifest.xml"])
+        for job_name, label in (("app-lint-debug", "debug lint"), ("app-lint-release", "release lint")):
+            with self.subTest(job=job_name):
+                enabled_msg = detector.format_job_summary(job_name, enabled_flags, "Detected 1 changed file(s).")
+                self.assertIn(f"Running Android SDK setup and Android {label}.", enabled_msg)
+                self.assertNotIn("matc", enabled_msg.lower())
+
+                skipped_msg = detector.format_job_summary(job_name, skipped_flags, "Detected 1 changed file(s).")
+                self.assertIn(f"skipping Android SDK and {label}.", skipped_msg)
+                self.assertNotIn("matc", skipped_msg.lower())
+
     def test_import_build_manifest_exporter_and_sync_workflow_trigger_import_build_only(self) -> None:
         for path in (
             "tools/ci/import_build_manifest.py",
@@ -3126,8 +3139,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-macrobenchmark has a blocking AAR metadata/assembly check plus managed-device tests;
-        # benchmarks has pass 1 plus a conditional single-pass p95-only confirmation rerun.
+        # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
+        # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
+        # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
+        # p95-only confirmation rerun.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
@@ -3149,6 +3164,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("app-macrobenchmark-tests", macrobenchmark_steps_by_id)
 
         macrobenchmark_check_step = macrobenchmark_steps_by_id["app-macrobenchmark-check"]
+        self.assertEqual(
+            macrobenchmark_check_step.get("if"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_check_run = str(macrobenchmark_check_step.get("run") or "")
         self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_check_run)
         self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_check_run)
@@ -3156,7 +3175,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("always()", str(macrobenchmark_check_step.get("if") or ""))
 
         macrobenchmark_tests_step = macrobenchmark_steps_by_id["app-macrobenchmark-tests"]
+        self.assertEqual(
+            macrobenchmark_tests_step.get("env", {}).get("INSTRUMENTATION_NON_BLOCKING"),
+            "${{ inputs.instrumentation_non_blocking }}",
+        )
         macrobenchmark_tests_run = str(macrobenchmark_tests_step.get("run") or "")
+        self.assertIn(":macrobenchmark:checkBenchmarkAarMetadata", macrobenchmark_tests_run)
+        self.assertIn(":macrobenchmark:assembleBenchmark", macrobenchmark_tests_run)
         self.assertIn(":macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest", macrobenchmark_tests_run)
         self.assertIn("--no-daemon", macrobenchmark_tests_run)
         self.assertNotIn("always()", str(macrobenchmark_tests_step.get("if") or ""))
@@ -3226,8 +3251,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertEqual(jobs["app-lint-debug"].get("needs"), ["preflight"])
         self.assertEqual(
             jobs["app-lint-debug"].get("if"),
-            "needs.preflight.outputs.app == 'true'",
+            "github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'",
         )
+        debug_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-debug"].get("steps", [])]
+        self.assertIn("./.github/actions/setup-android-sdk", debug_lint_uses)
+        self.assertNotIn("./.github/actions/setup-filament-matc", debug_lint_uses)
         self.assertIsNotNone(debug_lint_step, "Expected 'Run Android Debug Lint' step in app-lint-debug")
         assert debug_lint_step is not None
         self.assertIn(":app:lintDebug", str(debug_lint_step.get("run") or ""))
@@ -3238,6 +3266,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             jobs["app-lint-release"].get("if"),
             "${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}",
         )
+        release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
+        self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
+        self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(jobs["app-build"].get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(
             jobs["app-build"].get("if"),
@@ -3269,7 +3300,13 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
         self.assertIn("app-macrobenchmark", verify_gate_needs)
-        verify_gate_runs = "\n".join(str(step.get("run") or "") for step in jobs["verify-gate"].get("steps", []))
+        verify_gate_steps = jobs["verify-gate"].get("steps", [])
+        verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
+        self.assertEqual(
+            verify_gate_env.get("RUN_APP_LINT_DEBUG"),
+            "${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}",
+        )
+        verify_gate_runs = "\n".join(str(step.get("run") or "") for step in verify_gate_steps)
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
