@@ -12,7 +12,10 @@
     <string name="automation_custom_chip">Custom</string>
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
-    <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Enter a whole number between %1$d and %2$d second.</item>
+        <item quantity="other">Enter a whole number between %1$d and %2$d seconds.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
@@ -392,6 +395,8 @@
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
     <string name="land_watchdog_field_cycle_days">Cycle (d)</string>
     <string name="land_watchdog_field_expiry">Expiry (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Expiry Date</string>
+    <string name="land_watchdog_field_expiry_time">Expiry Time</string>
     <string name="land_watchdog_field_parcel_name">Parcel Name</string>
     <string name="land_watchdog_field_slurl">Rent Box SLURL</string>
     <string name="land_watchdog_group_fallback">Group Land</string>
@@ -521,10 +526,14 @@
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Size: %1$dpx</string>
     <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
+    <string name="sketchpad_clear_undo_action">Undo</string>
+    <string name="sketchpad_cleared_undo_banner">Canvas cleared</string>
     <string name="sketchpad_color_swatch_cd">Select brush color %1$d</string>
     <string name="sketchpad_opacity_label">Alpha: %1$d%%</string>
     <string name="sketchpad_promote_action">Promote</string>
     <string name="sketchpad_redo_cd">Redo stroke</string>
+    <string name="sketchpad_reload_error">Could not update the live texture preview. Your strokes are safe — try again.</string>
+    <string name="sketchpad_reload_retry_action">Retry</string>
     <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
     <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
     <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
@@ -572,6 +581,16 @@
     <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
     <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
+    <string name="teleport_keypad_axis_x" translatable="false">X</string>
+    <string name="teleport_keypad_axis_y" translatable="false">Y</string>
+    <string name="teleport_keypad_axis_z" translatable="false">Z</string>
+    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_bounds_error">Coordinate must be %1$d–%2$d</string>
+    <string name="teleport_keypad_clear" translatable="false">CLR</string>
+    <string name="teleport_keypad_clear_cd">Clear coordinate</string>
+    <string name="teleport_keypad_confirm">Apply</string>
+    <string name="teleport_keypad_presets_label">Quick presets</string>
+    <string name="teleport_keypad_title">Coordinate Keypad</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
     <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
@@ -582,6 +601,23 @@
     <string name="teleport_milestone_prepare">Prepare</string>
     <string name="teleport_milestone_resolve">Resolve</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
+    <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
+    <string name="teleport_recovery_pane_title">Teleport recovery alert</string>
+    <string name="teleport_recovery_retry_transfer">Retry Transfer</string>
+    <string name="teleport_recovery_target_label">TARGET: %1$s</string>
+    <string name="teleport_recovery_timed_out_title">Teleport timed out</string>
+    <string name="teleport_screen_agents_in_region">%1$d in region</string>
+    <string name="teleport_screen_current_region_label">Current region: %1$s</string>
+    <string name="teleport_screen_filter_all">All</string>
+    <string name="teleport_screen_filter_favorites">Favorites</string>
+    <string name="teleport_screen_keypad_coords">Keypad Coords</string>
+    <string name="teleport_screen_location_masked">Location hidden</string>
+    <string name="teleport_screen_pin_landmark_cd">Pin %1$s to favorites</string>
+    <string name="teleport_screen_resolve_teleport">Resolve &amp; Teleport</string>
+    <string name="teleport_screen_set_home_here">Set Home Here</string>
+    <string name="teleport_screen_slurl_placeholder" translatable="false">secondlife://Region/128/128/26</string>
+    <string name="teleport_screen_unpin_landmark_cd">Unpin %1$s from favorites</string>
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
@@ -1362,6 +1398,11 @@
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Pasted face parameters — tap Apply to send</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
+    <string name="world_build_studio_features_animesh_child_disabled">Animated Mesh can only be toggled on the root object.</string>
+    <string name="world_build_studio_features_animesh_disabled">Animated Mesh disabled</string>
+    <string name="world_build_studio_features_animesh_enable">Enable Animated Mesh</string>
+    <string name="world_build_studio_features_animesh_enabled">Animated Mesh enabled</string>
+    <string name="world_build_studio_features_animesh_root_hint">Rigged mesh animation runs on the root object.</string>
     <string name="world_build_studio_features_flexible_apply">Apply Flexible Path</string>
     <string name="world_build_studio_features_flexible_disabled">Flexible path disabled</string>
     <string name="world_build_studio_features_flexible_drag">Drag</string>
@@ -1395,6 +1436,21 @@
     <string name="world_build_studio_features_physics_shape_prim">Prim</string>
     <string name="world_build_studio_features_physics_unavailable">Physics readback unavailable on this region; changes are write-only.</string>
     <string name="world_build_studio_features_physics_updated">Physics properties updated</string>
+    <string name="world_build_studio_features_probe_ambiance">Ambiance</string>
+    <string name="world_build_studio_features_probe_apply">Apply</string>
+    <string name="world_build_studio_features_probe_disabled">Reflection probe disabled</string>
+    <string name="world_build_studio_features_probe_enable">Enable Reflection Probe</string>
+    <string name="world_build_studio_features_probe_mesh_disabled">Reflection probes are not supported on mesh objects.</string>
+    <string name="world_build_studio_features_probe_near_clip">Near Clip (m)</string>
+    <string name="world_build_studio_features_probe_update_dynamic">Dynamic</string>
+    <string name="world_build_studio_features_probe_update_dynamic_mirror">Dynamic Mirror</string>
+    <string name="world_build_studio_features_probe_update_mirror">Mirror</string>
+    <string name="world_build_studio_features_probe_update_static">Static</string>
+    <string name="world_build_studio_features_probe_update_type">Update Type</string>
+    <string name="world_build_studio_features_probe_updated">Reflection probe updated</string>
+    <string name="world_build_studio_features_probe_volume_box">Box</string>
+    <string name="world_build_studio_features_probe_volume_sphere">Sphere</string>
+    <string name="world_build_studio_features_probe_volume_type">Volume Type</string>
     <string name="world_build_studio_features_projector_ambiance">Ambiance</string>
     <string name="world_build_studio_features_projector_apply">Apply Projector</string>
     <string name="world_build_studio_features_projector_clear">Clear Projector</string>
@@ -1406,10 +1462,12 @@
     <string name="world_build_studio_features_projector_texture">Projector Texture UUID</string>
     <string name="world_build_studio_features_projector_updated">Light projector updated</string>
     <string name="world_build_studio_features_read_only">You do not have modify permission for this object.</string>
+    <string name="world_build_studio_features_section_animesh">Animated Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexible Path</string>
     <string name="world_build_studio_features_section_light">Point Light</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
+    <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_flag_locked">Locked</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>

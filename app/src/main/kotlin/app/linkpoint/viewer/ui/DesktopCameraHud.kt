@@ -41,6 +41,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -202,7 +203,7 @@ internal fun DesktopCameraHud(
                         bottom = if (isMacAqua) 4.dp else 0.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (isMacAqua) {
                     MacAquaTrafficLights()
@@ -236,12 +237,12 @@ internal fun DesktopCameraHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 8.dp, top = 6.dp, end = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -309,7 +310,7 @@ internal fun DesktopCameraHud(
                 // Row 2: Orbit Left | Reset View | Orbit Right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(

@@ -557,4 +557,30 @@ class GlesStaticInstancingTest {
         assertEquals(GlesShaderCatalog.INSTANCED_PROGRAM_IDS, es3Compiled)
         assertFalse(es3Lib.hasPendingInstancedPrograms)
     }
+
+    @Test
+    fun colorBatchingSplitsInstancedBatchesWhenSpecularMapOrTransformDiffers() {
+        val specXformA = TextureTransform(offsetU = 0.1f, scaleU = 2f, scaleV = 2f)
+        val specXformB = TextureTransform(offsetU = 0.4f, scaleU = 2f, scaleV = 2f)
+        val base =
+            staticItem(1, isPbr = true).copy(
+                hasSpecularMap = true,
+                specularTexGlId = 90,
+                specularTexIsSrgb = true,
+                specularKhr = specXformA,
+            )
+        val matching = base.copy(localId = 2, modelMatrix = translationMatrix(2f))
+        val differentTex = base.copy(localId = 3, modelMatrix = translationMatrix(3f), specularTexGlId = 91)
+        val differentSrgb = base.copy(localId = 4, modelMatrix = translationMatrix(4f), specularTexIsSrgb = false)
+        val differentKhr = base.copy(localId = 5, modelMatrix = translationMatrix(5f), specularKhr = specXformB)
+
+        val batches =
+            GlesDrawListPlanner.planDrawLists(
+                listOf(base, matching, differentTex, differentSrgb, differentKhr),
+            ).opaqueBatches
+        assertEquals(4, batches.size)
+        val instanced = batches.filter { it.isInstanced }
+        assertEquals(1, instanced.size)
+        assertEquals(listOf(1L, 2L), instanced.single().items.map { it.localId })
+    }
 }

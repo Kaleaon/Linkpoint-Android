@@ -165,6 +165,73 @@ internal fun buildThemedButtonStateSemantics(
     }
 }
 
+@Immutable
+internal data class MacAquaButtonGelStyle(
+    val base: Color,
+    val highlight: Color,
+    val cornerRadius: Dp,
+)
+
+/**
+ * Resolves the Mac OS X Aqua liquid-gel capsule styling for an enabled filled [ThemedButton],
+ * mirroring [app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle] with luminance-safe highlight
+ * attenuation, grounding for light container bases (`relativeLuminance >= 0.45`), and pressed
+ * deepening feedback.
+ */
+internal fun resolveMacAquaButtonGelStyle(
+    containerColor: Color,
+    primary: Color,
+    scrim: Color,
+    specularHighlight: Color,
+    pressed: Boolean = false,
+    cornerRadius: Dp = 999.dp,
+): MacAquaButtonGelStyle {
+    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    val opaqueContainer = containerColor.copy(alpha = 1f)
+    val opaquePrimary = primary.copy(alpha = 1f)
+    val opaqueScrim = scrim.copy(alpha = 1f)
+    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
+    val isLightContainer = containerLuminance >= 0.45
+
+    val groundedBase = if (isLightContainer) {
+        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
+            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
+        } else {
+            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
+        }
+    } else {
+        opaqueContainer
+    }
+    val pressedBase = if (pressed) {
+        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
+    } else {
+        groundedBase
+    }
+    val resolvedBase = if (baseAlpha < 1f) {
+        pressedBase.copy(alpha = baseAlpha)
+    } else {
+        pressedBase
+    }
+
+    val baseHighlightAlpha = if (isLightContainer) {
+        specularHighlight.alpha * 0.50f
+    } else {
+        specularHighlight.alpha
+    }
+    val resolvedHighlightAlpha = if (pressed) {
+        baseHighlightAlpha * 0.60f
+    } else {
+        baseHighlightAlpha
+    }
+    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
+
+    return MacAquaButtonGelStyle(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+        cornerRadius = cornerRadius,
+    )
+}
+
 /**
  * Semantic look-driven button wrapper replacing raw Material 3 `Button`, `FilledTonalButton`,
  * `OutlinedButton`, and `TextButton` across screen files.
@@ -216,14 +283,20 @@ fun ThemedButton(
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
+    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
+    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+    val applyAquaButtonGel = !applyRetroBevel &&
+        enabled &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        (variant == ThemedButtonVariant.PRIMARY || variant == ThemedButtonVariant.TONAL) &&
+        resolvedColors.containerColor.alpha > 0f
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed = if (isBevelButton) {
+    val isPressed = if (isBevelButton || applyAquaButtonGel) {
         resolvedInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
     val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
             enabled = enabled,
@@ -232,6 +305,18 @@ fun ThemedButton(
             stateTokens = stateTokens,
             glassEnabled = glassEnabled,
             callerBorder = border,
+        )
+    } else {
+        null
+    }
+    val aquaGelStyle = if (applyAquaButtonGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = resolvedColors.containerColor,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = isPressed,
+            cornerRadius = if (shape == null || shape == look.buttonShape) 999.dp else 0.dp,
         )
     } else {
         null
@@ -326,12 +411,17 @@ fun ThemedButton(
                 Modifier
             }
 
-            SurfaceTreatment.AQUA_PORCELAIN ->
+            SurfaceTreatment.AQUA_PORCELAIN -> if (aquaGelStyle != null) {
                 Modifier
                     .clip(resolvedShape)
-                    .macAquaPorcelainSurface(
-                        cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    .macAquaGel(
+                        base = aquaGelStyle.base,
+                        highlight = aquaGelStyle.highlight,
+                        cornerRadius = aquaGelStyle.cornerRadius,
                     )
+            } else {
+                Modifier
+            }
 
             SurfaceTreatment.STANDARD -> Modifier
         }
@@ -354,7 +444,24 @@ fun ThemedButton(
         onClick()
     }
 
-    val resolvedColors = colors ?: resolveThemedButtonColors(variant, look, cs, stateTokens)
+    val effectiveColors = if (aquaGelStyle != null) {
+        val effectiveContentColor = if (colors == null) {
+            ColorContrast.bestOnColor(
+                container = aquaGelStyle.base.copy(alpha = 1f),
+                preferred = resolvedColors.contentColor,
+                alternate = cs.onSurface,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            resolvedColors.contentColor
+        }
+        resolvedColors.copy(
+            containerColor = Color.Transparent,
+            contentColor = effectiveContentColor,
+        )
+    } else {
+        resolvedColors
+    }
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         when (variant) {
@@ -363,7 +470,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border ?: resolveThemedFilledButtonBorder(
                     enabled = enabled,
                     isRetroBevel = isRetroBevel,
@@ -380,7 +487,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border ?: resolveThemedFilledButtonBorder(
                     enabled = enabled,
                     isRetroBevel = isRetroBevel,
@@ -397,7 +504,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = outlinedBorderPolicy?.buttonBorder,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -409,7 +516,7 @@ fun ThemedButton(
                 modifier = sizedModifier,
                 enabled = enabled,
                 shape = resolvedShape,
-                colors = resolvedColors,
+                colors = effectiveColors,
                 border = border,
                 contentPadding = resolvedContentPadding,
                 interactionSource = resolvedInteractionSource,
@@ -1574,7 +1681,11 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val resolvedBorder = border ?: borderColor?.let { look.borderStroke(it) } ?: if (useDefaultBorder) defaultBorder else null
+    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
+    val resolvedBorder = border
+        ?: (if (routeBorderColorToRule) null else borderColor?.let { look.borderStroke(it) })
+        ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -1704,16 +1815,34 @@ internal fun resolveThemedCardRuleStyle(
     accentBarColor: Color?,
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
+    useDefaultBorder: Boolean = true,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
 ): ThemedCardRuleStyle {
+    if (!useDefaultBorder || border != null) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val topWidth = look.cardTopRuleWidth
     val bottomWidth = look.cardBottomRuleWidth
+    if (topWidth <= 0.dp && bottomWidth <= 0.dp) {
+        return ThemedCardRuleStyle(
+            topRuleWidth = 0.dp,
+            bottomRuleWidth = 0.dp,
+            ruleColor = Color.Transparent,
+        )
+    }
     val contrastBg = when {
         containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
         containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
         else -> containerColor
     }
-    val resolvedRuleColor = accentBarColor
-        ?.takeIf { it != Color.Transparent }
+    val tintColor = accentBarColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+    val resolvedRuleColor = tintColor
         ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
@@ -1931,6 +2060,9 @@ fun ThemedCard(
         accentBarColor = accentBarColor,
         containerColor = resolvedContainer,
         colorScheme = cs,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
     )
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth
