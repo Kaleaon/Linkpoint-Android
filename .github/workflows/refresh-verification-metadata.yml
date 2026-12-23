@@ -204,6 +204,10 @@ jobs:
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \
+            :viewer-data:compileDebugUnitTestKotlin \
+            :viewer-data:compileReleaseKotlin \
+            :media-audio:compileDebugUnitTestKotlin \
+            :media-audio:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
@@ -255,6 +259,10 @@ jobs:
             :world:compileDebugUnitTestKotlin \
             :world:compileDebugTestFixturesKotlin \
             :world:compileReleaseKotlin \
+            :viewer-data:compileDebugUnitTestKotlin \
+            :viewer-data:compileReleaseKotlin \
+            :media-audio:compileDebugUnitTestKotlin \
+            :media-audio:compileReleaseKotlin \
             :app:verifyDesignTokensParity \
             :app:checkDebugAarMetadata \
             :app:checkReleaseAarMetadata \
