@@ -1753,6 +1753,32 @@ class AssetCacheManager(
         }
     }
 
+    /**
+     * Perform a single bounded cache reclamation pass targeting [bytesToFree] bytes across
+     * inactive grids, expendable external storage contributors, external buckets, and active-grid
+     * managed buckets without evicting `PRESERVED_ON_MANUAL_CLEAR` contributors.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        shouldAbort: () -> Boolean = { false },
+    ): PurgeResult = synchronized(purgeLock) {
+        if (bytesToFree <= 0L || shouldAbort()) return@synchronized PurgeResult()
+        val freed = reclaimBytesTiered(
+            bytesToFree = bytesToFree,
+            shouldAbort = shouldAbort,
+            allowPreservedEviction = false,
+        )
+        if (freed.filesRemoved > 0) {
+            synchronized(lock) {
+                totalAutoPurgedFiles += freed.filesRemoved
+                totalAutoPurgedBytes += freed.bytesFreed
+                lastAutoPurgeMs = System.currentTimeMillis()
+                lastPurgeReason = PurgeReason.LOW_DISK_SPACE
+            }
+        }
+        freed
+    }
+
     private fun reclaimBytesTiered(
         bytesToFree: Long,
         shouldAbort: () -> Boolean = { false },
@@ -2387,6 +2413,9 @@ class AssetCacheManager(
         const val CONTRIBUTOR_HOP_ITINERARIES: String = "hop_itineraries"
         const val CONTRIBUTOR_RENT_LEASES: String = "rent_leases"
         const val CONTRIBUTOR_STUDIO_LOCAL_TEXTURES: String = "studio_local_textures"
+        const val CONTRIBUTOR_UPDATE_APKS: String = "update_apks"
+        const val CONTRIBUTOR_SHARED_EXPORTS: String = "shared_exports"
+        const val CONTRIBUTOR_UI_SOUNDS: String = "ui_sounds"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
