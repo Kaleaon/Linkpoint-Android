@@ -207,7 +207,8 @@ class AsyncUiStateAndViewTest {
         assertTrue(voiceUi.contains("AsyncActionFeedback.Error"))
         assertFalse("VoiceUi should not swallow exceptions with empty catch", voiceUi.contains("catch (_: Exception) {}"))
 
-        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText()
+        val chatScreen = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt").readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ChatMenusAndVoiceCall.kt").readText()
         assertTrue(chatScreen.contains("LinkpointInlineStatusBanner("))
         assertTrue(chatScreen.contains("R.string.voice_call_start_failed"))
 

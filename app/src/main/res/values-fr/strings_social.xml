@@ -354,6 +354,8 @@
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Messages instantanés directs et d\'objets scriptés lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_private_im_name">Messages privés</string>
+    <string name="notif_channel_vip_friend_im_desc">Messages instantanés directs des amis VIP favoris pouvant contourner Ne pas déranger</string>
+    <string name="notif_channel_vip_friend_im_name">MI d\'amis VIP</string>
     <string name="notif_channel_world_alerts_desc">Invitations de téléportation, demandes d\'ami, invitations de groupe, dialogues de script et alertes du simulateur lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_world_alerts_name">Alertes du monde</string>
     <plurals name="notif_conversations_count">
@@ -1095,6 +1097,8 @@
     <string name="social_people_tap_radar_walk_to">Toucher radar : Marcher vers</string>
     <string name="social_people_this_resident_fallback">ce résident</string>
     <string name="social_people_unfriend">Retirer l’ami</string>
+    <string name="social_people_vip_friend">Ami VIP</string>
+    <string name="social_people_vip_friend_active">VIP favori</string>
     <string name="social_people_walk_to">Marcher jusqu\'à</string>
     <string name="social_presence_and_logs_auto_reply">Réponse automatique</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Les animations de présence du simulateur de déclenchement de l\'autoroute et de l\'auto-répondre au plus une fois toutes les 10 minutes par résident.</string>
@@ -1154,6 +1158,7 @@
     <string name="social_presence_non_friends_auto_response_title">Réponse auto aux non-amis</string>
     <string name="social_presence_notice_auto_away_background">Présence passée automatiquement à Absent en arrière-plan</string>
     <string name="social_presence_notice_auto_away_inactivity">Présence passée automatiquement à Absent pour inactivité</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Statut automatiquement défini sur Occupé tant que Ne pas déranger d\'Android est actif</string>
     <string name="social_presence_notice_auto_restore_online">Présence rétablie automatiquement à En ligne</string>
     <string name="social_presence_notice_status_set">Présence définie sur %1$s</string>
     <string name="social_presence_standalone_auto_reply_label">Réponse auto autonome</string>
@@ -1163,6 +1168,10 @@
     <string name="social_presence_status_chip_action">Statut de présence %1$s. Appuyez pour modifier.</string>
     <string name="social_presence_status_chip_action_auto_response">Statut de présence %1$s, réponse automatique active. Appuyez pour modifier.</string>
     <string name="social_presence_status_section">Statut de présence</string>
+    <string name="social_presence_sync_android_dnd_summary">Passe en Occupé lorsque Ne pas déranger s\'active et revient en En ligne à la fin sauf réglage manuel</string>
+    <string name="social_presence_sync_android_dnd_title">Synchroniser Ne pas déranger Android avec Occupé SL</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">Ne pas envoyer de réponse automatique Occupé aux amis VIP favoris</string>
+    <string name="social_presence_vip_skip_auto_reply_title">Ignorer la réponse auto Occupé pour les amis VIP</string>
     <string name="social_profile_action_im">MP</string>
     <string name="social_profile_add_pick_here">Ajouter un favori à cet endroit</string>
     <string name="social_profile_born_on">Né le : %1$s</string>

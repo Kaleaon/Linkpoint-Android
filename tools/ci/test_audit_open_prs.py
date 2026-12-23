@@ -847,7 +847,7 @@ class ClassificationTest(unittest.TestCase):
                 plan = audit.plan_actions(pr, decision)
                 self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
 
-    def test_protected_path_stays_excluded_when_gate_missing_failing_or_incomplete(self) -> None:
+    def test_protected_path_stays_excluded_when_gate_failing_or_incomplete(self) -> None:
         base_other_checks = tuple(
             c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
         )
@@ -862,7 +862,6 @@ class ClassificationTest(unittest.TestCase):
             },
         )
         scenarios = (
-            ("missing_gate", {"check_contexts": base_other_checks}),
             ("failing_gate", {"check_contexts": failing_gate}),
             ("incomplete_check_contexts", {"check_contexts": make_passing_checks(), "check_contexts_complete": False}),
             ("missing_head_ref_oid", {"check_contexts": make_passing_checks(), "head_ref_oid": ""}),
@@ -879,6 +878,70 @@ class ClassificationTest(unittest.TestCase):
                 self.assertIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
                 self.assertFalse(decision.should_enable_auto_merge)
                 self.assertFalse(decision.should_direct_merge)
+
+    def test_protected_path_is_waiting_without_excluded_label_when_gate_missing_or_zero_checks(self) -> None:
+        base_other_checks = tuple(
+            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+        )
+        scenarios = (
+            ("zero_check_contexts", (), audit.DEFAULT_REQUIRED_CHECKS),
+            ("missing_gate_only", base_other_checks, ("Sensitive Path Gate",)),
+        )
+        for label, check_contexts, expected_missing in scenarios:
+            with self.subTest(case=label):
+                pr = make_pr(
+                    changed_files=("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",),
+                    labels=(audit.LABEL_AUTO_MERGE_EXCLUDED,),
+                    merge_state_status="BLOCKED",
+                    check_contexts=check_contexts,
+                )
+                decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
+                self.assertEqual(decision.classification, "waiting")
+                self.assertFalse(decision.is_excluded)
+                self.assertNotIn(audit.LABEL_AUTO_MERGE_EXCLUDED, decision.desired_labels)
+                self.assertFalse(decision.should_enable_auto_merge)
+                self.assertFalse(decision.should_direct_merge)
+                self.assertEqual(decision.active_pending_checks, ())
+                self.assertEqual(decision.missing_checks, expected_missing)
+                plan = audit.plan_actions(pr, decision)
+                self.assertEqual(plan.labels_to_remove, (audit.LABEL_AUTO_MERGE_EXCLUDED,))
+
+    def test_evaluate_required_checks_distinguishes_missing_from_active_pending(self) -> None:
+        contexts = (
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-12-22T10:00:00Z",
+                "completedAt": "2026-12-22T10:01:00Z",
+            },
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "IN_PROGRESS",
+                "conclusion": None,
+                "startedAt": "2026-12-22T10:00:00Z",
+                "completedAt": None,
+            },
+        )
+        passing, failing, active_pending, missing = audit.evaluate_required_checks(
+            audit.DEFAULT_REQUIRED_CHECKS,
+            contexts,
+            include_missing=True,
+        )
+        self.assertEqual(passing, ("Sensitive Path Gate",))
+        self.assertEqual(failing, ())
+        self.assertEqual(active_pending, ("verify / Verify Gate",))
+        self.assertEqual(missing, ("OpenSim Live Gate",))
+
+        passing_3, failing_3, pending_3 = audit.evaluate_required_checks(
+            audit.DEFAULT_REQUIRED_CHECKS,
+            contexts,
+        )
+        self.assertEqual(passing_3, ("Sensitive Path Gate",))
+        self.assertEqual(failing_3, ())
+        self.assertEqual(pending_3, ("verify / Verify Gate", "OpenSim Live Gate"))
 
     def test_protected_path_unlocks_auto_merge_and_clears_label_once_gate_succeeds(self) -> None:
         protected_file = "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"
@@ -1079,7 +1142,17 @@ class ClassificationTest(unittest.TestCase):
 
     def test_conflicting_pr_touching_protected_path_gets_both_labels(self) -> None:
         unapproved_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:01:00Z",
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
         )
         pr = make_pr(
             mergeable="CONFLICTING",
@@ -1566,7 +1639,17 @@ class IdempotentActionsTest(unittest.TestCase):
 
     def test_regressed_auto_merge_pr_disables_auto_merge_for_excluded_conflicting_and_waiting(self) -> None:
         unapproved_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:01:00Z",
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
         )
         scenarios = (
             (
@@ -1643,7 +1726,17 @@ class IdempotentActionsTest(unittest.TestCase):
     def test_dry_run_logs_disable_auto_merge_without_mutating_calls(self) -> None:
         client = RecordingClient()
         unapproved_checks = tuple(
-            c for c in make_passing_checks() if c["name"] != "Sensitive Path Gate"
+            {
+                "__typename": "CheckRun",
+                "name": "Sensitive Path Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:01:00Z",
+            }
+            if c["name"] == "Sensitive Path Gate"
+            else c
+            for c in make_passing_checks()
         )
         pr = make_pr(
             auto_merge_enabled=True,
@@ -3640,15 +3733,20 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
 
-        # workflow_run watches only CI on completion to avoid duplicate queue pressure.
+        # workflow_run watches all required check workflows on completion.
         self.assertIn("- CI", on_text)
-        self.assertNotIn("- Sensitive Path Gate", on_text)
-        self.assertNotIn("- OpenSim Live Tests", on_text)
+        self.assertIn("- Sensitive Path Gate", on_text)
+        self.assertIn("- OpenSim Live Tests", on_text)
         self.assertIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
+        self.assertIn("recover_stalled:", on_text)
 
         # Job-level guards for workflow_run and pull_request_review.
         jobs_text = "\n".join(self._extract_top_level_block(workflow_text, "jobs"))
+        self.assertIn("INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}", jobs_text)
+        self.assertIn("--recover-stalled", jobs_text)
+        self.assertIn('if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then', jobs_text)
+        self.assertIn("recover_stalled=true requires", jobs_text)
         self.assertIn("github.event.workflow_run.conclusion == 'success'", jobs_text)
         self.assertIn("github.event.workflow_run.event == 'pull_request'", jobs_text)
         self.assertIn("github.event.workflow_run.pull_requests[0].number", jobs_text)
@@ -3942,6 +4040,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     check_contexts=check_contexts,
                 )
                 client = RecordingClient()
+                branch_client = RecordingClient()
                 results = audit.audit_pull_requests(
                     client=client,
                     pull_requests=(pr,),
@@ -3949,11 +4048,13 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     merge_method="MERGE",
                     sensitive_policy={},
                     now=now,
+                    branch_update_client=branch_client,
                 )
                 self.assertTrue(results[0]["branch_updated"])
                 self.assertFalse(results[0]["dependabot_rebase"])
+                self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
                 self.assertEqual(
-                    [c for c in client.calls if c[0] == "update_branch"],
+                    [c for c in branch_client.calls if c[0] == "update_branch"],
                     [("update_branch", 2681, head_sha)],
                 )
                 triage_comments = [
@@ -3982,6 +4083,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             check_contexts=self._failing_checks(),
         )
         client1 = RecordingClient()
+        branch_client1 = RecordingClient()
         results1 = audit.audit_pull_requests(
             client=client1,
             pull_requests=(pr1,),
@@ -3989,6 +4091,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_method="MERGE",
             sensitive_policy={},
             now=t0,
+            branch_update_client=branch_client1,
         )
         self.assertTrue(results1[0]["branch_updated"])
         persisted_body = next(c[2] for c in client1.calls if c[0] == "create_comment")
@@ -4013,6 +4116,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             ),
         )
         client2 = RecordingClient()
+        branch_client2 = RecordingClient()
         results2 = audit.audit_pull_requests(
             client=client2,
             pull_requests=(pr2,),
@@ -4020,13 +4124,16 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_method="MERGE",
             sensitive_policy={},
             now=t_within,
+            branch_update_client=branch_client2,
         )
         self.assertFalse(results2[0]["branch_updated"])
         self.assertEqual(client2.calls, [])
+        self.assertEqual(branch_client2.calls, [])
 
         # Sweep 3 (6 hours 1 minute later, new head SHA): cooldown expired -> updates branch and marker.
         t_expired = datetime(2026, 12, 21, 18, 1, tzinfo=timezone.utc)
         client3 = RecordingClient()
+        branch_client3 = RecordingClient()
         results3 = audit.audit_pull_requests(
             client=client3,
             pull_requests=(pr2,),
@@ -4034,10 +4141,12 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_method="MERGE",
             sensitive_policy={},
             now=t_expired,
+            branch_update_client=branch_client3,
         )
         self.assertTrue(results3[0]["branch_updated"])
+        self.assertEqual([c for c in client3.calls if c[0] == "update_branch"], [])
         self.assertEqual(
-            [c for c in client3.calls if c[0] == "update_branch"],
+            [c for c in branch_client3.calls if c[0] == "update_branch"],
             [("update_branch", 2681, sha2)],
         )
         updated_comments = [c for c in client3.calls if c[0] == "update_comment"]
@@ -4091,7 +4200,8 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             make_pr(number=2703, author_login="dependabot[bot]", behind_by=70, head_ref_oid="3" * 40, check_contexts=self._failing_checks()),
             make_pr(number=2704, author_login="bob", behind_by=80, head_ref_oid="4" * 40, check_contexts=make_passing_checks()),
         )
-        client = FlakyNonDependabotClient()
+        client = RecordingClient()
+        branch_client = FlakyNonDependabotClient()
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
             results = audit.audit_pull_requests(
@@ -4102,13 +4212,15 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 sensitive_policy={},
                 max_branch_updates=2,
                 now=datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc),
+                branch_update_client=branch_client,
             )
         # #2701 failed with 409 (non-fatal, does not consume cap, no branch-update marker written).
         # #2702 and #2703 consume cap of 2; #2704 is capped.
         self.assertEqual([r["branch_updated"] for r in results], [False, True, True, False])
         self.assertEqual([r["dependabot_rebase"] for r in results], [False, False, True, False])
+        self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
         self.assertEqual(
-            [c for c in client.calls if c[0] == "update_branch"],
+            [c for c in branch_client.calls if c[0] == "update_branch"],
             [("update_branch", 2702, "2" * 40), ("update_branch", 2703, "3" * 40)],
         )
         pr2701_comments = [
@@ -4391,7 +4503,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             ],
         )
 
-    def test_default_token_uses_update_branch_api_for_non_conflicting_stale_dependabot_pr(self) -> None:
+    def test_default_token_skips_update_branch_and_dedicated_branch_token_updates_dependabot_pr(self) -> None:
         head_sha = "deadbeef" * 5
         pr = make_pr(
             number=2136,
@@ -4402,7 +4514,34 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_state_status="BEHIND",
             check_contexts=self._failing_checks(),
         )
+        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls.
+        default_client = RecordingClient()
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results_no_token = audit.audit_pull_requests(
+                client=default_client,
+                pull_requests=(pr,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                sensitive_policy={},
+                now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            )
+        self.assertFalse(results_no_token[0]["branch_updated"])
+        self.assertFalse(results_no_token[0]["dependabot_rebase"])
+        self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
+        self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
+        self.assertTrue(
+            any("BRANCH_UPDATE_TOKEN is unset" in a for a in results_no_token[0]["actions"])
+        )
+        triage_comments_no_token = [
+            c[2] for c in default_client.calls if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
+        ]
+        self.assertEqual(len(triage_comments_no_token), 1)
+        self.assertNotIn(audit.BRANCH_UPDATE_MARKER_PREFIX, triage_comments_no_token[0])
+
+        # With BRANCH_UPDATE_TOKEN configured: uses only branch_update_client.
         client = RecordingClient()
+        branch_client = RecordingClient()
         results = audit.audit_pull_requests(
             client=client,
             pull_requests=(pr,),
@@ -4410,9 +4549,11 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_method="MERGE",
             sensitive_policy={},
             now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            branch_update_client=branch_client,
         )
         self.assertTrue(results[0]["dependabot_rebase"])
-        update_calls = [c for c in client.calls if c[0] == "update_branch"]
+        self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
+        update_calls = [c for c in branch_client.calls if c[0] == "update_branch"]
         self.assertEqual(update_calls, [("update_branch", 2136, head_sha)])
         rebase_comment_calls = [
             c for c in client.calls if c[0] == "create_comment" and "@dependabot rebase" in c[2]
@@ -4502,7 +4643,8 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                     head_ref_oid="b" * 40,
                     check_contexts=self._failing_checks(),
                 )
-                client = FlakyUpdateBranchClient()
+                client = RecordingClient()
+                branch_client = FlakyUpdateBranchClient()
                 stderr_buf = io.StringIO()
                 with redirect_stderr(stderr_buf):
                     results = audit.audit_pull_requests(
@@ -4513,6 +4655,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                         sensitive_policy={},
                         max_dependabot_rebases=1,
                         now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                        branch_update_client=branch_client,
                     )
                 self.assertIsNone(results[0]["error"])
                 self.assertFalse(results[0]["dependabot_rebase"])
@@ -4525,8 +4668,9 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 )
                 # Failed PR does not abort or consume cap, so PR #2141 still gets updated.
                 self.assertTrue(results[1]["dependabot_rebase"])
+                self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
                 self.assertEqual(
-                    [c for c in client.calls if c[0] == "update_branch"],
+                    [c for c in branch_client.calls if c[0] == "update_branch"],
                     [("update_branch", 2141, "b" * 40)],
                 )
 
@@ -4800,6 +4944,167 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         self.assertIn("--max-branch-updates 2", workflow_text)
         self.assertIn("--branch-update-cooldown-hours 6", workflow_text)
         self.assertIn("update-branch", workflow_text)
+
+    def test_main_warns_in_stderr_and_step_summary_when_branch_update_token_unset(self) -> None:
+        base_argv = [
+            "--repo",
+            "Kaleaon/Linkpoint-Android",
+            "--ruleset",
+            str(RULESET_PATH),
+            "--sensitive-paths",
+            str(SENSITIVE_PATHS_FILE),
+        ]
+
+        class StubGitHubClient:
+            def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+                self.repo = repo
+                self.token = token
+
+            def fetch_open_pull_requests(self, base_branch: str, pr_number: int | None = None) -> list[Any]:
+                return []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_file = Path(tmpdir) / "step_summary.md"
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(summary_file)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", StubGitHubClient),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(stderr_buf),
+            ):
+                rc = audit.main(base_argv)
+            self.assertEqual(rc, 0)
+            self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("`BRANCH_UPDATE_TOKEN` is unset", summary_text)
+
+            # --recover-stalled fails closed with exit code 1 when BRANCH_UPDATE_TOKEN is unset.
+            recovery_summary = Path(tmpdir) / "recovery_summary.md"
+            recovery_stderr = io.StringIO()
+            with (
+                mock.patch.dict(
+                    "os.environ",
+                    {"GH_TOKEN": "default-gh-token", "GITHUB_STEP_SUMMARY": str(recovery_summary)},
+                    clear=True,
+                ),
+                mock.patch.object(audit, "GitHubClient", StubGitHubClient),
+                contextlib.redirect_stdout(io.StringIO()),
+                redirect_stderr(recovery_stderr),
+            ):
+                rc_recover = audit.main(base_argv + ["--recover-stalled"])
+            self.assertEqual(rc_recover, 1)
+            self.assertIn("--recover-stalled requires BRANCH_UPDATE_TOKEN", recovery_stderr.getvalue())
+            self.assertIn("--recover-stalled", recovery_summary.read_text(encoding="utf-8"))
+
+    def test_recovery_mode_gates_zero_check_prs_and_blocks_active_checks(self) -> None:
+        now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+        head_sha = "e" * 40
+
+        for label, behind_by in (("stale_zero_checks", 25), ("slightly_behind_zero_checks", 2)):
+            with self.subTest(case=label):
+                deadlocked_pr = make_pr(
+                    number=3108,
+                    author_login="octocat",
+                    behind_by=behind_by,
+                    head_ref_oid=head_sha,
+                    mergeable="MERGEABLE",
+                    merge_state_status="BEHIND",
+                    check_contexts=(),
+                )
+                decision = audit.classify_pr(
+                    deadlocked_pr,
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    sensitive_policy={},
+                )
+                # Normal mode never refreshes zero-check PRs.
+                self.assertFalse(
+                    audit.should_update_stale_branch(
+                        deadlocked_pr,
+                        decision,
+                        now=now,
+                        branch_update_client_configured=True,
+                        recover_stalled=False,
+                    )
+                )
+                # Recovery mode without BRANCH_UPDATE_TOKEN never refreshes.
+                self.assertFalse(
+                    audit.should_update_stale_branch(
+                        deadlocked_pr,
+                        decision,
+                        now=now,
+                        branch_update_client_configured=False,
+                        recover_stalled=True,
+                    )
+                )
+                # Recovery mode with BRANCH_UPDATE_TOKEN refreshes zero-check PRs.
+                self.assertTrue(
+                    audit.should_update_stale_branch(
+                        deadlocked_pr,
+                        decision,
+                        now=now,
+                        branch_update_client_configured=True,
+                        recover_stalled=True,
+                    )
+                )
+
+                client = RecordingClient()
+                branch_client = RecordingClient()
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(deadlocked_pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    sensitive_policy={},
+                    now=now,
+                    branch_update_client=branch_client,
+                    recover_stalled=True,
+                )
+                self.assertTrue(results[0]["branch_updated"])
+                self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
+                self.assertEqual(
+                    [c for c in branch_client.calls if c[0] == "update_branch"],
+                    [("update_branch", 3108, head_sha)],
+                )
+
+        # Recovery mode still blocks refreshes when checks are actively queued or in progress.
+        for active_status in ("QUEUED", "IN_PROGRESS"):
+            with self.subTest(active_status=active_status):
+                active_pr = make_pr(
+                    number=3109,
+                    author_login="octocat",
+                    behind_by=25,
+                    head_ref_oid=head_sha,
+                    mergeable="MERGEABLE",
+                    merge_state_status="BEHIND",
+                    check_contexts=(
+                        {
+                            "__typename": "CheckRun",
+                            "name": "Sensitive Path Gate",
+                            "status": active_status,
+                            "conclusion": None,
+                            "startedAt": "2026-12-22T11:55:00Z" if active_status == "IN_PROGRESS" else None,
+                            "completedAt": None,
+                        },
+                    ),
+                )
+                active_decision = audit.classify_pr(
+                    active_pr,
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    sensitive_policy={},
+                )
+                self.assertFalse(
+                    audit.should_update_stale_branch(
+                        active_pr,
+                        active_decision,
+                        now=now,
+                        branch_update_client_configured=True,
+                        recover_stalled=True,
+                    )
+                )
 
 
 if __name__ == "__main__":

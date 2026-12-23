@@ -467,7 +467,11 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val bodyPad = pack.spacingUnit.coerceIn(8.dp, 16.dp)
-    val bodyGap = if (resolved.look.gap <= 0.dp) 0.dp else resolved.look.gap.coerceIn(4.dp, 16.dp)
+    val bodyGap = if (resolved.look.gap <= 0.dp) {
+        resolved.densityTokens.listSpacing.coerceIn(6.dp, 12.dp)
+    } else {
+        resolved.look.gap.coerceIn(4.dp, 16.dp)
+    }
     val resolvedDivider = resolveThemedDividerStyle(
         look = resolved,
         style = when (divider) {
@@ -1077,6 +1081,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     cornerRadius: Dp? = null,
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -1096,6 +1101,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 borderColor = rimBorderColor,
                 rimWidth = rimBorderWidth,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1106,6 +1112,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 tint = containerColorOverride ?: colorScheme.surfaceContainerHigh,
                 bottomCornerRadius = bottomCornerRadius ?: glossCornerRadius,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1114,6 +1121,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1126,6 +1134,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
                 bottomCornerRadius = bottomCornerRadius ?: bevelCornerRadius,
                 raised = true,
                 drawRim = drawRim,
+                cornerRadii = cornerRadii,
             )
         }
 
@@ -1382,6 +1391,7 @@ fun ThemedHudSurface(
         useDefaultBorder = false,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
+        allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
             Column {
@@ -1656,6 +1666,7 @@ fun ThemedToolPanel(
             useDefaultBorder = false,
             tonalElevation = elevation.tonal,
             shadowElevation = elevation.shadow,
+            allowSurfaceTreatment = false,
         ) {
             PanelSpineContainer(
                 spine = style.spine,

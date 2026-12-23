@@ -2424,6 +2424,15 @@ class ViewerSession(
 
     /** True when the current [PresenceStatus.AWAY] state was entered automatically due to inactivity. */
     val autoAwayActive: StateFlow<Boolean> = _autoAwayActive.asStateFlow()
+    private val _vipFriendIds = MutableStateFlow<Set<UUID>>(emptySet())
+
+    /** Starred/VIP friend UUIDs allowed to break through Do Not Disturb alerts and optionally skip Busy auto-replies. */
+    val vipFriendIds: StateFlow<Set<UUID>> = _vipFriendIds.asStateFlow()
+
+    /** Updates the active set of starred/VIP friend UUIDs for presence auto-reply exemptions. */
+    fun setVipFriendIds(ids: Set<UUID>) {
+        _vipFriendIds.value = ids.toSet()
+    }
     private val _objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
@@ -5550,6 +5559,9 @@ class ViewerSession(
 
     @Volatile private var arrivedAt = 0L
 
+    /** When the current root region last sent RegionHandshake (destination entered, movement may still settle). */
+    @Volatile private var lastRegionHandshakeAt = 0L
+
     /**
      * The teleport request we last sent (by name or home), kept for one automatic retry. OpenSim can accept the teleport
      * (TeleportFinish) and then drop our connection into a region that still holds a stale presence of ours; its
@@ -6206,6 +6218,7 @@ class ViewerSession(
         val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
         val done = CompletableDeferred<Unit>()
         movementDone = done
+        val entryStartedAt = monotonicClock()
         drainCircuitJobs().forEach { it.cancel() }
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
@@ -6307,7 +6320,28 @@ class ViewerSession(
             null
         }
         try {
-            withTimeout(timeoutMs) { done.await() }
+            // If the destination already sent RegionHandshake we have entered it;
+            // a busy region (welcome areas) may take longer than the shortened
+            // arrival budget to finish movement. Extend once to the full
+            // handshake budget instead of timing out and re-sending the teleport
+            // into a region we are already in (which earns blocked_tport).
+            var deadline = monotonicClock() + timeoutMs
+            var extendedForHandshake = false
+            while (true) {
+                val remaining = deadline - monotonicClock()
+                if (remaining <= 0) throw TimeoutCancellationException("arrival timeout")
+                try {
+                    withTimeout(remaining) { done.await() }
+                    break
+                } catch (e: TimeoutCancellationException) {
+                    if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
+                        extendedForHandshake = true
+                        deadline = monotonicClock() + handshakeTimeoutMs
+                    } else {
+                        throw e
+                    }
+                }
+            }
         } catch (e: TimeoutCancellationException) {
             fresh.close()
             drainCircuitJobs().forEach { it.cancel() }
@@ -8545,6 +8579,7 @@ class ViewerSession(
             }
 
             is Incoming.RegionHandshake -> {
+                lastRegionHandshakeAt = monotonicClock()
                 val previousRegion = _region.value
                 val selfId = agentIdBacking
                 val sid = sessionIdBacking
@@ -25740,6 +25775,29 @@ class ViewerSession(
         syncPresenceInactivityMonitor()
     }
 
+    /**
+     * Applies an automatic presence status transition driven by Android OS Do Not Disturb sync
+     * without treating it as a manual override.
+     */
+    fun setPresenceFromOsDnd(status: PresenceStatus) {
+        synchronized(presenceInactivityLock) {
+            presenceInactivityTracker.onManualStatusSelected(status, monotonicClock())
+            _autoAwayActive.value = false
+        }
+        val prev = _presenceConfig.value.status
+        if (prev == status) {
+            syncPresenceInactivityMonitor()
+            return
+        }
+        val reason = when (status) {
+            PresenceStatus.BUSY -> PresenceTransitionReason.AUTO_BUSY_OS_DND
+            PresenceStatus.ONLINE -> PresenceTransitionReason.AUTO_RESTORE_ONLINE
+            PresenceStatus.AWAY -> PresenceTransitionReason.AUTO_AWAY_BACKGROUND
+        }
+        applyPresenceStatusTransition(status, reason = reason)
+        syncPresenceInactivityMonitor(resetActivityClock = status == PresenceStatus.ONLINE)
+    }
+
     /** Update persisted Away/Busy/auto-away and granular auto-response settings. */
     fun updatePresenceConfig(config: PresenceConfig) {
         val prevStatus = _presenceConfig.value.status
@@ -25915,6 +25973,7 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED) return
         val from = m.fromAgentId
         val isFriend = _friends.value.any { it.id == from }
+        val isVipFriend = isFriend && from in _vipFriendIds.value
         val decision = presenceAutoReplyPolicy.evaluateReply(
             config = _presenceConfig.value,
             senderId = from,
@@ -25924,6 +25983,7 @@ class ViewerSession(
             nowMs = clock(),
             isFriend = isFriend,
             isMuted = isMuted,
+            isVipFriend = isVipFriend,
         ) ?: return
         circuit?.send(
             Messages.instantMessage(
