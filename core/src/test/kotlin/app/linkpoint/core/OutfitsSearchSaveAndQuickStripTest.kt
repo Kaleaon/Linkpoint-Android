@@ -1229,6 +1229,78 @@ class OutfitsSearchSaveAndQuickStripTest {
                 val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
                 val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
 
+                var idLessLinkCreated = false
+                val createdJacketLink = testItem(parentId = activeOutfitId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val baseHttp = testHttp(
+                    calls = calls,
+                    folderItemsProvider = { fid ->
+                        when (fid) {
+                            cofId -> listOf(cofShapeLink, cofNewJacketLink, cofFolderLink)
+
+                            activeOutfitId -> if (idLessLinkCreated) {
+                                listOf(existingShapeLink, existingOldShirtLink, createdJacketLink)
+                            } else {
+                                listOf(existingShapeLink, existingOldShirtLink)
+                            }
+
+                            else -> emptyList()
+                        }
+                    },
+                    idLessCreateLinkResponse = true,
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        val resp = baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$activeOutfitId")) {
+                            idLessLinkCreated = true
+                        }
+                        return resp
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                val res = session.updateCurrentOutfitInPlace(activeOutfitId)
+
+                assertTrue("Expected Success on ID-less 2xx AIS response once verified by refresh, got $res", res is OutfitActionResult.Success)
+                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                assertTrue("Target outfit folder must remain loaded after in-place save refresh", activeOutfitId in session.inventory.value.loaded)
+                val deletes = calls.filter { it.method == "DELETE" }
+                assertEquals(1, deletes.size)
+                assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun updateCurrentOutfitInPlaceFailsAndPreservesStaleLinksWhenOmittedAisLinkMissingAfterRefresh(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val shapeTarget = UUID.randomUUID()
+                val oldShirtTarget = UUID.randomUUID()
+                val newJacketTarget = UUID.randomUUID()
+
+                val existingShapeLink = testItem(parentId = activeOutfitId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val existingOldShirtLink = testItem(parentId = activeOutfitId, name = "Old Shirt", assetType = 24, assetId = oldShirtTarget)
+                val cofShapeLink = testItem(parentId = cofId, name = "Shape", assetType = 24, assetId = shapeTarget)
+                val cofNewJacketLink = testItem(parentId = cofId, name = "New Jacket", assetType = 24, assetId = newJacketTarget)
+                val cofFolderLink = testItem(parentId = cofId, name = "Formal Evening", assetType = 25, invType = 8, assetId = activeOutfitId)
+
                 val http = testHttp(
                     calls = calls,
                     folderItems = mapOf(
@@ -1243,12 +1315,8 @@ class OutfitsSearchSaveAndQuickStripTest {
 
                 val res = session.updateCurrentOutfitInPlace(activeOutfitId)
 
-                assertTrue("Expected Success on ID-less 2xx AIS response, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
-                assertTrue("Target outfit folder must remain loaded after in-place save refresh", activeOutfitId in session.inventory.value.loaded)
-                val deletes = calls.filter { it.method == "DELETE" }
-                assertEquals(1, deletes.size)
-                assertTrue(deletes.single().url.contains(existingOldShirtLink.id.toString()))
+                assertTrue("Expected Failed when omitted AISv3 link is still missing after refresh, got $res", res is OutfitActionResult.Failed)
+                assertTrue("Must send zero HTTP DELETE requests when omitted AISv3 link is unverified", calls.none { it.method == "DELETE" })
             } finally {
                 scope.cancel()
             }
