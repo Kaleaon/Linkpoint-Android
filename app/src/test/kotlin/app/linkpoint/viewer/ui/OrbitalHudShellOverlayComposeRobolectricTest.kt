@@ -18,20 +18,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
@@ -1152,5 +1157,389 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             2f,
         )
         assertEquals(measuredOverlayInsets.calculateTopPadding().value + 12f, loupeCircleBounds.top.value, 2f)
+    }
+
+    @Test
+    fun tabletopCollapsedExpandChipClearsOrbitalDockAndBookExpandChipClearsEndCutout() {
+        RuntimeEnvironment.setQualifiers("w411dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.ORBITAL_HUD,
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = orbitalLayout(),
+                        splitMode = splitMode,
+                        isSplitCockpitOpen = false,
+                        viewportWidthDp = 411.dp,
+                    ),
+                ) {
+                    RootDestinationBody(
+                        host = app.host,
+                        currentDestination = NavDestination.WORLD,
+                        isZen = false,
+                        canSplit = true,
+                        splitMode = splitMode,
+                        splitCockpitEnabled = false,
+                        mountWorldViewport = false,
+                        returnDestination = null,
+                        toggleZen = {},
+                        onExpandSplitCockpit = {},
+                        onSelectDestination = {},
+                        onReturnToDestination = {},
+                        worldViewport = { _, _, _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        val navBottomDp = 24f
+        val cutoutRightDp = 18f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val tabletopChipBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Tabletop split_cockpit_expand ($tabletopChipBounds) must clear floating shell_orbital_dock ($dockBounds)",
+            !intersects(tabletopChipBounds, dockBounds) && tabletopChipBounds.bottom.value <= dockBounds.top.value + 1f,
+        )
+
+        // When IME opens in tabletop mode, dock hides and expand chip collapses cleanly without leftover dock padding.
+        val imeBottomDp = 240f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutRightDp = cutoutRightDp,
+                imeBottomDp = imeBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+        val imeChipBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Tabletop split_cockpit_expand must sit 8dp above IME without leftover dock padding",
+            844f - imeBottomDp - 8f,
+            imeChipBounds.bottom.value,
+            2f,
+        )
+
+        // In book mode with 0dp end overlay inset, expand chip clears end display cutout + 8dp.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+            splitMode = SplitCockpitMode.BOOK
+        }
+        composeRule.waitForIdle()
+
+        val bookChipBounds = composeRule.onNodeWithTag("split_cockpit_expand").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Book split_cockpit_expand must clear end display cutout + 8dp",
+            411f - cutoutRightDp - 8f,
+            bookChipBounds.right.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun tabletopSplitCockpitPartitionsOrbitalOverlayInsetsWithoutDoublePadding() {
+        RuntimeEnvironment.setQualifiers("w411dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var primaryOverlayInsets by mutableStateOf(PaddingValues(0.dp))
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeTopPx = with(density) { 410.dp.roundToPx() }
+            val hingeBottomPx = with(density) { 434.dp.roundToPx() }
+            val containerWidthPx = with(density) { 411.dp.toPx() }
+            val containerHeightPx = with(density) { 844.dp.toPx() }
+            val tabletopPosture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(0, hingeTopPx, containerWidthPx.toInt(), hingeBottomPx),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 411.dp,
+                        ),
+                    ) {
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.TABLETOP,
+                            currentPosture = tabletopPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = containerWidthPx,
+                            containerMaxHeightPx = containerHeightPx,
+                            worldWeight = 0.5f,
+                            dockedWeight = 0.5f,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                primaryOverlayInsets = LocalShellOverlayInsets.current
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+                                        .testTag("tabletop_world_hud_bounds"),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        val statusTopDp = 28f
+        val navBottomDp = 24f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_orbital_dock").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val worldHudBounds = composeRule.onNodeWithTag("tabletop_world_hud_bounds").getUnclippedBoundsInRoot()
+        val splitPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Top World pane in tabletop mode must receive 0.dp bottom overlay inset",
+            0.dp,
+            primaryOverlayInsets.calculateBottomPadding(),
+        )
+        assertEquals(
+            "Top World HUD must reach hinge top without bottom dock/nav padding above the hinge",
+            hingeBounds.top.value,
+            worldHudBounds.bottom.value,
+            2f,
+        )
+        assertTrue(
+            "Bottom AdaptiveSplitCockpitPane ($splitPaneBounds) must clear floating shell_orbital_dock ($dockBounds)",
+            !intersects(splitPaneBounds, dockBounds) && splitPaneBounds.bottom.value <= dockBounds.top.value + 1f,
+        )
+
+        // When IME opens, orbitalDock hides and secondary pane drops dock padding smoothly.
+        val imeBottomDp = 240f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = statusTopDp,
+                navBottomDp = navBottomDp,
+                imeBottomDp = imeBottomDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_orbital_dock").assertDoesNotExist()
+        val imeSplitPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Bottom AdaptiveSplitCockpitPane must sit flush at IME top without leftover dock padding",
+            844f - imeBottomDp,
+            imeSplitPaneBounds.bottom.value,
+            2f,
+        )
+    }
+
+    @Test
+    fun bookFoldableWideOrbitalCanopyStaysLeftOfSplitCockpitAndFallsBackWhenClosedOrNullWidth() {
+        RuntimeEnvironment.setQualifiers("w640dp-h720dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var isSplitCockpitOpen by mutableStateOf(true)
+        var viewportWidthDp by mutableStateOf<Dp?>(640.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { 312.dp.roundToPx() }
+            val hingeRightPx = with(density) { 328.dp.roundToPx() }
+            val containerWidthPx = with(density) { 640.dp.toPx() }
+            val containerHeightPx = with(density) { 720.dp.toPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(hingeLeftPx, 0, hingeRightPx, containerHeightPx.toInt()),
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Very Long Second Life Region Title For Canopy Width Clamping",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = isSplitCockpitOpen,
+                            viewportWidthDp = viewportWidthDp,
+                        ),
+                    ) {
+                        if (isSplitCockpitOpen) {
+                            RootSplitCockpitContent(
+                                host = app.host,
+                                splitMode = SplitCockpitMode.BOOK,
+                                currentPosture = bookPosture,
+                                containerOriginInWindow = Offset.Zero,
+                                containerMaxWidthPx = containerWidthPx,
+                                containerMaxHeightPx = containerHeightPx,
+                                worldWeight = 0.5f,
+                                dockedWeight = 0.5f,
+                                mountWorldViewport = true,
+                                splitPaneTab = SplitCockpitPane.CHAT,
+                                onSelectSplitPaneTab = {},
+                                onCollapseSplitCockpit = {},
+                                onNavigateToDestination = {},
+                                onNavigateToMoreSubscreen = {},
+                                toggleZen = {},
+                                worldViewport = { _, _, _, _ ->
+                                    Box(Modifier.fillMaxSize())
+                                },
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                navBottomDp = 20f,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val splitPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+        val headerToolsBounds = composeRule.onNodeWithTag("split_cockpit_tools_menu_trigger").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Wide orbitalCanopy ($canopyBounds) must stay strictly left of hinge ($hingeBounds) on 640dp book foldable",
+            !intersects(canopyBounds, hingeBounds) && canopyBounds.right.value <= hingeBounds.left.value + 1f,
+        )
+        assertTrue(
+            "Wide orbitalCanopy ($canopyBounds) must stay strictly left of AdaptiveSplitCockpitPane ($splitPaneBounds) on 640dp book foldable",
+            !intersects(canopyBounds, splitPaneBounds) && canopyBounds.right.value <= splitPaneBounds.left.value + 1f,
+        )
+        assertTrue(
+            "Wide orbitalCanopy ($canopyBounds) must not overlap split_cockpit_tools_menu_trigger ($headerToolsBounds)",
+            !intersects(canopyBounds, headerToolsBounds),
+        )
+        assertTrue(
+            "Wide orbitalCanopy right edge (${canopyBounds.right}) must stay left of 50% book midline (320.dp)",
+            canopyBounds.right.value <= 320f,
+        )
+
+        // Closing split cockpit allows orbitalCanopy to expand back toward ORBITAL_WIDE_CANOPY_MAX_WIDTH.
+        composeRule.runOnUiThread {
+            isSplitCockpitOpen = false
+        }
+        composeRule.waitForIdle()
+
+        val closedSplitCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Closed split cockpit canopy width (${closedSplitCanopyBounds.width}) must expand wider than clamped book split width (${canopyBounds.width})",
+            closedSplitCanopyBounds.width.value > canopyBounds.width.value + 20f,
+        )
+
+        // Null viewportWidthDp also falls back to ORBITAL_WIDE_CANOPY_MAX_WIDTH.
+        composeRule.runOnUiThread {
+            isSplitCockpitOpen = true
+            viewportWidthDp = null
+        }
+        composeRule.waitForIdle()
+
+        val nullWidthCanopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Null viewportWidthDp must fall back to ORBITAL_WIDE_CANOPY_MAX_WIDTH",
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.BOOK,
+                isSplitCockpitOpen = true,
+                viewportWidthDp = null,
+                startInset = 80.dp,
+                horizontalPadding = 16.dp,
+            ),
+        )
+        assertTrue(
+            "Null viewportWidthDp canopy width (${nullWidthCanopyBounds.width}) must fall back wider than clamped book width (${canopyBounds.width})",
+            nullWidthCanopyBounds.width.value > canopyBounds.width.value + 20f,
+        )
     }
 }

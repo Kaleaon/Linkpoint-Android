@@ -1261,6 +1261,8 @@ internal data class ShellChromeState(
     val telemetry: ShellTelemetrySummary? = null,
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
     val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
+    val isSplitCockpitOpen: Boolean =
+        splitMode != SplitCockpitMode.NONE && splitMode != SplitCockpitMode.DESKTOP_FLOATERS,
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,

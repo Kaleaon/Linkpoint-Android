@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1608,6 +1609,7 @@ internal fun Main(
                             telemetry = shellTelemetry,
                             desktopChrome = desktopChrome,
                             splitMode = shellSplitMode,
+                            isSplitCockpitOpen = isSplitCockpitOpen,
                             viewportWidthDp = maxWidth,
                             desktopCameraHudVisible = desktopCameraHudVisible,
                             onToggleDesktopCameraHud = if (
@@ -1956,6 +1958,44 @@ internal fun RootSplitCockpitContent(
     toggleZen: () -> Unit,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
+    val overlayInsets = LocalShellOverlayInsets.current
+    val layoutDirection = LocalLayoutDirection.current
+    val overlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+    val overlayTop = overlayInsets.calculateTopPadding()
+    val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+    val overlayBottom = overlayInsets.calculateBottomPadding()
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val primaryOverlayInsets = if (isVerticalSplit) {
+        PaddingValues(
+            start = overlayStart,
+            top = overlayTop,
+            end = overlayEnd,
+            bottom = 0.dp,
+        )
+    } else {
+        PaddingValues(
+            start = overlayStart,
+            top = overlayTop,
+            end = 0.dp,
+            bottom = overlayBottom,
+        )
+    }
+    val secondaryOverlayPadding = if (isVerticalSplit) {
+        PaddingValues(
+            start = overlayStart,
+            top = 0.dp,
+            end = overlayEnd,
+            bottom = overlayBottom,
+        )
+    } else {
+        PaddingValues(
+            start = 0.dp,
+            top = 0.dp,
+            end = overlayEnd,
+            bottom = overlayBottom,
+        )
+    }
+    val primaryConsumedEdge = if (isVerticalSplit) WindowInsetsSides.Bottom else WindowInsetsSides.End
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
     val expandFullScreen: (() -> Unit)? =
@@ -1983,26 +2023,30 @@ internal fun RootSplitCockpitContent(
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
-            Box(paneModifier) {
-                if (mountWorldViewport) {
-                    worldViewport(true, false, toggleZen) {
-                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+            Box(paneModifier.consumeWindowInsets(WindowInsets.safeDrawing.only(primaryConsumedEdge))) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides primaryOverlayInsets) {
+                    if (mountWorldViewport) {
+                        worldViewport(true, false, toggleZen) {
+                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                        }
                     }
                 }
             }
         },
         secondaryContent = { paneModifier ->
-            AdaptiveSplitCockpitPane(
-                host = host,
-                selected = splitPaneTab,
-                onSelect = onSelectSplitPaneTab,
-                onCollapse = onCollapseSplitCockpit,
-                onExpandFullScreen = expandFullScreen,
-                isStackedVertical = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED,
-                focusRequestNonce = focusRequestNonce,
-                onReturnFocusToViewport = onReturnFocusToViewport,
-                modifier = paneModifier,
-            )
+            CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                AdaptiveSplitCockpitPane(
+                    host = host,
+                    selected = splitPaneTab,
+                    onSelect = onSelectSplitPaneTab,
+                    onCollapse = onCollapseSplitCockpit,
+                    onExpandFullScreen = expandFullScreen,
+                    isStackedVertical = isVerticalSplit,
+                    focusRequestNonce = focusRequestNonce,
+                    onReturnFocusToViewport = onReturnFocusToViewport,
+                    modifier = paneModifier.padding(secondaryOverlayPadding),
+                )
+            }
         },
     )
 }
@@ -2182,6 +2226,10 @@ internal fun RootDestinationBody(
                 }
                 if (!isZen && canSplit && !splitCockpitEnabled) {
                     val performUiAudio = rememberUiAudioPerformer()
+                    val overlayInsets = LocalShellOverlayInsets.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val overlayBottom = overlayInsets.calculateBottomPadding()
+                    val overlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
                     val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP ||
                         splitMode == SplitCockpitMode.PORTRAIT_STACKED
                     ThemedHudChip(
@@ -2214,7 +2262,21 @@ internal fun RootDestinationBody(
                                     Alignment.CenterEnd
                                 },
                             )
-                            .then(if (isVerticalSplit) Modifier.shellOverlayBottomPadding() else Modifier)
+                            .then(
+                                if (isVerticalSplit) {
+                                    if (overlayBottom > 0.dp) {
+                                        Modifier.padding(bottom = overlayBottom)
+                                    } else {
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom)
+                                    }
+                                } else {
+                                    if (overlayEnd > 0.dp) {
+                                        Modifier.padding(end = overlayEnd)
+                                    } else {
+                                        Modifier.safeAreaChromePadding(WindowInsetsSides.End)
+                                    }
+                                },
+                            )
                             .padding(8.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("split_cockpit_expand"),
@@ -5890,6 +5952,26 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
 
 internal fun resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 58.dp else 10.dp
 
+internal fun resolveOrbitalWideCanopyMaxWidth(
+    splitMode: SplitCockpitMode,
+    isSplitCockpitOpen: Boolean,
+    viewportWidthDp: Dp?,
+    startInset: Dp,
+    horizontalPadding: Dp,
+    bookLeadingPaneWidthDp: Dp? = null,
+): Dp {
+    if (!isSplitCockpitOpen || viewportWidthDp == null) {
+        return ORBITAL_WIDE_CANOPY_MAX_WIDTH
+    }
+    val primaryPaneWidth = when (splitMode) {
+        SplitCockpitMode.BOOK -> bookLeadingPaneWidthDp ?: (viewportWidthDp * 0.5f)
+        SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
+        else -> return ORBITAL_WIDE_CANOPY_MAX_WIDTH
+    }
+    val availableWidth = (primaryPaneWidth - startInset - horizontalPadding).coerceAtLeast(0.dp)
+    return minOf(ORBITAL_WIDE_CANOPY_MAX_WIDTH, availableWidth)
+}
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -6242,6 +6324,34 @@ private fun OrbitalHudShell(
                         ) {}
                     }
                 } else {
+                    val posture = LocalWindowPosture.current
+                    val bookLeadingPaneWidthDp = remember(state.splitMode, state.viewportWidthDp, posture, density) {
+                        if (state.splitMode == SplitCockpitMode.BOOK && state.viewportWidthDp != null) {
+                            posture.hingeBoundsPx?.let { bounds ->
+                                with(density) {
+                                    val minGapDp = resolveMinHingeGapDp(posture)
+                                    computeHingeSplitGeometry(
+                                        containerOriginPx = 0f,
+                                        containerSizePx = state.viewportWidthDp.toPx(),
+                                        hingeStartPx = bounds.left.toFloat(),
+                                        hingeEndPx = bounds.right.toFloat(),
+                                        minHingeGapPx = minGapDp.dp.toPx(),
+                                        minPaneSizePx = BOOK_MIN_PANE_WIDTH_DP.dp.toPx(),
+                                    )?.leadingSizePx?.toDp()
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                    val wideCanopyMaxWidth = resolveOrbitalWideCanopyMaxWidth(
+                        splitMode = state.splitMode,
+                        isSplitCockpitOpen = state.isSplitCockpitOpen,
+                        viewportWidthDp = state.viewportWidthDp,
+                        startInset = startInset,
+                        horizontalPadding = panelGap * 2,
+                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -6249,7 +6359,7 @@ private fun OrbitalHudShell(
                             .onSizeChanged { canopyHeightPx = it.height }
                             .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
                             .padding(horizontal = panelGap, vertical = canopyVerticalMargin)
-                            .widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH),
+                            .widthIn(max = wideCanopyMaxWidth),
                     ) {
                         orbitalCanopy(Modifier)
                     }
