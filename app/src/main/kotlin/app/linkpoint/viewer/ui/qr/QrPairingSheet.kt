@@ -113,6 +113,8 @@ fun QrPairingSheet(
     onIncludeSecretsChange: ((Boolean) -> Unit)? = null,
     onScanQrClick: (() -> Unit)? = null,
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
+    headerContent: (@Composable () -> Unit)? = null,
+    footerNotice: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -248,6 +250,8 @@ fun QrPairingSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            headerContent?.invoke()
+
             // Centered QR code inside a pure-white quiet-zone frame
             Box(
                 modifier =
@@ -457,6 +461,32 @@ fun QrPairingSheet(
                             }
                         }
                     }
+                }
+            }
+
+            if (!footerNotice.isNullOrBlank()) {
+                Row(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .testTag("qr_footer_notice"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = footerNotice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
             }
 

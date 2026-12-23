@@ -2525,12 +2525,52 @@ private fun ColumnScope.LoginStartLocationSection(
                         imported.stops.size,
                     )
                 }
+
+                is PairingPayload.ResidentPass -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_pass_signin_hint)
+                }
+
+                is PairingPayload.GroupInvite -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_group_signin_hint)
+                }
+
+                is PairingPayload.PaymentRequest -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(
+                        R.string.shell_login_qr_pay_signin_hint,
+                        payload.amountLinden,
+                    )
+                }
             }
         },
         onScanError = { message ->
             qrScanNotice = message
         },
     )
+
+    val pendingDisconnectedPass by host.pendingDisconnectedPassPayload.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDisconnectedPass) {
+        when (val pending = pendingDisconnectedPass) {
+            is PairingPayload.ResidentPass -> {
+                qrScanNotice = qrContext.getString(R.string.shell_login_qr_pass_signin_hint)
+            }
+
+            is PairingPayload.GroupInvite -> {
+                qrScanNotice = qrContext.getString(R.string.shell_login_qr_group_signin_hint)
+            }
+
+            is PairingPayload.PaymentRequest -> {
+                qrScanNotice = qrContext.getString(
+                    R.string.shell_login_qr_pay_signin_hint,
+                    pending.amountLinden,
+                )
+            }
+
+            else -> Unit
+        }
+    }
 
     val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion

@@ -371,6 +371,8 @@ class PressQuietReadingScreensTest {
         composeRule.onNodeWithText("Press Reading Guild").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_overflow_btn").performClick()
         composeRule.onNodeWithTag("profile_menu_share").performClick()
+        composeRule.onNodeWithTag("resident_pass_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("qr_sheet_copy_button").performClick()
         composeRule.onNodeWithTag("profile_feedback_banner").assertIsDisplayed()
     }
 
