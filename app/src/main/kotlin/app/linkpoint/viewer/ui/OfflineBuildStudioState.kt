@@ -559,6 +559,7 @@ internal class OfflineBuildStudioState(
         val beforeReference = referenceLocalId
         val beforeFaceIndex = selectedFaceIndex
         val beforeSnapshot = scene.snapshot().associateBy { it.localId }
+        val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
         var removed = 0
         val toDelete = selectedLocalIds.toList()
         for (id in toDelete) {
@@ -570,9 +571,15 @@ internal class OfflineBuildStudioState(
             val remaining = scene.snapshot().sortedBy { it.localId }
             val remainingIds = remaining.mapTo(HashSet(remaining.size)) { it.localId }
             val removedObjects = LinkedHashMap<Long, SimObject>()
+            val removedOverrides = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
+            val removedInspectInfo = LinkedHashMap<Long, ObjectInspectInfo?>()
+            val removedTaskInventory = LinkedHashMap<Long, List<TaskInventoryItem>>()
             for ((id, obj) in beforeSnapshot) {
                 if (id !in remainingIds) {
                     removedObjects[id] = obj
+                    removedOverrides[id] = beforeOverridesAll[id].orEmpty()
+                    removedInspectInfo[id] = inspectInfoMap.remove(id)
+                    removedTaskInventory[id] = taskInventoryMap.remove(id).orEmpty()
                     val _ = committedSnapshots.remove(id)
                 }
             }
@@ -591,6 +598,12 @@ internal class OfflineBuildStudioState(
                 afterReferenceLocalId = referenceLocalId,
                 beforeSelectedFaceIndex = beforeFaceIndex,
                 afterSelectedFaceIndex = selectedFaceIndex,
+                beforeOverrides = removedOverrides,
+                afterOverrides = emptyMap(),
+                beforeInspectInfo = removedInspectInfo,
+                afterInspectInfo = removedObjects.keys.associateWith { null },
+                beforeTaskInventory = removedTaskInventory,
+                afterTaskInventory = removedObjects.keys.associateWith { emptyList() },
             )
             sceneGeometryVersion++
             revision++

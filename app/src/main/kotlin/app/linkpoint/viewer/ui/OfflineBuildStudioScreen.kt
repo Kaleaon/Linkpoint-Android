@@ -1100,7 +1100,10 @@ internal fun OfflineBuildStudioScreen(
                         state.primarySelectedId?.let { state.selectPrim(it) }
                     },
                     onLinkSelected = {
-                        val _ = backend.linkObjects(state.selectedLocalIds.toList()) { setStatus(it, true) }
+                        val distinct = state.selectedLocalIds.distinct()
+                        if (distinct.size >= 2) {
+                            state.selectPrim(distinct.last())
+                        }
                     },
                     onRequestDelete = {
                         val _ = state.deleteSelectedPrims()
