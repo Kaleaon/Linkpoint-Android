@@ -221,7 +221,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val isTabletViewport = hudWindowClass.useTabletHud
                 val isNarrowActionStack = maxWidth < HUD_NARROW_ACTION_STACK_MAX_WIDTH
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
-                val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
                 val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
@@ -252,6 +251,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     scale = hudOverlayLayout.chatBarScale,
                     extraHorizontalInsetDp = extraHudPadH,
                 )
+                val isCompactChatBar = chatBarMaxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
                 val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
                     requestedMode = hudOverlayLayout.oneHandedMode,
@@ -611,16 +611,22 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
-                LaunchedEffect(host.soundController, radarSuppressed) {
+                LaunchedEffect(host.soundController, radarSuppressed, effectiveShowEdgeVoiceCaptionPills) {
                     host.soundController.setRadarOverlaySuppressed(radarSuppressed)
+                    host.soundController.setVoiceCaptionRadarActive(effectiveShowEdgeVoiceCaptionPills)
                 }
                 SoundRadarOverlay(
                     blipsFlow = host.soundController.radarBlips,
-                    visible = !radarSuppressed && audioSettings.isSoundRadarActive,
+                    visible = !radarSuppressed && (audioSettings.isSoundRadarActive || effectiveShowEdgeVoiceCaptionPills),
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    projectedWorldLabelsFlow = renderer.projectedWorldLabels,
+                    showRadarRing = audioSettings.isSoundRadarActive,
+                    showEdgeVoiceCaptionPills = effectiveShowEdgeVoiceCaptionPills,
+                    allowVoiceSpeakerNames = allowAvatarNames && !privacyShield.isActive,
+                    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
                 )
                 if (showArPassthroughHud) {
                     val videoState = renderer.videoRecordingState.collectAsStateWithLifecycle().value

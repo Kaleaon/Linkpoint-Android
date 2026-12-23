@@ -262,7 +262,6 @@ class GlesWorldRenderer(
     private var planarMirrorPass: GlesPlanarMirrorPass? = null
     private var activeLocalProbeTexId: Int = 0
     private var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
-    private val mirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val mirrorOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
     private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private var offscreenReflectionPassActive: Boolean = false
@@ -775,6 +774,24 @@ class GlesWorldRenderer(
         get() = projectedLabels.chatBubbleFadeDurationMs
         set(value) {
             projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
+    override var showVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.showVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.showVoiceCaptionBubbles = value
+        }
+
+    override var allowVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.allowVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.allowVoiceCaptionBubbles = value
+        }
+
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = projectedLabels.voiceCaptionInputs
+        set(value) {
+            projectedLabels.voiceCaptionInputs = value
         }
 
     @Volatile override var showPropertyLines: Boolean = false
@@ -2382,9 +2399,10 @@ class GlesWorldRenderer(
         val safeAspectSync = aspect.coerceAtLeast(0.1f)
         val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoActiveForFrame, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
         reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
-        val localProbeEligible = localProbeCapturePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+        val localProbePass = localProbeCapturePass
+        val localProbeEligible = localProbePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
             isEs3 = useEs3Pipeline,
-            fboBroken = postBloomPass?.isFboBroken == true || localProbeCapturePass?.isBroken == true,
+            fboBroken = postBloomPass?.isFboBroken == true || localProbePass.isBroken,
             optionalPostAllowed = allowPostSync,
             dynamicSkyIbl = dynamicSkyIbl,
             pictureInPictureMode = pictureInPictureMode,
@@ -2394,13 +2412,21 @@ class GlesWorldRenderer(
             deviceTier = deviceTier,
             allowLocalProbeCaptureBudget = currentBudget.allowLocalProbeCapture,
         )
-        val enclosingProbeTransform = if (localProbeEligible && enclosingProbe != null && enclosingProbe.reflectionProbe?.isMirror != true) {
+        val localProbeWillCaptureFace = localProbeEligible && localProbePass.willCaptureFace(
+            probeLocalId = enclosingProbe?.localId,
+            probe = enclosingProbe?.reflectionProbe,
+            structuralVersion = session.scene.structuralVersion,
+            moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
+            allowCapture = true,
+            allowDynamicRecapture = !effectiveBatterySaver,
+        )
+        val enclosingProbeTransform = if (localProbeWillCaptureFace && enclosingProbe != null) {
             session.scene.worldTransform(enclosingProbe)
         } else {
             null
         }
         reflectionCulling.updateLocalProbeVolume(
-            eligible = localProbeEligible,
+            eligible = localProbeWillCaptureFace,
             probeLocalId = enclosingProbe?.localId,
             probeCenter = enclosingProbeTransform?.first,
             probeScale = enclosingProbe?.scale,
@@ -3062,10 +3088,16 @@ class GlesWorldRenderer(
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
         }
+        val secondaryBudget = if (reflCuller != null || localProbeVol != null || mirrorCuller != null) {
+            SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
+        } else {
+            0
+        }
         val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
             candidates = candidates,
             maxDrawnObjects = maxObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            maxSecondaryReflectionObjects = secondaryBudget,
         )
         reflectionCulling.recordReflectionOnlyCandidates(budgetedCandidates)
         val avatarsCount = culling.avatarsCount
@@ -3083,8 +3115,9 @@ class GlesWorldRenderer(
         val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
+        val totalKeepLimit = maxObjects + secondaryBudget
         for (c in budgetedCandidates) {
-            if (keep.size >= maxObjects) break
+            if (keep.size >= totalKeepLimit) break
             val o = c.obj
             val attachRoot = c.attachRoot
             val ownerAv = c.ownerAvatar
@@ -5485,11 +5518,7 @@ class GlesWorldRenderer(
                         GLES20.glDepthMask(true)
                         GLES20.glEnable(GLES20.GL_CULL_FACE)
                         GLES20.glCullFace(GLES20.GL_BACK)
-                        val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
-                            buckets.opaque,
-                            mirrorOpaqueScratch,
-                            probeVolume = reflectionCulling.localProbeCullingVolume,
-                        )
+                        val probeOpaque = reflectionCulling.filterLocalProbeOpaque(buckets.opaque)
                         offscreenReflectionPassActive = true
                         try {
                             drawBucket(
@@ -5702,11 +5731,7 @@ class GlesWorldRenderer(
                             GLES20.glDepthMask(true)
                             GLES20.glEnable(GLES20.GL_CULL_FACE)
                             GLES20.glCullFace(GLES20.GL_BACK)
-                            val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
-                                buckets.opaque,
-                                mirrorOpaqueScratch,
-                                frustumCuller = reflectionCulling.planarMirrorFrustumCuller,
-                            )
+                            val mirrorOpaque = reflectionCulling.filterPlanarMirrorOpaque(buckets.opaque)
                             val mirrorOpaqueBatches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(
                                 opaqueItems = mirrorOpaque,
                                 scratch = mirrorOpaqueBatchScratch,

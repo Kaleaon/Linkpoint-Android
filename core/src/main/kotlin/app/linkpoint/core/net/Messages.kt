@@ -3956,11 +3956,11 @@ object Messages {
     ): Outgoing {
         val w = agentData(agentId, sessionId)
             .uuid(transactionId)
-            .str1(method.take(254))
+            .str1(truncateUtf8Bytes(method, 254))
             .uuid(invoice)
             .u8(params.size.coerceAtMost(255))
         for (p in params.take(255)) {
-            w.str1(p.take(254))
+            w.str1(truncateUtf8Bytes(p, 254))
         }
         return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
