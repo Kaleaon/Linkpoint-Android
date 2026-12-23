@@ -711,7 +711,7 @@ private fun CopyableUuidButton(
 }
 
 @Composable
-private fun MuteEntryCard(
+internal fun MuteEntryCard(
     entry: MuteEntry,
     displayName: String,
     onCopyUuid: (UUID) -> Unit,

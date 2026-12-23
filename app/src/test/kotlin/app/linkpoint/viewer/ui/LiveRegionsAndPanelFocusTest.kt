@@ -364,7 +364,7 @@ class LiveRegionsAndPanelFocusTest {
                 "Modifier.linkpointPoliteStatus()",
                 "lsl_status_banner",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt" to listOf(
                 "appearance_load_error_banner",
                 "Modifier.weight(1f).linkpointAssertiveAlert()",
             ),
