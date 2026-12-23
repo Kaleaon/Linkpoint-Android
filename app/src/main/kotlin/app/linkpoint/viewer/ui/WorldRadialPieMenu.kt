@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -823,9 +824,9 @@ internal fun WorldRadialPieMenuContent(
         val activeSliceStroke = cs.onPrimaryContainer.copy(alpha = 0.28f)
         val activeSliceText = cs.onPrimaryContainer
         val inactiveSliceColor = if (isFrostedSurface && !glassEnabled) {
-            cs.hudOverlaySurface().copy(alpha = 1f)
+            cs.hudOverlaySurface(look).copy(alpha = 1f)
         } else {
-            cs.hudOverlaySurface()
+            cs.hudOverlaySurface(look)
         }
         val inactiveSliceStroke = cs.onSurface.copy(alpha = 0.16f)
         val inactiveSliceText = cs.onSurface
@@ -1047,11 +1048,11 @@ internal fun WorldRadialPieMenuContent(
                 playInteractionSound = false,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
-                color = cs.surfaceContainer.copy(alpha = 0.94f),
+                color = cs.hudOverlaySurface(look),
                 contentColor = cs.onSurface,
                 border = resolveRadialPieButtonBorder(
                     look = look,
-                    fallbackColor = cs.outlineVariant.copy(alpha = 0.7f),
+                    fallbackColor = cs.hudOverlayBorderColor(look),
                 ),
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1111,11 +1112,11 @@ internal fun WorldRadialPieMenuContent(
             onClick = onMoreActions,
             role = ThemedSurfaceRole.CARD,
             shape = look.buttonShape,
-            color = cs.hudOverlaySurface(),
+            color = cs.hudOverlaySurface(look),
             contentColor = cs.onSurface,
             border = resolveRadialPieButtonBorder(
                 look = look,
-                fallbackColor = cs.outlineVariant.copy(alpha = 0.6f),
+                fallbackColor = cs.hudOverlayBorderColor(look),
             ),
             modifier = Modifier
                 .layout { measurable, constraints ->
