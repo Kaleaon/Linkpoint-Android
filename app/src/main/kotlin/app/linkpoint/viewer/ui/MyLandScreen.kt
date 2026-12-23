@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -183,6 +182,7 @@ internal fun MyLandScreenContent(
     actionError: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
@@ -208,8 +208,8 @@ internal fun MyLandScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("my_land_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             item(key = "my_land_tier_section") {
                 LandTierAllowanceCard(
@@ -241,7 +241,7 @@ internal fun MyLandScreenContent(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.my_land_parcels_heading),
@@ -384,7 +384,7 @@ internal fun MyLandScreenContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.my_land_group_contributions_heading),
@@ -416,6 +416,8 @@ private fun LandTierAllowanceCard(
     onRefresh: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val percentLabel = remember(tier) {
         if (!tier.hasReceivedTier || tier.allowedSqm <= 0) {
             "—"
@@ -438,7 +440,7 @@ private fun LandTierAllowanceCard(
         headerActions = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (tier.hasReceivedTier && tier.allowedSqm > 0) {
                     Text(
@@ -465,18 +467,18 @@ private fun LandTierAllowanceCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp)
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(cs.surfaceContainerHigh)
                         .semantics {
                             progressBarRangeInfo = ProgressBarRangeInfo(
@@ -491,7 +493,7 @@ private fun LandTierAllowanceCard(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(progress)
-                                .clip(CircleShape)
+                                .clip(look.badgeShape)
                                 .background(cs.primaryContainer),
                         )
                     }
@@ -517,7 +519,7 @@ private fun LandTierAllowanceCard(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 TierSummaryRow(
                     label = stringResource(R.string.my_land_tier_allowed_label),
@@ -599,6 +601,7 @@ private fun OwnedParcelCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val landType = parcel.landTypeLabel
     val displayArea = parcel.billableArea.takeIf { it > 0 } ?: parcel.actualArea.takeIf { it > 0 }
     val areaText = if (displayArea != null) {
@@ -626,8 +629,8 @@ private fun OwnedParcelCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -636,7 +639,7 @@ private fun OwnedParcelCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding / 2),
                 ) {
                     Text(
                         text = parcel.name.ifBlank { "—" },
@@ -654,7 +657,7 @@ private fun OwnedParcelCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(density.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
@@ -674,7 +677,7 @@ private fun OwnedParcelCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onTeleport,
@@ -720,6 +723,7 @@ private fun GroupContributionsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     if (contributions.isEmpty()) {
         LinkpointStateBlock(
             message = stringResource(R.string.my_land_group_contributions_empty),
@@ -750,14 +754,14 @@ private fun GroupContributionsSection(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 64.dp)
                         .audioClickable(role = Role.Button, onClick = { onOpenGroup(group) })
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
                         .testTag("my_land_group_row_$index"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding / 3),
                     ) {
                         Text(
                             text = group.name.ifBlank { "—" },
@@ -801,7 +805,6 @@ private fun MyLandCountPill(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerHigh,
-        useDefaultBorder = false,
         modifier = Modifier
             .semantics(mergeDescendants = true) {}
             .testTag(testTag),

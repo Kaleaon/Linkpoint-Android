@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Icon
@@ -37,6 +33,7 @@ import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -240,7 +237,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_pitch_up"),
         ) {
             Icon(
-                Icons.Filled.KeyboardArrowUp,
+                LinkpointIcons.Nav.ChevronUp,
                 contentDescription = stringResource(R.string.world_cam_pitch_up_cd),
             )
         }
@@ -253,7 +250,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_pitch_down"),
         ) {
             Icon(
-                Icons.Filled.KeyboardArrowDown,
+                LinkpointIcons.Nav.ChevronDown,
                 contentDescription = stringResource(R.string.world_cam_pitch_down_cd),
             )
         }
@@ -345,7 +342,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_hover_minus"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Remove,
+                imageVector = LinkpointIcons.Action.Decrease,
                 contentDescription = stringResource(R.string.hover_height_decrease_cd),
             )
         }
@@ -360,7 +357,7 @@ internal fun WorldCameraControlsSheetContent(
                 .testTag("world_hover_plus"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Add,
+                imageVector = LinkpointIcons.Action.Add,
                 contentDescription = stringResource(R.string.hover_height_increase_cd),
             )
         }

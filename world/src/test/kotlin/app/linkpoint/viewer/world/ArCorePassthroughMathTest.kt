@@ -398,7 +398,7 @@ class ArCorePassthroughMathTest {
         assertTrue(constrained.isCameraXActive)
         assertFalse(constrained.isArCoreActive)
         assertEquals(CameraPassthroughBackend.CAMERAX_2D, constrained.backend)
-        assertEquals(ArCoreFallbackReason.CONSTRAINED_DEVICE, constrained.arCoreFallbackReason)
+        assertEquals(ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER, constrained.arCoreFallbackReason)
         assertFalse(constrained.liveLightMatchEnabled)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
