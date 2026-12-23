@@ -1131,6 +1131,7 @@ class ViewerSession(
     /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
     val marketplaceListings: StateFlow<MarketplaceListingsState> = _marketplaceListings
     internal var directDeliveryTransportOverride: DirectDeliveryTransport? = null
+    internal var directDeliveryFolderFetcherOverride: (suspend (UUID, Boolean) -> Unit)? = null
     internal val inventoryLock = Any()
     internal val itemParentIndex = HashMap<UUID, UUID>()
     internal val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
@@ -1439,6 +1440,11 @@ class ViewerSession(
             gridCapabilityProfile = { gridCapabilityProfile.value },
             transportOverride = { directDeliveryTransportOverride },
             state = _marketplaceListings,
+            inventoryState = { _inventory.value },
+            fetchInventoryFolder = { folderId, force ->
+                directDeliveryFolderFetcherOverride?.invoke(folderId, force)
+                    ?: fetchInventoryFolder(folderId, force)
+            },
         )
     }
 
@@ -1456,13 +1462,12 @@ class ViewerSession(
         versionFolderId: UUID? = null,
     ): MarketplaceListing = directDeliveryDelegate.setMarketplaceListingActive(listingId, active, listingFolderId, versionFolderId)
 
-    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` and updates state. */
+    /** Synchronizes a no-copy listing's stock count via `PUT /listing/{id}` after hydrating its Stock folder. */
     suspend fun syncMarketplaceListingStock(
         listingId: Int,
-        stockCount: Int,
         listingFolderId: UUID? = null,
         versionFolderId: UUID? = null,
-    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, stockCount, listingFolderId, versionFolderId)
+    ): MarketplaceListing = directDeliveryDelegate.syncMarketplaceListingStock(listingId, listingFolderId, versionFolderId)
 
     /** Associates an unassociated inventory folder with a numeric Marketplace listing ID via `PUT /associate_inventory/{id}`. */
     suspend fun associateMarketplaceListing(

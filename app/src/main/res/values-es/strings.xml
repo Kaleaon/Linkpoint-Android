@@ -1016,6 +1016,8 @@
     <string name="inventory_marketplace_error_invalid_response">Se recibió una respuesta no válida de Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">No se pudieron cargar los anuncios de Marketplace.</string>
     <string name="inventory_marketplace_error_missing_capability">Direct Delivery no está disponible en esta región.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">Este anuncio no tiene una carpeta de existencias para sincronizar.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">No se pudo obtener la carpeta de existencias del anuncio. Inténtalo de nuevo.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery de Marketplace no es compatible con este grid.</string>
     <string name="inventory_marketplace_fallback_listing_title">Anuncio #%1$d</string>
     <string name="inventory_marketplace_filter_active">Activos</string>
