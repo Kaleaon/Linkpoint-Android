@@ -74,6 +74,7 @@
     <string name="automation_edit_step_cd">Edit step</string>
     <string name="automation_edit_step_section_title">Edit step %1$d</string>
     <string name="automation_hint_pick_or_enter_ao_set">Pick an AO set or enter an AO set name.</string>
+    <string name="automation_hint_pick_or_enter_hud_macro">Pick a pinned HUD macro or enter a macro name to add this step.</string>
     <string name="automation_hint_pick_or_enter_landmark">Pick Home, a landmark, or enter a region name or SLURL.</string>
     <string name="automation_hint_pick_or_enter_outfit">Pick a saved outfit or enter an outfit folder name.</string>
     <string name="automation_icon_club">Club</string>
@@ -92,6 +93,7 @@
     <string name="automation_nfc_write_dialog_summary">Tap a writable NDEF tag to program %1$s (%2$s).</string>
     <string name="automation_nfc_write_dialog_title">Write NFC Routine Tag</string>
     <string name="automation_param_ao_set_label">AO set name</string>
+    <string name="automation_param_hud_macro_label">HUD macro name</string>
     <string name="automation_param_landmark_label">Region name or SLURL</string>
     <string name="automation_param_outfit_label">Outfit folder name</string>
     <string name="automation_pin_shortcut_button">Pin Shortcut</string>
@@ -123,6 +125,7 @@
     <string name="automation_step_camera">Camera</string>
     <string name="automation_step_eep">EEP Sky</string>
     <string name="automation_step_graphics">Graphics</string>
+    <string name="automation_step_hud_tap">HUD Tap</string>
     <string name="automation_step_landmark">Landmark</string>
     <string name="automation_step_look">Cinematic Look</string>
     <string name="automation_step_outfit">Outfit</string>
@@ -165,6 +168,33 @@
     <string name="automation_update_step_button">Update step</string>
     <string name="autopilot_following_status">Following %1$s · %2$s</string>
     <string name="autopilot_walking_status">Walking to %1$s · %2$s</string>
+    <string name="avatar_render_settings_add_resident">+ Add Resident</string>
+    <string name="avatar_render_settings_add_resident_dialog_title">Add avatar render exception</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Render friends in full detail even above the %1$s ARC limit</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Render friends in full detail even when the global ARC limit is active</string>
+    <string name="avatar_render_settings_always_show_friends_title">Always show Friends normally</string>
+    <string name="avatar_render_settings_clear_all">Clear All</string>
+    <string name="avatar_render_settings_clear_all_confirm">Clear All</string>
+    <string name="avatar_render_settings_clear_all_message">Remove all %1$d saved per-resident render overrides for this grid?</string>
+    <string name="avatar_render_settings_clear_all_title">Clear all avatar render overrides?</string>
+    <string name="avatar_render_settings_empty_filtered_subtitle">Try a different name, UUID, or filter.</string>
+    <string name="avatar_render_settings_empty_filtered_title">No matching residents</string>
+    <string name="avatar_render_settings_empty_subtitle">Add a resident or set Always Render / JellyDoll from 3D World or Nearby Radar.</string>
+    <string name="avatar_render_settings_empty_title">No avatar render exceptions</string>
+    <string name="avatar_render_settings_filter_all">All (%1$d)</string>
+    <string name="avatar_render_settings_filter_always_render">Always Render (%1$d)</string>
+    <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
+    <string name="avatar_render_settings_footer_count">%1$d of %2$d overrides used</string>
+    <string name="avatar_render_settings_friend_label">Friend</string>
+    <string name="avatar_render_settings_meta_friend_and_updated">Friend · %1$s</string>
+    <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
+    <string name="avatar_render_settings_open_button_with_count">Avatar Render Settings (%1$d)</string>
+    <string name="avatar_render_settings_search_placeholder">Search resident name or UUID</string>
+    <string name="avatar_render_settings_updated_days_ago">Updated %1$d days ago</string>
+    <string name="avatar_render_settings_updated_last_week">Updated last week</string>
+    <string name="avatar_render_settings_updated_on">Updated %1$s</string>
+    <string name="avatar_render_settings_updated_today">Updated today</string>
+    <string name="avatar_render_settings_updated_yesterday">Updated yesterday</string>
     <string name="blacklist_clear_temporary">Clear temporary</string>
     <string name="blacklist_empty">No objects, avatars, or assets are blacklisted.</string>
     <string name="blacklist_empty_filtered">No blacklisted entries match the current filter.</string>
@@ -3122,6 +3152,8 @@
     <string name="more_asset_blacklist_subtitle">Inspect &amp; restore derendered objects &amp; avatars</string>
     <string name="more_asset_upload_label">Upload local assets</string>
     <string name="more_asset_upload_subtitle">Import textures, sounds &amp; animations</string>
+    <string name="more_avatar_render_settings_label">Avatar Render Settings</string>
+    <string name="more_avatar_render_settings_subtitle">Per-resident Always Render and JellyDoll exceptions</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_cache_label">Cache &amp; Storage</string>
@@ -3316,6 +3348,25 @@
     </plurals>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="notification_web_link_in_chat">Web link in chat</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Deleted %1$d prim</item>
+        <item quantity="other">Deleted %1$d prims</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Create prim</string>
+    <string name="offline_build_edit_kind_delete">Delete prim</string>
+    <string name="offline_build_edit_kind_nudge">Nudge</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Scale</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Redid %1$s (%2$d prim)</item>
+        <item quantity="other">Redid %1$s (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Undid %1$s (%2$d prim)</item>
+        <item quantity="other">Undid %1$s (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
@@ -4151,6 +4202,9 @@
     <string name="radar_alerts_section_delivery">Delivery</string>
     <string name="radar_alerts_section_zones">Alert Zones</string>
     <string name="radar_alerts_sheet_title">Radar Presence Alerts</string>
+    <string name="radar_always_render_toggle_enable">Always Render</string>
+    <string name="radar_always_render_toggle_enable_cd">Always render %1$s in full detail</string>
+    <string name="radar_always_render_toggle_restore_cd">Restore automatic rendering for %1$s</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
     <plurals name="radar_avatar_census">
@@ -8655,6 +8709,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
     <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
+    <string name="teleport_keypad_axis_x" translatable="false">X</string>
+    <string name="teleport_keypad_axis_y" translatable="false">Y</string>
+    <string name="teleport_keypad_axis_z" translatable="false">Z</string>
+    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_bounds_error">Coordinate must be %1$d–%2$d</string>
+    <string name="teleport_keypad_clear" translatable="false">CLR</string>
+    <string name="teleport_keypad_clear_cd">Clear coordinate</string>
+    <string name="teleport_keypad_confirm">Apply</string>
+    <string name="teleport_keypad_presets_label">Quick presets</string>
+    <string name="teleport_keypad_title">Coordinate Keypad</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
     <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
@@ -8669,6 +8733,23 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="teleport_milestone_state_in_progress">In progress</string>
     <string name="teleport_milestone_state_pending">Pending</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
+    <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
+    <string name="teleport_recovery_pane_title">Teleport recovery alert</string>
+    <string name="teleport_recovery_retry_transfer">Retry Transfer</string>
+    <string name="teleport_recovery_target_label">TARGET: %1$s</string>
+    <string name="teleport_recovery_timed_out_title">Teleport timed out</string>
+    <string name="teleport_screen_agents_in_region">%1$d in region</string>
+    <string name="teleport_screen_current_region_label">Current region: %1$s</string>
+    <string name="teleport_screen_filter_all">All</string>
+    <string name="teleport_screen_filter_favorites">Favorites</string>
+    <string name="teleport_screen_keypad_coords">Keypad Coords</string>
+    <string name="teleport_screen_location_masked">Location hidden</string>
+    <string name="teleport_screen_pin_landmark_cd">Pin %1$s to favorites</string>
+    <string name="teleport_screen_resolve_teleport">Resolve &amp; Teleport</string>
+    <string name="teleport_screen_set_home_here">Set Home Here</string>
+    <string name="teleport_screen_slurl_placeholder" translatable="false">secondlife://Region/128/128/26</string>
+    <string name="teleport_screen_unpin_landmark_cd">Unpin %1$s from favorites</string>
     <string name="teleport_skip_and_retry_later">Skip &amp; Retry Later</string>
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
@@ -9947,6 +10028,11 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Pasted face parameters — tap Apply to send</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
+    <string name="world_build_studio_features_animesh_child_disabled">Animated Mesh can only be toggled on the root object.</string>
+    <string name="world_build_studio_features_animesh_disabled">Animated Mesh disabled</string>
+    <string name="world_build_studio_features_animesh_enable">Enable Animated Mesh</string>
+    <string name="world_build_studio_features_animesh_enabled">Animated Mesh enabled</string>
+    <string name="world_build_studio_features_animesh_root_hint">Rigged mesh animation runs on the root object.</string>
     <string name="world_build_studio_features_flexible_apply">Apply Flexible Path</string>
     <string name="world_build_studio_features_flexible_disabled">Flexible path disabled</string>
     <string name="world_build_studio_features_flexible_drag">Drag</string>
@@ -9980,6 +10066,21 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_physics_shape_prim">Prim</string>
     <string name="world_build_studio_features_physics_unavailable">Physics readback unavailable on this region; changes are write-only.</string>
     <string name="world_build_studio_features_physics_updated">Physics properties updated</string>
+    <string name="world_build_studio_features_probe_ambiance">Ambiance</string>
+    <string name="world_build_studio_features_probe_apply">Apply</string>
+    <string name="world_build_studio_features_probe_disabled">Reflection probe disabled</string>
+    <string name="world_build_studio_features_probe_enable">Enable Reflection Probe</string>
+    <string name="world_build_studio_features_probe_mesh_disabled">Reflection probes are not supported on mesh objects.</string>
+    <string name="world_build_studio_features_probe_near_clip">Near Clip (m)</string>
+    <string name="world_build_studio_features_probe_update_dynamic">Dynamic</string>
+    <string name="world_build_studio_features_probe_update_dynamic_mirror">Dynamic Mirror</string>
+    <string name="world_build_studio_features_probe_update_mirror">Mirror</string>
+    <string name="world_build_studio_features_probe_update_static">Static</string>
+    <string name="world_build_studio_features_probe_update_type">Update Type</string>
+    <string name="world_build_studio_features_probe_updated">Reflection probe updated</string>
+    <string name="world_build_studio_features_probe_volume_box">Box</string>
+    <string name="world_build_studio_features_probe_volume_sphere">Sphere</string>
+    <string name="world_build_studio_features_probe_volume_type">Volume Type</string>
     <string name="world_build_studio_features_projector_ambiance">Ambiance</string>
     <string name="world_build_studio_features_projector_apply">Apply Projector</string>
     <string name="world_build_studio_features_projector_clear">Clear Projector</string>
@@ -9991,10 +10092,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_features_projector_texture">Projector Texture UUID</string>
     <string name="world_build_studio_features_projector_updated">Light projector updated</string>
     <string name="world_build_studio_features_read_only">You do not have modify permission for this object.</string>
+    <string name="world_build_studio_features_section_animesh">Animated Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexible Path</string>
     <string name="world_build_studio_features_section_light">Point Light</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
+    <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_flag_locked">Locked</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>
@@ -10860,6 +10963,27 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_hud_live_face_active_cd">Live face camera active, tap to stop</string>
     <string name="world_hud_live_face_inactive_cd">Start live face camera puppeteering</string>
     <string name="world_hud_live_face_on">Live Face · CAM</string>
+    <string name="world_hud_loupe_overlay_cd">HUD 4x precision magnifier overlay</string>
+    <string name="world_hud_loupe_pin_macro">Pin Macro</string>
+    <string name="world_hud_loupe_release_to_tap">Release to Tap</string>
+    <string name="world_hud_loupe_toggle">4x Loupe</string>
+    <string name="world_hud_loupe_zoom_badge">4x</string>
+    <string name="world_hud_macro_delete_cd">Delete HUD macro</string>
+    <string name="world_hud_macro_dialog_target_hud">Target HUD: %1$s</string>
+    <string name="world_hud_macro_move_down_cd">Move macro down</string>
+    <string name="world_hud_macro_move_up_cd">Move macro up</string>
+    <string name="world_hud_macro_name_label">Macro name</string>
+    <string name="world_hud_macro_pin_title">Pin HUD Tap Macro</string>
+    <string name="world_hud_macro_record_cd">Record a new HUD tap macro</string>
+    <string name="world_hud_macro_record_hint">Tap a HUD button with the loupe to pin a macro</string>
+    <string name="world_hud_macro_rename_cd">Rename HUD macro</string>
+    <string name="world_hud_macro_rename_title">Rename HUD Tap Macro</string>
+    <string name="world_hud_macro_save_button">Save</string>
+    <string name="world_hud_macro_saved_toast">Pinned HUD macro: %1$s</string>
+    <string name="world_hud_macro_strip_collapse_cd">Hide HUD macro bar</string>
+    <string name="world_hud_macro_strip_toggle_label">Floating bar</string>
+    <string name="world_hud_macros_empty_hint">Touch and hold any HUD with the 4x loupe and choose Pin Macro to save one-tap shortcuts.</string>
+    <string name="world_hud_macros_section">PINNED MACROS</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
     <string name="world_hud_mouselook_hidden_notice">Worn HUDs are hidden in Mouselook. Exit Mouselook or enable Show HUDs in mouselook in Controls settings.</string>
     <string name="world_hud_pan_down_cd">Move HUD down</string>
