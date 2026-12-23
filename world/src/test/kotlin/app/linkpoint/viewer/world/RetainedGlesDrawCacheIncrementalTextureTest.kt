@@ -48,11 +48,13 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         mrTexGlId: Int = 0,
         emissiveTexGlId: Int = 0,
         occlusionTexGlId: Int = 0,
+        specularTexGlId: Int = 0,
         diffuseTextureId: UUID? = null,
         normalTextureId: UUID? = null,
         mrTextureId: UUID? = null,
         emissiveTextureId: UUID? = null,
         occlusionTextureId: UUID? = null,
+        specularTextureId: UUID? = null,
         diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
         usesAvatarPlaceholderTint: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
@@ -73,15 +75,18 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         mrTexGlId = mrTexGlId,
         emissiveTexGlId = emissiveTexGlId,
         occlusionTexGlId = occlusionTexGlId,
+        specularTexGlId = specularTexGlId,
         hasNormalMap = normalTexGlId != 0,
         hasMrMap = mrTexGlId != 0,
         hasEmissiveMap = emissiveTexGlId != 0,
         hasOcclusionMap = occlusionTexGlId != 0,
+        hasSpecularMap = specularTexGlId != 0,
         diffuseTextureId = diffuseTextureId,
         normalTextureId = normalTextureId,
         mrTextureId = mrTextureId,
         emissiveTextureId = emissiveTextureId,
         occlusionTextureId = occlusionTextureId,
+        specularTextureId = specularTextureId,
         diffuseAlphaPolicy = diffuseAlphaPolicy,
         usesAvatarPlaceholderTint = usesAvatarPlaceholderTint,
     )
@@ -459,6 +464,97 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertEquals(412, items.single().occlusionTexGlId)
         assertTrue(items.single().hasOcclusionMap)
         assertTrue(items.single().occlusionTexFlipY)
+    }
+
+    @Test
+    fun specularSlotSupportsIncrementalRebindReplacementEvictionAndReferenceCounting() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val specUuid = UUID.randomUUID()
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 88L,
+                        mesh = "gltf_specular_mesh",
+                        isPbr = true,
+                        specularTextureId = specUuid,
+                    ),
+                )
+            }
+        assertEquals(0, buckets.opaque.single().specularTexGlId)
+        assertFalse(buckets.opaque.single().hasSpecularMap)
+        assertFalse(buckets.opaque.single().specularTexFlipY)
+        assertFalse(buckets.opaque.single().specularTexIsSrgb)
+
+        // Late-arriving specular upload binds in place without invalidating the retained cache.
+        val requiresRebuild =
+            cache.rebindPendingResidentTextures(
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == specUuid && slot == GlesTextureSlot.SPECULAR) {
+                        GlesResolvedTextureBinding(glId = 510, isTopDown = true, isSrgb = true)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertFalse(requiresRebuild)
+        assertFalse(cache.isDirty)
+        val boundItem = buckets.opaque.single()
+        assertEquals(510, boundItem.specularTexGlId)
+        assertTrue(boundItem.hasSpecularMap)
+        assertTrue(boundItem.specularTexFlipY)
+        assertTrue(boundItem.specularTexIsSrgb)
+        assertTrue(cache.isTextureReferenced(510))
+
+        // Preview-mip promotion replaces specular GL ID, flip-Y, sRGB flag, and refcounts in place.
+        cache.onBeforeDestroyTexture(
+            oldGlId = 510,
+            replacementGlId = 511,
+            whiteTextureId = WHITE_TEX,
+            replacementFlipY = false,
+            replacementIsSrgb = false,
+        )
+        assertFalse(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(510))
+        assertTrue(cache.isTextureReferenced(511))
+        val promotedItem = buckets.opaque.single()
+        assertEquals(511, promotedItem.specularTexGlId)
+        assertTrue(promotedItem.hasSpecularMap)
+        assertFalse(promotedItem.specularTexFlipY)
+        assertFalse(promotedItem.specularTexIsSrgb)
+
+        // Eviction clears specular GL ID, flag, flip-Y, sRGB flag, and refcount, and invalidates the cache.
+        cache.onBeforeDestroyTexture(oldGlId = 511, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertTrue(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(511))
+        val evictedItem = buckets.opaque.single()
+        assertEquals(0, evictedItem.specularTexGlId)
+        assertFalse(evictedItem.hasSpecularMap)
+        assertFalse(evictedItem.specularTexFlipY)
+        assertFalse(evictedItem.specularTexIsSrgb)
+
+        // Explicit uploadedIds filtering in applyUploadedTexturesToDrawItems also binds SPECULAR.
+        val items = mutableListOf(evictedItem)
+        val rebindRes =
+            applyUploadedTexturesToDrawItems(
+                items = items,
+                uploadedIds = setOf(specUuid),
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot ->
+                    if (id == specUuid && slot == GlesTextureSlot.SPECULAR) {
+                        GlesResolvedTextureBinding(glId = 512, isTopDown = true, isSrgb = true)
+                    } else {
+                        null
+                    }
+                },
+            )
+        assertEquals(1, rebindRes.updatedCount)
+        assertEquals(512, items.single().specularTexGlId)
+        assertTrue(items.single().hasSpecularMap)
+        assertTrue(items.single().specularTexFlipY)
+        assertTrue(items.single().specularTexIsSrgb)
     }
 
     companion object {

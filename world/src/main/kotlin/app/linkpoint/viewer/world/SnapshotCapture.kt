@@ -43,6 +43,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -55,6 +56,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
 import kotlin.math.abs
@@ -2274,34 +2277,99 @@ object SnapshotCapture {
         val srcW = surfaceView.width
         val srcH = surfaceView.height
         if (srcW <= 0 || srcH <= 0 || !surfaceView.holder.surface.isValid) return null
+        return captureSurfaceBitmapInternal(
+            srcW = srcW,
+            srcH = srcH,
+            isSurfaceValid = true,
+            targetWidth = targetWidth,
+            targetHeight = targetHeight,
+            framingMode = framingMode,
+            preferredColorSpace = preferredColorSpace,
+            requestPixelCopy = { bmp, onFinished ->
+                PixelCopy.request(
+                    surfaceView,
+                    bmp,
+                    { code -> onFinished(code) },
+                    Handler(Looper.getMainLooper()),
+                )
+            },
+        )
+    }
+
+    internal suspend fun captureSurfaceBitmapInternal(
+        srcW: Int,
+        srcH: Int,
+        isSurfaceValid: Boolean = true,
+        targetWidth: Int = 0,
+        targetHeight: Int = 0,
+        framingMode: SnapshotFramingMode = SnapshotFramingMode.CROP,
+        preferredColorSpace: ColorSpace? = null,
+        framingDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        frameBitmap: (Bitmap, Int, Int, SnapshotFramingMode) -> Bitmap = { src, w, h, mode ->
+            frameBitmapToDimensions(src, w, h, mode)
+        },
+        requestPixelCopy: (Bitmap, (Int) -> Unit) -> Unit,
+    ): Bitmap? {
+        if (srcW <= 0 || srcH <= 0 || !isSurfaceValid) return null
         val bmp = if (preferredColorSpace != null) {
             createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = preferredColorSpace)
         } else {
             createBitmap(srcW, srcH)
         }
+        val recycled = AtomicBoolean(false)
+        fun recycleOnce() {
+            if (recycled.compareAndSet(false, true) && !bmp.isRecycled) {
+                bmp.recycle()
+            }
+        }
         val ok = suspendCancellableCoroutine<Boolean> { cont ->
             try {
-                PixelCopy.request(
-                    surfaceView,
-                    bmp,
-                    { code -> cont.resume(code == PixelCopy.SUCCESS) },
-                    Handler(Looper.getMainLooper()),
-                )
-            } catch (_: Exception) {
-                cont.resume(false)
+                requestPixelCopy(bmp) { code ->
+                    if (code == PixelCopy.SUCCESS && cont.isActive) {
+                        cont.resume(true) { _, _, _ -> recycleOnce() }
+                    } else {
+                        // Either PixelCopy failed or the coroutine was cancelled while
+                        // RenderThread was still writing: the listener owns recycling now.
+                        recycleOnce()
+                        if (cont.isActive) {
+                            cont.resume(false)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                recycleOnce()
+                if (e is CancellationException) throw e
+                if (cont.isActive) {
+                    cont.resume(false)
+                }
             }
         }
         if (!ok) {
-            bmp.recycle()
+            recycleOnce()
             return null
         }
         if (targetWidth > 0 && targetHeight > 0 && (targetWidth != srcW || targetHeight != srcH)) {
-            return withContext(Dispatchers.Default) {
-                val framed = frameBitmapToDimensions(bmp, targetWidth, targetHeight, framingMode)
-                if (framed !== bmp && !bmp.isRecycled) {
-                    bmp.recycle()
+            val framedRef = AtomicReference<Bitmap?>(null)
+            var delivered = false
+            try {
+                val result = withContext(framingDispatcher) {
+                    val out = frameBitmap(bmp, targetWidth, targetHeight, framingMode)
+                    framedRef.set(out)
+                    out
                 }
-                framed
+                if (result !== bmp) {
+                    recycleOnce()
+                }
+                delivered = true
+                return result
+            } finally {
+                if (!delivered) {
+                    val unreturnedFramed = framedRef.getAndSet(null)
+                    if (unreturnedFramed != null && unreturnedFramed !== bmp && !unreturnedFramed.isRecycled) {
+                        unreturnedFramed.recycle()
+                    }
+                    recycleOnce()
+                }
             }
         }
         return bmp

@@ -454,11 +454,12 @@ internal fun PipBoyInventoryCommandBar(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_info_empty_trash_2)) },
                             leadingIcon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null) },
+                            enabled = tabContext.trashDescendantCount > 0 && !mutationBusy,
                             onClick = {
                                 onFolderActionsMenuExpandedChange(false)
                                 onEmptyTrash()
                             },
-                            modifier = Modifier.testTag("inventory_empty_trash"),
+                            modifier = Modifier.testTag("inventory_pipboy_menu_empty_trash"),
                         )
                     }
                     ThemedDropdownMenuItem(
