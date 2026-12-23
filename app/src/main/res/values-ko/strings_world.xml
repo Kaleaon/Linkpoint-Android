@@ -2499,6 +2499,23 @@
     <string name="world_live_face_paused_battery">배터리 절약 모드에서는 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_paused_privacy">개인정보 보호 쉴드가 활성화된 동안 라이브 얼굴 카메라가 일시 중지됩니다. 음성 립싱크는 계속 활성 상태입니다.</string>
     <string name="world_live_face_paused_thermal">기기 발열로 인해 라이브 얼굴 카메라가 일시 중지되었습니다. 음성 립싱크는 계속 활성 상태입니다.</string>
+    <string name="world_lsl_preproc_button">전처리기</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">지연 리스트</string>
+    <string name="world_lsl_preproc_chip_optimizer">최적화기</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="other">포함 파일 %1$d개 확인됨</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">LSL 전처리기 사용</string>
+    <string name="world_lsl_preproc_menu_hide_bar">옵션 막대 숨기기</string>
+    <string name="world_lsl_preproc_menu_show_bar">옵션 막대 표시</string>
+    <string name="world_lsl_preproc_running">스크립트 전처리 중…</string>
+    <string name="world_lsl_preproc_status_clean">전처리 완료 · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">전처리기 비활성화됨</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="other">전처리기 오류 %1$d개</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">전처리 결과</string>
+    <string name="world_lsl_preproc_tab_source">소스</string>
     <string name="world_lsl_script_editor_close">닫기 스크립트 편집기</string>
     <string name="world_lsl_script_editor_close_search">찾기 및 바꾸기 닫기</string>
     <string name="world_lsl_script_editor_dictate_listening">스크립트 음성 입력 듣는 중…</string>
@@ -2996,7 +3013,9 @@
     <string name="world_oxp_import_estimated_fee_label">예상 업로드 비용:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">미견적</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">프림 %1$d개 후 가져오기 실패: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">프림 %1$d개 후 가져오기 실패: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 연결 끊김.</string>
     <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
     <string name="world_oxp_import_parcel_label">구획: %1$s</string>
@@ -3592,6 +3611,8 @@
     <string name="world_snapshot_360_saved">360° 파노라마 저장됨: %1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° 파노라마 합성에 실패했습니다</string>
     <string name="world_snapshot_360_stitching">360° 파노라마 합성 중…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">이동</string>
     <string name="world_sound_3d_ambient_summary">거리 감쇠 및 정전력 스테레오 패닝; 하이브리드 엔진이 짧은 효과음과 10–30초 환경 루프를 재생합니다.</string>
     <string name="world_sound_3d_volume_label">3D 오브젝트 및 환경음 볼륨</string>
     <string name="world_sound_bookmark_delete_cd">%1$s 삭제</string>

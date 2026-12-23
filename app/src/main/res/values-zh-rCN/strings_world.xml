@@ -2499,6 +2499,23 @@
     <string name="world_live_face_paused_battery">省电模式已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_privacy">隐私护盾已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_thermal">设备发热，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_lsl_preproc_button">预处理器</string>
+    <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
+    <string name="world_lsl_preproc_chip_optimizer">优化器</string>
+    <plurals name="world_lsl_preproc_includes_resolved">
+        <item quantity="other">已解析 %1$d 个包含文件</item>
+    </plurals>
+    <string name="world_lsl_preproc_menu_enable">启用 LSL 预处理器</string>
+    <string name="world_lsl_preproc_menu_hide_bar">隐藏选项栏</string>
+    <string name="world_lsl_preproc_menu_show_bar">显示选项栏</string>
+    <string name="world_lsl_preproc_running">正在预处理脚本…</string>
+    <string name="world_lsl_preproc_status_clean">预处理无错误 · %1$s KB / %2$s KB</string>
+    <string name="world_lsl_preproc_status_disabled">预处理器已禁用</string>
+    <plurals name="world_lsl_preproc_status_errors">
+        <item quantity="other">%1$d 个预处理器错误</item>
+    </plurals>
+    <string name="world_lsl_preproc_tab_preprocessed">预处理结果</string>
+    <string name="world_lsl_preproc_tab_source">源代码</string>
     <string name="world_lsl_script_editor_close">关闭脚本编辑器</string>
     <string name="world_lsl_script_editor_close_search">关闭查找和替换</string>
     <string name="world_lsl_script_editor_dictate_listening">正在聆听脚本听写…</string>
@@ -2996,7 +3013,9 @@
     <string name="world_oxp_import_estimated_fee_label">预计上传费用：</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未报价</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">导入 %1$d 个图元后失败：%2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_parcel_label">地块：%1$s</string>
@@ -3592,6 +3611,8 @@
     <string name="world_snapshot_360_saved">已保存 360° 全景图：%1$s</string>
     <string name="world_snapshot_360_stitch_failed">360° 全景拼接失败</string>
     <string name="world_snapshot_360_stitching">正在拼接 360° 全景图…</string>
+    <string name="world_soft_key_hud">HUD</string>
+    <string name="world_soft_key_move">移动</string>
     <string name="world_sound_3d_ambient_summary">距离衰减与等功率立体声声像；混合引擎同时支持短音效与 10–30 秒环境循环。</string>
     <string name="world_sound_3d_volume_label">3D 物体与环境音量</string>
     <string name="world_sound_bookmark_delete_cd">删除 %1$s</string>
