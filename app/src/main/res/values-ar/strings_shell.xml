@@ -1769,6 +1769,8 @@
     <string name="shell_subview_build_texture_short">خامة</string>
     <string name="shell_subview_cache">التخزين المؤقت</string>
     <string name="shell_subview_chat_local_short">محلي</string>
+    <string name="shell_subview_contacts_blocked_short">حظر</string>
+    <string name="shell_subview_contacts_friends_short">أصدقاء</string>
     <string name="shell_subview_grid_console_errors">أخطاء</string>
     <string name="shell_subview_groups_short">مجم</string>
     <string name="shell_subview_inventory_library_short">مكتبة</string>
