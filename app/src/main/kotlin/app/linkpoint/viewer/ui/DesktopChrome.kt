@@ -53,6 +53,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -266,7 +268,7 @@ internal fun DesktopMenuButtonsRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = menuId.label,
+                        text = stringResource(menuId.labelRes),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isOpen || isFocusedHeader) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isOpen) cs.onPrimaryContainer else cs.onSurface,
@@ -347,7 +349,7 @@ internal fun DesktopMenuButtonsRow(
                                     }
                                 }
                                 Text(
-                                    text = item.label,
+                                    text = item.labelRes?.let { stringResource(it) }.orEmpty(),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isActive) cs.onSecondaryContainer else cs.onSurface,
                                     maxLines = 1,
@@ -387,8 +389,8 @@ internal fun DesktopMenuTelemetryStrip(
     val maturity = telemetry?.regionMaturity?.trim()?.takeIf { it.isNotEmpty() && isConnected }
     val regionText = if (maturity != null) "$regionName [$maturity]" else regionName
     val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
-    val fpsText = if (fpsValue != null) "$fpsValue FPS" else "— FPS"
-    val balanceLabel = state.balance.ifBlank { "L$ —" }
+    val fpsText = stringResource(R.string.world_lag_meter_fps_value, fpsValue?.toString() ?: "—")
+    val balanceLabel = state.balance.ifBlank { stringResource(R.string.commerce_linden_placeholder) }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
 
     val controlShape = LocalLinkpointShapes.current.extraSmall
@@ -671,8 +673,9 @@ internal fun DesktopTaskbar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        val floaterTitle = stringResource(floater.titleRes)
                         Text(
-                            text = if (floater.isMinimized) "▪ ${floater.title}" else floater.title,
+                            text = if (floater.isMinimized) "▪ $floaterTitle" else floaterTitle,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontStyle = if (floater.isMinimized) FontStyle.Italic else FontStyle.Normal,
                             ),
@@ -738,6 +741,8 @@ internal fun DesktopTaskbar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 desktop.dockButtons.forEach { btn ->
+                    val dockLabel = stringResource(btn.id.labelRes)
+                    val dockContentDescription = stringResource(btn.id.contentDescriptionRes)
                     Box(
                         modifier = Modifier
                             .height(26.dp)
@@ -761,12 +766,15 @@ internal fun DesktopTaskbar(
                             .clickable(enabled = btn.enabled, role = Role.Button) {
                                 desktop.onDockButtonClick(btn.id)
                             }
+                            .semantics {
+                                contentDescription = dockContentDescription
+                            }
                             .padding(horizontal = 7.dp)
                             .testTag("desktop_dock_btn_${btn.id.id}"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = btn.id.label,
+                            text = dockLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.viewer.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,8 +14,15 @@ class DesktopChromeModelTest {
     @Test
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
-            listOf("File", "Edit", "View", "World", "Build", "Help"),
-            DesktopMenuId.entries.map { it.label },
+            listOf(
+                R.string.shell_desktop_menu_file,
+                R.string.shell_desktop_menu_edit,
+                R.string.shell_desktop_menu_view,
+                R.string.tab_world,
+                R.string.shell_desktop_menu_build,
+                R.string.shell_desktop_menu_help,
+            ),
+            DesktopMenuId.entries.map { it.labelRes },
         )
 
         val floaters = defaultDesktopFloaters()
@@ -259,22 +267,22 @@ class DesktopChromeModelTest {
         val sitStandChord = DesktopShortcutCatalog.SIT_OR_STAND_CHORD
         assertNull(DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND, sitStandChord))
         assertEquals(
-            "Sit / Stand",
-            DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.label,
+            R.string.shell_desktop_menu_item_sit_toggle,
+            DesktopShortcutCatalog.findConflict(app.linkpoint.viewer.input.WorldAction.SIT_ON_GROUND, sitStandChord)?.labelRes,
         )
         assertEquals(
-            "Take Snapshot",
+            R.string.shell_desktop_menu_item_take_snapshot,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.SIT_OR_STAND,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_S, shift = true, ctrl = true),
-            )?.label,
+            )?.labelRes,
         )
         assertEquals(
-            "Search",
+            R.string.shell_split_cockpit_pane_search,
             DesktopShortcutCatalog.findConflict(
                 app.linkpoint.viewer.input.WorldAction.OPEN_QUICK_MENU,
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
-            )?.label,
+            )?.labelRes,
         )
     }
 }

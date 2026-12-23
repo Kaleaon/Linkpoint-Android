@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHostState
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -259,9 +261,12 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
         assertTrue(camHudActive)
 
-        // All 8 default dock buttons exist and fire callbacks
+        // All 8 default dock buttons exist, expose localized contentDescription, and fire callbacks
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { id ->
-            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_${id.id}")
+                .assertContentDescriptionEquals(appContext.getString(id.contentDescriptionRes))
+                .performClick()
         }
         assertEquals(DesktopDockButtonId.DEFAULT_DOCK_IDS, clickedDockButtons)
     }
@@ -330,7 +335,8 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun buildDesktopKeyboardShortcutGroups_registersDesktopMenuBuildAndFloaterGroups() {
-        val groups = buildDesktopKeyboardShortcutGroups()
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groups = buildDesktopKeyboardShortcutGroups(context)
         assertEquals(
             listOf("Desktop Menu", "Build Mode", "Floaters & Windows"),
             groups.map { it.label.toString() },
@@ -350,6 +356,24 @@ class DesktopChromeComposeRobolectricTest {
         )
         assertEquals(android.view.KeyEvent.KEYCODE_F, allItems["Search"]?.keycode)
         assertEquals(android.view.KeyEvent.META_CTRL_ON, allItems["Search"]?.modifiers)
+    }
+
+    @Test
+    fun buildDesktopKeyboardShortcutGroups_localizesHeadersAndLabelsForNonEnglishLocale() {
+        val baseContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val germanConfig = Configuration(baseContext.resources.configuration).apply {
+            setLocale(java.util.Locale.GERMAN)
+        }
+        val germanContext = baseContext.createConfigurationContext(germanConfig)
+        val groups = buildDesktopKeyboardShortcutGroups(germanContext)
+        assertEquals(
+            listOf("Desktop-Menü", "Baumodus", "Fenster & Schwebefenster"),
+            groups.map { it.label.toString() },
+        )
+        val allItems = groups.flatMap { it.items }.associateBy { it.label.toString() }
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Schnappschuss aufnehmen"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_B, allItems["Bauwerkzeuge umschalten"]?.keycode)
+        assertEquals(android.view.KeyEvent.KEYCODE_S, allItems["Sitzen / Aufstehen"]?.keycode)
     }
 
     @Test

@@ -528,6 +528,7 @@ class MainActivity :
                     host.worldInput.setPointerCaptured(hasCapture)
                 }
             },
+            provideKeyboardShortcutGroups = { buildDesktopKeyboardShortcutGroups(this) },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
             val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
@@ -1004,6 +1005,7 @@ internal fun wrapKeyInterceptingWindowCallback(
     baseCallback: Window.Callback,
     onGenericMotionEvent: (MotionEvent) -> Boolean = { false },
     onPointerCaptureChanged: (Boolean) -> Unit = {},
+    provideKeyboardShortcutGroups: () -> List<KeyboardShortcutGroup> = { emptyList() },
     onKeyEvent: (KeyEvent) -> Boolean,
 ): Window.Callback = object : Window.Callback by baseCallback {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -1027,7 +1029,7 @@ internal fun wrapKeyInterceptingWindowCallback(
         deviceId: Int,
     ) {
         baseCallback.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data?.addAll(buildDesktopKeyboardShortcutGroups())
+        data?.addAll(provideKeyboardShortcutGroups())
     }
 }
 
@@ -1035,4 +1037,4 @@ internal fun wrapKeyInterceptingWindowCallback(
  * Builds categorized Android keyboard shortcut groups (`Meta + /`) for desktop menu commands,
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
-internal fun buildDesktopKeyboardShortcutGroups(): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups()
+internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)

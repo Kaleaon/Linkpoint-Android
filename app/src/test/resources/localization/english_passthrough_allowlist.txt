@@ -6,6 +6,7 @@
 # genuine per-locale dictionary cognates/loanwords ([values-*]) belong in this file.
 
 [global]
+string:shell_desktop_dock_ao
 plurals:chat_ai_digest_slurls_badge[few]
 plurals:chat_ai_digest_slurls_badge[many]
 plurals:chat_ai_digest_slurls_badge[one]
@@ -188,6 +189,9 @@ string:world_xray_pill_arc
 string:world_xray_pill_arc_jellydoll
 string:snapshot_preview_postcard_to_placeholder
 [values-es]
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
@@ -283,6 +287,9 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 [values-pt-rBR]
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
@@ -412,6 +419,10 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 [values-fr]
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
+string:shell_desktop_panel_diagnostics
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
@@ -631,6 +642,10 @@ string:settings_estate_admin_terrain_corner_se
 string:settings_estate_admin_terrain_uv_rot
 string:world_lag_meter_severity_normal
 [values-de]
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
+string:shell_desktop_panel_poser
 plurals:settings_settings_theme_style_preset_count_badge[one]
 plurals:settings_settings_theme_style_preset_count_badge[other]
 plurals:social_radar_meters[one]
@@ -970,6 +985,9 @@ string:settings_estate_admin_terrain_corner_sw
 string:settings_estate_admin_terrain_start_m
 string:world_lag_meter_severity_normal
 [values-it]
+string:shell_desktop_dock_inv
+string:shell_desktop_dock_mini
+string:shell_desktop_dock_radar
 plurals:world_build_studio_scripts_recompile_subtitle[many]
 plurals:world_build_studio_scripts_recompile_subtitle[one]
 plurals:world_build_studio_scripts_recompile_subtitle[other]
