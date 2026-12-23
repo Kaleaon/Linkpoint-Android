@@ -221,6 +221,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraTopPadding = extraHudPadTop,
                 )
 
+                // Outer BoxWithConstraints already applies WindowInsets.safeDrawing (which consumes
+                // WindowInsets.ime under edge-to-edge + adjustResize), so maxHeight already excludes
+                // the soft keyboard. Pass 0.dp to avoid double-subtracting the IME inset.
+                val unconsumedHudImeBottomInsetDp = 0.dp
+
                 val resolved2dClusterPlacements = solveActive2dClusterPlacements(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -230,6 +235,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -269,7 +275,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
@@ -277,7 +283,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         layoutSettings = hudOverlayLayout,
                         activeDragGuide = active2dDragGuide,
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
