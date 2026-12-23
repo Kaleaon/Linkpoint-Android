@@ -146,6 +146,9 @@
     <string name="commerce_grid_search_region_dialog_title">リージョンで絞り込み</string>
     <string name="commerce_grid_search_region_input_label">リージョン名</string>
     <string name="commerce_grid_search_reset_filters">リセット</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">%1$s 件の結果</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s ロール</item>
     </plurals>
@@ -261,6 +264,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">L$ アップロード手数料は必ずご確認ください</string>
     <string name="commerce_linden_payment_modal_quick_amounts">クイック金額</string>
     <string name="commerce_linden_payment_modal_recipient">リクルート</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">受取人のUUID</string>
     <string name="commerce_linden_payment_modal_refresh">リフレッシュ</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">住民への送金</string>
     <string name="commerce_linden_payment_modal_review_amount">%1$s を確認</string>
@@ -271,6 +275,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">取引履歴</string>
     <string name="commerce_linden_payment_modal_upload_fee">アップロード料金</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">ベンダー設定金額</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">受取人を確認中…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">支払いを続行する前にシミュレーターでの名前確認を待機しています。</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">受取人の名前をまだ確認できませんでした。再試行するかキャンセルできます。</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTFソース</string>
     <string name="commerce_mesh_upload_description">説明:</string>

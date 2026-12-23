@@ -811,6 +811,13 @@
     <string name="hop_itinerary_cross_grid_confirm">このままテレポート</string>
     <string name="hop_itinerary_cross_grid_title">別グリッドの警告</string>
     <string name="hop_itinerary_default_name">マイホップツアー</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s このツアーは現在実行中で、停止されます。</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="other">「%1$s」と%2$d件のスポットを削除しますか？すぐに取り消せます。</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">「%1$s」を削除しますか？すぐに取り消せます。</string>
+    <string name="hop_itinerary_delete_confirm_title">ホップツアーを削除しますか？</string>
+    <string name="hop_itinerary_deleted_undo_message">ツアー「%1$s」を削除しました</string>
     <string name="hop_itinerary_empty_hint">ホップツアーを作成するか、共有されたSLURL一覧やQRコードをインポートして連続テレポートを管理できます。</string>
     <string name="hop_itinerary_hud_collapse_cd">ホップツアーHUDを折りたたむ</string>
     <string name="hop_itinerary_hud_completed">ツアー完了</string>
@@ -848,6 +855,7 @@
     <string name="hop_itinerary_start_tour">ツアー開始</string>
     <string name="hop_itinerary_stop_actions_cd">%1$s のスポット操作</string>
     <string name="hop_itinerary_stop_deferred_tag"> · 保留</string>
+    <string name="hop_itinerary_stop_removed_undo_message">スポット「%1$s」を削除しました</string>
     <string name="hop_itinerary_teleport_stop_cd">%1$s へテレポート</string>
     <string name="hover_height_decrease_cd">0.01メートルのホバー高さを下げる</string>
     <string name="hover_height_increase_cd">上昇のホバーの高さ 0.01メートル</string>
@@ -1006,6 +1014,7 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">摩耗/加えて下さい</string>
+    <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_bar_item">クリップボード: %1$s</string>
     <string name="inventory_clipboard_clear">消去</string>
     <string name="inventory_clipboard_clear_cd">インベントリのクリップボードを消去</string>
