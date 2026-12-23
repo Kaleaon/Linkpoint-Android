@@ -1925,4 +1925,33 @@ class ThemedToolPanelStyleTest {
             }
         }
     }
+
+    @Test
+    fun hudChipFrostedCornerRadiusMatchesResolvedChipGeometryForFrostedPacks() {
+        assertEquals(
+            "PSP_XMB must use its 8.dp chip corner radius for inactive frosted HUD chips",
+            8.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB),
+        )
+        assertEquals(
+            "LIQUID_GLASS must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.LIQUID_GLASS),
+        )
+        assertEquals(
+            "BOTTOM_DOCK (POLISHED) must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.POLISHED),
+        )
+        assertEquals(
+            "ORBITAL must preserve 999.dp pill radius for inactive frosted HUD chips",
+            999.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.ORBITAL),
+        )
+        assertEquals(
+            "Non-pill SOFT frosted pack with small cornerSmall must clamp to 6.dp matching LookResolver.badgeShapeFor",
+            6.dp,
+            hudChipFrostedCornerRadius(LayoutPacks.PSP_XMB.copy(cornerSmall = 4.dp)),
+        )
+    }
 }
