@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,7 +77,7 @@ internal fun LoginTopBar(
                 .testTag("login_language_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Language,
+                imageVector = LinkpointIcons.System.Locale,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(18.dp),

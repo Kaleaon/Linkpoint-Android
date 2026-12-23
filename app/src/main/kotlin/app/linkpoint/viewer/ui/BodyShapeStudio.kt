@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.WearableType
@@ -122,15 +122,15 @@ internal fun BodyShapeStudioContent(
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
     val scope = rememberCoroutineScope()
-    val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
-    val connState by host.session.state.collectAsState()
-    val syncState by host.session.appearanceSyncState.collectAsState()
-    val sessionSaveActive by host.session.appearanceSaveActive.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val wornWearables by host.session.wornWearables.collectAsState()
+    val appearanceRevision by host.session.scene.appearanceRevision.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
+    val sessionSaveActive by host.session.appearanceSaveActive.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
     val isSyncInProgress = syncState.isActive || sessionSaveActive
-    val editorState by host.appearanceDraft.state.collectAsState()
+    val editorState by host.appearanceDraft.state.collectAsStateWithLifecycle()
     val categories = remember { VisualParams.SHAPE_CATEGORIES }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.first()) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
