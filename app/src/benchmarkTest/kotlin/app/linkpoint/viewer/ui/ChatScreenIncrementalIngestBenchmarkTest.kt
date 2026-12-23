@@ -203,7 +203,8 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             suite = "ChatScreenIncrementalIngestBenchmarkTest",
             metric = "group_chat_ingest_4000_incremental",
             samplesNanos = incrementalNanos,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
 
         assertTrue(
@@ -400,21 +401,24 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         }
 
         try {
-            val warmupRuns = 15
+            val scopedWarmupRuns = 20
+            val legacyWarmupRuns = 15
             val runs = 45
             val blackhole = BenchmarkBlackhole()
             val initialBlackholeState = blackhole.flush()
 
-            // Phase 1: Legacy unscoped root collection (warmup + timed runs on a single Recomposer)
-            val (legacyNanos, legacyRecompositions) = measureLegacyUnscopedPhase(
-                warmupRuns = warmupRuns,
+            // Phase 1: Warmup and time scoped distinct collection in isolation before legacy
+            // bursts so C2 compilation settles and legacy recomposition allocations do not
+            // trigger GC pauses during scoped tail-latency sampling.
+            val (scopedNanos, scopedRecompositions) = measureScopedPhase(
+                warmupRuns = scopedWarmupRuns,
                 timedRuns = runs,
                 blackhole = blackhole,
             )
 
-            // Phase 2: Scoped distinct collection (warmup + timed runs, decoupled from legacy bursts)
-            val (scopedNanos, scopedRecompositions) = measureScopedPhase(
-                warmupRuns = warmupRuns,
+            // Phase 2: Legacy unscoped root collection (warmup + timed runs on a single Recomposer)
+            val (legacyNanos, legacyRecompositions) = measureLegacyUnscopedPhase(
+                warmupRuns = legacyWarmupRuns,
                 timedRuns = runs,
                 blackhole = blackhole,
             )

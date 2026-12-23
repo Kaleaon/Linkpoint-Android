@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
@@ -26,6 +25,7 @@ import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
@@ -119,7 +119,7 @@ internal fun GroupsRolesSubView(
                         .testTag("groups_roles_back_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = LinkpointIcons.Nav.Back,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

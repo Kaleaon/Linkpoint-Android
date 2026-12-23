@@ -845,7 +845,7 @@ class WorldInputTest {
         assertTrue(reparsed.keyBindings[WorldAction.PRIMARY_FIRE]?.contains(KeyChord(KeyEvent.KEYCODE_J)) == true)
         assertTrue(reparsed.keyBindings[WorldAction.RELEASE_CONTROLS]?.contains(KeyChord(KeyEvent.KEYCODE_K, ctrl = true)) == true)
         assertEquals(KeyEvent.KEYCODE_BUTTON_R2, reparsed.gamepadBindings[WorldAction.PRIMARY_FIRE])
-        assertTrue(customized.serialize().lineSequence().first() == "v=3")
+        assertTrue(customized.serialize().lineSequence().first() == "v=${InputConfig.CURRENT_CONFIG_VERSION}")
     }
 
     @Test
@@ -873,7 +873,7 @@ class WorldInputTest {
         assertEquals(emptyList<KeyChord>(), migrated.keyBindings[WorldAction.OPEN_QUICK_MENU])
         assertEquals(KeyEvent.KEYCODE_BUTTON_L1, migrated.gamepadBindings[WorldAction.SIT_OR_STAND])
         assertEquals(KeyEvent.KEYCODE_BUTTON_START, migrated.gamepadBindings[WorldAction.OPEN_QUICK_MENU])
-        assertTrue(migrated.serialize().startsWith("v=3"))
+        assertTrue(migrated.serialize().startsWith("v=${InputConfig.CURRENT_CONFIG_VERSION}"))
 
         // Custom v=2 bindings for the same actions must remain untouched.
         val customSit = KeyChord(KeyEvent.KEYCODE_S, ctrl = true, alt = true)
@@ -1777,18 +1777,26 @@ class WorldInputTest {
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true, ctrl = true))
             assertEquals(listOf(WorldAction.TOGGLE_FLY, WorldAction.SIT_OR_STAND), emittedActions)
 
-            // Gamepad left stick & buttons also remain active while docked panel is open.
-            assertTrue(controller.dispatchMotionDirect(rawLeftY = -1f))
+            // Gamepad left stick, virtual HAT, & buttons also remain active while docked panel is open.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false))
+            assertTrue(controller.dispatchMotionDirect(rawLeftY = -1f, rawRightX = 0.8f, hatX = -1f))
             assertTrue(controller.axes.value.moveForward > 0.5f)
+            assertTrue(controller.axes.value.lookYaw > 0.1f)
+            assertTrue(controller.axes.value.turnYaw > 0.5f)
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
             assertTrue(controller.axes.value.moveUp > 0.5f)
-            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
 
-            // 2. Moving keyboard focus into a docked panel sets viewportFocused = false, clears held axes,
-            //    and passes Tab, Shift+Tab, Enter, Space, Escape, and D-pad keys through to Compose.
+            // 2. Moving focus into a docked panel sets viewportFocused = false, clears all held keyboard
+            //    and gamepad buttons, virtual HAT states, and analog axes, and passes navigation keys,
+            //    gamepad buttons, HAT, and analog sticks through to Compose without world movement.
+            val actionsBeforeUnfocus = emittedActions.size
             controller.viewportFocused = false
             assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
             assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
             val navKeys = listOf(
                 KeyEvent.KEYCODE_TAB,
                 KeyEvent.KEYCODE_ENTER,
@@ -1803,6 +1811,43 @@ class WorldInputTest {
                 assertFalse("Key $code must pass through to focused docked panel", controller.dispatchKeyDirect(code, down = true))
             }
             assertFalse("Shift+Tab must pass through to focused docked panel", controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+            val gamepadKeys = listOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_BUTTON_A,
+                KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X,
+                KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_START,
+            )
+            for (code in gamepadKeys) {
+                assertFalse(
+                    "Gamepad key $code must pass through to focused docked panel",
+                    controller.dispatchKeyDirect(code, down = true, isGamepad = true),
+                )
+            }
+            assertFalse(
+                "Gamepad analog sticks, triggers, and HAT must not drive world while docked panel is focused",
+                controller.dispatchMotionDirect(
+                    rawLeftX = 1f,
+                    rawLeftY = -1f,
+                    rawRightX = 1f,
+                    rawRightY = -1f,
+                    rawLeftTrigger = 1f,
+                    rawRightTrigger = 1f,
+                    hatX = -1f,
+                    hatY = -1f,
+                ),
+            )
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+            assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+            assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+            assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+            assertEquals(actionsBeforeUnfocus, emittedActions.size)
 
             // 3. Focusing a text field inside a docked panel suppresses both keyboard and gamepad world bindings.
             controller.textInputFocused = true
@@ -1811,11 +1856,13 @@ class WorldInputTest {
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
             assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
 
-            // 4. Tapping the 3D viewport while the docked panel stays open restores viewportFocused and keyboard movement.
+            // 4. Returning focus to the 3D viewport while the docked panel stays open restores keyboard and gamepad movement.
             controller.textInputFocused = false
             controller.viewportFocused = true
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
             assertTrue(controller.axes.value.moveForward > 0.5f)
+            assertTrue(controller.dispatchMotionDirect(rawRightX = 0.8f))
+            assertTrue(controller.axes.value.lookYaw > 0.1f)
 
             // 5. Opening a MODAL_SHEET tool or blocking dialog sets overlayOpen = true, clears held axes,
             //    and blocks both keyboard and gamepad world bindings.
@@ -2149,7 +2196,7 @@ class WorldInputTest {
         )
         val controller = WorldInputController(orbitPresetConfig)
         controller.worldActive = true
-        controller.viewportFocused = false // Keyboard input is unfocused and disabled; gamepad must still work.
+        controller.viewportFocused = false
         controller.visualMapperActive = true
 
         val isGamepad = controller.isGamepadKeyEvent(
@@ -2159,7 +2206,17 @@ class WorldInputTest {
         )
         assertTrue(isGamepad)
 
-        // Pressing controller D-pad left activates ORBIT_LEFT (negative lookYaw), updates live state, and suppresses HAT duplicates.
+        // While viewportFocused is false, controller D-pad passes through without driving 3D camera orbit,
+        // while visualMapperActive still observes live button highlights.
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = isGamepad))
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+        assertTrue(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = isGamepad))
+        assertFalse(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+
+        // With viewportFocused restored (even while keyboardEnabled is false), controller D-pad left
+        // activates ORBIT_LEFT (negative lookYaw), updates live state, and suppresses HAT duplicates.
+        controller.viewportFocused = true
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = isGamepad))
         assertTrue("SL_CAMERA_ORBIT D-pad left should orbit camera left", controller.axes.value.lookYaw < -0.5f)
         assertTrue(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
@@ -2171,6 +2228,56 @@ class WorldInputTest {
         // Lingering HAT packet after digital D-pad release must be suppressed by digitalPadButtonsSeen.
         val _ = controller.dispatchMotionDirect(hatX = -1.0f)
         assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+    }
+
+    @Test
+    fun unfocusedViewportKeepsVisualMapperPreviewAndRebindCaptureActiveWithoutWorldControl() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = false
+        controller.visualMapperActive = true
+
+        // 1. Live preview still tracks analog sticks, triggers, and virtual HAT without consuming or driving world axes.
+        assertFalse(
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.75f,
+                rawLeftY = -1f,
+                rawRightX = 0.8f,
+                rawRightTrigger = 0.9f,
+                hatX = -1f,
+            ),
+        )
+        assertTrue(controller.gamepadLive.value.leftStickY < -0.5f)
+        assertTrue(controller.gamepadLive.value.rightTrigger > 0.5f)
+        assertTrue(KeyEvent.KEYCODE_DPAD_LEFT in controller.gamepadLive.value.pressedButtons)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertEquals(0f, controller.axes.value.lookYaw, 1e-4f)
+
+        // Virtual-to-digital button adoption must return false for world bindings while viewportFocused is false.
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, isGamepad = true))
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, isGamepad = true))
+
+        // 2. Rebind capture stays active while viewportFocused is false, including virtual HAT and adoption.
+        controller.clearHeld()
+        val captured = ArrayList<CapturedInput>()
+        controller.captureListener = { captured += it }
+        assertTrue(controller.dispatchMotionDirect(hatY = -1f))
+        assertEquals(listOf(CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_UP)), captured)
+        // Matching hardware ACTION_DOWN adopts the virtual press and returns true during capture without double-firing.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, isGamepad = true))
+        assertEquals(1, captured.size)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_X, down = true, isGamepad = true))
+        assertEquals(
+            listOf(
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_DPAD_UP),
+                CapturedInput.Gamepad(KeyEvent.KEYCODE_BUTTON_X),
+            ),
+            captured,
+        )
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
     }
 
     @Test
@@ -2593,5 +2700,79 @@ class WorldInputTest {
             escapeJob.cancel()
             actionJob.cancel()
         }
+    }
+
+    @Test
+    fun dpadCenterTriggersInteractReticleInMoveModeAndPassesThroughInHudOrOverlay() {
+        val defaultBindings = InputConfig.DEFAULT.keyBindings[WorldAction.INTERACT_RETICLE].orEmpty()
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T), KeyChord(KeyEvent.KEYCODE_DPAD_CENTER)),
+            defaultBindings,
+        )
+        assertEquals("Center", KeyChord.keyCodeLabel(KeyEvent.KEYCODE_DPAD_CENTER))
+
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val actionJob = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // In Move mode, D-pad Center triggers INTERACT_RETICLE.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(listOf(WorldAction.INTERACT_RETICLE), emittedActions)
+
+            // In HUD mode (viewportFocused = false), D-pad Center is NOT consumed so Compose activates focused buttons.
+            controller.viewportFocused = false
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(1, emittedActions.size)
+
+            // With an overlay open, D-pad Center is NOT consumed by WorldInput.
+            controller.viewportFocused = true
+            controller.overlayOpen = true
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_CENTER, down = false))
+            assertEquals(1, emittedActions.size)
+        } finally {
+            actionJob.cancel()
+        }
+    }
+
+    @Test
+    fun inputConfigParseMigratesV3InteractReticleDefaultToIncludeDpadCenter() {
+        val legacyV3Raw = buildString {
+            appendLine("v=3")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_T).serialize()}")
+        }
+        val migrated = InputConfig.parse(legacyV3Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T), KeyChord(KeyEvent.KEYCODE_DPAD_CENTER)),
+            migrated.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
+
+        // Custom v3 binding must be preserved across migration.
+        val customV3Raw = buildString {
+            appendLine("v=3")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_X).serialize()}")
+        }
+        val customMigrated = InputConfig.parse(customV3Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_X)),
+            customMigrated.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
+
+        // Explicit v4 config with only T must not be overwritten.
+        val explicitV4Raw = buildString {
+            appendLine("v=${InputConfig.CURRENT_CONFIG_VERSION}")
+            appendLine("k.INTERACT_RETICLE=${KeyChord(KeyEvent.KEYCODE_T).serialize()}")
+        }
+        val explicitV4 = InputConfig.parse(explicitV4Raw)
+        assertEquals(
+            listOf(KeyChord(KeyEvent.KEYCODE_T)),
+            explicitV4.keyBindings[WorldAction.INTERACT_RETICLE],
+        )
     }
 }

@@ -19,12 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -88,6 +90,8 @@ internal fun rememberChatComposerAssistController(
     threadKey: ChatDraftKey,
     autoReplace: ChatAutoReplaceController,
 ): ChatComposerAssistController {
+    val isKeypadMode = LocalKeypadMode.current.isKeypadActive
+    val focusManager = LocalFocusManager.current
     val allHistory by host.chatSentHistory.history.collectAsStateWithLifecycle()
     val historyLines = allHistory[threadKey].orEmpty()
 
@@ -243,8 +247,22 @@ internal fun rememberChatComposerAssistController(
     val handlePreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         if (keyEvent.type != KeyEventType.KeyDown) {
             false
-        } else if (!ChatMentionMatcher.shouldHandleHistoryKey(fieldValue.text, keyEvent.isCtrlPressed)) {
-            false
+        } else if (
+            !ChatMentionMatcher.shouldHandleHistoryKey(
+                text = fieldValue.text,
+                isCtrlPressed = keyEvent.isCtrlPressed,
+                isKeypadMode = isKeypadMode,
+            )
+        ) {
+            if (isKeypadMode && !keyEvent.isCtrlPressed && !fieldValue.text.contains('\n')) {
+                when (keyEvent.key) {
+                    Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                    Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                    else -> false
+                }
+            } else {
+                false
+            }
         } else {
             when (keyEvent.key) {
                 Key.DirectionUp -> {

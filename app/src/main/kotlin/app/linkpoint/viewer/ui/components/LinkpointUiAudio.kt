@@ -54,9 +54,10 @@ object LinkpointUiAudio {
 
 /**
  * Audio-aware [clickable] modifier that reads [LocalUiAudioFeedback] and dispatches [sound]
- * (defaulting to [UiInteractionSound.BUTTON_TAP]) before invoking [onClick] when [enabled] is
- * `true`. Pass `sound = null` to keep an interaction quiet (for example when re-selecting an
- * already active tab).
+ * (defaulting to [UiInteractionSound.BUTTON_TAP]) and optional [hapticEffect] (via
+ * [rememberHapticPerformer]) before invoking [onClick] when [enabled] is `true`. Pass
+ * `sound = null` to keep an interaction quiet (for example when re-selecting an already active
+ * tab).
  */
 @Composable
 fun Modifier.audioClickable(
@@ -64,9 +65,11 @@ fun Modifier.audioClickable(
     onClickLabel: String? = null,
     role: Role? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    hapticEffect: HapticEffect? = null,
     onClick: () -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     return this.clickable(
         enabled = enabled,
         onClickLabel = onClickLabel,
@@ -74,6 +77,9 @@ fun Modifier.audioClickable(
         onClick = {
             if (sound != null) {
                 performUiAudio(sound)
+            }
+            if (hapticEffect != null) {
+                performHaptic(hapticEffect)
             }
             onClick()
         },
@@ -92,9 +98,11 @@ fun Modifier.audioClickable(
     onClickLabel: String? = null,
     role: Role? = null,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    hapticEffect: HapticEffect? = null,
     onClick: () -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     return this.clickable(
         interactionSource = interactionSource,
         indication = indication,
@@ -104,6 +112,9 @@ fun Modifier.audioClickable(
         onClick = {
             if (sound != null) {
                 performUiAudio(sound)
+            }
+            if (hapticEffect != null) {
+                performHaptic(hapticEffect)
             }
             onClick()
         },
@@ -135,6 +146,7 @@ fun Modifier.audioCombinedClickable(
     hapticFeedbackEnabled: Boolean = true,
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     longClickSound: UiInteractionSound? = sound,
+    hapticEffect: HapticEffect? = null,
     onClick: () -> Unit,
 ): Modifier {
     require(onClickLabel.isNotBlank()) {
@@ -146,6 +158,8 @@ fun Modifier.audioCombinedClickable(
         }
     }
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
+    val hapticsEnabled = LocalHapticsEnabled.current
     val wrappedLongClick: (() -> Unit)? = onLongClick?.let { handler ->
         {
             if (longClickSound != null) {
@@ -165,13 +179,19 @@ fun Modifier.audioCombinedClickable(
                 if (sound != null) {
                     performUiAudio(sound)
                 }
+                if (hapticEffect != null) {
+                    performHaptic(hapticEffect)
+                }
                 handler()
             }
         },
-        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        hapticFeedbackEnabled = hapticFeedbackEnabled && hapticsEnabled,
         onClick = {
             if (sound != null) {
                 performUiAudio(sound)
+            }
+            if (hapticEffect != null) {
+                performHaptic(hapticEffect)
             }
             onClick()
         },
@@ -270,9 +290,10 @@ fun Modifier.audioToggleable(
 
 /**
  * Audio-aware [selectable] modifier that reads [LocalUiAudioFeedback] and dispatches [sound]
- * (defaulting to [UiInteractionSound.SELECTION_TICK]) before invoking [onClick] when [enabled] is
- * `true`. When [suppressWhenSelected] is `true` (the default), tapping an already selected item
- * stays quiet.
+ * (defaulting to [UiInteractionSound.SELECTION_TICK]) and optional [hapticEffect] (via
+ * [rememberHapticPerformer]) before invoking [onClick] when [enabled] is `true`. When
+ * [suppressWhenSelected] is `true` (the default), tapping an already selected item suppresses both
+ * audio and haptic feedback.
  */
 @Composable
 fun Modifier.audioSelectable(
@@ -282,9 +303,11 @@ fun Modifier.audioSelectable(
     onClickLabel: String? = null,
     sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
     suppressWhenSelected: Boolean = true,
+    hapticEffect: HapticEffect? = null,
     onClick: () -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     val base = if (onClickLabel != null) {
         this.semantics {
             onClick(label = onClickLabel, action = null)
@@ -297,8 +320,12 @@ fun Modifier.audioSelectable(
         enabled = enabled,
         role = role,
         onClick = {
-            if (sound != null && (!suppressWhenSelected || !selected)) {
+            val shouldEmitFeedback = !suppressWhenSelected || !selected
+            if (sound != null && shouldEmitFeedback) {
                 performUiAudio(sound)
+            }
+            if (hapticEffect != null && shouldEmitFeedback) {
+                performHaptic(hapticEffect)
             }
             onClick()
         },
@@ -319,9 +346,11 @@ fun Modifier.audioSelectable(
     onClickLabel: String? = null,
     sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
     suppressWhenSelected: Boolean = true,
+    hapticEffect: HapticEffect? = null,
     onClick: () -> Unit,
 ): Modifier {
     val performUiAudio = LocalUiAudioFeedback.current
+    val performHaptic = rememberHapticPerformer()
     val base = if (onClickLabel != null) {
         this.semantics {
             onClick(label = onClickLabel, action = null)
@@ -336,8 +365,12 @@ fun Modifier.audioSelectable(
         enabled = enabled,
         role = role,
         onClick = {
-            if (sound != null && (!suppressWhenSelected || !selected)) {
+            val shouldEmitFeedback = !suppressWhenSelected || !selected
+            if (sound != null && shouldEmitFeedback) {
                 performUiAudio(sound)
+            }
+            if (hapticEffect != null && shouldEmitFeedback) {
+                performHaptic(hapticEffect)
             }
             onClick()
         },

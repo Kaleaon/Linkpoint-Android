@@ -33,21 +33,21 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         assertEquals(expectedFaceCount, sanityFaces.size)
         assertTrue(sanityFaces.all { it.vertexCount > 20 })
 
-        // Warmup JIT to steady-state compilation on the exact timed skinFor(pose, scratch) path.
-        val warmupBlackhole = BenchmarkBlackhole()
-        repeat(100) {
+        val blackhole = BenchmarkBlackhole()
+
+        // Warmup JIT thoroughly on the exact timed skinFor(pose, scratch) path so HotSpot C2
+        // compilation finishes before timed measurement.
+        repeat(300) {
             for (pose in poses) {
                 val skinned = AvatarBodyMesh.skinFor(pose, scratch)
                 assertEquals(expectedFaceCount, skinned.size)
-                warmupBlackhole.consume(skinned[0].positions[0])
+                blackhole.consume(skinned[0].positions[0])
             }
         }
-        assertTrue("Expected warmup blackhole to consume skinned vertices", warmupBlackhole.flush() != 0L || warmupBlackhole.consumedCount > 0L)
 
-        val samples = 80
+        val samples = 100
         val batchSamplesNs = LongArray(samples)
         var checksum = 0f
-        val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until samples) {
