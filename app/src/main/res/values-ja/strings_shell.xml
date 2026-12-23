@@ -1634,6 +1634,7 @@
     <string name="system_dialog_experience_permission_announcement">%1$s のエクスペリエンス権限リクエスト、オーナー %2$s。%3$s</string>
     <string name="system_dialog_experience_permission_explanation">このエクスペリエンスを許可すると、スクリプトが再確認なしでアバターのアニメーション、一時オブジェクトの装着、カメラ制御、テレポートを行えるようになります。</string>
     <string name="tab_chat">チャット</string>
+    <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
     <string name="tab_inventory">インベントリ</string>
     <string name="tab_inventory_rail">所持品</string>
@@ -1645,6 +1646,7 @@
     <string name="tab_outfits">アウトフィット</string>
     <string name="tab_parcel">区画</string>
     <string name="tab_people">ピープル</string>
+    <string name="tab_people_compact">ピープル</string>
     <string name="tab_radar">レーダー</string>
     <string name="tab_transactions">取引履歴</string>
     <string name="tab_world">ワールド</string>

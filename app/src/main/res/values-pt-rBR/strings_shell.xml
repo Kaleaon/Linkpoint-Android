@@ -1744,6 +1744,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="system_dialog_experience_permission_announcement">Solicitação de permissão de experiência para %1$s, proprietário %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">Permitir esta experiência deixa seus scripts animarem seu avatar, anexarem objetos temporários, controlarem sua câmera e teleportarem você sem perguntar novamente.</string>
     <string name="tab_chat">Bate-papo</string>
+    <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amigos</string>
     <string name="tab_inventory">Inventário</string>
     <string name="tab_inventory_rail">Inv.</string>
@@ -1755,6 +1756,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_outfits">Roupas</string>
     <string name="tab_parcel">Terreno</string>
     <string name="tab_people">Pessoas</string>
+    <string name="tab_people_compact">Gente</string>
     <string name="tab_radar">Radar</string>
     <string name="tab_transactions">Transações</string>
     <string name="tab_world">Mundo</string>

@@ -1909,6 +1909,7 @@
     <string name="system_dialog_experience_permission_announcement">طلب إذن للتجربة %1$s، المالك %2$s. %3$s</string>
     <string name="system_dialog_experience_permission_explanation">السماح لهذه التجربة يتيح لبرامجها النصية تحريك صورتك الرمزية وإرفاق كائنات مؤقتة والتحكم في الكاميرا ونقلك فوريًا دون طلب الإذن مرة أخرى.</string>
     <string name="tab_chat">الدردشة</string>
+    <string name="tab_chat_compact">دردشة</string>
     <string name="tab_friends">الأصدقاء</string>
     <string name="tab_inventory">المخزون</string>
     <string name="tab_inventory_rail">المخزون</string>
@@ -1920,6 +1921,7 @@
     <string name="tab_outfits">الأزياء</string>
     <string name="tab_parcel">القطعة</string>
     <string name="tab_people">الأشخاص</string>
+    <string name="tab_people_compact">أشخاص</string>
     <string name="tab_radar">الرادار</string>
     <string name="tab_transactions">المعاملات</string>
     <string name="tab_world">العالم</string>
