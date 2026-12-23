@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -141,8 +140,8 @@ internal fun SwissGridShell(
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = 82.dp,
-                primaryItemMinHeight = 56.dp,
-                secondaryItemMinHeight = 56.dp,
+                primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -160,7 +159,11 @@ internal fun SwissGridShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = swissSpacing.railItemSpacing)
+                        .padding(
+                            start = swissSpacing.railItemSpacing,
+                            end = swissSpacing.railItemSpacing,
+                            bottom = if (isCompressed) 0.dp else swissSpacing.wordmarkBottomSpacing,
+                        )
                         .semantics(mergeDescendants = true) {
                             contentDescription = wordmarkContentDescription
                         }
@@ -185,9 +188,6 @@ internal fun SwissGridShell(
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (!isCompressed) {
-                    Spacer(Modifier.height(swissSpacing.wordmarkBottomSpacing))
                 }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)

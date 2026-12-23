@@ -177,8 +177,8 @@ class SwissGridShellComposeRobolectricTest {
             wordmarkBounds.bottom <= firstTabBounds.top,
         )
         assertTrue(
-            "Rail tab height (${firstTabBounds.height}) must be >= 56.dp",
-            firstTabBounds.height >= 55.dp,
+            "Rail tab height (${firstTabBounds.height}) must be >= 48.dp touch target floor",
+            firstTabBounds.height >= 47.5.dp,
         )
         val compressedGapDp = secondTabBounds.top - firstTabBounds.bottom
         assertEquals(

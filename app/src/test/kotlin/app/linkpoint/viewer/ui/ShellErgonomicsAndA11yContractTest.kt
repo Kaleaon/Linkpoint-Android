@@ -816,9 +816,9 @@ class ShellErgonomicsAndA11yContractTest {
             Regex("""ScrollableShellRail\([\s\S]*?\.shadow\([\s\S]*?\)\s*\{""").find(pspBody),
         )
         assertTrue(
-            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, and activeHaloShape",
+            "PspXmbShell wide rail must apply minimumInteractiveComponentSize(), minWidth = 48.dp, railItemModifier, and activeHaloShape",
             Regex(
-                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp,\s*minHeight\s*=\s*52\.dp\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
+                """shell_psp_xmb_rail[\s\S]*?\.minimumInteractiveComponentSize\(\)[\s\S]*?\.defaultMinSize\(minWidth\s*=\s*48\.dp\)[\s\S]*?\.railItemModifier\(selected\s*=\s*active\)[\s\S]*?\.clip\(activeHaloShape\)[\s\S]*?ShellScaffoldFrame\(""",
             ).find(pspBody) != null,
         )
         assertTrue(
