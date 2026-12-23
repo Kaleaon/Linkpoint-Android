@@ -5,11 +5,15 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.family
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,5 +122,65 @@ class SettingsThemeStyleTest {
         val nonUppercase = LayoutPacks.DEFAULT
         assertEquals(FontFamily.SansSerif, SettingsThemeStyle.badgeFontFamily(nonUppercase, FontFamily.SansSerif))
         assertEquals(0.2.sp, SettingsThemeStyle.badgeLetterSpacing(nonUppercase))
+    }
+
+    @Test
+    fun `frutiger aero settings accent badge resolves gloss surface policy and preserves TOP_PIVOT borderless mode`() {
+        val aero = LayoutPacks.FRUTIGER_AERO
+        assertEquals(NavChrome.FRUTIGER_AERO, aero.navChrome)
+        assertEquals(SurfaceTreatment.GLOSS, LookResolver.surfaceTreatmentFor(aero))
+
+        val palette = Palettes.ALL.first { it.key == "aero" }
+        val cs = buildLinkpointColorScheme(palette, aero)
+        val extra = buildLinkpointExtraColors(palette, aero)
+        val look = LookResolver.resolve(aero, cs, extra)
+
+        for (family in PaletteFamily.entries) {
+            val accent = SettingsThemeStyle.presetGroupAccent(family, cs, extra)
+            val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
+            val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
+            val (style, policy) = resolveThemedSurfacePolicy(
+                look = look,
+                colorScheme = cs,
+                glassEnabled = true,
+                role = ThemedSurfaceRole.BADGE,
+                shape = SettingsThemeStyle.badgeShape(aero),
+                containerColor = bg,
+                contentColor = fg,
+                border = null,
+                borderColor = null,
+                useDefaultBorder = false,
+                tonalElevation = null,
+                shadowElevation = null,
+                allowSurfaceTreatment = true,
+            )
+            assertEquals(SettingsThemeStyle.badgeShape(aero), style.shape)
+            assertEquals(null, policy.surfaceBorder)
+            assertTrue(
+                "Frutiger Aero badge foreground must satisfy WCAG AA contrast against base bg for $family",
+                ColorContrast.contrastRatio(fg, bg) >= ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+
+        val topPivot = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+        val topPivotCs = buildLinkpointColorScheme(palette, topPivot)
+        val topPivotExtra = buildLinkpointExtraColors(palette, topPivot)
+        val topPivotLook = LookResolver.resolve(topPivot, topPivotCs, topPivotExtra)
+        val (_, topPivotPolicy) = resolveThemedSurfacePolicy(
+            look = topPivotLook,
+            colorScheme = topPivotCs,
+            glassEnabled = true,
+            role = ThemedSurfaceRole.BADGE,
+            shape = SettingsThemeStyle.badgeShape(topPivot),
+            containerColor = topPivotCs.surfaceContainerHigh,
+            contentColor = topPivotCs.onSurface,
+            border = null,
+            borderColor = null,
+            useDefaultBorder = false,
+            tonalElevation = null,
+            shadowElevation = null,
+            allowSurfaceTreatment = true,
+        )
+        assertEquals("TOP_PIVOT accent badge must remain borderless", null, topPivotPolicy.surfaceBorder)
     }
 }
