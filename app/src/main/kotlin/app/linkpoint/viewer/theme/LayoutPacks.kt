@@ -678,7 +678,13 @@ object LayoutPacks {
         FeaturedDesignCombo("stargate_atlantis", "Stargate Atlantis", STARGATE.key, "stargate_atlantis"),
         FeaturedDesignCombo("m3_expressive_dark", "M3 Expressive", M3_EXPRESSIVE.key, "material_design_dark"),
         FeaturedDesignCombo("lcars_tng", "LCARS TNG", LCARS.key, "lcars_tng"),
-        FeaturedDesignCombo("art_deco_gold", "Art Deco", RULE_RAIL.key, "deco"),
+        FeaturedDesignCombo(
+            id = "art_deco_gold",
+            label = "Art Deco",
+            layoutKey = RULE_RAIL.key,
+            paletteKey = "deco",
+            labelRes = R.string.settings_theme_combo_art_deco_gold_label,
+        ),
     )
 
     fun byKey(key: String?): LayoutPack {
