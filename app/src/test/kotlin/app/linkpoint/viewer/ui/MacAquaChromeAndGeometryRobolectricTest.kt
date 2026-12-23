@@ -6,12 +6,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +26,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -49,18 +52,27 @@ class MacAquaChromeAndGeometryRobolectricTest {
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
-    private fun collectModifierNamesAndStrings(root: SemanticsNode): List<Pair<String, String>> {
-        val result = mutableListOf<Pair<String, String>>()
+    private fun collectLayoutInfos(root: SemanticsNode): Set<LayoutInfo> {
+        val visitedLayoutInfos = LinkedHashSet<LayoutInfo>()
+        val rootLayoutInfo = root.layoutInfo
         val stack = ArrayDeque<SemanticsNode>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val node = stack.removeFirst()
-            node.layoutInfo.getModifierInfo().forEach { info ->
-                result += info.modifier.javaClass.simpleName to info.modifier.toString()
+            var current: LayoutInfo? = node.layoutInfo
+            while (current != null && visitedLayoutInfos.add(current)) {
+                if (current === rootLayoutInfo) break
+                current = current.parentInfo
             }
             stack.addAll(node.children)
         }
-        return result
+        return visitedLayoutInfos
+    }
+
+    private fun collectModifierNamesAndStrings(root: SemanticsNode): List<Pair<String, String>> = collectLayoutInfos(root).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().map { info ->
+            info.modifier.javaClass.simpleName to info.modifier.toString()
+        }
     }
 
     @Composable
@@ -302,28 +314,70 @@ class MacAquaChromeAndGeometryRobolectricTest {
     fun worldChatBarAttachesMacAquaGelChromeAndPreservesTouchTargetHeight() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+        var glassEnabled by mutableStateOf(true)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
-                WorldChatBar(
-                    host = app.host,
-                    focusRequester = remember { FocusRequester() },
-                    onOpenFullChat = {},
-                )
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = remember { FocusRequester() },
+                        onOpenFullChat = {},
+                    )
+                }
             }
         }
 
-        val barNode = composeRule.onNodeWithTag("world_chat_bar")
-        val barBounds = barNode.getUnclippedBoundsInRoot()
-        assertTrue("WorldChatBar height ${barBounds.height} must be >= 48.dp", barBounds.height >= 48.dp)
+        for (effectsEnabled in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                glassEnabled = effectsEnabled
+            }
+            composeRule.waitForIdle()
 
-        val aquaMods = collectModifierNamesAndStrings(barNode.fetchSemanticsNode())
-        assertTrue(
-            "WorldChatBar under MAC_AQUA must attach ThemedMacAquaGelElement",
-            aquaMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=10.0.dp") },
-        )
+            val barNode = composeRule.onNodeWithTag("world_chat_bar")
+            val barBounds = barNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "WorldChatBar height ${barBounds.height} must be >= 48.dp (glassEnabled=$effectsEnabled)",
+                barBounds.height >= 48.dp,
+            )
+
+            val barLayoutInfos = collectLayoutInfos(barNode.fetchSemanticsNode())
+            val aquaMods = barLayoutInfos.flatMap { layoutInfo ->
+                layoutInfo.getModifierInfo().map { info ->
+                    info.modifier.javaClass.simpleName to info.modifier.toString()
+                }
+            }
+            val gelSurfaceLayoutInfo = barLayoutInfos.firstOrNull { layoutInfo ->
+                layoutInfo.getModifierInfo().any { info ->
+                    info.modifier.javaClass.simpleName == "ThemedMacAquaGelElement" &&
+                        info.modifier.toString().contains("cornerRadius=10.0.dp")
+                }
+            }
+            assertTrue(
+                "WorldChatBar under MAC_AQUA must attach ThemedMacAquaGelElement (glassEnabled=$effectsEnabled)",
+                gelSurfaceLayoutInfo != null,
+            )
+            val panelSurfaceAndInnerBoxMods = barLayoutInfos
+                .filter { it === gelSurfaceLayoutInfo || it.parentInfo === gelSurfaceLayoutInfo }
+                .flatMap { layoutInfo ->
+                    layoutInfo.getModifierInfo().map { info ->
+                        info.modifier.javaClass.simpleName to info.modifier.toString()
+                    }
+                }
+            assertFalse(
+                "WorldChatBar panel surface under MAC_AQUA must not attach ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
+                panelSurfaceAndInnerBoxMods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+            assertFalse(
+                "WorldChatBar under MAC_AQUA must not attach 16.dp PANEL ThemedMacAquaPorcelainSurfaceElement (glassEnabled=$effectsEnabled)",
+                aquaMods.any { (name, desc) ->
+                    name == "ThemedMacAquaPorcelainSurfaceElement" && desc.contains("cornerRadius=16.0.dp")
+                },
+            )
+        }
 
         composeRule.runOnUiThread {
+            glassEnabled = true
             layout = LayoutPacks.POLISHED
         }
         composeRule.waitForIdle()

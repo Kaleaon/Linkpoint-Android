@@ -362,6 +362,10 @@ data class RenderPipelineTelemetry(
     val refractionPassActive: Boolean,
     val shaderVariantsWarmed: Int = 0,
     val shaderVariantsScheduled: Int = 0,
+    val skipFrameIdleCount: Long = 0L,
+    val skipFrameSpuriousCount: Long = 0L,
+    val skipFrameDisplayStuffedCount: Long = 0L,
+    val skipFrameReclaimMemoryCount: Long = 0L,
 )
 
 data class FramePerformanceTelemetry(
@@ -1198,6 +1202,10 @@ object SceneDiagnosticsFormatter {
                     refractionPassActive = pt.refractionPassActive,
                     shaderVariantsWarmed = pt.shaderVariantsWarmed,
                     shaderVariantsScheduled = pt.shaderVariantsScheduled,
+                    skipFrameIdleCount = pt.skipFrameIdleCount,
+                    skipFrameSpuriousCount = pt.skipFrameSpuriousCount,
+                    skipFrameDisplayStuffedCount = pt.skipFrameDisplayStuffedCount,
+                    skipFrameReclaimMemoryCount = pt.skipFrameReclaimMemoryCount,
                 )
             },
             frameTelemetry = snapshot.frameTelemetry?.let { ft ->
@@ -1484,6 +1492,10 @@ object SceneDiagnosticsFormatter {
                 appendLine("- **Dynamic Resolution:** enabled=`${pt.dynamicResolutionEnabled}`, maxScale=`${pt.maxRenderScalePercent}%`")
                 appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`${pt.auroraSkyActive}`, godRays=`${pt.godRaysActive}` (strength=`${f3(pt.godRaysStrength)}`), refractionPass=`${pt.refractionPassActive}`")
                 appendLine("- **Shader Variant Warmup:** warmed=`${pt.shaderVariantsWarmed}/${pt.shaderVariantsScheduled}`")
+                appendLine(
+                    "- **Skip Frame Hints:** idle=`${pt.skipFrameIdleCount}`, spurious=`${pt.skipFrameSpuriousCount}`, " +
+                        "displayStuffed=`${pt.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pt.skipFrameReclaimMemoryCount}`",
+                )
             }
             if (snapshot.frameTelemetry != null || snapshot.uiFrameTelemetry != null) {
                 appendLine()
@@ -1899,6 +1911,10 @@ object SceneDiagnosticsFormatter {
         val refractionPassActive: Boolean,
         val shaderVariantsWarmed: Int,
         val shaderVariantsScheduled: Int,
+        val skipFrameIdleCount: Long = 0L,
+        val skipFrameSpuriousCount: Long = 0L,
+        val skipFrameDisplayStuffedCount: Long = 0L,
+        val skipFrameReclaimMemoryCount: Long = 0L,
     )
 
     @Serializable
