@@ -5436,4 +5436,46 @@ class InventoryActionLogicTest {
         // Verify all 11 Firestorm categories are present
         assertEquals(11, BulkPermissionAssetCategory.entries.size)
     }
+
+    @Test
+    fun isBrowseModeRequiresClearingAllNonQueryFiltersAfterOpeningFolderFromNonAllTab() {
+        // Clearing only query while non-query filters remain active keeps isBrowseMode false.
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, demosOnly = true),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL, assetFilter = InventoryAssetFilter.CLOTHING),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(
+                    tab = InventoryTab.ALL,
+                    permissionFilters = setOf(InventoryPermissionFilter.COPYABLE),
+                ),
+            ),
+        )
+        assertFalse(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = setOf(InventoryActionLogic.ASSET_SCRIPT),
+            ),
+        )
+
+        // Clearing all search and item filters restores direct-folder browse mode on ALL tab.
+        assertTrue(
+            InventoryActionLogic.isBrowseMode(
+                query = "",
+                filter = InventoryFilterState(tab = InventoryTab.ALL),
+                selectedAssetTypes = emptySet(),
+            ),
+        )
+    }
 }

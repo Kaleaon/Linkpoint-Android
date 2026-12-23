@@ -13,12 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Water
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +46,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -209,7 +207,7 @@ fun MyEnvironmentsPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.my_environments_search_label)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,7 +232,7 @@ fun MyEnvironmentsPickerSheet(
                         onClick = { activeFilter = filter },
                         label = { Text(stringResource(labelRes)) },
                         leadingIcon = if (selected && filter != MyEnvironmentsFilter.ALL) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
                             null
                         },
@@ -290,7 +288,7 @@ fun MyEnvironmentsPickerSheet(
                         val isActive = resolved.assetId != null &&
                             (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
                         val kindIcon = when (kind) {
-                            EnvironmentSettingsKind.SKY -> Icons.Filled.WbSunny
+                            EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
                             EnvironmentSettingsKind.WATER -> Icons.Filled.Water
                             EnvironmentSettingsKind.DAY_CYCLE -> Icons.Filled.Schedule
                         }
@@ -340,7 +338,7 @@ fun MyEnvironmentsPickerSheet(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                imageVector = LinkpointIcons.Status.Confirm,
                                                 contentDescription = null,
                                                 tint = cs.primary,
                                                 modifier = Modifier.size(14.dp),
