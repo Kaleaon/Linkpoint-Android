@@ -588,6 +588,7 @@ internal fun runGlesMemoryTrim(
  * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
  */
 internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
+    if (!Trace.isEnabled()) return block()
     Trace.beginSection(name)
     return try {
         block()
