@@ -329,7 +329,9 @@ fun LinkpointApp(
                     )
                 }
                 when {
-                    worldSession != null -> PlanetScreen(host, worldSession!!, isInPip = isInPip)
+                    worldSession != null -> NonShellSoftKeyBarHost(isInPip = isInPip) {
+                        PlanetScreen(host, worldSession!!, isInPip = isInPip)
+                    }
 
                     state == ConnectionState.DISCONNECTED -> {
                         LaunchedEffect(Unit) {
@@ -345,22 +347,26 @@ fun LinkpointApp(
                             posture = windowPosture,
                             desktopFloatersEnabled = loginDesktopFloatersEnabled,
                         )
-                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
-                            if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
-                                DesktopOverlayModalContainer(
-                                    paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
-                                ) {
+                        NonShellSoftKeyBarHost(isInPip = isInPip) {
+                            LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                                if (loginSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
+                                    DesktopOverlayModalContainer(
+                                        paneTitle = stringResource(R.string.desktop_overlay_login_pane_title),
+                                    ) {
+                                        LoginScreen(host)
+                                    }
+                                } else {
                                     LoginScreen(host)
                                 }
-                            } else {
-                                LoginScreen(host)
                             }
                         }
                     }
 
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
-                        LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
-                            ConnectingScreen(host, state)
+                        NonShellSoftKeyBarHost(isInPip = isInPip) {
+                            LiquidGlassBackdropBlurHost(modifier = Modifier.fillMaxSize()) {
+                                ConnectingScreen(host, state)
+                            }
                         }
 
                     else -> Main(host, state, isInPip, onFirstViewportFrameReady = onInitialContentReady)
@@ -435,16 +441,57 @@ fun LinkpointApp(
 }
 
 /**
+ * Root-level [SoftKeyBar] host for non-shell screens ([PlanetScreen], [LoginScreen],
+ * [ConnectingScreen]) so keypad/flip-phone users see contextual soft-key cues when keypad mode
+ * is active, the software IME is hidden, and Picture-in-Picture is inactive.
+ */
+@Composable
+internal fun NonShellSoftKeyBarHost(
+    isInPip: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
+    val imeVisible = rememberImeVisible()
+    if (keypadActive && !imeVisible && !isInPip) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                content()
+            }
+            SoftKeyBar()
+        }
+    } else {
+        content()
+    }
+}
+
+/**
  * Full-screen loading state shown while the session is connecting or
  * logging out: the canonical Linkpoint logo (animated, live-themed) with
  * the connection status — the in-app counterpart of the platform splash.
  */
 @Composable
-private fun ConnectingScreen(
+internal fun ConnectingScreen(
     host: ViewerHost,
     state: ConnectionState,
 ) {
     val region by host.session.region.collectAsStateWithLifecycle()
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val cancelSoftKeyLabel = stringResource(R.string.shell_login_cancel)
+    RegisterSoftKeys(
+        left = null,
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = cancelSoftKeyLabel,
+            onInvoke = { host.cancelLogin() },
+        ),
+    )
     Column(
         Modifier
             .fillMaxSize()
@@ -1257,9 +1304,30 @@ internal fun Main(
                     progress = zenBackPreviewState.progress,
                     reducedMotion = zenReducedMotion,
                 )
+                val zenKeypadActive = LocalKeypadMode.current.isKeypadActive
+                val zenImeVisible = rememberImeVisible()
+                val showZenSoftKeyBar = zenKeypadActive && !zenImeVisible
+                val zenSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+                val zenBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+                RegisterSoftKeys(
+                    left = null,
+                    center = SoftKeyAction(
+                        label = zenSelectSoftKeyLabel,
+                        legendOnly = true,
+                    ),
+                    right = SoftKeyAction(
+                        label = zenBackSoftKeyLabel,
+                        onInvoke = { zenMode = false },
+                    ),
+                )
                 Box(Modifier.fillMaxSize()) {
                     Scaffold(
                         snackbarHost = { LinkpointSnackbarHost(snack) },
+                        bottomBar = {
+                            if (showZenSoftKeyBar) {
+                                SoftKeyBar()
+                            }
+                        },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     ) { pad ->
                         Column(Modifier.keyboardSafeScaffoldBody(pad)) {
@@ -1456,8 +1524,7 @@ internal fun Main(
                         ),
                         center = SoftKeyAction(
                             label = softKeySelectLabel,
-                            enabled = false,
-                            onInvoke = {},
+                            legendOnly = true,
                         ),
                         right = if (destination != NavDestination.CHAT) {
                             SoftKeyAction(

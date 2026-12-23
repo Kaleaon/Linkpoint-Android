@@ -299,6 +299,31 @@ fun LoginScreen(host: ViewerHost) {
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
+    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = if (startupOverlay == StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginOptionsSoftKeyLabel,
+                onInvoke = { showAppearance = true },
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (startupOverlay != StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginBackSoftKeyLabel,
+                onInvoke = { startupOverlay = StartupOverlay.NONE },
+            )
+        } else {
+            null
+        },
+    )
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
     LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
