@@ -732,6 +732,20 @@ fun LoginScreen(host: ViewerHost) {
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
         },
+        onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
+            val added = host.addCustomGrid(
+                rawUri,
+                nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            gridKey = added.key
+            selectedDest = null
+            if (start.startsWith("uri:")) start = "last"
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+        },
         pendingRemoveAccount = pendingRemoveAccount,
         onConfirmRemoveAccount = { profile ->
             pendingRemoveAccount = null
@@ -3019,6 +3033,7 @@ private fun LoginModalDialogs(
     onApplyScannedInviteCode: (String) -> Unit,
     onDismissAddGrid: () -> Unit,
     onAddGrid: suspend (String, String) -> Unit,
+    onAddGridWithTransport: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
     pendingRemoveAccount: Pair<SavedAccountProfile, String>?,
     onConfirmRemoveAccount: (SavedAccountProfile) -> Unit,
     onDismissRemoveAccount: () -> Unit,
@@ -3053,6 +3068,7 @@ private fun LoginModalDialogs(
             onApplyScannedInviteCode = onApplyScannedInviteCode,
             onDismiss = onDismissAddGrid,
             onAddGrid = onAddGrid,
+            onAddGridWithTransport = onAddGridWithTransport,
         )
     }
 
