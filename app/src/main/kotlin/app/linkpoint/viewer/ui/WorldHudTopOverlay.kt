@@ -597,7 +597,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         ),
                     ) {
                         if (perfLagActive) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
                                     showRenderStats = showRenderStats,
@@ -684,7 +684,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         .onSizeChanged { oneHandedUtilityRailHeightPx = it.height }
                         .verticalScroll(rememberScrollState())
                         .testTag("world_one_handed_utility_rail"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     horizontalAlignment = railHorizontalAlignment,
                 ) {
                     if (!zenMode && hudVisibility.showTopEssentialsBar) {
@@ -783,7 +783,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                             topHudHeightPx = maxOf(if (topEssentialsCustom) 0 else topEssentialsHeightPx, it.height)
                         }
                         .padding(top = 8.dp + extraHudPadTop, end = 8.dp + extraHudPadH, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (mcpStatus is McpRuntimeStatus.Running || mcpKillSwitchEngaged) {
