@@ -982,6 +982,7 @@ class Prefs(
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
         const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
+        const val KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY = "hud_show_inline_cam_gfx_overlay"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
         const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
 
@@ -2801,7 +2802,15 @@ class Prefs(
         get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, true)
         set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
 
-    /** Unified persisted visibility snapshot across all six 2D World HUD clusters. */
+    /** Persisted opt-in visibility for the inline CAM/GFX overlay strip on WorldScreen (defaults to hidden). */
+    var hudShowInlineCamGfxOverlay: Boolean
+        get() = sp.getBoolean(
+            KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY,
+            HudClusterVisibilitySettings.DEFAULT_SHOW_INLINE_CAM_GFX_OVERLAY,
+        )
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v) }
+
+    /** Unified persisted visibility snapshot across all 2D World HUD clusters and opt-in overlays. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
         get() = HudClusterVisibilitySettings(
             showTopEssentialsBar = hudShowTopEssentialsBar,
@@ -2812,6 +2821,7 @@ class Prefs(
             performanceMonitorEnabled = performanceMonitorEnabled,
             showRenderStats = showRenderStats,
             showLagMeter = showLagMeter,
+            showInlineCamGfxOverlay = hudShowInlineCamGfxOverlay,
         )
         set(v) {
             sp.edit {
@@ -2823,6 +2833,7 @@ class Prefs(
                 putBoolean("performance_monitor_enabled", v.performanceMonitorEnabled)
                 putBoolean("show_render_stats", v.showRenderStats)
                 putBoolean("show_lag_meter", v.showLagMeter)
+                putBoolean(KEY_HUD_SHOW_INLINE_CAM_GFX_OVERLAY, v.showInlineCamGfxOverlay)
             }
         }
 
