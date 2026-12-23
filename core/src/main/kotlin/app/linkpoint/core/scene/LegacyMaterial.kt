@@ -344,6 +344,35 @@ object LegacyMaterialCodec {
         )
     }
 
+    /**
+     * Encode a [LegacyMaterial] into an LLSD `Material` map compatible with [decodeMaterialMap]
+     * for `.oxp` backup archive serialization.
+     */
+    fun encodeMaterialMap(material: LegacyMaterial): Map<String, Any?> = linkedMapOf(
+        "DiffuseAlphaMode" to material.diffuseAlphaMode.wireValue,
+        "AlphaMaskCutoff" to material.alphaMaskCutoff.coerceIn(0, 255),
+        "NormMap" to (material.normMap ?: FaceAppearance.NULL_ID),
+        "NormOffsetX" to material.normTransform.offsetU.toDouble(),
+        "NormOffsetY" to material.normTransform.offsetV.toDouble(),
+        "NormRepeatX" to material.normTransform.scaleU.toDouble(),
+        "NormRepeatY" to material.normTransform.scaleV.toDouble(),
+        "NormRotation" to material.normTransform.rotation.toDouble(),
+        "SpecMap" to (material.specMap ?: FaceAppearance.NULL_ID),
+        "SpecOffsetX" to material.specTransform.offsetU.toDouble(),
+        "SpecOffsetY" to material.specTransform.offsetV.toDouble(),
+        "SpecRepeatX" to material.specTransform.scaleU.toDouble(),
+        "SpecRepeatY" to material.specTransform.scaleV.toDouble(),
+        "SpecRotation" to material.specTransform.rotation.toDouble(),
+        "SpecColor" to listOf(
+            material.specColorR.toDouble(),
+            material.specColorG.toDouble(),
+            material.specColorB.toDouble(),
+            material.specColorA.toDouble(),
+        ),
+        "SpecExp" to material.specExp.coerceIn(0, 255),
+        "EnvIntensity" to material.envIntensity.coerceIn(0, 255),
+    )
+
     private fun decodeUvTransform(
         offsetX: Any?,
         offsetY: Any?,

@@ -1,3 +1,7 @@
+import app.linkpoint.buildlogic.BenchmarkNativeJ2kTask
+import app.linkpoint.buildlogic.BenchmarkNativeTexcompTask
+import app.linkpoint.buildlogic.BenchmarkNativeVoiceApmTask
+import app.linkpoint.buildlogic.BenchmarkNativeVorbisTask
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
 import app.linkpoint.buildlogic.CompileFilamentMaterialsTask
 import app.linkpoint.buildlogic.CompileNativeOpenJpegHostTask
@@ -1011,6 +1015,102 @@ if (!isImportBuild) {
         testNativeTexcomp?.let { dependsOn(it) }
         testNativeJ2k?.let { dependsOn(it) }
         testNativeVorbis?.let { dependsOn(it) }
+    }
+
+    val nativeBenchmarkRootDir = rootProject.layout.projectDirectory
+    val nativeBenchmarkReportDir =
+        providers
+            .gradleProperty("linkpoint.benchmark.reportDir")
+            .map { nativeBenchmarkRootDir.dir(it) }
+            .orElse(layout.buildDirectory.dir("reports/benchmarks"))
+    val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
+    val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
+    val nativeJ2kBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_benchmark.cpp")
+    val nativeVorbisBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_benchmark.cpp")
+    val nativeVoiceApmBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_voice_apm_benchmark.cpp")
+    val nativeHostStubsDir = layout.projectDirectory.dir("src/test/cpp/host_stubs")
+
+    if (nativeTexcompBenchmarkSource.asFile.isFile) {
+        tasks.register<BenchmarkNativeTexcompTask>("benchmarkNativeTexcomp") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 benchmarks for linkpoint_texcomp, emitting schema v1 JSON."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeTexcompBenchmarkSource)
+            compilerExecutable.set(hostCxxCompilerProvider)
+            compilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/texcomp"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeTexcompBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
+    }
+
+    if (nativeJ2kBenchmarkSource.asFile.isFile && compileNativeOpenJpegHost != null) {
+        tasks.register<BenchmarkNativeJ2kTask>("benchmarkNativeJ2k") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 OpenJPEG benchmarks for linkpoint_j2k, emitting schema v1 JSON."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeJ2kBenchmarkSource)
+            openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+            openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+            corpusDir.set(nativeJ2kCorpusDir)
+            cxxCompilerExecutable.set(hostCxxCompilerProvider)
+            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/j2k"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeJ2kBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
+    }
+
+    if (nativeVorbisBenchmarkSource.asFile.isFile && compileNativeVorbisHost != null) {
+        tasks.register<BenchmarkNativeVorbisTask>("benchmarkNativeVorbis") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 Vorbis benchmarks for linkpoint_vorbis, emitting schema v1 JSON."
+            headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.h"))
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_vorbis.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeVorbisBenchmarkSource)
+            oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
+            vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+            oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
+            vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+            cxxCompilerExecutable.set(hostCxxCompilerProvider)
+            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/vorbis"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeVorbisBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
+    }
+
+    if (nativeVoiceApmBenchmarkSource.asFile.isFile && nativeHostStubsDir.asFile.isDirectory) {
+        tasks.register<BenchmarkNativeVoiceApmTask>("benchmarkNativeVoiceApm") {
+            group = "verification"
+            description = "Compiles (-O3) and runs host C++17 benchmarks for linkpoint_voice_apm, emitting schema v1 JSON."
+            sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_voice_apm.cpp"))
+            benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
+            benchmarkSourceFile.set(nativeVoiceApmBenchmarkSource)
+            hostStubsDir.set(nativeHostStubsDir)
+            cxxCompilerExecutable.set(hostCxxCompilerProvider)
+            cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
+            hostOsName.set(hostOsNameProvider)
+            hostOsArch.set(hostOsArchProvider)
+            outputDir.set(layout.buildDirectory.dir("native-benchmarks/voice-apm"))
+            reportFile.set(nativeBenchmarkReportDir.map { it.file("NativeVoiceApmBenchmark.json") })
+            outputs.upToDateWhen { false }
+            mustRunAfter(tasks.matching { it.name == "benchmarkTest" })
+        }
     }
 }
 
