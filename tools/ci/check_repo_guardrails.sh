@@ -1890,7 +1890,7 @@ else
       step.is_a?(Hash) && step["run"].to_s.include?("./gradlew")
     end
     lib_lint_run = lib_lint_gradle_step ? lib_lint_gradle_step["run"].to_s : ""
-    %w[:world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
+    %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug].each do |task|
       unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
         errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
       end
@@ -1905,7 +1905,8 @@ else
       with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
       upload_path = with_cfg["path"].to_s
       upload_if = step["if"].to_s
-      upload_path.include?("world/build/reports/lint-results-*.*") &&
+      upload_path.include?("viewer-contracts/build/reports/lint-results-*.*") &&
+        upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
@@ -2014,14 +2015,17 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :viewer-contracts:testDebugUnitTest
   :world:testDebugUnitTest
   :viewer-data:testDebugUnitTest
   :media-audio:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :viewer-contracts:lintDebug
   :world:lintDebug
   :viewer-data:lintDebug
   :media-audio:lintDebug
+  :viewer-contracts:lintRelease
   :world:lintRelease
   :viewer-data:lintRelease
   :media-audio:lintRelease
@@ -2101,6 +2105,86 @@ else
     task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
     unless full_ci_block.match?(task_re)
       errors << "AGENTS.md: Full CI check suite command must include #{task}"
+    end
+  end
+end
+
+benchmarks_job = reusable_jobs["benchmarks"]
+if benchmarks_job.is_a?(Hash) && benchmarks_job["steps"].is_a?(Array)
+  benchmark_steps = benchmarks_job["steps"]
+  run_benchmarks_step = benchmark_steps.find { |s| s.is_a?(Hash) && s["id"] == "run-benchmarks" }
+  compare_benchmarks_step = benchmark_steps.find { |s| s.is_a?(Hash) && s["id"] == "compare-benchmarks" }
+
+  ci_benchmark_tasks = if run_benchmarks_step && run_benchmarks_step["run"].is_a?(String)
+                         run_benchmarks_step["run"].gsub(/\\\r?\n/, " ").scan(/:[A-Za-z0-9_-]+:benchmarkTest\b/).uniq
+                       else
+                         []
+                       end
+  ci_benchmark_results_dirs = if compare_benchmarks_step && compare_benchmarks_step["run"].is_a?(String)
+                                compare_benchmarks_step["run"].gsub(/\\\r?\n/, " ").scan(/--results-dir\s+([^\s\x27"]+)/).flatten.uniq
+                              else
+                                []
+                              end
+
+  if ci_benchmark_tasks.empty?
+    errors << "reusable-verify.yml (job benchmarks): unable to extract :*:benchmarkTest tasks from run-benchmarks step"
+  end
+  if ci_benchmark_results_dirs.empty?
+    errors << "reusable-verify.yml (job benchmarks): unable to extract --results-dir paths from compare-benchmarks step"
+  end
+
+  benchmark_section = agents_unfolded[/^[ \t]*-[ \t]+JVM benchmark\b.*?(?=^[ \t]{2}- |^- |^#|\z)/m]
+  benchmark_cmd_matches = if benchmark_section
+                            matches = benchmark_section.scan(/```[^\n]*\n(.*?)```/m).flatten
+                            matches.concat(benchmark_section.scan(/`([^`]+)`/).flatten)
+                            matches
+                          else
+                            []
+                          end
+  benchmark_gradle_cmds = benchmark_cmd_matches.select { |cmd| cmd.match?(/\.\/gradlew\b/) && cmd.include?(":benchmarkTest") }
+  benchmark_report_cmds = benchmark_cmd_matches.select { |cmd| cmd.include?("report_benchmarks.py") && cmd.include?("--results-dir") }
+
+  if benchmark_gradle_cmds.empty?
+    errors << "AGENTS.md: missing JVM benchmark ./gradlew command"
+  else
+    benchmark_gradle_block = benchmark_gradle_cmds.join(" ")
+    ci_benchmark_tasks.each do |task|
+      task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
+      unless benchmark_gradle_block.match?(task_re)
+        errors << "AGENTS.md: JVM benchmark command must include #{task}"
+      end
+    end
+  end
+
+  if benchmark_report_cmds.empty?
+    errors << "AGENTS.md: missing JVM benchmark report_benchmarks.py --results-dir command"
+  else
+    benchmark_report_block = benchmark_report_cmds.join(" ")
+    ci_benchmark_results_dirs.each do |results_dir|
+      dir_re = /--results-dir\s+#{Regexp.escape(results_dir)}(?:\s|$)/
+      unless benchmark_report_block.match?(dir_re)
+        errors << "AGENTS.md: JVM benchmark command must include --results-dir #{results_dir}"
+      end
+    end
+  end
+end
+
+wrapper_props_path = File.join(repo_root, "gradle", "wrapper", "gradle-wrapper.properties")
+if File.file?(wrapper_props_path)
+  wrapper_props_text = File.read(wrapper_props_path, encoding: "UTF-8")
+  dist_url_line = wrapper_props_text.lines.find { |line| line.strip.start_with?("distributionUrl=") }
+  pinned_gradle_version = dist_url_line && dist_url_line[/gradle-(\d+\.\d+(?:\.\d+)?)-(?:bin|all)\.zip/, 1]
+  if pinned_gradle_version.nil? || pinned_gradle_version.empty?
+    errors << "gradle/wrapper/gradle-wrapper.properties: unable to parse pinned Gradle version from distributionUrl"
+  else
+    expected_gradle_label = "Gradle #{pinned_gradle_version}"
+    unless agents_md_text.match?(/\bGradle\s+#{Regexp.escape(pinned_gradle_version)}\b/)
+      errors << "AGENTS.md: must document pinned Gradle wrapper version #{expected_gradle_label.inspect}"
+    end
+    stale_gradle_versions = agents_md_text.scan(/\bGradle\s+(\d+\.\d+(?:\.\d+)?)\b/).flatten.uniq - [pinned_gradle_version]
+    unless stale_gradle_versions.empty?
+      stale_labels = stale_gradle_versions.map { |v| "Gradle #{v}" }
+      errors << "AGENTS.md: references stale Gradle version(s) #{stale_labels.inspect} (expected #{expected_gradle_label.inspect})"
     end
   end
 end
@@ -3651,6 +3735,17 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
     )
 
 
+convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+convention_plugin_checked = False
+convention_plugin_required_tokens = (
+    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+    ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+    ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
+)
+
 errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
@@ -3683,11 +3778,43 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
-            errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
-            )
+    uses_android_library_convention = bool(
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
+    )
+    if uses_android_library_convention:
+        if not convention_plugin_checked:
+            convention_plugin_checked = True
+            plugin_file = repo_root / convention_plugin_rel
+            if not plugin_file.is_file():
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
+                )
+            else:
+                plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
+                for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", plugin_stripped):
+                    line_no = plugin_stripped.count("\n", 0, hardcoded_2g.start()) + 1
+                    errors.append(
+                        f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: must not hardcode maxHeapSize = \"2g\"."
+                    )
+                plugin_do_first_spans = find_do_first_spans(plugin_stripped)
+                for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", plugin_stripped):
+                    pos = match.start()
+                    if not any(start <= pos < end for start, end in plugin_do_first_spans):
+                        line_no = plugin_stripped.count("\n", 0, pos) + 1
+                        errors.append(
+                            f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+                        )
+                for token, label in convention_plugin_required_tokens:
+                    if f"\"{token}\"" not in plugin_stripped:
+                        errors.append(
+                            f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."
+                        )
+    else:
+        for token, label in required_tokens:
+            if f"\"{token}\"" not in stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                )
 
     verified_modules.append((module_name, rel_path))
 

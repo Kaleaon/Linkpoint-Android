@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -256,6 +257,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = false,
+                useShellChrome = true,
             ),
         )
     }
@@ -354,6 +356,42 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 useSplitHost = true,
                 useShellChrome = true,
                 layoutPack = LayoutPacks.TERMINAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpRtlAll23CanonicalScreensRenderWithoutOverflow() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w360dp-h800dp")
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_rtl",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpWideSplitRtlAll23CanonicalScreensRenderWithoutOverflow() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w1024dp-h768dp-land")
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "tablet_1024dp_wide_split_rtl",
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                layoutDirection = LayoutDirection.Rtl,
             ),
         )
     }
@@ -930,6 +968,169 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun syntheticMidWordWrapIsDetectedWhileCleanWrapHyphensAndTechnicalTokensPass() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_mid_word_wrap",
+            displayName = "Synthetic Mid-Word Wrap",
+            tier = "tooling",
+            composableName = "SyntheticMidWordWrap",
+            primaryRootTag = "synthetic_mid_word_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_mid_word_root"),
+                ) {
+                    Text(
+                        text = "Places",
+                        modifier = Modifier
+                            .width(36.dp)
+                            .testTag("broken_mid_word_label"),
+                    )
+                    Text(
+                        text = "ACCOUNT SETUP",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("clean_word_wrap_label"),
+                    )
+                    Text(
+                        text = "Alpha-beta",
+                        modifier = Modifier
+                            .width(52.dp)
+                            .testTag("hyphen_wrap_label"),
+                    )
+                    Text(
+                        text = "https://example.invalid/very/long/path/segment",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("exempt_url_label"),
+                    )
+                    Text(
+                        text = "22222222-3333-4444-5555-666666666666",
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("exempt_uuid_label"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_mid_word_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            checkMidWordWrap = true,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected mid-word wrap violation on broken_mid_word_label; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP &&
+                    it.nodeDescriptor.contains("broken_mid_word_label")
+            },
+        )
+        for (exemptTag in listOf("clean_word_wrap_label", "hyphen_wrap_label", "exempt_url_label", "exempt_uuid_label")) {
+            assertFalse(
+                "Did not expect mid-word wrap violation on $exemptTag; got:\n" +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.any {
+                    it.rule == LayoutInvariantRule.TEXT_MID_WORD_WRAP &&
+                        it.nodeDescriptor.contains(exemptTag)
+                },
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun layoutInvariantCheckerCatchesEllipsisVerticalHeightOverflowWhileAllowingHorizontalEllipsis() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_ellipsis_vertical_overflow",
+            displayName = "Synthetic Ellipsis Vertical Overflow",
+            tier = "tooling",
+            composableName = "SyntheticEllipsisVerticalOverflow",
+            primaryRootTag = "synthetic_ellipsis_root",
+            content = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_ellipsis_root"),
+                ) {
+                    Text(
+                        text = "Line one\nLine two\nLine three\nLine four\nLine five",
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(200.dp)
+                            .height(14.dp)
+                            .testTag("vertical_overflow_ellipsis_text"),
+                    )
+                    Text(
+                        text = "Single-line horizontal ellipsis label that truncates cleanly",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(64.dp)
+                            .testTag("horizontal_only_ellipsis_text"),
+                    )
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_ellipsis_vertical_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames()
+
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected TEXT_VISUAL_OVERFLOW on vertical_overflow_ellipsis_text; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("vertical_overflow_ellipsis_text")
+            },
+        )
+        assertFalse(
+            "Did not expect TEXT_VISUAL_OVERFLOW on horizontal_only_ellipsis_text; got:\n" +
+                violations.joinToString("\n") { it.formatMessage() },
+            violations.any {
+                it.rule == LayoutInvariantRule.TEXT_VISUAL_OVERFLOW &&
+                    it.nodeDescriptor.contains("horizontal_only_ellipsis_text")
+            },
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun matrixScreenHostComposesShellChromeAroundSplitHostWhenBothEnabled() {
         val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
@@ -1219,6 +1420,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1234,6 +1436,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1249,6 +1452,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1453,6 +1657,9 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "landscape_phone_915x412dp",
             "font_scale_1.5x_360dp",
             "font_scale_2.0x_360dp",
-        )
+            "compact_phone_360dp_rtl",
+            "tablet_1024dp_wide_split_rtl",
+        ) + LayoutPackVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
+            OverlayAndDesktopVisualSnapshotSpec.INVARIANT_CONFIG_NAMES
     }
 }

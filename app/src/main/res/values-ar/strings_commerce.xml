@@ -201,9 +201,19 @@
     <string name="commerce_inv_share_tab_search">بحث</string>
     <string name="commerce_inv_texture_buffer_empty">كانت ذاكرة صورة النسيج فارغة.</string>
     <string name="commerce_inv_texture_download_failed">تعذر تنزيل النسيج من المنطقة أو فك ترميزه.</string>
+    <string name="commerce_inv_texture_export_encode_failed">فشل ترميز صورة النسيج.</string>
+    <string name="commerce_inv_texture_export_failed">تعذر حفظ النسيج: %1$s</string>
+    <string name="commerce_inv_texture_export_not_permitted">تتطلب عملية حفظ هذا النسيج أذونات كاملة.</string>
+    <string name="commerce_inv_texture_export_open_failed">تعذر فتح الملف الوجهة للكتابة.</string>
+    <string name="commerce_inv_texture_export_saved">تم حفظ النسيج بصيغة %1$s.</string>
+    <string name="commerce_inv_texture_export_saving">جارٍ الحفظ بصيغة %1$s…</string>
+    <string name="commerce_inv_texture_full_perms_badge">نسخ · تعديل · نقل</string>
     <string name="commerce_inv_texture_load_failed">فشل تحميل معاينة النسيج.</string>
     <string name="commerce_inv_texture_no_asset_uuid">لا يحتوي عنصر النسيج هذا على UUID للأصل.</string>
     <string name="commerce_inv_texture_preview_cd">معاينة نسيج %1$s</string>
+    <string name="commerce_inv_texture_save_as_png">حفظ كـ PNG</string>
+    <string name="commerce_inv_texture_save_as_tga">حفظ كـ TGA</string>
+    <string name="commerce_inv_texture_save_requires_full_perms">مطلوب أذونات كاملة (نسخ · تعديل · نقل) للحفظ.</string>
     <string name="commerce_inv_texture_zoom_panned_state">تكبير %1$s، تمت الإزاحة</string>
     <string name="commerce_inv_texture_zoom_state">تكبير %1$s</string>
     <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
@@ -266,6 +276,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">يرجى تأكيد رسوم تحميل &#x2066;L$&#x2069;</string>
     <string name="commerce_linden_payment_modal_quick_amounts">مبالغ سريعة</string>
     <string name="commerce_linden_payment_modal_recipient">المتلقي</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">معرّف UUID للمستلم</string>
     <string name="commerce_linden_payment_modal_refresh">التجديد</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">تحويل لمقيم</string>
     <string name="commerce_linden_payment_modal_review_amount">مراجعة %1$s</string>
@@ -276,6 +287,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">تاريخ المعاملات</string>
     <string name="commerce_linden_payment_modal_upload_fee">حمولة أعلى</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">مبالغ البائع</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">جارٍ التحقق من المستلم…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">في انتظار تحقق المحاكي من الاسم قبل متابعة الدفع.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">تعذّر التحقق من اسم المستلم بعد. يمكنك إعادة المحاولة أو الإلغاء.</string>
     <string name="commerce_linden_placeholder">&#x2066;L$ —&#x2069;</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">مصدر glTF</string>
     <string name="commerce_mesh_upload_description">الوصف</string>

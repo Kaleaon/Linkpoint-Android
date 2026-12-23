@@ -195,9 +195,19 @@
     <string name="commerce_inv_share_tab_search">Rechercher</string>
     <string name="commerce_inv_texture_buffer_empty">Le tampon d\'image de la texture était vide.</string>
     <string name="commerce_inv_texture_download_failed">Impossible de télécharger ou de décoder la texture depuis la région.</string>
+    <string name="commerce_inv_texture_export_encode_failed">Échec de l\'encodage de l\'image de texture.</string>
+    <string name="commerce_inv_texture_export_failed">Impossible d\'enregistrer la texture : %1$s</string>
+    <string name="commerce_inv_texture_export_not_permitted">Des permissions complètes sont requises pour enregistrer cette texture.</string>
+    <string name="commerce_inv_texture_export_open_failed">Impossible d\'ouvrir le fichier de destination en écriture.</string>
+    <string name="commerce_inv_texture_export_saved">Texture %1$s enregistrée.</string>
+    <string name="commerce_inv_texture_export_saving">Enregistrement en %1$s…</string>
+    <string name="commerce_inv_texture_full_perms_badge">Copier · Mod · Trans</string>
     <string name="commerce_inv_texture_load_failed">Échec du chargement de l\'aperçu de texture.</string>
     <string name="commerce_inv_texture_no_asset_uuid">Cet élément de texture n\'a pas d\'UUID d\'asset.</string>
     <string name="commerce_inv_texture_preview_cd">Aperçu de texture de %1$s</string>
+    <string name="commerce_inv_texture_save_as_png">Enregistrer en PNG</string>
+    <string name="commerce_inv_texture_save_as_tga">Enregistrer en TGA</string>
+    <string name="commerce_inv_texture_save_requires_full_perms">Permissions complètes (Copier · Mod · Trans) requises pour enregistrer.</string>
     <string name="commerce_inv_texture_zoom_panned_state">Niveau de zoom %1$s, déplacé</string>
     <string name="commerce_inv_texture_zoom_state">Niveau de zoom %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Vos modifications de propriétés pour \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
@@ -257,6 +267,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Veuillez confirmer les frais de téléchargement L$ cités</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Montants rapides</string>
     <string name="commerce_linden_payment_modal_recipient">Bénéficiaire</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">UUID du destinataire</string>
     <string name="commerce_linden_payment_modal_refresh">Rafraîchir</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Transfert à un résident</string>
     <string name="commerce_linden_payment_modal_review_amount">Vérifier %1$s</string>
@@ -267,6 +278,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">Historique de la transaction</string>
     <string name="commerce_linden_payment_modal_upload_fee">Frais d\'envoi</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Montants du vendeur</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Vérification du destinataire…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">En attente de la vérification du nom par le simulateur avant de poursuivre le paiement.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Impossible de vérifier le nom du destinataire pour le moment. Vous pouvez réessayer ou annuler.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Source glTF</string>
     <string name="commerce_mesh_upload_description">Désignation des marchandises</string>

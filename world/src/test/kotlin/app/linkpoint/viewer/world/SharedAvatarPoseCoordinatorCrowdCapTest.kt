@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
@@ -372,5 +373,302 @@ class SharedAvatarPoseCoordinatorCrowdCapTest {
             triangleLookup = { 30_000 },
         )
         assertTrue("Explicit ALWAYS_JELLYDOLL must override alwaysShowFriends", coordinator.isJellyDolled(2L))
+    }
+
+    @Test
+    fun `15 exempt avatars under cap of 6 keeps 6 closest non-impostor and demotes 9 farthest`() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+
+        val friendIds = HashSet<UUID>()
+        val overrides = HashMap<UUID, AvatarRenderOverride>()
+        val exemptLocalIds = (1..15).map { idx ->
+            val localId = 300L + idx
+            val fullId = UUID.randomUUID()
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f + idx * 2f, 25f),
+                ),
+            )
+            // Mix of ALWAYS_RENDER and alwaysShowFriends (test all-friends and all-ALWAYS_RENDER bounds)
+            friendIds += fullId
+            localId
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = friendIds
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 6,
+        )
+
+        assertFalse("Self avatar must never be JellyDolled", coordinator.isJellyDolled(1L))
+        val keptFriends = exemptLocalIds.filter { !coordinator.isJellyDolled(it) }
+        val demotedFriends = exemptLocalIds.filter { coordinator.isJellyDolled(it) }
+        assertEquals(6, keptFriends.size)
+        assertEquals(9, demotedFriends.size)
+        assertEquals(exemptLocalIds.take(6), keptFriends)
+
+        // Same bound holds when all 15 are marked ALWAYS_RENDER.
+        for (idx in 1..15) {
+            val fullId = scene.get(300L + idx)!!.fullId!!
+            overrides[fullId] = AvatarRenderOverride.ALWAYS_RENDER
+        }
+        coordinator.avatarOverrides = overrides
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 6,
+        )
+        val keptAlwaysRender = exemptLocalIds.filter { !coordinator.isJellyDolled(it) }
+        val demotedAlwaysRender = exemptLocalIds.filter { coordinator.isJellyDolled(it) }
+        assertEquals(6, keptAlwaysRender.size)
+        assertEquals(9, demotedAlwaysRender.size)
+        assertEquals(exemptLocalIds.take(6), keptAlwaysRender)
+    }
+
+    @Test
+    fun `mixed priority scene ranks ALWAYS_RENDER ahead of friends ahead of closer strangers`() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+
+        // 10 strangers very close to camera (2m..11m)
+        val strangerLocalIds = (1..10).map { idx ->
+            val localId = 100L + idx
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f + idx + 1f, 25f),
+                ),
+            )
+            localId
+        }
+
+        // 4 friends at mid distance (20m, 22m, 24m, 26m)
+        val friendIds = HashSet<UUID>()
+        val friendLocalIds = (1..4).map { idx ->
+            val localId = 200L + idx
+            val fullId = UUID.randomUUID()
+            friendIds += fullId
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 146f + idx * 2f, 25f),
+                ),
+            )
+            localId
+        }
+
+        // 2 ALWAYS_RENDER avatars farthest away (40m, 45m)
+        val overrides = HashMap<UUID, AvatarRenderOverride>()
+        val alwaysRenderLocalIds = (1..2).map { idx ->
+            val localId = 300L + idx
+            val fullId = UUID.randomUUID()
+            overrides[fullId] = AvatarRenderOverride.ALWAYS_RENDER
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 163f + idx * 5f, 25f),
+                ),
+            )
+            localId
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = friendIds
+        coordinator.avatarOverrides = overrides
+
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 5,
+        )
+
+        for (id in alwaysRenderLocalIds) {
+            assertFalse("ALWAYS_RENDER avatar $id must be kept non-impostor", coordinator.isJellyDolled(id))
+        }
+        for (id in friendLocalIds.take(3)) {
+            assertFalse("Closest 3 friends ($id) must be kept non-impostor", coordinator.isJellyDolled(id))
+        }
+        assertTrue("4th farthest friend must be demoted when cap is 5", coordinator.isJellyDolled(friendLocalIds[3]))
+        for (id in strangerLocalIds) {
+            assertTrue("All closer strangers ($id) must be demoted behind higher-priority exempt avatars", coordinator.isJellyDolled(id))
+        }
+    }
+
+    @Test
+    fun `boundary friends separated by less than hysteresis margin do not flicker across frames`() {
+        var nowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val selfId = UUID.randomUUID()
+        val friendAId = UUID.randomUUID()
+        val friendBId = UUID.randomUUID()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+        scene.putForTest(SimObject(localId = 10L, fullId = friendAId, pcode = PCode.AVATAR, position = Vec3(128f, 138f, 25f))) // 10.0m
+        scene.putForTest(SimObject(localId = 20L, fullId = friendBId, pcode = PCode.AVATAR, position = Vec3(128f, 138.5f, 25f))) // 10.5m
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = setOf(friendAId, friendBId)
+
+        // Frame 1: cap = 1 -> Friend A (10.0m) kept, Friend B (10.5m) demoted.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = nowNanos,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 1,
+        )
+        assertFalse(coordinator.isJellyDolled(10L))
+        assertTrue(coordinator.isJellyDolled(20L))
+
+        // Frame 2: Friend B steps 1.0m closer (9.5m vs A's 10.0m, diff 0.5m < 2.0m hysteresis) -> no swap.
+        nowNanos += 1_000_000_000L
+        scene.putForTest(SimObject(localId = 20L, fullId = friendBId, pcode = PCode.AVATAR, position = Vec3(128f, 137.5f, 25f)))
+        nowNanos += 1_000_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = nowNanos,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 1,
+        )
+        assertFalse("Hysteresis must keep friend A non-impostor on minor jitter", coordinator.isJellyDolled(10L))
+        assertTrue("Hysteresis must keep friend B demoted until it clears 2.0m margin", coordinator.isJellyDolled(20L))
+
+        // Frame 3: Friend B moves clearly closer (7.5m vs A's 10.0m, diff 2.5m > 2.0m) -> clean swap.
+        nowNanos += 1_000_000_000L
+        scene.putForTest(SimObject(localId = 20L, fullId = friendBId, pcode = PCode.AVATAR, position = Vec3(128f, 135.5f, 25f)))
+        nowNanos += 1_000_000_000L
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = nowNanos,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = 1,
+        )
+        assertTrue("Friend A must demote once friend B clears hysteresis margin", coordinator.isJellyDolled(10L))
+        assertFalse("Friend B must promote once it clears hysteresis margin", coordinator.isJellyDolled(20L))
+    }
+
+    @Test
+    fun `unrestricted crowd cap keeps all friends and ALWAYS_RENDER avatars non-impostor regardless of count`() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+
+        val friendIds = HashSet<UUID>()
+        val overrides = HashMap<UUID, AvatarRenderOverride>()
+        val allIds = (1..25).map { idx ->
+            val localId = 400L + idx
+            val fullId = UUID.randomUUID()
+            scene.putForTest(
+                SimObject(
+                    localId = localId,
+                    fullId = fullId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(128f, 128f + idx * 2f, 25f),
+                ),
+            )
+            if (idx <= 10) {
+                overrides[fullId] = AvatarRenderOverride.ALWAYS_RENDER
+            } else {
+                friendIds += fullId
+            }
+            localId
+        }
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = friendIds
+        coordinator.avatarOverrides = overrides
+
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxNonImpostorAvatars = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
+            exemptMaxAvatarComplexity = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        )
+
+        for (id in allIds) {
+            assertFalse("Unrestricted cap must keep exempt avatar $id non-impostor", coordinator.isJellyDolled(id))
+        }
+    }
+
+    @Test
+    fun `exemptMaxAvatarComplexity demotes over-ceiling exempt friend and releases when unrestricted`() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+        scene.putForTest(SimObject(localId = 2L, fullId = friendId, pcode = PCode.AVATAR, position = Vec3(128f, 132f, 25f)))
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = UUID.randomUUID(),
+                parentId = 2L,
+                attachmentPoint = 2,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.maxAvatarComplexity = 35_000
+        coordinator.alwaysShowFriends = true
+        coordinator.friendAvatarIds = setOf(friendId)
+
+        // 45,000 tris -> 114,150 ARC: exceeds 100k exempt safety ceiling -> JellyDolled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            triangleLookup = { 45_000 },
+            exemptMaxAvatarComplexity = 100_000,
+        )
+        assertTrue("Friend above exemptMaxAvatarComplexity must JellyDoll", coordinator.isJellyDolled(2L))
+
+        // When exemptMaxAvatarComplexity relaxes to 0 (unrestricted), ARC re-evaluates and releases friend.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            triangleLookup = { 45_000 },
+            exemptMaxAvatarComplexity = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
+        )
+        assertFalse("Friend must release when exemptMaxAvatarComplexity becomes unrestricted", coordinator.isJellyDolled(2L))
     }
 }

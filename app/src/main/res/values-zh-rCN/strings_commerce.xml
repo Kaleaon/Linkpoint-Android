@@ -191,9 +191,19 @@
     <string name="commerce_inv_share_tab_search">搜索</string>
     <string name="commerce_inv_texture_buffer_empty">纹理图像缓冲区为空。</string>
     <string name="commerce_inv_texture_download_failed">无法从区域下载或解码纹理。</string>
+    <string name="commerce_inv_texture_export_encode_failed">无法编码纹理图像。</string>
+    <string name="commerce_inv_texture_export_failed">无法保存纹理：%1$s</string>
+    <string name="commerce_inv_texture_export_not_permitted">保存此纹理需要完整权限。</string>
+    <string name="commerce_inv_texture_export_open_failed">无法打开目标文件进行写入。</string>
+    <string name="commerce_inv_texture_export_saved">已保存 %1$s 纹理。</string>
+    <string name="commerce_inv_texture_export_saving">正在保存 %1$s…</string>
+    <string name="commerce_inv_texture_full_perms_badge">复制 · 修改 · 转移</string>
     <string name="commerce_inv_texture_load_failed">加载纹理预览失败。</string>
     <string name="commerce_inv_texture_no_asset_uuid">此纹理物品没有资产 UUID。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
+    <string name="commerce_inv_texture_save_as_png">另存为 PNG</string>
+    <string name="commerce_inv_texture_save_as_tga">另存为 TGA</string>
+    <string name="commerce_inv_texture_save_requires_full_perms">保存需要完整权限（复制 · 修改 · 转移）。</string>
     <string name="commerce_inv_texture_zoom_panned_state">缩放 %1$s，已平移</string>
     <string name="commerce_inv_texture_zoom_state">缩放 %1$s</string>
     <string name="commerce_inventory_properties_discard_body">您对“%1$s”的属性更改尚未保存。现在关闭将放弃这些更改。</string>
@@ -251,6 +261,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认引用的 L$ 上传费</string>
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
     <string name="commerce_linden_payment_modal_refresh">刷新( R)</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">居民转账</string>
     <string name="commerce_linden_payment_modal_review_amount">核对 %1$s</string>
@@ -261,6 +272,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">交易历史</string>
     <string name="commerce_linden_payment_modal_upload_fee">上传费</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">售货机金额</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">正在验证收款人…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">正在等待模拟器验证名称，然后再继续付款。</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">尚无法验证收款人名称。你可以重试或取消。</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 源文件</string>
     <string name="commerce_mesh_upload_description">说明</string>

@@ -36,6 +36,49 @@ import java.util.UUID
 enum class AlphaMode { OPAQUE, BLEND, MASK }
 
 /**
+ * Active channel usage for glTF 2.0 `KHR_materials_specular` textures.
+ *
+ * Encodes the bitmask passed to Filament (`uSpecularChannelMask`) and OpenGL ES 3.0
+ * (`uSpecularMapParams.w`):
+ * - bit 0 (`1f`): alpha channel modulates `specularFactor` (`specularTexture`)
+ * - bit 1 (`2f`): RGB channels modulate `specularColorFactor` (`specularColorTexture`)
+ * - bits 0+1 (`3f`): packed RGBA specular map (`PACKED_RGBA`, or composited `SPLIT`)
+ */
+enum class SpecularChannelMode(val shaderMask: Float) {
+    NONE(0f),
+    ALPHA_ONLY(1f),
+    RGB_ONLY(2f),
+    PACKED_RGBA(3f),
+    SPLIT(3f),
+    ;
+
+    companion object {
+        const val MASK_NONE: Float = 0f
+        const val MASK_ALPHA: Float = 1f
+        const val MASK_RGB: Float = 2f
+        const val MASK_RGBA: Float = 3f
+
+        fun derive(
+            specularTextureId: UUID?,
+            specularTextureTransform: TextureTransform,
+            specularColorTextureId: UUID?,
+            specularColorTextureTransform: TextureTransform,
+        ): SpecularChannelMode = when {
+            specularTextureId == null && specularColorTextureId == null -> NONE
+
+            specularTextureId != null && specularColorTextureId == null -> ALPHA_ONLY
+
+            specularTextureId == null && specularColorTextureId != null -> RGB_ONLY
+
+            specularTextureId == specularColorTextureId &&
+                specularTextureTransform == specularColorTextureTransform -> PACKED_RGBA
+
+            else -> SPLIT
+        }
+    }
+}
+
+/**
  * Texture slots, in LLGLTFMaterial::TextureInfo order for ordinals 0..3.
  * OCCLUSION is appended at ordinal 4 (Linkpoint extension) and SPECULAR at ordinal 5
  * (mapped explicitly from Second Life 0x4175 wire index 4, `GLTF_TEXTURE_INFO_SPECULAR`).
@@ -133,6 +176,11 @@ data class GltfMaterial(
     val specularTextureTransform: TextureTransform = TextureTransform(),
     val specularColorTextureId: UUID? = null,
     val specularColorTextureTransform: TextureTransform = TextureTransform(),
+    val clearcoatFactor: Float = 0f,
+    val clearcoatRoughnessFactor: Float = 0f,
+    val sheenColorFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
+    val sheenRoughnessFactor: Float = 0f,
+    val unlit: Boolean = false,
 ) {
     /**
      * Serialize this material as a glTF 2.0 JSON string with the material at index 0 —
@@ -238,6 +286,16 @@ data class GltfMaterial(
             specularColorFactor.getOrElse(2) { 1f } != 1f
         val hasSpecularExt = specularFactor != 1f || hasNonDefaultSpecColor ||
             specTexIdx != null || specColorTexIdx != null
+        val outClearcoatFactor = clearcoatFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outClearcoatRoughnessFactor = clearcoatRoughnessFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val hasClearcoatExt = outClearcoatFactor != 0f || outClearcoatRoughnessFactor != 0f
+        val outSheenColorR = sheenColorFactor.getOrElse(0) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outSheenColorG = sheenColorFactor.getOrElse(1) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outSheenColorB = sheenColorFactor.getOrElse(2) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outSheenRoughnessFactor = sheenRoughnessFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val hasNonDefaultSheenColor = outSheenColorR != 0f || outSheenColorG != 0f || outSheenColorB != 0f
+        val hasSheenExt = hasNonDefaultSheenColor || outSheenRoughnessFactor != 0f
+        val hasUnlitExt = unlit
         return buildJsonObject {
             putJsonObject("asset") {
                 put("version", JsonPrimitive("2.0"))
@@ -269,7 +327,7 @@ data class GltfMaterial(
                     if (alphaMode != AlphaMode.OPAQUE) put("alphaMode", JsonPrimitive(alphaMode.name))
                     if (alphaCutoff != 0.5f) put("alphaCutoff", JsonPrimitive(alphaCutoff))
                     if (doubleSided) put("doubleSided", JsonPrimitive(true))
-                    if (hasEmissiveStrength || hasIor || hasSpecularExt) {
+                    if (hasEmissiveStrength || hasIor || hasSpecularExt || hasClearcoatExt || hasSheenExt || hasUnlitExt) {
                         putJsonObject("extensions") {
                             if (hasEmissiveStrength) {
                                 putJsonObject("KHR_materials_emissive_strength") {
@@ -300,6 +358,33 @@ data class GltfMaterial(
                                         emitTextureInfo(idx, "specularColorTexture", outSpecColorTexXform)
                                     }
                                 }
+                            }
+                            if (hasClearcoatExt) {
+                                putJsonObject("KHR_materials_clearcoat") {
+                                    if (outClearcoatFactor != 0f) {
+                                        put("clearcoatFactor", JsonPrimitive(outClearcoatFactor))
+                                    }
+                                    if (outClearcoatRoughnessFactor != 0f) {
+                                        put("clearcoatRoughnessFactor", JsonPrimitive(outClearcoatRoughnessFactor))
+                                    }
+                                }
+                            }
+                            if (hasSheenExt) {
+                                putJsonObject("KHR_materials_sheen") {
+                                    if (hasNonDefaultSheenColor) {
+                                        putJsonArray("sheenColorFactor") {
+                                            add(JsonPrimitive(outSheenColorR))
+                                            add(JsonPrimitive(outSheenColorG))
+                                            add(JsonPrimitive(outSheenColorB))
+                                        }
+                                    }
+                                    if (outSheenRoughnessFactor != 0f) {
+                                        put("sheenRoughnessFactor", JsonPrimitive(outSheenRoughnessFactor))
+                                    }
+                                }
+                            }
+                            if (hasUnlitExt) {
+                                putJsonObject("KHR_materials_unlit") {}
                             }
                         }
                     }
@@ -380,6 +465,9 @@ data class GltfMaterial(
             val emissiveStrengthExt = matExtensions?.get("KHR_materials_emissive_strength") as? JsonObject
             val iorExt = matExtensions?.get("KHR_materials_ior") as? JsonObject
             val specularExt = matExtensions?.get("KHR_materials_specular") as? JsonObject
+            val clearcoatExt = matExtensions?.get("KHR_materials_clearcoat") as? JsonObject
+            val sheenExt = matExtensions?.get("KHR_materials_sheen") as? JsonObject
+            val unlit = matExtensions?.get("KHR_materials_unlit") is JsonObject
             val (baseTex, baseXform) = textureSlot(TextureSlot.BASE_COLOR, pbr["baseColorTexture"] as? JsonObject)
             val (mrTex, mrXform) = textureSlot(TextureSlot.METALLIC_ROUGHNESS, pbr["metallicRoughnessTexture"] as? JsonObject)
             val (normalTex, normalXform) = textureSlot(TextureSlot.NORMAL, normalInfo)
@@ -428,6 +516,31 @@ data class GltfMaterial(
             } else {
                 floatArrayOf(1f, 1f, 1f)
             }
+            val clearcoatFactor = (clearcoatExt?.get("clearcoatFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val clearcoatRoughnessFactor = (clearcoatExt?.get("clearcoatRoughnessFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val rawSheenColor = (sheenExt?.get("sheenColorFactor") as? JsonArray)?.floatArray(3)
+            val sheenColorFactor = if (rawSheenColor != null && rawSheenColor.all { it.isFinite() }) {
+                floatArrayOf(
+                    rawSheenColor[0].coerceIn(0f, 1f),
+                    rawSheenColor[1].coerceIn(0f, 1f),
+                    rawSheenColor[2].coerceIn(0f, 1f),
+                )
+            } else {
+                floatArrayOf(0f, 0f, 0f)
+            }
+            val sheenRoughnessFactor = (sheenExt?.get("sheenRoughnessFactor") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
 
             return GltfMaterial(
                 baseColor = pbr["baseColorFactor"]?.jsonArray?.floatArray(4) ?: floatArrayOf(1f, 1f, 1f, 1f),
@@ -467,6 +580,11 @@ data class GltfMaterial(
                 specularTextureTransform = specXform,
                 specularColorTextureId = specColorTex,
                 specularColorTextureTransform = specColorXform,
+                clearcoatFactor = clearcoatFactor,
+                clearcoatRoughnessFactor = clearcoatRoughnessFactor,
+                sheenColorFactor = sheenColorFactor,
+                sheenRoughnessFactor = sheenRoughnessFactor,
+                unlit = unlit,
             )
         }
 
@@ -691,8 +809,25 @@ data class ResolvedPbr(
     val ior: Float = GltfMaterial.DEFAULT_IOR,
     val specularFactor: Float = 1f,
     val specularColorFactor: FloatArray = floatArrayOf(1f, 1f, 1f),
+    val specularTextureId: UUID? = textures[TextureSlot.SPECULAR],
+    val specularTextureTransform: TextureTransform = transforms[TextureSlot.SPECULAR] ?: TextureTransform(),
+    val specularColorTextureId: UUID? = textures[TextureSlot.SPECULAR],
+    val specularColorTextureTransform: TextureTransform = transforms[TextureSlot.SPECULAR] ?: TextureTransform(),
+    val specularChannelMode: SpecularChannelMode = SpecularChannelMode.derive(
+        specularTextureId = specularTextureId,
+        specularTextureTransform = specularTextureTransform,
+        specularColorTextureId = specularColorTextureId,
+        specularColorTextureTransform = specularColorTextureTransform,
+    ),
+    val clearcoatFactor: Float = 0f,
+    val clearcoatRoughnessFactor: Float = 0f,
+    val sheenColorFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
+    val sheenRoughnessFactor: Float = 0f,
+    val unlit: Boolean = false,
 ) {
     companion object {
+        private val WIRE_SPECULAR_OVERRIDE_INDEX: Int = WIRE_OVERRIDE_TEXTURE_SLOTS.indexOf(TextureSlot.SPECULAR)
+
         fun resolve(base: GltfMaterial?, override: MaterialOverride?): ResolvedPbr {
             val o = override
             val textures = LinkedHashMap<TextureSlot, UUID>()
@@ -729,6 +864,53 @@ data class ResolvedPbr(
                 transforms[TextureSlot.OCCLUSION] = overrideMrXform.applyTo(baseOccXform)
             }
 
+            // Preserve split glTF KHR_materials_specular texture references & transforms, while
+            // Second Life 0x4175 wire index 4 overrides replace the slot in PACKED_RGBA mode.
+            val baseHasExplicitSpecularRefs = base != null &&
+                (base.specularTextureId != null || base.specularColorTextureId != null)
+            var resolvedSpecTexId: UUID? = if (baseHasExplicitSpecularRefs) {
+                base.specularTextureId
+            } else {
+                base?.textures?.get(TextureSlot.SPECULAR)
+            }
+            var resolvedSpecTexXform: TextureTransform = if (baseHasExplicitSpecularRefs) {
+                base.specularTextureTransform
+            } else {
+                base?.transforms?.get(TextureSlot.SPECULAR) ?: TextureTransform()
+            }
+            var resolvedSpecColorTexId: UUID? = if (baseHasExplicitSpecularRefs) {
+                base.specularColorTextureId
+            } else {
+                base?.textures?.get(TextureSlot.SPECULAR)
+            }
+            var resolvedSpecColorTexXform: TextureTransform = if (baseHasExplicitSpecularRefs) {
+                base.specularColorTextureTransform
+            } else {
+                base?.transforms?.get(TextureSlot.SPECULAR) ?: TextureTransform()
+            }
+            val overrideSpecId = o?.textures?.getOrNull(WIRE_SPECULAR_OVERRIDE_INDEX)
+            val overrideSpecXform = o?.transforms?.get(TextureSlot.SPECULAR)
+            if (overrideSpecId != null) {
+                val packedSpecXform = transforms[TextureSlot.SPECULAR] ?: TextureTransform()
+                resolvedSpecTexId = overrideSpecId
+                resolvedSpecColorTexId = overrideSpecId
+                resolvedSpecTexXform = packedSpecXform
+                resolvedSpecColorTexXform = packedSpecXform
+            } else if (overrideSpecXform != null && !overrideSpecXform.isEmpty) {
+                if (resolvedSpecTexId != null) {
+                    resolvedSpecTexXform = overrideSpecXform.applyTo(resolvedSpecTexXform)
+                }
+                if (resolvedSpecColorTexId != null) {
+                    resolvedSpecColorTexXform = overrideSpecXform.applyTo(resolvedSpecColorTexXform)
+                }
+            }
+            val specularChannelMode = SpecularChannelMode.derive(
+                specularTextureId = resolvedSpecTexId,
+                specularTextureTransform = resolvedSpecTexXform,
+                specularColorTextureId = resolvedSpecColorTexId,
+                specularColorTextureTransform = resolvedSpecColorTexXform,
+            )
+
             val hasOcclusion = textures[TextureSlot.OCCLUSION] != null
             val occlusionStrength = if (hasOcclusion) {
                 (base?.occlusionStrength ?: 1f).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
@@ -754,6 +936,30 @@ data class ResolvedPbr(
             } else {
                 floatArrayOf(1f, 1f, 1f)
             }
+            val resolvedClearcoatFactor = (base?.clearcoatFactor ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val resolvedClearcoatRoughnessFactor = (base?.clearcoatRoughnessFactor ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val rawSheenColor = base?.sheenColorFactor
+            val resolvedSheenColorFactor = if (rawSheenColor != null) {
+                FloatArray(3) { idx ->
+                    rawSheenColor.getOrElse(idx) { 0f }
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(0f, 1f)
+                        ?: 0f
+                }
+            } else {
+                floatArrayOf(0f, 0f, 0f)
+            }
+            val resolvedSheenRoughnessFactor = (base?.sheenRoughnessFactor ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val resolvedUnlit = base?.unlit ?: false
             return ResolvedPbr(
                 baseColor = o?.baseColor ?: base?.baseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
                 metallic = (o?.metallicFactor ?: base?.metallicFactor ?: 1f).coerceIn(0f, 1f),
@@ -770,6 +976,16 @@ data class ResolvedPbr(
                 ior = resolvedIor,
                 specularFactor = resolvedSpecularFactor,
                 specularColorFactor = resolvedSpecularColorFactor,
+                specularTextureId = resolvedSpecTexId,
+                specularTextureTransform = resolvedSpecTexXform,
+                specularColorTextureId = resolvedSpecColorTexId,
+                specularColorTextureTransform = resolvedSpecColorTexXform,
+                specularChannelMode = specularChannelMode,
+                clearcoatFactor = resolvedClearcoatFactor,
+                clearcoatRoughnessFactor = resolvedClearcoatRoughnessFactor,
+                sheenColorFactor = resolvedSheenColorFactor,
+                sheenRoughnessFactor = resolvedSheenRoughnessFactor,
+                unlit = resolvedUnlit,
             )
         }
     }
@@ -798,6 +1014,16 @@ data class ResolvedPbr(
         h = 31 * h + ior.hashCode()
         h = 31 * h + specularFactor.hashCode()
         h = 31 * h + specularColorFactor.contentHashCode()
+        h = 31 * h + (specularTextureId?.hashCode() ?: 0)
+        h = 31 * h + specularTextureTransform.hashCode()
+        h = 31 * h + (specularColorTextureId?.hashCode() ?: 0)
+        h = 31 * h + specularColorTextureTransform.hashCode()
+        h = 31 * h + specularChannelMode.hashCode()
+        h = 31 * h + clearcoatFactor.hashCode()
+        h = 31 * h + clearcoatRoughnessFactor.hashCode()
+        h = 31 * h + sheenColorFactor.contentHashCode()
+        h = 31 * h + sheenRoughnessFactor.hashCode()
+        h = 31 * h + unlit.hashCode()
         return h
     }
 }

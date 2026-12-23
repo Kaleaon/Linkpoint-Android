@@ -197,9 +197,19 @@
     <string name="commerce_inv_share_tab_search">Поиск</string>
     <string name="commerce_inv_texture_buffer_empty">Буфер изображения текстуры был пуст.</string>
     <string name="commerce_inv_texture_download_failed">Не удалось загрузить или декодировать текстуру из региона.</string>
+    <string name="commerce_inv_texture_export_encode_failed">Не удалось закодировать изображение текстуры.</string>
+    <string name="commerce_inv_texture_export_failed">Не удалось сохранить текстуру: %1$s</string>
+    <string name="commerce_inv_texture_export_not_permitted">Для сохранения этой текстуры требуются полные права.</string>
+    <string name="commerce_inv_texture_export_open_failed">Не удалось открыть целевой файл для записи.</string>
+    <string name="commerce_inv_texture_export_saved">Текстура %1$s сохранена.</string>
+    <string name="commerce_inv_texture_export_saving">Сохранение %1$s…</string>
+    <string name="commerce_inv_texture_full_perms_badge">Копир. · Изм. · Перед.</string>
     <string name="commerce_inv_texture_load_failed">Не удалось загрузить предпросмотр текстуры.</string>
     <string name="commerce_inv_texture_no_asset_uuid">У этого элемента текстуры нет UUID ассета.</string>
     <string name="commerce_inv_texture_preview_cd">Предпросмотр текстуры %1$s</string>
+    <string name="commerce_inv_texture_save_as_png">Сохранить как PNG</string>
+    <string name="commerce_inv_texture_save_as_tga">Сохранить как TGA</string>
+    <string name="commerce_inv_texture_save_requires_full_perms">Для сохранения требуются полные права (Копир. · Изм. · Перед.).</string>
     <string name="commerce_inv_texture_zoom_panned_state">Масштаб %1$s, смещено</string>
     <string name="commerce_inv_texture_zoom_state">Масштаб %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
@@ -260,6 +270,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">Подтвердите рассчитанную плату за загрузку в L$</string>
     <string name="commerce_linden_payment_modal_quick_amounts">Быстрые суммы</string>
     <string name="commerce_linden_payment_modal_recipient">Получатель</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">UUID получателя</string>
     <string name="commerce_linden_payment_modal_refresh">Обновить</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">Перевод резиденту</string>
     <string name="commerce_linden_payment_modal_review_amount">Проверить %1$s</string>
@@ -270,6 +281,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">История транзакций</string>
     <string name="commerce_linden_payment_modal_upload_fee">Плата за загрузку</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">Суммы продавца</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">Проверка получателя…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">Ожидание проверки имени симулятором перед продолжением платежа.</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Пока не удалось проверить имя получателя. Вы можете повторить попытку или отменить.</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Исходник glTF</string>
     <string name="commerce_mesh_upload_description">Описание</string>

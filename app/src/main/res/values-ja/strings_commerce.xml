@@ -191,9 +191,19 @@
     <string name="commerce_inv_share_tab_search">検索</string>
     <string name="commerce_inv_texture_buffer_empty">テクスチャ画像バッファが空でした。</string>
     <string name="commerce_inv_texture_download_failed">リージョンからテクスチャをダウンロードまたはデコードできませんでした。</string>
+    <string name="commerce_inv_texture_export_encode_failed">テクスチャ画像のエンコードに失敗しました。</string>
+    <string name="commerce_inv_texture_export_failed">テクスチャを保存できませんでした: %1$s</string>
+    <string name="commerce_inv_texture_export_not_permitted">このテクスチャを保存するにはフル権限が必要です。</string>
+    <string name="commerce_inv_texture_export_open_failed">書き込み先のファイルを開けませんでした。</string>
+    <string name="commerce_inv_texture_export_saved">%1$s テクスチャを保存しました。</string>
+    <string name="commerce_inv_texture_export_saving">%1$s を保存中…</string>
+    <string name="commerce_inv_texture_full_perms_badge">コピー · 修正 · 譲渡</string>
     <string name="commerce_inv_texture_load_failed">テクスチャプレビューの読み込みに失敗しました。</string>
     <string name="commerce_inv_texture_no_asset_uuid">このテクスチャアイテムにはアセットUUIDがありません。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s のテクスチャプレビュー</string>
+    <string name="commerce_inv_texture_save_as_png">PNG として保存</string>
+    <string name="commerce_inv_texture_save_as_tga">TGA として保存</string>
+    <string name="commerce_inv_texture_save_requires_full_perms">保存するにはフル権限（コピー · 修正 · 譲渡）が必要です。</string>
     <string name="commerce_inv_texture_zoom_panned_state">ズーム %1$s、パン済み</string>
     <string name="commerce_inv_texture_zoom_state">ズーム %1$s</string>
     <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
@@ -251,6 +261,7 @@
     <string name="commerce_linden_payment_modal_please_confirm_upload_fee">L$ アップロード手数料は必ずご確認ください</string>
     <string name="commerce_linden_payment_modal_quick_amounts">クイック金額</string>
     <string name="commerce_linden_payment_modal_recipient">リクルート</string>
+    <string name="commerce_linden_payment_modal_recipient_uuid">受取人のUUID</string>
     <string name="commerce_linden_payment_modal_refresh">リフレッシュ</string>
     <string name="commerce_linden_payment_modal_resident_transfer_subtitle">住民への送金</string>
     <string name="commerce_linden_payment_modal_review_amount">%1$s を確認</string>
@@ -261,6 +272,9 @@
     <string name="commerce_linden_payment_modal_transaction_history">取引履歴</string>
     <string name="commerce_linden_payment_modal_upload_fee">アップロード料金</string>
     <string name="commerce_linden_payment_modal_vendor_amounts">ベンダー設定金額</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient">受取人を確認中…</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_hint">支払いを続行する前にシミュレーターでの名前確認を待機しています。</string>
+    <string name="commerce_linden_payment_modal_verifying_recipient_timeout">受取人の名前をまだ確認できませんでした。再試行するかキャンセルできます。</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTFソース</string>
     <string name="commerce_mesh_upload_description">説明:</string>

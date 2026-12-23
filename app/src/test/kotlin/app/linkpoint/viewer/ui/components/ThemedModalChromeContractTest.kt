@@ -206,9 +206,10 @@ class ThemedModalChromeContractTest {
                 )
 
                 val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-                if (isBeveled || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
+                val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+                if (isBeveled || isStargate || treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS || pack.look.card == CardStyle.TONAL) {
                     assertNull(
-                        "$tag ($treatment) modal must suppress outer Surface border for bevel, frosted/gloss rim, or borderless tonal hierarchy",
+                        "$tag ($treatment) modal must suppress outer Surface border for bevel, Stargate tactical frame, frosted/gloss rim, or borderless tonal hierarchy",
                         tokens.border,
                     )
                 } else {
@@ -228,6 +229,125 @@ class ThemedModalChromeContractTest {
                     tokens.opaqueSurfaceRef,
                     ColorContrast.WCAG_AA_CHROME,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun frostedModalChromeTokensMeetWcagAaAgainstLiquidGlassEnvelopeAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = LayoutPacks.ALL.filter { LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED }
+        assertEquals(
+            setOf(
+                NavChrome.ORBITAL_HUD,
+                NavChrome.LIQUID_GLASS,
+                NavChrome.BOTTOM_DOCK,
+                NavChrome.PSP_XMB,
+            ),
+            frostedPacks.map { it.navChrome }.toSet(),
+        )
+        val typography = Typography()
+        val modalGlassAlpha = 0.88f
+        val modalGlassRefraction = 0.95f
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val tag = "${palette.key} × ${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                )
+                val tokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                    glassEnabled = true,
+                )
+
+                assertEquals("$tag frosted modal surfaceColor must be Transparent", Color.Transparent, tokens.surfaceColor)
+                assertNull("$tag frosted modal border must be null", tokens.border)
+                assertEquals("$tag panelStyle.titleColor must match headerForeground", tokens.headerForeground, tokens.panelStyle.titleColor)
+                assertEquals("$tag panelStyle.subtitleColor must match subtitleColor", tokens.subtitleColor, tokens.panelStyle.subtitleColor)
+
+                val rawBaseTint = if (resolved.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = tokens.opaqueSurfaceRef,
+                        overlayColor = resolved.paletteOverlayColor,
+                        overlayOpacity = resolved.paletteOverlayOpacity,
+                        overlayBlendMode = resolved.paletteOverlayBlendMode,
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef
+                }
+                val frostedTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = rawBaseTint,
+                    alpha = modalGlassAlpha,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = modalGlassRefraction,
+                )
+                val compositeEnvelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = modalGlassRefraction,
+                )
+                assertEquals("$tag composite envelope must have 4 surfaces", 4, compositeEnvelope.size)
+
+                val bodySurfaces = listOf(tokens.opaqueSurfaceRef) + compositeEnvelope
+                val headerBg = tokens.panelStyle.headerBackground
+                val headerSurfaces = if (headerBg != Color.Transparent && headerBg.alpha < 1f) {
+                    bodySurfaces.map { bg -> ColorContrast.compositeOver(headerBg, bg) }
+                } else {
+                    bodySurfaces
+                }
+                val subtitleSurfaces = if (tokens.panelStyle.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
+                    bodySurfaces
+                } else {
+                    headerSurfaces
+                }
+
+                bodySurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag contentColor vs body[$idx]", tokens.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag dismissContent vs body[$idx]", tokens.dismissContent, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag borderColor vs body[$idx]", tokens.borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$tag dragHandleColor vs body[$idx]", tokens.dragHandleColor, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+                headerSurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag headerForeground vs header[$idx]", tokens.headerForeground, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.titleColor vs header[$idx]", tokens.panelStyle.titleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.headerSubtitleColor vs header[$idx]", tokens.panelStyle.headerSubtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag panelStyle.closeIconTint vs header[$idx]", tokens.panelStyle.closeIconTint, bg, ColorContrast.WCAG_AA_CHROME)
+                }
+                subtitleSurfaces.forEachIndexed { idx, bg ->
+                    assertMinContrast("$tag subtitleColor vs subtitle[$idx]", tokens.subtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                // Opaque fallback when glassEnabled = false must remain WCAG AA compliant
+                val opaqueTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                    glassEnabled = false,
+                )
+                assertEquals("$tag opaque fallback surfaceColor must match opaqueSurfaceRef", opaqueTokens.opaqueSurfaceRef, opaqueTokens.surfaceColor)
+                assertMinContrast("$tag opaque contentColor vs surface", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque headerForeground vs headerBg", opaqueTokens.headerForeground, opaqueTokens.headerBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque subtitleColor vs subtitleBg", opaqueTokens.subtitleColor, opaqueTokens.subtitleBackgroundRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque dismissContent vs surface", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque borderColor vs surface", opaqueTokens.borderColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
+                assertMinContrast("$tag opaque dragHandleColor vs surface", opaqueTokens.dragHandleColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
     }
@@ -692,7 +812,6 @@ class ThemedModalChromeContractTest {
      * count increases fail CI.
      */
     private val legacyRawSurfaceAndBorderBaseline = mapOf(
-        "AdaptiveSplitCockpit.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
         "AddCustomGridDialog.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 2),
         "AnimationExplorerPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
@@ -759,7 +878,7 @@ class ThemedModalChromeContractTest {
         "WorldActionSheet.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
         "WorldMapLandmarksPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "WorldMinimapOverlay.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
-        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 2),
+        "WorldRadialPieMenu.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "WornHudPanel.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),
         "components/KeywordAlertBadge.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "components/ParcelAudioBar.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 0),
@@ -1339,5 +1458,224 @@ class ThemedModalChromeContractTest {
                 assertTrue("${elevatedPack.key} active floater must preserve enabled shadow", elevatedFloater.shadow.enabled)
             }
         }
+    }
+
+    @Test
+    fun frostedModalChromeTokensMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = Typography()
+        val frostedPacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key} × ${pack.key}"
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra, palette.effects)
+                val tokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+
+                val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                    applyLiquidGlassOverlayTint(
+                        tint = tokens.opaqueSurfaceRef,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    tokens.opaqueSurfaceRef
+                }
+                val frostedModalTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseWithOverlay,
+                    alpha = 0.88f,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+                val modalEnvelope = listOf(tokens.opaqueSurfaceRef) + ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = frostedModalTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = 0.95f,
+                )
+
+                for (bg in modalEnvelope) {
+                    assertMinContrast("$tag frosted modal contentColor", tokens.contentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    if (tokens.subtitleBackgroundRef == tokens.opaqueSurfaceRef) {
+                        assertMinContrast("$tag frosted modal subtitleColor", tokens.subtitleColor, bg, ColorContrast.WCAG_AA_TEXT)
+                    }
+                    assertMinContrast("$tag frosted modal dismissContent", tokens.dismissContent, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag frosted modal borderColor", tokens.borderColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertMinContrast("$tag frosted modal dragHandleColor", tokens.dragHandleColor, bg, ColorContrast.WCAG_AA_CHROME)
+                    if (tokens.panelStyle.headerBackground == Color.Transparent &&
+                        tokens.panelStyle.closeStyle != PanelCloseStyle.BEVELED_SQUARE
+                    ) {
+                        assertMinContrast(
+                            "$tag frosted modal closeIconTint",
+                            tokens.panelStyle.closeIconTint,
+                            bg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+
+                // Opaque fallback when glassEnabled = false
+                val opaqueTokens = modalChromeTokens(
+                    pack = pack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = false,
+                )
+                assertEquals("$tag glassEnabled=false must use opaque surfaceColor", opaqueTokens.opaqueSurfaceRef, opaqueTokens.surfaceColor)
+                assertMinContrast("$tag opaque modal contentColor", opaqueTokens.contentColor, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+                assertMinContrast("$tag opaque modal dismissContent", opaqueTokens.dismissContent, opaqueTokens.opaqueSurfaceRef, ColorContrast.WCAG_AA_TEXT)
+            }
+        }
+    }
+
+    private val bareThemedChipCallRegex = Regex("""(?<![A-Za-z0-9_.])ThemedChip\s*\(""")
+    private val bareThemedFilledTonalIconButtonCallRegex = Regex(
+        """(?<![A-Za-z0-9_.])ThemedFilledTonalIconButton\s*\(""",
+    )
+    private val desktopCameraHudTaskbarToggleRegex = Regex(
+        """fun\s+DesktopCameraHudTaskbarToggle\b[\s\S]*""",
+    )
+
+    private val floatingHudOverlayFullFiles = setOf(
+        "WorldCamFlyActionCluster.kt",
+        "WorldHudTopOverlay.kt",
+        "WorldZenToggleAndRenderReasons.kt",
+    )
+
+    private fun evaluateFloatingHudOverlayPrimitiveContract(
+        fileSources: Map<String, String>,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+
+        for (relPath in floatingHudOverlayFullFiles.sorted()) {
+            val source = fileSources[relPath]
+            if (source == null) {
+                violations += "$relPath is missing from guarded floating HUD overlay files"
+                continue
+            }
+            val stripped = stripKotlinComments(source)
+            val bareChipCount = countRegexMatches(bareThemedChipCallRegex, stripped)
+            val bareIconButtonCount = countRegexMatches(bareThemedFilledTonalIconButtonCallRegex, stripped)
+            if (bareChipCount > 0) {
+                violations += "$relPath must use ThemedHudChip instead of bare ThemedChip( (found $bareChipCount)"
+            }
+            if (bareIconButtonCount > 0) {
+                violations += "$relPath must use ThemedHudIconButton instead of bare " +
+                    "ThemedFilledTonalIconButton( (found $bareIconButtonCount)"
+            }
+        }
+
+        val desktopHudSource = fileSources["DesktopCameraHud.kt"]
+        if (desktopHudSource == null) {
+            violations += "DesktopCameraHud.kt is missing from guarded floating HUD overlay files"
+        } else {
+            val stripped = stripKotlinComments(desktopHudSource)
+            val taskbarToggleBody = desktopCameraHudTaskbarToggleRegex.find(stripped)?.value
+            if (taskbarToggleBody == null) {
+                violations += "DesktopCameraHud.kt must define DesktopCameraHudTaskbarToggle"
+            } else {
+                val bareChipCount = countRegexMatches(bareThemedChipCallRegex, taskbarToggleBody)
+                val bareIconButtonCount = countRegexMatches(
+                    bareThemedFilledTonalIconButtonCallRegex,
+                    taskbarToggleBody,
+                )
+                if (bareChipCount > 0) {
+                    violations += "DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip " +
+                        "instead of bare ThemedChip( (found $bareChipCount)"
+                }
+                if (bareIconButtonCount > 0) {
+                    violations += "DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use " +
+                        "ThemedHudIconButton instead of bare ThemedFilledTonalIconButton( " +
+                        "(found $bareIconButtonCount)"
+                }
+            }
+        }
+
+        return violations
+    }
+
+    @Test
+    fun floatingHudOverlayFilesUseThemedHudPrimitives() {
+        val uiDir = resolveUiDir()
+        val fileSources = listUiKotlinFiles(uiDir).associate { (relPath, file) ->
+            relPath to readSourceLines(file).joinToString("\n")
+        }
+
+        val violations = evaluateFloatingHudOverlayPrimitiveContract(fileSources)
+        assertTrue(
+            "Floating 3D HUD overlay primitive contract violations:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun floatingHudOverlayPrimitiveContractRejectsRegressionsInFixtures() {
+        val cleanFixture = mapOf(
+            "WorldCamFlyActionCluster.kt" to """
+                // ThemedChip(selected = false)
+                /* ThemedFilledTonalIconButton(onClick = {}) {} */
+                ThemedHudChip(label = "Fly", onClick = {})
+                ThemedHudIconButton(onClick = {}) {}
+            """.trimIndent(),
+            "WorldHudTopOverlay.kt" to "ThemedHudIconButton(onClick = {}) {}",
+            "WorldZenToggleAndRenderReasons.kt" to "ThemedHudIconButton(onClick = {}) {}",
+            "DesktopCameraHud.kt" to """
+                fun DesktopCameraHud() {
+                    ThemedFilledTonalIconButton(onClick = {}) {}
+                }
+                fun DesktopCameraHudTaskbarToggle() {
+                    ThemedHudChip(label = "CAM HUD", onClick = {})
+                }
+            """.trimIndent(),
+        )
+        assertTrue(evaluateFloatingHudOverlayPrimitiveContract(cleanFixture).isEmpty())
+
+        val bareChipRegression = cleanFixture + (
+            "WorldCamFlyActionCluster.kt" to "ThemedChip(selected = false, onClick = {})"
+            )
+        val bareChipViolations = evaluateFloatingHudOverlayPrimitiveContract(bareChipRegression)
+        assertEquals(1, bareChipViolations.size)
+        assertTrue(bareChipViolations.first().startsWith("WorldCamFlyActionCluster.kt must use ThemedHudChip"))
+
+        val bareIconRegression = cleanFixture + (
+            "WorldHudTopOverlay.kt" to "ThemedFilledTonalIconButton(onClick = {}) {}"
+            )
+        val bareIconViolations = evaluateFloatingHudOverlayPrimitiveContract(bareIconRegression)
+        assertEquals(1, bareIconViolations.size)
+        assertTrue(bareIconViolations.first().startsWith("WorldHudTopOverlay.kt must use ThemedHudIconButton"))
+
+        val taskbarChipRegression = cleanFixture + (
+            "DesktopCameraHud.kt" to """
+                fun DesktopCameraHudTaskbarToggle() {
+                    ThemedChip(selected = true, onClick = {})
+                }
+            """.trimIndent()
+            )
+        val taskbarViolations = evaluateFloatingHudOverlayPrimitiveContract(taskbarChipRegression)
+        assertEquals(1, taskbarViolations.size)
+        assertTrue(
+            taskbarViolations.first().startsWith("DesktopCameraHud.kt DesktopCameraHudTaskbarToggle must use ThemedHudChip"),
+        )
     }
 }

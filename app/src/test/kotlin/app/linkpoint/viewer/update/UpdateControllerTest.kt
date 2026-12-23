@@ -663,4 +663,213 @@ class UpdateControllerTest {
         assertTrue(launched.isEmpty())
         assertTrue("Disabling notifyAppUpdates must suppress background update notification", poster.postedReleases.isEmpty())
     }
+
+    @Test
+    fun `UpdateChecker rejects download before HTTP or file write when allocatable space is insufficient`() = runBlocking {
+        val networkCalls = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val _ = networkCalls.incrementAndGet()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(fakeApkBytes.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+                    .build()
+            }
+            .build()
+        val reclaimRequests = mutableListOf<Long>()
+        val checker = UpdateChecker(
+            client = client,
+            latestUrl = UpdateChecker.LATEST_RELEASE_URL,
+            versionName = "2.0.0",
+            ioDispatcher = Dispatchers.Unconfined,
+            freeSpaceProvider = { 10L * 1024L * 1024L },
+            reclaimSpace = { deficit ->
+                reclaimRequests += deficit
+                0L
+            },
+            minFreeDiskBytesProvider = { 32L * 1024L * 1024L },
+            installerStagingHeadroomBytes = 64L * 1024L * 1024L,
+        )
+        val dest = File(File(app.cacheDir, "updates"), "low-space.apk")
+        val asset = sampleRelease().apk!!
+
+        val result = checker.download(asset, dest) { _, _ -> }
+
+        assertTrue("Download must fail when allocatable space is insufficient", result.isFailure)
+        val err = result.exceptionOrNull() as? UpdateDownloadException
+        assertNotNull("Expected UpdateDownloadException", err)
+        assertTrue(
+            "Expected InsufficientStorage kind but was ${err?.kind}",
+            err?.kind is UpdateDownloadException.Kind.InsufficientStorage,
+        )
+        assertEquals("Must trigger exactly one bounded reclamation pass", 1, reclaimRequests.size)
+        assertEquals("Must abort before opening network request", 0, networkCalls.get())
+        assertFalse("Must not create partial APK file", dest.exists())
+    }
+
+    @Test
+    fun `UpdateChecker succeeds after bounded reclamation frees enough storage`() = runBlocking {
+        var availableBytes = 20L * 1024L * 1024L
+        val reclaimCalls = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(fakeApkBytes.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+                    .build()
+            }
+            .build()
+        val checker = UpdateChecker(
+            client = client,
+            latestUrl = UpdateChecker.LATEST_RELEASE_URL,
+            versionName = "2.0.0",
+            ioDispatcher = Dispatchers.Unconfined,
+            freeSpaceProvider = { availableBytes },
+            reclaimSpace = { deficit ->
+                val _ = reclaimCalls.incrementAndGet()
+                availableBytes += deficit + 1024L * 1024L
+                deficit + 1024L * 1024L
+            },
+            minFreeDiskBytesProvider = { 32L * 1024L * 1024L },
+            installerStagingHeadroomBytes = 64L * 1024L * 1024L,
+        )
+        val dest = File(File(app.cacheDir, "updates"), "reclaimed-ok.apk")
+        val asset = sampleRelease().apk!!
+
+        val result = checker.download(asset, dest) { _, _ -> }
+
+        assertTrue("Download must succeed after reclamation frees enough bytes", result.isSuccess)
+        assertEquals(1, reclaimCalls.get())
+        assertTrue("Downloaded APK must exist", dest.isFile)
+    }
+
+    @Test
+    fun `UpdateController surfaces localized insufficient storage Failed state without partial file`() {
+        val foreground = MutableStateFlow(true)
+        val networkCalls = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val _ = networkCalls.incrementAndGet()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(fakeApkBytes.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+                    .build()
+            }
+            .build()
+        val checker = UpdateChecker(
+            client = client,
+            latestUrl = UpdateChecker.LATEST_RELEASE_URL,
+            versionName = "2.0.0",
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val reclaimCalls = AtomicInteger(0)
+        val controller = UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            appInForeground = foreground,
+            checker = checker,
+            notificationPoster = RecordingNotificationPoster(),
+            ioDispatcher = Dispatchers.Unconfined,
+            signerVerifier = { true },
+            canRequestInstall = { true },
+            launchInstaller = {},
+            freeSpaceProvider = { 8L * 1024L * 1024L },
+            reclaimSpace = {
+                val _ = reclaimCalls.incrementAndGet()
+                0L
+            },
+            minFreeDiskBytesProvider = { 32L * 1024L * 1024L },
+            installerStagingHeadroomBytes = 64L * 1024L * 1024L,
+        )
+        val release = sampleRelease()
+
+        controller.downloadAndInstall(release)
+
+        val state = controller.state.value
+        assertTrue("Expected Failed state but was $state", state is UpdateUiState.Failed)
+        val failed = state as UpdateUiState.Failed
+        val rendered = failed.message.asString(app)
+        assertTrue(
+            "Expected localized insufficient-storage message but was: $rendered",
+            rendered.contains("Not enough free storage"),
+        )
+        assertEquals(1, reclaimCalls.get())
+        assertEquals("Must not hit network when pre-flight fails", 0, networkCalls.get())
+        val expectedFile = File(File(app.cacheDir, "updates"), release.apk!!.name)
+        assertFalse("Must not leave any partial APK file behind", expectedFile.exists())
+    }
+
+    @Test
+    fun `UpdateController succeeds after bounded reclamation frees enough storage`() {
+        val foreground = MutableStateFlow(true)
+        var availableBytes = 10L * 1024L * 1024L
+        val reclaimCalls = AtomicInteger(0)
+        val launched = mutableListOf<File>()
+        val controller = UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            appInForeground = foreground,
+            checker = fakeChecker(),
+            notificationPoster = RecordingNotificationPoster(),
+            ioDispatcher = Dispatchers.Unconfined,
+            signerVerifier = { true },
+            canRequestInstall = { true },
+            launchInstaller = { launched += it },
+            freeSpaceProvider = { availableBytes },
+            reclaimSpace = { deficit ->
+                val _ = reclaimCalls.incrementAndGet()
+                availableBytes += deficit + 4L * 1024L * 1024L
+                deficit + 4L * 1024L * 1024L
+            },
+            minFreeDiskBytesProvider = { 32L * 1024L * 1024L },
+            installerStagingHeadroomBytes = 64L * 1024L * 1024L,
+        )
+
+        controller.downloadAndInstall(sampleRelease())
+
+        assertEquals(1, reclaimCalls.get())
+        assertEquals(UpdateUiState.Idle, controller.state.value)
+        assertEquals(1, launched.size)
+    }
+
+    @Test
+    fun `reclaimUpdateApks deletes idle APKs while protecting ReadyToInstall and NeedsInstallPermission APKs`() {
+        val foreground = MutableStateFlow(false)
+        val controller = buildController(appInForeground = foreground)
+        val updatesDir = File(app.cacheDir, "updates").apply { val _ = mkdirs() }
+        val staleApk = File(updatesDir, "Linkpoint-old.apk").apply {
+            writeBytes(ByteArray(4096) { 1 })
+            val _ = setLastModified(1_000L)
+        }
+        val activeApk = File(updatesDir, "Linkpoint-active.apk").apply {
+            writeBytes(ByteArray(8192) { 2 })
+            val _ = setLastModified(2_000L)
+        }
+        val release = sampleRelease(tag = "v2.0.0.299", assetName = "Linkpoint-active.apk")
+        controller.setStateForTest(UpdateUiState.ReadyToInstall(release, activeApk))
+
+        assertEquals(4096L + 8192L, controller.cachedUpdateBytes())
+        val purged = controller.reclaimUpdateApks(Long.MAX_VALUE)
+        assertEquals(1, purged.filesRemoved)
+        assertEquals(4096L, purged.bytesFreed)
+        assertFalse("Idle APK must be reclaimed", staleApk.exists())
+        assertTrue("ReadyToInstall APK must be preserved", activeApk.isFile)
+
+        // NeedsInstallPermission must also be protected.
+        controller.setStateForTest(UpdateUiState.NeedsInstallPermission(release, activeApk))
+        val purgedAgain = controller.reclaimUpdateApks(Long.MAX_VALUE)
+        assertEquals(0, purgedAgain.filesRemoved)
+        assertTrue("NeedsInstallPermission APK must be preserved", activeApk.isFile)
+    }
 }

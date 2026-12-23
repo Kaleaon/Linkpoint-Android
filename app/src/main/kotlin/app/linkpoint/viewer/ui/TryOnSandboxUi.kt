@@ -255,6 +255,7 @@ internal fun TryOnFloatingBar(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     ThemedButton(
@@ -270,6 +271,7 @@ internal fun TryOnFloatingBar(
                             text = stringResource(R.string.try_on_action_keep),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -602,6 +604,7 @@ private fun TryOnAttachmentDiffRow(
             style = MaterialTheme.typography.labelMedium,
             color = cs.secondary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         ThemedIconButton(
             onClick = onToggle,
@@ -769,6 +772,7 @@ private fun TryOnComplexityImpactSection(
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.secondary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 SegmentedMeter(
