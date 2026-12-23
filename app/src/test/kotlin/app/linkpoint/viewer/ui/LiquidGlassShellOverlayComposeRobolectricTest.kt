@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,8 +32,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -44,6 +47,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutPackDescriptors
 import app.linkpoint.viewer.theme.ColorContrast
@@ -56,6 +60,8 @@ import app.linkpoint.viewer.theme.NavIndicatorRadius
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -74,6 +80,13 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun setHostOnlineStatus(host: ViewerHost, online: Boolean) {
+        host.networkMonitor.setOnlineStatus(online)
+        runBlocking {
+            val _ = host.errorRecoveryManager.isOnline.first { it == online }
+        }
+    }
 
     private fun dispatchInsets(
         view: View,
@@ -797,6 +810,7 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
     fun compactHeightMergedHeaderLeavesTopAndBottomSafeAreaUnconsumed() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setHostOnlineStatus(app.host, online = true)
         lateinit var hostView: View
         var measuredInsets = PaddingValues(0.dp)
 
@@ -954,6 +968,717 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             rootBounds.bottom.value - imeBottomDp,
             hudBounds.bottom.value,
             1f,
+        )
+    }
+
+    @Test
+    fun worldViewport320x533UltraCompactMeetsUnobstructedBudgetAndCollapsedHeader() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        isCompactHeight = false,
+                        isUltraCompactWidth = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("world_full_bleed_surface"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+
+        composeRule.onNodeWithText("Ahern (128, 128, 24)").assertDoesNotExist()
+        assertTrue(
+            "[320x533] Collapsed header height ${topBarBounds.height} must be within " +
+                "$SHELL_COMPACT_HEADER_MIN_HEIGHT..$SHELL_COMPACT_HEADER_MAX_HEIGHT",
+            topBarBounds.height.value >= SHELL_COMPACT_HEADER_MIN_HEIGHT.value - 0.5f &&
+                topBarBounds.height.value <= SHELL_COMPACT_HEADER_MAX_HEIGHT.value + 0.5f,
+        )
+
+        val rootArea = rectAreaDp2(rootBounds)
+        val chromeArea = rectAreaDp2(topBarBounds) +
+            rectAreaDp2(dockBounds) -
+            intersectionAreaDp2(topBarBounds, dockBounds)
+        val unobstructedFraction = 1f - (chromeArea / rootArea)
+        assertTrue(
+            "[320x533] Expected unobstructed World viewport >= ${LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION}, " +
+                "got ${"%.4f".format(unobstructedFraction)} " +
+                "(root=${rootBounds.width}x${rootBounds.height}, " +
+                "topBar=${topBarBounds.width}x${topBarBounds.height}, " +
+                "dock=${dockBounds.width}x${dockBounds.height})",
+            unobstructedFraction >= LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "[320x533] Tab ${dest.name} width ${tabBounds.width} must be >= 48.dp",
+                tabBounds.width.value >= 47.5f,
+            )
+            assertTrue(
+                "[320x533] Tab ${dest.name} height ${tabBounds.height} must be >= 48.dp",
+                tabBounds.height.value >= 47.5f,
+            )
+        }
+    }
+
+    @Test
+    fun overflowingLandscapeRailOverlaysStayWithinRailBounds() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail").getUnclippedBoundsInRoot()
+        val bottomOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_bottom")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Bottom overflow overlay ($bottomOverlayBounds) must stay within rail bounds ($railBounds)",
+            bottomOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                bottomOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                bottomOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                bottomOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+
+        repeat(4) {
+            if (composeRule.onAllNodesWithTag("adaptive_rail_overflow_bottom").fetchSemanticsNodes().isNotEmpty()) {
+                val _ = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").performClick()
+                composeRule.waitForIdle()
+            }
+        }
+
+        val topOverlayBounds = composeRule
+            .onNodeWithTag("adaptive_rail_overflow_top")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Top overflow overlay ($topOverlayBounds) must stay within rail bounds ($railBounds)",
+            topOverlayBounds.left.value >= railBounds.left.value - 1f &&
+                topOverlayBounds.top.value >= railBounds.top.value - 1f &&
+                topOverlayBounds.right.value <= railBounds.right.value + 1f &&
+                topOverlayBounds.bottom.value <= railBounds.bottom.value + 1f,
+        )
+    }
+
+    @Test
+    fun landscapeNonWorldContentClearsStatusNavAndEndCutoutWithoutDoubleCountingStartRail() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setHostOnlineStatus(app.host, online = true)
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Nearby",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = shellOverlayInsets.calculateStartPadding(LayoutDirection.Ltr),
+                                top = shellOverlayInsets.calculateTopPadding(),
+                            )
+                            .testTag("landscape_non_world_content"),
+                    ) {
+                        MapPortraitActionFooter(
+                            isConnected = true,
+                            canTeleport = true,
+                            onTeleport = {},
+                            onBookmark = {},
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 40f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 18f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("landscape_non_world_content").getUnclippedBoundsInRoot()
+        val teleportButtonBounds = composeRule.onNodeWithTag("map_teleport_button").getUnclippedBoundsInRoot()
+
+        assertEquals("Merged header reports 0.dp top overlay inset when online", 0.dp, measuredInsets.calculateTopPadding())
+        assertEquals("Landscape rail hides bottom dock", 0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "Non-World content must clear top status bar on 844x390 landscape",
+            statusTopDp,
+            contentBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "Non-World content must clear bottom navigation bar on 844x390 landscape",
+            rootBounds.bottom.value - navBottomDp,
+            contentBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "Non-World content must clear end display cutout on 844x390 landscape",
+            rootBounds.right.value - cutoutRightDp,
+            contentBounds.right.value,
+            1f,
+        )
+        assertEquals(
+            "Non-World content must clear start rail once without double-counting start cutout",
+            measuredInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            contentBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Child safeBottomBarPadding() must not double-count consumed bottom nav bar",
+            rootBounds.bottom.value - navBottomDp - 6f,
+            teleportButtonBounds.bottom.value,
+            1f,
+        )
+    }
+
+    private fun assertTabletNonWorldContentClearsSafeAreaInsets(
+        qualifiers: String,
+        viewportLabel: String,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Inventory",
+                        subtitle = "My Inventory",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.INVENTORY,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = shellOverlayInsets.calculateStartPadding(LayoutDirection.Ltr),
+                                top = shellOverlayInsets.calculateTopPadding(),
+                            )
+                            .testTag("tablet_non_world_content"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val captionTopDp = 32f
+        val navBottomDp = 44f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                captionTop = (captionTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val contentBounds = composeRule.onNodeWithTag("tablet_non_world_content").getUnclippedBoundsInRoot()
+
+        assertEquals("[$viewportLabel] Wide mode reports 0.dp bottom overlay inset", 0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "[$viewportLabel] Non-World content must clear start rail once",
+            measuredInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            contentBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "[$viewportLabel] Non-World content must clear top bar once",
+            measuredInsets.calculateTopPadding().value,
+            contentBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "[$viewportLabel] Non-World content must clear bottom navigation bar",
+            rootBounds.bottom.value - navBottomDp,
+            contentBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "[$viewportLabel] Non-World content must clear end display cutout",
+            rootBounds.right.value - cutoutRightDp,
+            contentBounds.right.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun tablet1024x768NonWorldContentClearsBottomNavAndEndCutout() {
+        assertTabletNonWorldContentClearsSafeAreaInsets(
+            qualifiers = "w1024dp-h768dp-land",
+            viewportLabel = "1024x768",
+        )
+    }
+
+    @Test
+    fun tablet1280x800NonWorldContentClearsBottomNavAndEndCutout() {
+        assertTabletNonWorldContentClearsSafeAreaInsets(
+            qualifiers = "w1280dp-h800dp-land",
+            viewportLabel = "1280x800",
+        )
+    }
+
+    @Test
+    fun portraitImeOpenSnackbarClearsKeyboardWithoutSubtractingNavBar() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar("Message sent")
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Nearby",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 30f
+        val navBottomDp = 44f
+        val cutoutLeftDp = 16f
+        val cutoutRightDp = 20f
+        val imeBottomDp = 240f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+                imeBottom = (imeBottomDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Snackbar must sit directly above keyboard (plus 12dp surface padding) without subtracting nav bar",
+            rootBounds.bottom.value - imeBottomDp - 12f,
+            snackbarBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "Snackbar must clear start display cutout when no start rail is shown",
+            cutoutLeftDp + 12f,
+            snackbarBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Snackbar must clear end display cutout",
+            rootBounds.right.value - cutoutRightDp - 12f,
+            snackbarBounds.right.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun tabletImeClosedSnackbarClearsBottomNavBarStartRailAndEndCutout() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                val _ = snack.showSnackbar("Saved outfit")
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Inventory",
+                        subtitle = "My Inventory",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = snack,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.INVENTORY,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    measuredInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 44f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Tablet snackbar must clear bottom navigation bar (plus 12dp surface padding) when IME is closed",
+            rootBounds.bottom.value - navBottomDp - 12f,
+            snackbarBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "Tablet snackbar must clear start rail once without double-counting start cutout",
+            measuredInsets.calculateStartPadding(LayoutDirection.Ltr).value + 12f,
+            snackbarBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Tablet snackbar must clear end display cutout",
+            rootBounds.right.value - cutoutRightDp - 12f,
+            snackbarBounds.right.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun landscapeMergedHeaderErrorRecoveryBannerClearsStatusBarAndPushesNonWorldContent() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setHostOnlineStatus(app.host, online = true)
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+        var reportedTopInsetDp = 0.dp
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(
+                    LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
+                ) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "Chat",
+                            subtitle = "Nearby",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            isCompactHeight = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        val shellOverlayInsets = LocalShellOverlayInsets.current
+                        measuredInsets = shellOverlayInsets
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    start = shellOverlayInsets.calculateStartPadding(LayoutDirection.Ltr),
+                                    top = shellOverlayInsets.calculateTopPadding(),
+                                )
+                                .testTag("merged_error_banner_content"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val cutoutTopDp = 34f
+        val navBottomDp = 40f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 18f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutTop = (cutoutTopDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Online merged header must keep topOverlayInsetDp at 0.dp", 0.dp, measuredInsets.calculateTopPadding())
+        assertEquals("Online merged header must report 0.dp to LocalShellTopOverlayInsetReporter", 0.dp, reportedTopInsetDp)
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+
+        try {
+            setHostOnlineStatus(app.host, online = false)
+            composeRule.waitForIdle()
+
+            val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val contentBounds = composeRule.onNodeWithTag("merged_error_banner_content").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "ErrorRecoveryBanner top (${bannerBounds.top}) must clear status bar and top cutout ($cutoutTopDp)",
+                bannerBounds.top.value >= cutoutTopDp - 1f,
+            )
+            assertTrue(
+                "Active ErrorRecoveryBanner must report positive topOverlayInsetDp (${measuredInsets.calculateTopPadding()})",
+                measuredInsets.calculateTopPadding().value >= bannerBounds.bottom.value - 1f,
+            )
+            assertEquals(
+                "LocalShellTopOverlayInsetReporter must match topOverlayInsetDp when ErrorRecoveryBanner is active",
+                measuredInsets.calculateTopPadding().value,
+                reportedTopInsetDp.value,
+                1f,
+            )
+            assertTrue(
+                "Non-World content top (${contentBounds.top}) must start below ErrorRecoveryBanner (${bannerBounds.bottom})",
+                contentBounds.top.value >= bannerBounds.bottom.value - 1f,
+            )
+            assertEquals(
+                "Non-World content top must match banner bottom without double-counting status bar",
+                bannerBounds.bottom.value,
+                contentBounds.top.value,
+                1f,
+            )
+        } finally {
+            setHostOnlineStatus(app.host, online = true)
+            composeRule.waitForIdle()
+        }
+
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        assertEquals("Restoring online state must reset topOverlayInsetDp to 0.dp", 0.dp, measuredInsets.calculateTopPadding())
+        assertEquals("Restoring online state must reset LocalShellTopOverlayInsetReporter to 0.dp", 0.dp, reportedTopInsetDp)
+    }
+
+    private fun assertWideTabletTopBarPreservesTitleWidth(
+        qualifiers: String,
+        viewportLabel: String,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        try {
+            app.host.setPrivacyShieldManualEnabled(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] Wide LiquidGlass top bar (${topBarBounds.width}) must stay within 400.dp pill cap",
+                topBarBounds.width.value <= 401f,
+            )
+
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$viewportLabel] LiquidGlass title slot (${titleSlotBounds.width}) must retain readable width (>= 120.dp) even with Privacy Shield active",
+                titleSlotBounds.width.value >= 120f,
+            )
+            composeRule.onNodeWithText("World").assertIsDisplayed()
+        } finally {
+            app.host.setPrivacyShieldManualEnabled(false)
+        }
+    }
+
+    @Test
+    fun wideTablet768dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w768dp-h1024dp-port",
+            viewportLabel = "768x1024",
+        )
+    }
+
+    @Test
+    fun wideTablet1024dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1024dp-h768dp-land",
+            viewportLabel = "1024x768",
+        )
+    }
+
+    @Test
+    fun wideTablet1280dpTopBarCollapsesSecondaryActionsAndPreservesTitleWidth() {
+        assertWideTabletTopBarPreservesTitleWidth(
+            qualifiers = "w1280dp-h800dp-land",
+            viewportLabel = "1280x800",
         )
     }
 }

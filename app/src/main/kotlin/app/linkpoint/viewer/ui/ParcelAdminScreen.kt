@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,17 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -59,23 +53,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -87,11 +74,9 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GroupInfo
-import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelBoundaryOpResult
-import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -111,6 +96,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -125,13 +111,9 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -156,8 +138,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -207,7 +187,7 @@ private enum class ParcelTexturePickerTarget {
     PLACE_SNAPSHOT,
 }
 
-private val PARCEL_MEDIA_MIME_PRESETS = listOf(
+internal val PARCEL_MEDIA_MIME_PRESETS = listOf(
     "",
     "video/mp4",
     "video/webm",
@@ -705,9 +685,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
         val maturityKind = MapTiles.ratingKind(region?.access).takeIf { it != RegionRatingKind.UNKNOWN }
         val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
 
+        val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+        val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             maxWidth = 760.dp,
+            contentPadding = if (hasShellOverlayBottom) {
+                PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            } else {
+                null
+            },
         ) {
             ThemedToolPanel(
                 title = p?.name?.ifBlank { stringResource(R.string.settings_parcel_admin_title_fallback) }
@@ -1019,7 +1006,11 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+                        .shellOverlayBottomPadding(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {
@@ -1571,7 +1562,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                         if (isMusicActive) {
                             Icons.Filled.Stop
                         } else {
-                            Icons.Filled.PlayArrow
+                            LinkpointIcons.Media.Play
                         },
                         contentDescription = null,
                     )
@@ -1593,7 +1584,7 @@ private fun ParcelAdminScreenState.MediaTabContent(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = stringResource(R.string.parcel_audio_volume_label),
                     tint = cs.onSurfaceVariant,
                 )
@@ -2394,7 +2385,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.settings_parcel_admin_remove_allowed),
                 entityName = entryLabel,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 enabled = canManage,
                 onClick = {
                     host.session.updateParcelAccessList(
@@ -2431,7 +2422,7 @@ private fun ParcelAdminScreenState.AccessTabContent(
             ThemedEntityIconButton(
                 actionLabel = stringResource(R.string.settings_parcel_admin_unban),
                 entityName = entryLabel,
-                icon = Icons.Filled.Delete,
+                icon = LinkpointIcons.Action.Trash,
                 enabled = canManage,
                 onClick = {
                     host.session.updateParcelAccessList(
@@ -2695,227 +2686,6 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
     }
 }
 
-@Composable
-private fun ParcelObjectsSection(
-    parcel: ParcelInfo,
-    host: ViewerHost,
-    canManage: Boolean,
-    saving: Boolean,
-    savingAutoReturn: Boolean,
-    autoReturnText: String,
-    autoReturnError: String?,
-    onAutoReturnTextChange: (String) -> Unit,
-    onApplyAutoReturn: () -> Unit,
-    objectOwners: List<ParcelObjectOwner>,
-    knownNames: Map<UUID, String>,
-    selectedOwnerIds: Set<UUID>,
-    onToggleOwner: (UUID, Boolean) -> Unit,
-    onRefreshOwners: () -> Unit,
-    onRequestReturnSelected: () -> Unit,
-    onRequestReturnOthers: () -> Unit,
-    onRequestReturnGroup: () -> Unit,
-    showScriptInfo: Boolean,
-    onToggleScriptInfo: () -> Unit,
-    landResourcesState: ResourceLoadState<LandResourcesReport>,
-    onRefreshScriptInfo: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
-        modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                    stringResource(
-                        R.string.parcel_prim_usage_label,
-                        parcel.totalPrims?.toString() ?: "—",
-                        parcel.maxPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.parcel_area_sqm_label, parcel.areaSqm.toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            ThemedLinearTrack(
-                progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
-                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
-                modifier = Modifier.fillMaxWidth().height(8.dp),
-            )
-        }
-    }
-
-    ThemedButton(
-        onClick = onToggleScriptInfo,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_objects_script_info_toggle"),
-    ) {
-        Text(
-            stringResource(
-                if (showScriptInfo) {
-                    R.string.settings_parcel_script_info_toggle_hide
-                } else {
-                    R.string.settings_parcel_script_info_toggle_show
-                },
-            ),
-        )
-    }
-    if (showScriptInfo) {
-        ParcelScriptInfoSection(
-            state = landResourcesState,
-            onRefresh = onRefreshScriptInfo,
-        )
-    }
-
-    ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedTextField(
-            value = autoReturnText,
-            onValueChange = onAutoReturnTextChange,
-            readOnly = !canManage,
-            label = { Text(stringResource(R.string.settings_parcel_admin_auto_return_label)) },
-            isError = autoReturnError != null,
-            supportingText = autoReturnError?.let { err -> { Text(err) } },
-            singleLine = true,
-            modifier =
-            Modifier
-                .weight(1f)
-                .worldTextInputFocus(host.worldInput)
-                .linkpointFieldError(autoReturnError)
-                .testTag("parcel_auto_return_input"),
-        )
-        ThemedButton(
-            onClick = onApplyAutoReturn,
-            enabled = canManage && !saving,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_auto_return_apply"),
-        ) {
-            if (savingAutoReturn) {
-                CrystalLoader(
-                    modifier = Modifier.size(16.dp).testTag("parcel_auto_return_apply_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(stringResource(R.string.settings_parcel_admin_auto_return_apply))
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_object_owners_title))
-        ThemedButton(
-            onClick = onRefreshOwners,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_owners_refresh"),
-        ) {
-            Text(stringResource(R.string.settings_parcel_admin_refresh_owners))
-        }
-    }
-
-    if (objectOwners.isEmpty()) {
-        Text(
-            text = stringResource(R.string.settings_parcel_admin_no_object_owners),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    } else {
-        for (owner in objectOwners) {
-            val ownerLabel =
-                resolveResidentDisplayName(
-                    owner.name,
-                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
-                )
-            val summary =
-                if (owner.isGroupOwned) {
-                    stringResource(R.string.settings_parcel_admin_owner_group_prim_summary, owner.count)
-                } else {
-                    stringResource(R.string.settings_parcel_admin_owner_prim_summary, owner.count)
-                }
-            ThemedCheckboxRow(
-                title = ownerLabel,
-                summary = summary,
-                checked = owner.ownerId in selectedOwnerIds,
-                onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_owner_row_${owner.ownerId}"),
-            )
-        }
-    }
-
-    ThemedButton(
-        onClick = onRequestReturnSelected,
-        enabled = canManage && selectedOwnerIds.isNotEmpty(),
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_return_selected"),
-    ) {
-        Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
-    }
-
-    ThemedHorizontalDivider()
-    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-        ThemedButton(
-            onClick = onRequestReturnOthers,
-            enabled = canManage,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_return_others"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
-        ThemedButton(
-            onClick = onRequestReturnGroup,
-            enabled = canManage,
-            modifier =
-            Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_return_group"),
-            variant = ThemedButtonVariant.OUTLINED,
-        ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
-    }
-}
-
 internal const val PARCEL_GRID_MIN_ZOOM = 1f
 internal const val PARCEL_GRID_MAX_ZOOM = 4f
 private const val PARCEL_GRID_ZOOM_STEP = 0.5f
@@ -3166,7 +2936,7 @@ internal fun ParcelBoundsSelectorSection(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_grid_zoom_out"),
                 ) {
-                    Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
+                    Icon(LinkpointIcons.Action.Decrease, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_out))
                 }
                 Text(
                     text = stringResource(
@@ -3187,7 +2957,7 @@ internal fun ParcelBoundsSelectorSection(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_grid_zoom_in"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
+                    Icon(LinkpointIcons.Action.Add, contentDescription = stringResource(R.string.settings_parcel_bounds_zoom_in))
                 }
             }
             ThemedButton(
@@ -3924,7 +3694,7 @@ private fun ParcelDirtyBackGuard(
 }
 
 @Composable
-private fun ParcelTextureSelectorRow(
+internal fun ParcelTextureSelectorRow(
     host: ViewerHost,
     label: String,
     textureId: UUID?,
@@ -4021,328 +3791,6 @@ private fun ParcelTextureSelectorRow(
                     Text(stringResource(R.string.settings_parcel_admin_media_texture_clear))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ParcelMediaConfigCard(
-    host: ViewerHost,
-    draft: ParcelEditDraft,
-    canManage: Boolean,
-    hasParcelPropertiesUpdateCap: Boolean,
-    onDraftChange: (ParcelEditDraft) -> Unit,
-    onChooseTexture: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val capEditable = canManage && hasParcelPropertiesUpdateCap
-    var mimeMenuExpanded by remember { mutableStateOf(false) }
-    val mimeOptions = remember(draft.mediaType) {
-        val trimmed = draft.mediaType.trim()
-        if (trimmed.isNotEmpty() && trimmed !in PARCEL_MEDIA_MIME_PRESETS) {
-            PARCEL_MEDIA_MIME_PRESETS + trimmed
-        } else {
-            PARCEL_MEDIA_MIME_PRESETS
-        }
-    }
-    val mimeAutoLabel = stringResource(R.string.settings_parcel_admin_media_mime_none)
-    val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
-
-    ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .testTag("parcel_media_config_card"),
-    ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_media_config_title))
-            if (!hasParcelPropertiesUpdateCap) {
-                Text(
-                    text = stringResource(R.string.settings_parcel_admin_media_cap_unsupported),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_media_cap_unsupported_note"),
-                )
-            }
-            ParcelTextureSelectorRow(
-                host = host,
-                label = stringResource(R.string.settings_parcel_admin_media_replace_texture),
-                textureId = draft.mediaTextureId,
-                canManage = canManage,
-                chooseTag = "parcel_media_texture_choose",
-                clearTag = "parcel_media_texture_clear",
-                valueTag = "parcel_media_texture_value",
-                onChoose = onChooseTexture,
-                onClear = {
-                    if (canManage) {
-                        onDraftChange(draft.withMediaTextureId(null))
-                    }
-                },
-            )
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
-                            enabled = capEditable,
-                            role = Role.DropdownList,
-                            onClick = { mimeMenuExpanded = true },
-                        )
-                        .testTag("parcel_media_mime_dropdown"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_parcel_admin_media_mime_type),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = selectedMimeLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (capEditable) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = mimeMenuExpanded,
-                    onDismissRequest = { mimeMenuExpanded = false },
-                ) {
-                    for (mime in mimeOptions) {
-                        val optionLabel = mime.ifBlank { mimeAutoLabel }
-                        val tagSuffix = mime.ifBlank { "none" }.replace("/", "_")
-                        ThemedDropdownMenuItem(
-                            text = { Text(optionLabel) },
-                            onClick = {
-                                mimeMenuExpanded = false
-                                if (capEditable) {
-                                    onDraftChange(draft.withMediaType(mime))
-                                }
-                            },
-                            modifier = Modifier.testTag("parcel_media_mime_option_$tagSuffix"),
-                        )
-                    }
-                }
-            }
-            ThemedTextField(
-                value = draft.mediaDescription,
-                onValueChange = { if (capEditable) onDraftChange(draft.withMediaDescription(it)) },
-                enabled = capEditable,
-                readOnly = !capEditable,
-                label = { Text(stringResource(R.string.settings_parcel_admin_media_description)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("parcel_media_desc_input"),
-            )
-            Column(modifier = Modifier.fillMaxWidth()) {
-                ThemedSwitchRow(
-                    title = stringResource(R.string.settings_parcel_admin_media_auto_scale),
-                    checked = draft.mediaAutoScale,
-                    onCheckedChange = { on ->
-                        if (canManage) {
-                            onDraftChange(draft.withMediaAutoScale(on))
-                        }
-                    },
-                    enabled = canManage,
-                    modifier = Modifier.testTag("parcel_media_auto_scale_switch"),
-                )
-                ThemedHorizontalDivider()
-                ThemedSwitchRow(
-                    title = stringResource(R.string.settings_parcel_admin_media_loop),
-                    checked = draft.mediaLoop,
-                    onCheckedChange = { on ->
-                        if (capEditable) {
-                            onDraftChange(draft.withMediaLoop(on))
-                        }
-                    },
-                    enabled = capEditable,
-                    modifier = Modifier.testTag("parcel_media_loop_switch"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-            ) {
-                ThemedTextField(
-                    value = draft.mediaWidthText,
-                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaWidthText(it)) },
-                    enabled = capEditable,
-                    readOnly = !capEditable,
-                    label = { Text(stringResource(R.string.settings_parcel_admin_media_width)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("parcel_media_width_input"),
-                )
-                ThemedTextField(
-                    value = draft.mediaHeightText,
-                    onValueChange = { if (capEditable) onDraftChange(draft.withMediaHeightText(it)) },
-                    enabled = capEditable,
-                    readOnly = !capEditable,
-                    label = { Text(stringResource(R.string.settings_parcel_admin_media_height)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("parcel_media_height_input"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ParcelSearchListingCard(
-    host: ViewerHost,
-    draft: ParcelEditDraft,
-    canManage: Boolean,
-    onDraftChange: (ParcelEditDraft) -> Unit,
-    onChooseSnapshot: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    var categoryMenuExpanded by remember { mutableStateOf(false) }
-    val showDirectory = (draft.flags and ParcelFlags.SHOW_DIRECTORY) != 0L
-
-    ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .testTag("parcel_search_listing_card"),
-    ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_search_listing_title))
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_parcel_admin_search_show_directory),
-                checked = showDirectory,
-                onCheckedChange = { on ->
-                    if (canManage) {
-                        val nextFlags =
-                            if (on) {
-                                draft.flags or ParcelFlags.SHOW_DIRECTORY
-                            } else {
-                                draft.flags and ParcelFlags.SHOW_DIRECTORY.inv()
-                            }
-                        onDraftChange(draft.withFlags(nextFlags))
-                    }
-                },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_search_show_directory_switch"),
-            )
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    containerColor = cs.surfaceContainerLowest,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
-                            enabled = canManage,
-                            role = Role.DropdownList,
-                            onClick = { categoryMenuExpanded = true },
-                        )
-                        .testTag("parcel_search_category_dropdown"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_parcel_admin_search_category),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = draft.searchCategory.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (canManage) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                ThemedDropdownMenu(
-                    expanded = categoryMenuExpanded,
-                    onDismissRequest = { categoryMenuExpanded = false },
-                ) {
-                    for (category in ParcelCategory.entries) {
-                        ThemedDropdownMenuItem(
-                            text = { Text(category.label) },
-                            onClick = {
-                                categoryMenuExpanded = false
-                                if (canManage) {
-                                    onDraftChange(draft.withSearchCategory(category))
-                                }
-                            },
-                            modifier = Modifier.testTag("parcel_search_category_option_${category.code}"),
-                        )
-                    }
-                }
-            }
-            ParcelTextureSelectorRow(
-                host = host,
-                label = stringResource(R.string.settings_parcel_admin_search_snapshot),
-                textureId = draft.snapshotId,
-                canManage = canManage,
-                chooseTag = "parcel_search_snapshot_choose",
-                clearTag = "parcel_search_snapshot_clear",
-                valueTag = "parcel_search_snapshot_value",
-                onChoose = onChooseSnapshot,
-                onClear = {
-                    if (canManage) {
-                        onDraftChange(draft.withSnapshotId(null))
-                    }
-                },
-            )
         }
     }
 }

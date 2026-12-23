@@ -26,6 +26,11 @@ on:
         required: false
         default: '120'
         type: string
+      min_samples:
+        description: 'Minimum required sampleCount per benchmark metric'
+        required: false
+        default: '5'
+        type: string
 
 # Read-only permissions: this workflow produces a downloadable candidate macrobenchmark baseline artifact
 # for manual review and PR promotion; it never auto-commits directly to main.
@@ -81,10 +86,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (macrobenchmark-refresh)
@@ -105,6 +110,8 @@ jobs:
       - name: Run full-suite Gradle Managed Device macrobenchmarks
         id: macrobenchmark-refresh-tests
         timeout-minutes: 80
+        env:
+          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: >-
           ./gradlew
           :macrobenchmark:assembleBenchmark
@@ -114,7 +121,7 @@ jobs:
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
           -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5
+          "-Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=${MIN_SAMPLES}"
           -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=full
           --dependency-verification=strict
           --build-cache
@@ -131,6 +138,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '75' }}
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '50' }}
           P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '120' }}
+          MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -144,6 +152,7 @@ jobs:
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --p95-soft-threshold-pct "${P95_SOFT_THRESHOLD_PCT}" \
             --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
+            --min-samples "${MIN_SAMPLES}" \
             --max-p95-to-median-ratio 4.0 \
             --provenance-workflow "${GITHUB_WORKFLOW}" \
             --provenance-run-id "${GITHUB_RUN_ID}" \
@@ -166,15 +175,38 @@ jobs:
             macrobenchmark/build/outputs/androidTest-results/managedDevice/benchmark/pixel6Api34Atd/**/*.xml
           if-no-files-found: ignore
 
+      - name: Check local Gradle configuration cache (macrobenchmark-refresh)
+        id: check-config-cache
+        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (macrobenchmark-refresh)
-        if: success() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
 
+      - name: Check local ccache (macrobenchmark-refresh)
+        id: check-ccache
+        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          CCACHE_DIR_PATH="${CCACHE_DIR:-${HOME}/.cache/ccache}"
+          if [ -d "$CCACHE_DIR_PATH" ] && [ -n "$(find "$CCACHE_DIR_PATH" -type f ! -name 'ccache.conf' ! -name 'CACHEDIR.TAG' ! -name 'stats' ! -name '*.lock' ! -path "${CCACHE_DIR_PATH}/tmp/*" -print -quit)" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ccache (macrobenchmark-refresh)
-        if: success() && steps.macrobenchmark-refresh-tests.outcome == 'success' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.macrobenchmark-refresh-tests.outcome != 'skipped' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache

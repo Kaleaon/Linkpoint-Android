@@ -64,6 +64,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uAlphaCutoff",
             "uGlow",
             "uFullbright",
+            "uPremulAlpha",
             "uEmissiveFactor",
             "uEmissiveMask",
             "uLightDir",
@@ -93,6 +94,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uUvRot",
             "uAlphaCutoff",
             "uGlow",
+            "uPremulAlpha",
             "uFogColor",
             "uFogDensity",
             "uFogHeightFalloff",
@@ -117,6 +119,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uAlphaCutoff",
             "uGlow",
             "uFullbright",
+            "uPremulAlpha",
             "uEmissiveFactor",
             "uEmissiveMask",
             "uLightDir",
@@ -145,6 +148,7 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uFillColor",
             "uSilhouetteParams",
             "uRevealParams",
+            "uPremulAlpha",
         )
 
         GlesShaderProgramId.HUD -> listOf(
@@ -170,10 +174,20 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uViewProj",
             "uTex",
             "uTexFlipY",
+            "uParticleFogMode",
             "uLightDir",
             "uLightColor",
             "uAmbientColor",
             "uBloomStrength",
+            "uFogColor",
+            "uFogDensity",
+            "uFogHeightFalloff",
+            "uFogInscatterColor",
+            "uWaterHeight",
+            "uWaterFogColor",
+            "uWaterFogDensity",
+            "uWaterFogKS",
+            "uCameraPos",
         )
 
         else -> null
@@ -181,11 +195,26 @@ object GlesSurfaceAndAvatarShaderTestFixtures : GlesShaderUniformFixtureGroup {
 
     override fun requiredEs3Uniforms(id: GlesShaderProgramId): List<String>? = when (id) {
         GlesShaderProgramId.PRIM_LIT -> litPbrEs3Uniforms
+
         GlesShaderProgramId.PRIM_UNLIT -> listOf("uWaterClipZ")
+
         GlesShaderProgramId.RIGGED_MESH -> litPbrEs3Uniforms
+
         GlesShaderProgramId.AVATAR_SILHOUETTE -> listOf("uLinearOutput")
+
         GlesShaderProgramId.HUD -> emptyList()
-        GlesShaderProgramId.PARTICLE -> listOf("uLinearOutput", "uLightCount", "uLightPosRange", "uLightColorInt")
+
+        GlesShaderProgramId.PARTICLE -> listOf(
+            "uLinearOutput",
+            "uSceneDepthMap",
+            "uUseSceneDepth",
+            "uViewportNearFar",
+            "uSoftFadeDistance",
+            "uLightCount",
+            "uLightPosRange",
+            "uLightColorInt",
+        )
+
         else -> null
     }
 }

@@ -15,14 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +39,7 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -187,7 +181,7 @@ internal fun WorldMapLandmarksPanel(
                         .testTag("world_map_landmarks_refresh_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = LinkpointIcons.Action.Refresh,
                         contentDescription = stringResource(R.string.world_map_landmarks_refresh),
                         modifier = Modifier.size(18.dp),
                     )
@@ -208,7 +202,7 @@ internal fun WorldMapLandmarksPanel(
                     selected = favoritesOnly,
                     onClick = { favoritesOnly = true },
                     label = { Text(stringResource(R.string.world_map_landmarks_favorites)) },
-                    leadingIcon = { Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     modifier = Modifier.testTag("world_map_landmarks_filter_favorites"),
                 )
             }
@@ -265,14 +259,14 @@ internal fun WorldMapLandmarksPanel(
                                 ) {
                                     if (lm.isFavorite) {
                                         Icon(
-                                            imageVector = Icons.Filled.Star,
+                                            imageVector = LinkpointIcons.Action.Favorite,
                                             contentDescription = null,
                                             tint = cs.primary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Filled.LocationOn,
+                                            imageVector = LinkpointIcons.World.LandmarkPin,
                                             contentDescription = null,
                                             tint = cs.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
@@ -324,7 +318,7 @@ internal fun WorldMapLandmarksPanel(
                                             .defaultMinSize(minHeight = 40.dp)
                                             .testTag("world_map_landmark_locate_${lm.itemId}"),
                                     ) {
-                                        Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(stringResource(R.string.world_map_landmarks_locate))
                                     }
@@ -335,7 +329,7 @@ internal fun WorldMapLandmarksPanel(
                                             .defaultMinSize(minHeight = 40.dp)
                                             .testTag("world_map_landmark_tp_${lm.itemId}"),
                                     ) {
-                                        Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(stringResource(R.string.world_map_landmarks_teleport))
                                     }
@@ -350,7 +344,7 @@ internal fun WorldMapLandmarksPanel(
                                                     .testTag("world_map_landmark_more_${lm.itemId}"),
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Filled.MoreVert,
+                                                    imageVector = LinkpointIcons.Action.MoreVertical,
                                                     contentDescription = stringResource(
                                                         R.string.world_places_landmark_actions_cd,
                                                         lm.name,
@@ -388,7 +382,7 @@ internal fun WorldMapLandmarksPanel(
                                                         },
                                                         leadingIcon = {
                                                             Icon(
-                                                                imageVector = Icons.Filled.Edit,
+                                                                imageVector = LinkpointIcons.Action.Edit,
                                                                 contentDescription = null,
                                                                 modifier = Modifier.size(18.dp),
                                                             )
@@ -411,7 +405,7 @@ internal fun WorldMapLandmarksPanel(
                                                         },
                                                         leadingIcon = {
                                                             Icon(
-                                                                imageVector = Icons.Filled.Delete,
+                                                                imageVector = LinkpointIcons.Action.Trash,
                                                                 contentDescription = null,
                                                                 tint = if (canMutate) cs.error else cs.onSurface.copy(alpha = 0.38f),
                                                                 modifier = Modifier.size(18.dp),

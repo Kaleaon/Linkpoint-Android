@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +29,12 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -39,6 +44,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,11 +59,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
@@ -65,6 +74,7 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -74,14 +84,18 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
+import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlShape
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -91,6 +105,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -930,11 +945,14 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
+        testHost().networkMonitor.setOnlineStatus(true)
         val toggledFloaters = mutableListOf<String>()
         val sentMessages = mutableListOf<String>()
         val clickedPills = mutableListOf<String>()
         val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
         var camHudActive by mutableStateOf(false)
+        var balanceClicks = 0
+        var themeClicks = 0
 
         val floaters = defaultDesktopFloaters().map { floater ->
             when (floater.id) {
@@ -965,6 +983,8 @@ class DesktopChromeComposeRobolectricTest {
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
                             ),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
                         ),
                     ) {
                         Text("Winamp Desktop 3D World")
@@ -982,8 +1002,35 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertEquals(40f, taskbarBounds.height.value, 1f)
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
+
+        // Duplicate balance and Theme Studio controls are omitted from the LED strip on desktop.
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
+
+        // Non-duplicated session controls remain visible and interactive in the LED strip.
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+
+        // Single L$ balance and Theme Studio controls live in the desktop menu telemetry strip.
+        composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("desktop_status_theme_trigger").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        // Compact desktop LED strip keeps total Winamp top bar within 90dp at 1x font scale.
+        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Winamp desktop top bar with titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 90.dp,
+        )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
@@ -1013,6 +1060,10 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun winampClassicShell_compactHeightDesktopModeHidesTitlebarAndKeepsTaskbar() {
+        testHost().networkMonitor.setOnlineStatus(true)
+        var balanceClicks = 0
+        var themeClicks = 0
+
         assertTrue(
             shouldShowWinampTitlebar(
                 isWide = true,
@@ -1042,6 +1093,8 @@ class DesktopChromeComposeRobolectricTest {
                             isWide = true,
                             isCompactHeight = true,
                             desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
                         ),
                     ) {
                         Text("Compact Desktop Body")
@@ -1053,9 +1106,82 @@ class DesktopChromeComposeRobolectricTest {
 
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
+
+        composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("desktop_status_theme_trigger").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height Winamp desktop top bar without titlebar must be <= 68.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 68.dp,
+        )
+    }
+
+    @Test
+    fun winampClassicShell_nonDesktopModeKeepsLedStripBalanceAndThemeAndOverflowOptOutsWork() {
+        var useOverflowOptOut by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("winamp_classic"),
+                layout = LayoutPacks.WINAMP,
+            ) {
+                if (!useOverflowOptOut) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WINAMP_CLASSIC,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                                splitMode = SplitCockpitMode.NONE,
+                            ),
+                        ) {
+                            Text("Winamp Non-Desktop Body")
+                        }
+                    }
+                } else {
+                    HeaderActionIcons(
+                        state = makeDesktopState(
+                            isWide = false,
+                            desktopChrome = DesktopChromeState(enabled = false),
+                            splitMode = SplitCockpitMode.NONE,
+                        ).copy(isUltraCompactWidth = true),
+                        forceCollapseSecondary = true,
+                        showBalance = false,
+                        showAppearance = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_appearance_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
+
+        composeRule.runOnIdle { useOverflowOptOut = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_balance_menu_item").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
     }
 
     @Test
@@ -1263,6 +1389,75 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun cyberpunkFloaterWindowFrame_rendersCornerTicksAndCoercedChamferChrome() {
+        val palette = Palettes.byKey("ink")
+        var shaded by mutableStateOf(false)
+        var focused by mutableStateOf(true)
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.CYBERPUNK,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = focused,
+                    isShaded = shaded,
+                )
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "cyber_chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = focused,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Cyberpunk Floater Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expandedActive = requireNotNull(capturedChrome)
+        assertEquals(CutCornerShape(6.dp), expandedActive.shape)
+        assertEquals(CutCornerShape(4.dp), expandedActive.actionButtonShape)
+        assertEquals(1.25.dp, expandedActive.borderWidth)
+        assertTrue(expandedActive.isCyberpunkCornerTicksFrame)
+        assertFalse(expandedActive.isStargateTacticalFrame)
+        val _ = composeRule.onNodeWithTag("desktop_floater_cyber_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_art_deco_frame_cyber_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_body_cyber_chat").assertIsDisplayed()
+
+        // Shaded state coerces to 4.dp chamfer while keeping corner ticks frame
+        val _ = composeRule.onNodeWithTag("floater_shade_cyber_chat").performClick()
+        composeRule.waitForIdle()
+        val shadedActive = requireNotNull(capturedChrome)
+        assertTrue(shaded)
+        assertEquals(CutCornerShape(4.dp), shadedActive.shape)
+        assertEquals(CutCornerShape(4.dp), shadedActive.actionButtonShape)
+        assertEquals(1.25.dp, shadedActive.borderWidth)
+        assertTrue(shadedActive.isCyberpunkCornerTicksFrame)
+        composeRule.onNodeWithTag("floater_body_cyber_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+
+        // Unfocused state keeps corner ticks frame rendered
+        composeRule.runOnIdle { focused = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_cyberpunk_frame_cyber_chat").assertIsDisplayed()
+    }
+
+    @Test
     fun artDecoFloaterChrome_preservesBevelTitlebarSweepPrecedenceAndAccessibilityDegradation() {
         val decoPalette = Palettes.byKey("deco")
         val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
@@ -1393,6 +1588,16 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_taskbar").assertDoesNotExist()
 
+        // In the 480-559dp compact-height desktop band (1440x520dp), DesktopWorkspaceShell mounts
+        // and keeps both DesktopMenuBar and DesktopTaskbar visible.
+        composeRule.runOnIdle {
+            viewportWidth = 1440.dp
+            viewportHeight = 520.dp
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
         // At 1440dp flat with height >= 480dp, DesktopWorkspaceShell mounts.
         composeRule.runOnIdle {
             viewportWidth = 1440.dp
@@ -1400,6 +1605,68 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactHeightDesktopWindowBand_keepsDesktopBarsAndSuppressesRailsAcrossAllDesktopShells() {
+        var activeShell by mutableStateOf(NavChrome.BOTTOM_DOCK)
+
+        composeRule.setContent {
+            val (palette, layout) = when (activeShell) {
+                NavChrome.WINAMP_CLASSIC -> Palettes.byKey("winamp_classic") to LayoutPacks.WINAMP
+                NavChrome.WIN95_CLASSIC -> Palettes.byKey("win95_classic") to LayoutPacks.WIN95
+                else -> Palettes.ALL.first() to LayoutPacks.DEFAULT
+            }
+            val windowClass = classifyLinkpointWindowClass(
+                widthDp = 1440f,
+                heightDp = 520f,
+                posture = WindowPostureState.FLAT,
+                desktopFloatersEnabled = true,
+            )
+            val splitMode = resolveSplitCockpitMode(
+                windowClass = windowClass,
+                desktopFloatersEnabled = true,
+            )
+            assertEquals(SplitCockpitMode.DESKTOP_FLOATERS, splitMode)
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(Modifier.size(width = 1440.dp, height = 520.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeShell,
+                        state = makeDesktopState(
+                            isWide = windowClass.useWideRail,
+                            isCompactHeight = 520.dp < SHELL_COMPACT_HEIGHT_BREAKPOINT,
+                            desktopChrome = DesktopChromeState(
+                                enabled = splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
+                                clockText = "14:25",
+                            ),
+                            splitMode = splitMode,
+                        ),
+                    ) {
+                        Text("Compact Desktop 1440x520")
+                    }
+                }
+            }
+        }
+
+        // 1. DesktopWorkspaceShell (BOTTOM_DOCK)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 2. WinampClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WINAMP_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+
+        // 3. Win95ClassicShell
+        composeRule.runOnIdle { activeShell = NavChrome.WIN95_CLASSIC }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
     }
 
@@ -2025,6 +2292,181 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun frutigerAeroDesktopShell_matches28dpMenuBar40dpTaskbarAnd12dpGlossControlsAt1280And1440() {
+        RuntimeEnvironment.setQualifiers("w1440dp-h900dp-land")
+        try {
+            runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+            var viewportWidth by mutableStateOf(1280.dp)
+            var viewportHeight by mutableStateOf(800.dp)
+            var glassEnabled by mutableStateOf(true)
+            var camHudActive by mutableStateOf(false)
+            val clickedPills = mutableListOf<String>()
+            val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+            val floaters = defaultDesktopFloaters().map { floater ->
+                when (floater.id) {
+                    "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                    "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                    "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                    else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+                }
+            }
+
+            val aeroPalette = Palettes.byKey("aero")
+            val aeroCs = buildLinkpointColorScheme(aeroPalette, LayoutPacks.FRUTIGER_AERO)
+            val aeroExtra = buildLinkpointExtraColors(aeroPalette, LayoutPacks.FRUTIGER_AERO, aeroCs)
+            val aeroLook = LookResolver.resolve(
+                LayoutPacks.FRUTIGER_AERO,
+                aeroCs,
+                aeroExtra,
+                aeroPalette.effects,
+                aeroPalette.desktopAdaptation,
+            )
+            assertEquals(
+                "FRUTIGER_AERO taskbar controls must resolve 12dp rounded corners",
+                RoundedCornerShape(12.dp),
+                resolveDesktopTaskbarControlShape(aeroLook, RoundedCornerShape(4.dp)),
+            )
+            val defaultPalette = Palettes.ALL.first()
+            val defaultCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT)
+            val defaultExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, defaultCs)
+            val defaultLook = LookResolver.resolve(
+                LayoutPacks.DEFAULT,
+                defaultCs,
+                defaultExtra,
+                defaultPalette.effects,
+                defaultPalette.desktopAdaptation,
+            )
+            assertEquals(
+                "Standard desktop theme must preserve default control shape",
+                RoundedCornerShape(4.dp),
+                resolveDesktopTaskbarControlShape(defaultLook, RoundedCornerShape(4.dp)),
+            )
+            val win95Palette = Palettes.byKey("win95_classic")
+            val win95Cs = buildLinkpointColorScheme(win95Palette, LayoutPacks.WIN95)
+            val win95Extra = buildLinkpointExtraColors(win95Palette, LayoutPacks.WIN95, win95Cs)
+            val win95Look = LookResolver.resolve(
+                LayoutPacks.WIN95,
+                win95Cs,
+                win95Extra,
+                win95Palette.effects,
+                win95Palette.desktopAdaptation,
+            )
+            assertEquals(
+                "Win95 BEVEL must preserve default control shape",
+                RectangleShape,
+                resolveDesktopTaskbarControlShape(win95Look, RectangleShape),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    LinkpointTheme(
+                        palette = aeroPalette,
+                        layout = LayoutPacks.FRUTIGER_AERO,
+                    ) {
+                        Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.FRUTIGER_AERO,
+                                state = makeDesktopState(
+                                    isWide = true,
+                                    desktopChrome = DesktopChromeState(
+                                        enabled = true,
+                                        clockText = "14:25",
+                                        floaters = floaters,
+                                        camHudActive = camHudActive,
+                                        onFloaterPillClick = { clickedPills += it },
+                                        onToggleCamHud = { camHudActive = !camHudActive },
+                                        onDockButtonClick = { clickedDockButtons += it },
+                                    ),
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize().testTag("aero_desktop_viewport"))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val viewports = listOf(1280.dp to 800.dp, 1440.dp to 900.dp)
+            for ((width, height) in viewports) {
+                for (glass in listOf(true, false)) {
+                    composeRule.runOnIdle {
+                        viewportWidth = width
+                        viewportHeight = height
+                        glassEnabled = glass
+                    }
+                    composeRule.waitForIdle()
+
+                    val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+                    val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+                    val viewportBounds = composeRule.onNodeWithTag("aero_desktop_viewport").getUnclippedBoundsInRoot()
+                    val startOrbBounds = composeRule.onNodeWithTag("aero_start_orb_button").getUnclippedBoundsInRoot()
+
+                    assertEquals(
+                        "FRUTIGER_AERO menu bar must measure 28dp at ${width}x$height (glass=$glass)",
+                        28f,
+                        menuBounds.height.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO taskbar must measure 40dp at ${width}x$height (glass=$glass)",
+                        40f,
+                        taskbarBounds.height.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop viewport height must equal total - 68dp at ${width}x$height (glass=$glass)",
+                        height.value - 68f,
+                        viewportBounds.height.value,
+                        1f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop Start orb width must measure 32dp at ${width}x$height (glass=$glass)",
+                        32f,
+                        startOrbBounds.width.value,
+                        0.5f,
+                    )
+                    assertEquals(
+                        "FRUTIGER_AERO desktop Start orb height must measure 32dp at ${width}x$height (glass=$glass)",
+                        32f,
+                        startOrbBounds.height.value,
+                        0.5f,
+                    )
+
+                    // Interactive desktop controls must stay >= 24dp (WCAG 2.2 SC 2.5.8)
+                    DesktopMenuId.entries.forEach { menu ->
+                        val bounds = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").getUnclippedBoundsInRoot()
+                        assertTrue("${menu.testTagKey} header height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+                    }
+                    listOf(
+                        "desktop_status_balance",
+                        "desktop_status_theme_trigger",
+                        "desktop_floater_pill_inventory_active",
+                        "desktop_floater_pill_friends_unfocused",
+                        "desktop_floater_pill_radar_minimized",
+                        "desktop_taskbar_cam_hud_toggle",
+                        "desktop_dock_btn_fly",
+                    ).forEach { tag ->
+                        val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                        assertTrue("$tag width ${bounds.width} >= 24.dp", bounds.width >= 24.dp)
+                        assertTrue("$tag height ${bounds.height} >= 24.dp", bounds.height >= 24.dp)
+                    }
+                }
+            }
+
+            // Glossed window pills and toggle buttons remain interactive when glassEnabled = false
+            val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performClick()
+            val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf("inventory"), clickedPills)
+            assertTrue(camHudActive)
+            assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        }
+    }
+
+    @Test
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -2074,6 +2516,36 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1.dp, resolveDesktopTaskbarControlBorderWidth(polishedLook, isActive = false))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
 
+        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Cyberpunk focused pill indicator must use CutCornerShape(2.dp)",
+            CutCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook),
+        )
+
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertEquals(
+            "Stargate focused pill indicator must use CutCornerShape(2.dp)",
+            CutCornerShape(2.dp),
+            resolveDesktopTaskbarFocusIndicatorShape(stargateLook),
+        )
+
         val win95Cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
         val win95Extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, win95Cs)
         val win95Look = LookResolver.resolve(
@@ -2084,6 +2556,11 @@ class DesktopChromeComposeRobolectricTest {
             palette.desktopAdaptation,
         )
         assertEquals(SurfaceTreatment.BEVEL, win95Look.surfaceTreatment)
+        assertEquals(
+            "WIN95 focused pill indicator must use RectangleShape",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(win95Look),
+        )
         assertNull(
             "BEVEL layouts must omit flat bar border so 3D bevel frame remains unobstructed",
             resolveDesktopBarBorder(win95Look, win95Cs.outlineVariant),
@@ -2290,6 +2767,383 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
+        val palette = Palettes.byKey("stargate_sg1")
+
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            palette.effects,
+        )
+        assertEquals(DesktopCornerStyle.SHARP, stargateLook.desktopAdaptation.windowChrome.cornerStyle)
+        assertTrue(
+            "Stargate taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(stargateLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(stargateLook.badgeShape, stargateLook.hudStatusIndicatorShape)
+
+        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            palette.effects,
+        )
+        assertTrue(
+            "Cyberpunk taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
+
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistCs)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra, palette.effects)
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
+
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra, palette.effects)
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
+    }
+
+    @Test
+    fun executeDesktopMenuAction_wiresMiniMapVoiceAboutAndDistinctBuildCommands() {
+        val host = testHost()
+        val session = host.session
+
+        // Mini-map toggle updates host.miniMapState and only switches to WORLD when enabling.
+        host.setMiniMapVisible(false)
+        host.pendingTabNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleMiniMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertTrue(host.miniMapState.value.visible)
+        assertEquals("WORLD", host.pendingTabNavigation.value?.second)
+
+        host.pendingTabNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ToggleMiniMap,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertFalse(host.miniMapState.value.visible)
+        assertNull(host.pendingTabNavigation.value)
+
+        // OpenVoice routes to VOICE_MIXER; OpenAbout routes to HELP_GRID_STATUS (distinct from SETTINGS).
+        host.pendingWorldToolNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.OpenVoice,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertEquals("VOICE_MIXER", host.pendingWorldToolNavigation.value?.second)
+
+        host.pendingMoreNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.OpenAbout,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertEquals("HELP_GRID_STATUS", host.pendingMoreNavigation.value?.second)
+
+        host.pendingMoreNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.OpenPreferences,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertEquals("SETTINGS", host.pendingMoreNavigation.value?.second)
+
+        // Distinct build commands are queued on host.pendingDesktopBuildCommand.
+        val buildActionToCommand = listOf(
+            DesktopMenuAction.ToggleBuildTools to DesktopBuildCommand.TOGGLE_BUILD_TOOLS,
+            DesktopMenuAction.BuildModeFocus to DesktopBuildCommand.MODE_FOCUS,
+            DesktopMenuAction.BuildModeMove to DesktopBuildCommand.MODE_MOVE,
+            DesktopMenuAction.BuildModeRotate to DesktopBuildCommand.MODE_ROTATE,
+            DesktopMenuAction.BuildModeStretch to DesktopBuildCommand.MODE_STRETCH,
+        )
+        for ((action, expectedCommand) in buildActionToCommand) {
+            host.pendingDesktopBuildCommand.value = null
+            executeDesktopMenuAction(
+                action = action,
+                host = host,
+                session = session,
+                onOpenAppearance = {},
+                onSelectDestination = {},
+                onToggleFloater = {},
+            )
+            assertEquals(expectedCommand, host.pendingDesktopBuildCommand.value?.command)
+        }
+
+        // Undo / Redo no-op without opening Build Studio when closed or empty.
+        host.reportWorldTool("NONE")
+        host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
+        host.pendingDesktopBuildCommand.value = null
+        host.pendingTabNavigation.value = null
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.Undo,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertNull(host.pendingDesktopBuildCommand.value)
+        assertNull(host.pendingTabNavigation.value)
+
+        // Undo / Redo enqueue when Build Studio is open and history is available.
+        host.reportWorldTool("BUILD_STUDIO")
+        host.reportBuildUndoRedoAvailability(canUndo = true, canRedo = true)
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.Undo,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertEquals(DesktopBuildCommand.UNDO, host.pendingDesktopBuildCommand.value?.command)
+
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.Redo,
+            host = host,
+            session = session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertEquals(DesktopBuildCommand.REDO, host.pendingDesktopBuildCommand.value?.command)
+
+        // Cleanup shared host state.
+        host.reportWorldTool("NONE")
+        host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
+        host.pendingDesktopBuildCommand.value = null
+    }
+
+    @Test
+    fun desktopMenuBarAndTaskbar_gateEditUndoRedoAndHighlightActiveMiniAndInvDockButtons() {
+        val invokedActions = mutableListOf<DesktopMenuAction>()
+        var canUndo by mutableStateOf(false)
+        var canRedo by mutableStateOf(false)
+        val openInvFloaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val activeIds = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = true,
+            desktopModeEnabled = true,
+            desktopFloaters = openInvFloaters,
+            destination = NavDestination.WORLD,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = openInvFloaters,
+                                dockButtons = defaultDesktopDockButtons(activeIds = activeIds),
+                                canUndoBuild = canUndo,
+                                canRedoBuild = canRedo,
+                                clockText = "14:25",
+                                onMenuAction = { invokedActions += it },
+                            ),
+                        ),
+                    ) {
+                        Text("3D World Viewport")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Active MINI and INV dock buttons render with bold label weight; inactive SNAP stays Medium.
+        val miniStyle = readTextStyle(composeRule.onNodeWithTag("desktop_dock_btn_mini"), "mini")
+        val invStyle = readTextStyle(composeRule.onNodeWithTag("desktop_dock_btn_inv"), "inv")
+        val snapStyle = readTextStyle(composeRule.onNodeWithTag("desktop_dock_btn_snap"), "snap")
+        assertEquals(FontWeight.Bold, miniStyle.fontWeight)
+        assertEquals(FontWeight.Bold, invStyle.fontWeight)
+        assertEquals(FontWeight.Medium, snapStyle.fontWeight)
+
+        // Edit menu gates Undo and Redo as disabled when no build history is available.
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsNotEnabled()
+
+        // Enabling build history enables Undo and Redo and dispatches their actions.
+        canUndo = true
+        canRedo = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_redo").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_edit_undo").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.Undo), invokedActions)
+    }
+
+    @Test
+    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
+        val palette = Palettes.byKey("stargate_sg1")
+
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            palette.effects,
+        )
+        assertEquals(DesktopCornerStyle.SHARP, stargateLook.desktopAdaptation.windowChrome.cornerStyle)
+        assertTrue(
+            "Stargate taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(stargateLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
+        assertEquals(stargateLook.badgeShape, stargateLook.hudStatusIndicatorShape)
+
+        val cyberpunkCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkCs)
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            cyberpunkCs,
+            cyberpunkExtra,
+            palette.effects,
+        )
+        assertTrue(
+            "Cyberpunk taskbar focus indicator must be CutCornerShape",
+            resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook) is CutCornerShape,
+        )
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(cyberpunkLook))
+        assertEquals(cyberpunkLook.badgeShape, cyberpunkLook.hudStatusIndicatorShape)
+
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, brutalistCs)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra, palette.effects)
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
+
+        val polishedCs = buildLinkpointColorScheme(palette, LayoutPacks.POLISHED)
+        val polishedExtra = buildLinkpointExtraColors(palette, LayoutPacks.POLISHED, polishedCs)
+        val polishedLook = LookResolver.resolve(LayoutPacks.POLISHED, polishedCs, polishedExtra, palette.effects)
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
+    }
+
+    @Test
+    fun win95DesktopShell_rendersTelemetryStripAndStartButtonWithoutOverflow() {
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var viewportWidthDp by mutableStateOf(1024.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = viewportWidthDp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Win95 Desktop Parity Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Desktop win95_start_button opens NavDestination.MORE
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+
+        // Win95ClassicShell desktop mode renders DesktopMenuTelemetryStrip between menu buttons and header actions
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+
+        val menuButtonsBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val telemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+        val headerMuteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Telemetry strip (${telemetryBounds.left}) must sit to the right of menu buttons (${menuButtonsBounds.right})",
+            telemetryBounds.left >= menuButtonsBounds.right - 1.dp,
+        )
+        assertTrue(
+            "HeaderActionIcons (${headerMuteBounds.left}) must sit to the right of telemetry strip (${telemetryBounds.right})",
+            headerMuteBounds.left >= telemetryBounds.right - 1.dp,
+        )
+        assertTrue(
+            "HeaderActionIcons must not overflow 1024.dp viewport (right=${headerMuteBounds.right})",
+            headerMuteBounds.right <= 1024.dp,
+        )
+
+        // Narrow desktop viewport (840dp): menu buttons remain scrollable while telemetry strip and header actions stay visible without overflow
+        composeRule.runOnIdle { viewportWidthDp = 840.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val narrowTelemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+        val narrowHeaderMuteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Telemetry strip must not overflow 840.dp viewport (right=${narrowTelemetryBounds.right})",
+            narrowTelemetryBounds.right <= 840.dp,
+        )
+        assertTrue(
+            "HeaderActionIcons must not overflow 840.dp viewport (right=${narrowHeaderMuteBounds.right})",
+            narrowHeaderMuteBounds.right <= 840.dp,
+        )
+    }
+
+    @Test
     fun win95StartButtonDoesNotDoubleFireAudioWhenSelectDestinationEmitsTabSwitch() {
         var selectedDestination by mutableStateOf(NavDestination.WORLD)
         val capturedSounds = mutableListOf<UiInteractionSound>()
@@ -2327,6 +3181,181 @@ class DesktopChromeComposeRobolectricTest {
 
         assertEquals(NavDestination.MORE, selectedDestination)
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+    }
+
+    @Test
+    fun win95SharpBevelDesktopChrome_resolvesSquareIndicatorsDropdownItemsAndTelemetryStrip() {
+        val win95Palette = Palettes.byKey("win95_classic")
+
+        fun resolveLook(pack: app.linkpoint.viewer.theme.LayoutPack): app.linkpoint.viewer.theme.ResolvedLook {
+            val cs = buildLinkpointColorScheme(win95Palette, pack)
+            val extra = buildLinkpointExtraColors(win95Palette, pack, cs)
+            return LookResolver.resolve(pack, cs, extra, win95Palette.effects, win95Palette.desktopAdaptation)
+        }
+
+        val win95Look = resolveLook(LayoutPacks.WIN95)
+        val winampLook = resolveLook(LayoutPacks.WINAMP)
+        val brutalistLook = resolveLook(LayoutPacks.BRUTALIST)
+        val polishedLook = resolveLook(LayoutPacks.POLISHED)
+        val skeuoLook = resolveLook(LayoutPacks.SKEUOMORPH)
+        val aeroLook = resolveLook(LayoutPacks.FRUTIGER_AERO)
+
+        // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(winampLook))
+        assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(brutalistLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
+        assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
+
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded packs
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
+        assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+        assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+
+        // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
+        var desktopModeEnabled by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = win95Palette,
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = desktopModeEnabled,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Win95 Desktop Telemetry Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Compact / non-desktop mode omits desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
+        composeRule.runOnIdle { desktopModeEnabled = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_status_strip").assertDoesNotExist()
+    }
+
+    @Test
+    fun artDecoDesktopChrome_appliesMenuBarTokensAndSharpRuleFocusIndicator() {
+        val decoPalette = Palettes.byKey("deco")
+        val decoCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val decoExtra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL, decoCs)
+        val decoLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            decoCs,
+            decoExtra,
+            decoPalette.effects,
+            decoPalette.desktopAdaptation,
+        )
+
+        assertEquals(
+            "Art Deco (RULE_RAIL) sharp CardStyle.RULE must use RectangleShape focus indicator",
+            RectangleShape,
+            resolveDesktopTaskbarFocusIndicatorShape(decoLook),
+        )
+
+        // Verify pure label transform and resolved menu bar chrome helpers
+        assertEquals("FILE", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.UPPERCASE))
+        assertEquals("file", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.LOWERCASE))
+        assertEquals("File", LookResolver.applyDesktopTextTransform("File", DesktopTextTransform.NONE))
+        val resolvedMenuBar = LookResolver.resolveDesktopMenuBarChrome(decoLook.desktopAdaptation)
+        assertEquals(11.sp, resolvedMenuBar.fontSize)
+        assertEquals(0.18f, resolvedMenuBar.letterSpacingEm, 0.0001f)
+
+        // Non-sharp or non-BOX/BEVEL/RULE/CHAMFER layouts retain CircleShape
+        val nonSharpOrNonRulePacks = listOf(
+            LayoutPacks.POLISHED,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.LCARS,
+        )
+        nonSharpOrNonRulePacks.forEach { pack ->
+            val cs = buildLinkpointColorScheme(decoPalette, pack)
+            val extra = buildLinkpointExtraColors(decoPalette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra, decoPalette.effects, decoPalette.desktopAdaptation)
+            assertEquals(
+                "Pack ${pack.key} must retain CircleShape focus indicator",
+                CircleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(state = makeDesktopState())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = fileHeader.assertTextEquals("FILE")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertTextEquals("VIEW")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertTextEquals("WORLD")
+
+        val fileStyle = readTextStyle(fileHeader, "Art Deco File menu header")
+        assertEquals(11.sp, fileStyle.fontSize)
+        assertEquals(0.18.em, fileStyle.letterSpacing)
+    }
+
+    @Test
+    fun desktopMenuBar_appliesNoneAndLowercaseMenuBarTokensByPalette() {
+        val paperPalette = Palettes.byKey("paper")
+        val metroPalette = Palettes.byKey("metro")
+        var useMetro by mutableStateOf(false)
+
+        composeRule.setContent {
+            val activePalette = if (useMetro) metroPalette else paperPalette
+            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.POLISHED
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(state = makeDesktopState())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // paper palette uses DesktopTextTransform.NONE with 11.sp and 0.08.em tracking
+        val paperFileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = paperFileHeader.assertTextEquals("File")
+        val paperStyle = readTextStyle(paperFileHeader, "Paper File menu header")
+        assertEquals(11.sp, paperStyle.fontSize)
+        assertEquals(0.08.em, paperStyle.letterSpacing)
+
+        // metro palette uses DesktopTextTransform.LOWERCASE with 11.sp and 0.02.em tracking
+        useMetro = true
+        composeRule.waitForIdle()
+
+        val metroFileHeader = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = metroFileHeader.assertTextEquals("file")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertTextEquals("world")
+        val metroStyle = readTextStyle(metroFileHeader, "Metro File menu header")
+        assertEquals(11.sp, metroStyle.fontSize)
+        assertEquals(0.02.em, metroStyle.letterSpacing)
     }
 
     private fun readTextStyle(

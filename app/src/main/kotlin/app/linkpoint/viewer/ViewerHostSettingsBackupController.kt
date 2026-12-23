@@ -268,6 +268,9 @@ internal class ViewerHostSettingsBackupController(
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
         host.radarAlertSound.value = prefs.radarAlertSound
+        host.friendPresenceToast.value = prefs.friendPresenceToast
+        host.friendPresenceLocalChat.value = prefs.friendPresenceLocalChat
+        host.friendPresenceSound.value = prefs.friendPresenceSound
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates
