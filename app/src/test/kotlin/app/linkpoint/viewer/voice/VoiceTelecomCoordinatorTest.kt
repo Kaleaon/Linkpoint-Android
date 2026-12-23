@@ -1583,4 +1583,83 @@ class VoiceTelecomCoordinatorTest {
         coordinator.close()
         advanceUntilIdle()
     }
+
+    @Test
+    fun `spatial headset hook PTT suppresses spatial Telecom call and protects against hangup while keeping direct calls owned`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        var headsetHookPttActive = true
+        var hangUpCalls = 0
+        var answerCalls = 0
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomAnswerIncoming = { answerCalls++ },
+            onTelecomHangUp = { hangUpCalls++ },
+            shouldSuppressSpatialTelecomForHeadsetPtt = { headsetHookPttActive },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // 1. Spatial voice with HEADSET_HOOK PTT active does not register a spatial Telecom call.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = true,
+        )
+        advanceUntilIdle()
+        assertTrue(bridge.requests.isEmpty())
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+        assertEquals(0, hangUpCalls)
+
+        // 2. Disabling HEADSET_HOOK PTT registers the spatial Telecom call normally.
+        headsetHookPttActive = false
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = false,
+        )
+        advanceUntilIdle()
+        assertEquals(1, bridge.requests.size)
+        assertTrue(bridge.requests.single().isSpatial)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        // 3. If HEADSET_HOOK PTT becomes active and Telecom delivers onDisconnect for the spatial
+        // session before local teardown completes, onTelecomHangUp must NOT be invoked.
+        headsetHookPttActive = true
+        bridge.onDisconnectByCallId[VoiceTelecomCoordinator.SPATIAL_CALL_ID]!!.invoke(DisconnectCause.LOCAL)
+        advanceUntilIdle()
+        assertEquals(0, hangUpCalls)
+        assertFalse(coordinator.hasActiveTelecomCall.value)
+
+        // 4. Direct/group multiagent calls still register with Telecom and honor onDisconnect -> onTelecomHangUp
+        // even when HEADSET_HOOK PTT is bound.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = false,
+            isSpatialChannel = false,
+            activeCallLabel = "Alice",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = true,
+        )
+        advanceUntilIdle()
+        assertEquals(2, bridge.requests.size)
+        assertFalse(bridge.requests[1].isSpatial)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        bridge.lastOnDisconnect!!.invoke(DisconnectCause.LOCAL)
+        advanceUntilIdle()
+        assertEquals(1, hangUpCalls)
+        assertEquals(0, answerCalls)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
 }
