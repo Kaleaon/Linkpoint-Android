@@ -197,7 +197,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
@@ -277,7 +277,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
                         relativeAge = if (visible.isRecentView) {
-                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec)
+                            InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {
                             null
                         },
