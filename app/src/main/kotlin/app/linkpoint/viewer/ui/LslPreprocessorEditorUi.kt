@@ -16,12 +16,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -74,7 +69,7 @@ internal fun LslPreprocessorOptionsControl(
             onClick = { menuExpanded = true },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.Tune,
+                    imageVector = LinkpointIcons.System.Sliders,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -217,7 +212,7 @@ internal fun LslPreprocessorSummaryStrip(
                 leadingIcon = if (config.enabled && config.optimizerEnabled) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                         )
@@ -248,7 +243,7 @@ internal fun LslPreprocessorSummaryStrip(
                 leadingIcon = if (config.enabled && config.switchStatementEnabled) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                         )
@@ -279,7 +274,7 @@ internal fun LslPreprocessorSummaryStrip(
                 leadingIcon = if (config.enabled && config.lazyListsEnabled) {
                     {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = LinkpointIcons.Status.Confirm,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                         )
@@ -426,19 +421,19 @@ internal fun LslPreprocessedPreviewPane(
             ) {
                 val (statusIcon, statusTint, statusLabel) = when {
                     !config.enabled -> Triple(
-                        Icons.Filled.Info,
+                        LinkpointIcons.Status.Info,
                         cs.onSurfaceVariant,
                         stringResource(R.string.world_lsl_preproc_status_disabled),
                     )
 
                     result == null || isRunning -> Triple(
-                        Icons.Filled.Info,
+                        LinkpointIcons.Status.Info,
                         cs.onSurfaceVariant,
                         stringResource(R.string.world_lsl_preproc_running),
                     )
 
                     result.hasErrors -> Triple(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.BadgeAlert,
                         cs.error,
                         pluralStringResource(
                             R.plurals.world_lsl_preproc_status_errors,
@@ -451,7 +446,7 @@ internal fun LslPreprocessedPreviewPane(
                         val sizeKb = formatKiB(result.outputBytes)
                         val maxKb = formatKiB(result.maxOutputBytes)
                         Triple(
-                            Icons.Filled.CheckCircle,
+                            LinkpointIcons.Status.Confirm,
                             cs.secondary,
                             stringResource(R.string.world_lsl_preproc_status_clean, sizeKb, maxKb),
                         )

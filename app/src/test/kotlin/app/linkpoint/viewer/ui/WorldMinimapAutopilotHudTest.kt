@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.AutoPilotState
@@ -930,5 +931,127 @@ class WorldMinimapAutopilotHudTest {
         composeRule.waitForIdle()
 
         assertEquals(MiniMapMarkColor.BLUE, markColors[residentId])
+    }
+
+    @Test
+    fun minimapCalloutPreserves48dpWalkAndTpChipsAt075xCompactScale() {
+        val budget = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = 800.dp,
+            scale = 0.75f,
+        )
+        assertEquals(126.dp, budget.widthDp)
+        assertMinimapCalloutWalkAndTpChipsPreserve48dp(
+            widthDp = budget.widthDp,
+            canvasSizeDp = budget.canvasSizeDp,
+            collapsedToPill = budget.collapsedToPill,
+        )
+    }
+
+    @Test
+    fun minimapCalloutPreserves48dpWalkAndTpChipsAt120dpWidthFloor() {
+        val budget = computeMinimapBudget(
+            viewportWidthDp = 360.dp,
+            availableHeightDp = 800.dp,
+            scale = 0.75f,
+        )
+        assertMinimapCalloutWalkAndTpChipsPreserve48dp(
+            widthDp = 120.dp,
+            canvasSizeDp = budget.canvasSizeDp,
+            collapsedToPill = false,
+        )
+    }
+
+    private fun assertMinimapCalloutWalkAndTpChipsPreserve48dp(
+        widthDp: Dp,
+        canvasSizeDp: Dp,
+        collapsedToPill: Boolean,
+    ) {
+        val mayaId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+        val nearby = listOf(
+            NearbyAvatar(
+                id = mayaId,
+                name = "Maya Linden",
+                x = 158,
+                y = 158,
+                z = 205,
+                distance = 42.0,
+            ),
+        )
+        var walkedTarget: Pair<Float, Float>? = null
+        var teleportedPip: MiniMapAvatarPip? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.size(360.dp, 800.dp)) {
+                    WorldMinimapOverlay(
+                        state = MiniMapState(visible = true),
+                        selfPos = Vec3(128f, 128f, 25f),
+                        selfId = null,
+                        cameraYawRad = 0f,
+                        nearbyAvatars = nearby,
+                        rlvaCanShowMinimap = true,
+                        rlvaCanShowLocation = true,
+                        rlvaCanShowNames = true,
+                        compact = true,
+                        widthOverride = widthDp,
+                        canvasSizeOverride = canvasSizeDp,
+                        collapsedToPill = collapsedToPill,
+                        friendIds = setOf(mayaId),
+                        onTapWalk = { x, y -> walkedTarget = x to y },
+                        onLongPressTeleport = { _, _ -> },
+                        onTeleportToAvatar = { pip -> teleportedPip = pip },
+                        onCycleZoom = {},
+                        onToggleRotate = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        fun openResidentCallout() {
+            val actions = composeRule.onNodeWithTag("minimap_canvas")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+            val inspect = actions.first { it.label == "Inspect Maya Linden" }
+            composeRule.runOnUiThread {
+                val _ = inspect.action()
+            }
+            composeRule.waitForIdle()
+        }
+
+        openResidentCallout()
+
+        val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
+        val walkButton = composeRule.onNodeWithTag("minimap_callout_walk_button")
+        val tpButton = composeRule.onNodeWithTag("minimap_callout_tp_button")
+
+        val _ = walkButton
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = tpButton
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        // Walk remains clickable after wrapping and dismisses the callout.
+        val _ = walkButton.performClick()
+        composeRule.waitForIdle()
+        assertNotNull(walkedTarget)
+        assertEquals(158f, walkedTarget?.first ?: 0f, 0.01f)
+        assertEquals(158f, walkedTarget?.second ?: 0f, 0.01f)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
+
+        // Re-open callout and verify TP remains clickable after wrapping.
+        openResidentCallout()
+        val _ = composeRule.onNodeWithTag("minimap_callout_tp_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(mayaId, teleportedPip?.id)
+        composeRule.onNodeWithTag("minimap_resident_callout").assertDoesNotExist()
     }
 }

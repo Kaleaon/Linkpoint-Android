@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,13 +17,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -34,7 +43,11 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
+import app.linkpoint.viewer.ui.components.resolveMacAquaButtonGelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -387,5 +400,230 @@ class MacAquaChromeAndGeometryRobolectricTest {
             "WorldChatBar under non-Aqua pack must not attach ThemedMacAquaGelElement",
             polishedMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
         )
+    }
+
+    @Test
+    fun themedButtonAppliesMacAquaGelToEnabledPrimaryAndTonalAndCleanRimToOutlined() {
+        var layout by mutableStateOf(LayoutPacks.MAC_AQUA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                Column {
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                        modifier = Modifier.testTag("aqua_btn_primary"),
+                    ) { Text("Primary") }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier.testTag("aqua_btn_tonal"),
+                    ) { Text("Tonal") }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier.testTag("aqua_btn_outlined"),
+                    ) { Text("Outlined") }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier.testTag("aqua_btn_text"),
+                    ) { Text("Text") }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.PRIMARY,
+                        enabled = false,
+                        modifier = Modifier.testTag("aqua_btn_primary_disabled"),
+                    ) { Text("Disabled Primary") }
+                    ThemedButton(
+                        onClick = {},
+                        variant = ThemedButtonVariant.TONAL,
+                        enabled = false,
+                        modifier = Modifier.testTag("aqua_btn_tonal_disabled"),
+                    ) { Text("Disabled Tonal") }
+                }
+            }
+        }
+
+        for (tag in listOf("aqua_btn_primary", "aqua_btn_tonal")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue("$tag width ${bounds.width} must be >= 48.dp", bounds.width >= 48.dp)
+            assertTrue("$tag height ${bounds.height} must be >= 48.dp", bounds.height >= 48.dp)
+
+            val mods = collectModifierNamesAndStrings(node.fetchSemanticsNode())
+            assertTrue(
+                "$tag under MAC_AQUA must attach ThemedMacAquaGelElement with cornerRadius=999.0.dp, got: $mods",
+                mods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=999.0.dp") },
+            )
+            assertFalse(
+                "$tag under MAC_AQUA must not attach ThemedMacAquaPorcelainSurfaceElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+        }
+
+        for (tag in listOf("aqua_btn_outlined", "aqua_btn_text", "aqua_btn_primary_disabled", "aqua_btn_tonal_disabled")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag under MAC_AQUA must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+            assertFalse(
+                "$tag under MAC_AQUA must not attach ThemedMacAquaPorcelainSurfaceElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaPorcelainSurfaceElement" },
+            )
+        }
+
+        // Switching to a non-Aqua pack must not attach ThemedMacAquaGelElement.
+        composeRule.runOnUiThread {
+            layout = LayoutPacks.POLISHED
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("aqua_btn_primary", "aqua_btn_tonal")) {
+            val mods = collectModifierNamesAndStrings(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+            assertFalse(
+                "$tag under POLISHED must not attach ThemedMacAquaGelElement",
+                mods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+            )
+        }
+    }
+
+    @Test
+    fun themedButtonMacAquaGelHonorsCustomColorsCustomShapePressedStateAndGlassToggle() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.MAC_AQUA)
+        val lp = buildLinkpointExtraColors(palette, LayoutPacks.MAC_AQUA)
+        val destructiveTint = Color(red = 0.78f, green = 0.16f, blue = 0.18f, alpha = 1.0f)
+        val interactionSource = MutableInteractionSource()
+        var glassEnabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+                    Column {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            interactionSource = interactionSource,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = destructiveTint,
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier.testTag("aqua_btn_custom_tint"),
+                        ) { Text("Delete") }
+
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = cs.primary,
+                            ),
+                            modifier = Modifier.testTag("aqua_btn_transparent"),
+                        ) { Text("Transparent") }
+
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            shape = RectangleShape,
+                            modifier = Modifier.testTag("aqua_btn_custom_shape"),
+                        ) { Text("Square") }
+                    }
+                }
+            }
+        }
+
+        val expectedUnpressed = resolveMacAquaButtonGelStyle(
+            containerColor = destructiveTint,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = false,
+            cornerRadius = 999.dp,
+        )
+        val expectedPressed = resolveMacAquaButtonGelStyle(
+            containerColor = destructiveTint,
+            primary = cs.primary,
+            scrim = cs.scrim,
+            specularHighlight = lp.specularHighlight,
+            pressed = true,
+            cornerRadius = 999.dp,
+        )
+
+        val unpressedGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_custom_tint").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertTrue(
+            "Custom tint button must use resolved unpressed tint=${expectedUnpressed.base}, got: $unpressedGelDesc",
+            unpressedGelDesc.contains("tint=${expectedUnpressed.base}"),
+        )
+
+        // Emit press interaction and verify gel base and highlight update.
+        val press = PressInteraction.Press(Offset.Zero)
+        composeRule.runOnUiThread {
+            assertTrue(interactionSource.tryEmit(press))
+        }
+        composeRule.waitForIdle()
+
+        val pressedGelDesc = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_custom_tint").fetchSemanticsNode(),
+        ).first { (name, _) -> name == "ThemedMacAquaGelElement" }.second
+        assertNotEquals(
+            "Pressed interaction must update ThemedMacAquaGelElement properties",
+            unpressedGelDesc,
+            pressedGelDesc,
+        )
+        assertTrue(
+            "Pressed button must use resolved pressed tint=${expectedPressed.base}, got: $pressedGelDesc",
+            pressedGelDesc.contains("tint=${expectedPressed.base}"),
+        )
+        assertTrue(
+            "Pressed button must soften specular highlight=${expectedPressed.highlight}, got: $pressedGelDesc",
+            pressedGelDesc.contains("highlight=${expectedPressed.highlight}"),
+        )
+
+        composeRule.runOnUiThread {
+            assertTrue(interactionSource.tryEmit(PressInteraction.Release(press)))
+        }
+        composeRule.waitForIdle()
+
+        // Zero-alpha custom container color does not attach macAquaGel.
+        val transparentMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_transparent").fetchSemanticsNode(),
+        )
+        assertFalse(
+            "Zero-alpha container color must not attach ThemedMacAquaGelElement",
+            transparentMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+
+        // Custom shape uses 0.dp gel corner radius and relies on clip(resolvedShape).
+        val customShapeMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_custom_shape").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom shape button must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
+            customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+
+        // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached and falls back to flat fill.
+        composeRule.runOnUiThread {
+            glassEnabled = false
+        }
+        composeRule.waitForIdle()
+
+        val reducedGlassMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_custom_tint").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Reduced glass effects must keep ThemedMacAquaGelElement attached for flat fill fallback",
+            reducedGlassMods.any { (name, _) -> name == "ThemedMacAquaGelElement" },
+        )
+        val flatStops = macAquaGelColorStops(
+            base = expectedUnpressed.base,
+            highlight = expectedUnpressed.highlight,
+            glassEnabled = false,
+        )
+        assertEquals(expectedUnpressed.base, flatStops.flatFillColor)
     }
 }
