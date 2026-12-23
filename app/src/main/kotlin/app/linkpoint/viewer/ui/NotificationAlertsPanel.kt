@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -167,13 +168,14 @@ internal fun VipDndOverrideStatusBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     if (canBypassDnd) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("${testTagPrefix}_active"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Status.Confirm,
@@ -196,11 +198,11 @@ internal fun VipDndOverrideStatusBanner(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Comms.NotificationsMuted,
@@ -683,9 +685,10 @@ private fun NotificationToneChannelRow(
     )
     val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
     val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
         ThemedSwitchRow(
             title = title,
