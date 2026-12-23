@@ -39,6 +39,7 @@ internal fun FolderRow(
     folder: InventoryFolder,
     inv: InventoryState,
     showLocation: Boolean,
+    isOpenSimGrid: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
@@ -51,11 +52,13 @@ internal fun FolderRow(
 ) {
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
     val isUserProtected = inv.isUserProtectedFolder(folder.id)
+    val showSuitcaseBadge = isOpenSimGrid && folder.isSuitcase
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val rowInteractionModifier = (
         if (isMultiSelectMode) {
@@ -92,23 +95,70 @@ internal fun FolderRow(
         return
     }
     SafeListItem(
-        headlineContent = { Text(folder.name) },
+        headlineContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = folder.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (showSuitcaseBadge) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.primaryContainer,
+                        contentColor = cs.onPrimaryContainer,
+                        modifier = Modifier.testTag("inventory_suitcase_badge_${folder.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing * 0.5f),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Inventory.Package,
+                                contentDescription = stringResource(R.string.inventory_suitcase_badge_cd),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.inventory_suitcase_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        },
         supportingContent = if (parentPath != null) {
             { Text(parentPath, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } else {
             null
         },
         leadingContent = {
+            val folderIcon = if (showSuitcaseBadge) LinkpointIcons.Inventory.FolderFavorites else LinkpointIcons.Inventory.Folder
+            val folderTint = if (showSuitcaseBadge) cs.primary else LocalContentColor.current
             if (isMultiSelectMode) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
-                    Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                    Icon(
+                        imageVector = folderIcon,
+                        contentDescription = stringResource(R.string.notecard_asset_type_folder),
+                        tint = folderTint,
+                    )
                 }
             } else {
-                Icon(LinkpointIcons.Inventory.Folder, contentDescription = stringResource(R.string.notecard_asset_type_folder))
+                Icon(
+                    imageVector = folderIcon,
+                    contentDescription = stringResource(R.string.notecard_asset_type_folder),
+                    tint = folderTint,
+                )
             }
         },
         trailingContent = if (isMultiSelectMode) {

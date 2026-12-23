@@ -3019,7 +3019,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
-    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunk() {
+    fun chamferDesktopChrome_resolvesChamferedFocusIndicatorForStargateAndCyberpunkVariant() {
         val palette = Palettes.byKey("stargate_sg1")
 
         val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
