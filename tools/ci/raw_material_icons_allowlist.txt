@@ -222,7 +222,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt 6
-app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AdaptiveActionBarPrimitives.kt 3
