@@ -39,6 +39,7 @@ import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupParcelInfo
 import app.linkpoint.core.model.GroupParcelsState
+import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -554,7 +555,7 @@ class GroupLandAndMoneyTabRobolectricTest {
         composeRule.onNodeWithTag("group_accounting_details_list").assertDoesNotExist()
 
         // Details error shows even though stale week 0 snapshot is still present
-        accountingState = accountingState.copy(loadingDetails = false, detailsError = "Details timed out")
+        accountingState = accountingState.copy(loadingDetails = false, detailsError = LandRequestError.Custom("Details timed out"))
         composeRule.mainClock.advanceTimeBy(50L)
         val _ = composeRule.onNodeWithTag("group_accounting_details_error").assertIsDisplayed()
         val _ = composeRule.onNode(
@@ -571,7 +572,7 @@ class GroupLandAndMoneyTabRobolectricTest {
         composeRule.onNodeWithTag("group_accounting_sales_list").assertDoesNotExist()
 
         // Sales error shows independently of detailsError
-        accountingState = accountingState.copy(loadingTransactions = false, transactionsError = "Sales timed out")
+        accountingState = accountingState.copy(loadingTransactions = false, transactionsError = LandRequestError.Custom("Sales timed out"))
         composeRule.mainClock.advanceTimeBy(50L)
         val _ = composeRule.onNodeWithTag("group_accounting_sales_error").assertIsDisplayed()
         val _ = composeRule.onNode(

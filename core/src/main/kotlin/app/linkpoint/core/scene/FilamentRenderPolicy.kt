@@ -58,6 +58,14 @@ data class FilamentPowerLoadPolicy(
     /** Directional shadow reception on water (`water_lit.mat`) requires normal power, thermal, GPU, and budget headroom. */
     val allowLitWaterShadows: Boolean
         get() = !isConstrained
+
+    /** Directional PCF shadow reception inside local reflection probe captures requires normal power, thermal, GPU, and budget headroom. */
+    val allowLocalProbeShadows: Boolean
+        get() = !isConstrained
+
+    /** Directional PCF shadow reception inside planar mirror passes requires normal power, thermal, GPU, and budget headroom. */
+    val allowPlanarMirrorShadows: Boolean
+        get() = !isConstrained
 }
 
 /**
@@ -1419,6 +1427,30 @@ object FilamentRenderPolicy {
         !RenderTierPolicy.forTier(deviceTier).allowWaterRefraction ||
         !powerPolicy.allowWaterRefraction
 
+    // --- Stereoscopic Preview Gating ---
+
+    /**
+     * Decide whether dual-eye stereoscopic preview is permitted on the current frame.
+     *
+     * Returns `false` when the user preference is off, the viewport is narrower than 2 pixels,
+     * the active [deviceTier] policy disallows stereo preview (such as [DeviceTier.CONSTRAINED]),
+     * or any power/thermal/budget conservation guard ([batterySaver], [thermalThrottling],
+     * or `CONSERVE` budget [conserveMode]) is active.
+     */
+    fun shouldAllowStereoPreview(
+        stereoPreviewEnabled: Boolean,
+        viewportWidth: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+    ): Boolean {
+        if (!stereoPreviewEnabled || viewportWidth < 2) return false
+        if (!RenderTierPolicy.forTier(deviceTier).allowStereoPreview) return false
+        if (batterySaver || thermalThrottling || conserveMode) return false
+        return true
+    }
+
     // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
 
     /** Minimum eye translation (meters) before a stationary camera triggers a refraction redraw. */
@@ -1972,6 +2004,117 @@ object FilamentRenderPolicy {
             gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
         )
         return shouldUseLitWaterShadows(
+            sunShadowsActive = sunShadowsActive,
+            deviceTier = deviceTier,
+            batterySaver = batterySaver,
+            powerPolicy = effectivePowerPolicy,
+        )
+    }
+
+    /**
+     * Returns whether offscreen `LocalProbeCapturePass` cubemap captures should enable PCF
+     * directional sun shadows so indoor probe reflections and derived 3-band SH diffuse irradiance
+     * match the shadowed main view without sunlight leaks through walls and roofs.
+     *
+     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
+     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always disable probe shadows.
+     */
+    fun shouldUseLocalProbeShadows(
+        sunShadowsActive: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+        ),
+    ): Boolean = sunShadowsActive &&
+        !batterySaver &&
+        powerPolicy.allowLocalProbeShadows &&
+        RenderTierPolicy.forTier(deviceTier).allowLocalProbeCapture &&
+        deviceTier != DeviceTier.CONSTRAINED
+
+    /**
+     * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
+     * load guards before applying [shouldUseLocalProbeShadows].
+     */
+    fun shouldUseLocalProbeShadows(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        cascadeReduction: Int = 0,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
+        ),
+    ): Boolean {
+        val cascades = resolveSunCascadeCount(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = batterySaver,
+            cascadeReduction = cascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val effectivePowerPolicy = powerPolicy.copy(
+            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
+        )
+        return shouldUseLocalProbeShadows(
+            sunShadowsActive = sunShadowsActive,
+            deviceTier = deviceTier,
+            batterySaver = batterySaver,
+            powerPolicy = effectivePowerPolicy,
+        )
+    }
+
+    /**
+     * Returns whether offscreen `PlanarMirrorPass` reflections should enable PCF directional sun
+     * shadows so indoor mirrors (`materials/prim_mirror.mat`) match the shadowed main view.
+     *
+     * Constrained devices, shadow-disabled configurations, Battery Saver frames, GPU overload /
+     * cascade reduction, thermal throttling, and `CONSERVE` budget mode always disable mirror shadows.
+     */
+    fun shouldUsePlanarMirrorShadows(
+        sunShadowsActive: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+        ),
+    ): Boolean = sunShadowsActive &&
+        !batterySaver &&
+        powerPolicy.allowPlanarMirrorShadows &&
+        RenderTierPolicy.forTier(deviceTier).allowPlanarMirrors &&
+        deviceTier != DeviceTier.CONSTRAINED
+
+    /**
+     * Convenience overload resolving directional sun shadow activity from [shadowDetail] and live
+     * load guards before applying [shouldUsePlanarMirrorShadows].
+     */
+    fun shouldUsePlanarMirrorShadows(
+        shadowDetail: Int,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaver: Boolean = false,
+        gpuOverloaded: Boolean = false,
+        cascadeReduction: Int = 0,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(
+            batterySaverEnabled = batterySaver,
+            gpuOverloaded = gpuOverloaded || cascadeReduction > 0,
+        ),
+    ): Boolean {
+        val cascades = resolveSunCascadeCount(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaver = batterySaver,
+            cascadeReduction = cascadeReduction,
+            deviceTier = deviceTier,
+        )
+        val sunShadowsActive = sunShadowsEnabled(shadowDetail) && cascades > 0
+        val effectivePowerPolicy = powerPolicy.copy(
+            batterySaverEnabled = powerPolicy.batterySaverEnabled || batterySaver,
+            gpuOverloaded = powerPolicy.gpuOverloaded || gpuOverloaded || cascadeReduction > 0,
+        )
+        return shouldUsePlanarMirrorShadows(
             sunShadowsActive = sunShadowsActive,
             deviceTier = deviceTier,
             batterySaver = batterySaver,

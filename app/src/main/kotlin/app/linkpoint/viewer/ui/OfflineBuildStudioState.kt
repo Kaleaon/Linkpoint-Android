@@ -202,6 +202,12 @@ internal class OfflineBuildStudioState(
     val scene: SceneStore = SceneStore(),
     val sceneHistory: OfflineSceneHistory = OfflineSceneHistory(),
 ) {
+    internal enum class SceneChangeKind {
+        GEOMETRY,
+        TRANSFORM,
+        NONE,
+    }
+
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
     private var onSceneMutatedListener: (() -> Unit)? = null
@@ -326,6 +332,11 @@ internal class OfflineBuildStudioState(
         val afterObjects = allIds.mapNotNull { id ->
             scene.get(id)?.let { id to it }
         }.toMap()
+        val deletedIds = beforeObjects.keys.filter { it !in afterObjects }
+        for (id in deletedIds) {
+            val _ = inspectInfoMap.remove(id)
+            val _ = taskInventoryMap.remove(id)
+        }
         val afterOverrides = snapshotOverrides(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
@@ -336,6 +347,13 @@ internal class OfflineBuildStudioState(
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents
         if (!changed) return false
+
+        for (id in deletedIds) {
+            val _ = committedSnapshots.remove(id)
+        }
+        for ((id, obj) in afterObjects) {
+            committedSnapshots[id] = obj
+        }
 
         recordHistoryEntry(
             kind = kind,
@@ -355,8 +373,57 @@ internal class OfflineBuildStudioState(
             beforeTaskInventory = beforeContents,
             afterTaskInventory = afterContents,
         )
+        when (classifySceneChange(beforeObjects, afterObjects, beforeOverrides, afterOverrides)) {
+            SceneChangeKind.GEOMETRY -> sceneGeometryVersion++
+            SceneChangeKind.TRANSFORM -> sceneTransformVersion++
+            SceneChangeKind.NONE -> Unit
+        }
         revision++
         return true
+    }
+
+    private fun classifySceneChange(
+        beforeObjects: Map<Long, SimObject>,
+        afterObjects: Map<Long, SimObject>,
+        beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
+        afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+    ): SceneChangeKind {
+        if (beforeObjects.keys != afterObjects.keys) {
+            return SceneChangeKind.GEOMETRY
+        }
+        val overrideIds = beforeOverrides.keys + afterOverrides.keys
+        if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+            return SceneChangeKind.GEOMETRY
+        }
+        var transformChanged = false
+        for ((id, afterObj) in afterObjects) {
+            val beforeObj = beforeObjects[id] ?: return SceneChangeKind.GEOMETRY
+            if (beforeObj == afterObj) continue
+            val geometryChanged =
+                beforeObj.params != afterObj.params ||
+                    beforeObj.textures != afterObj.textures ||
+                    beforeObj.materialIds != afterObj.materialIds ||
+                    beforeObj.mediaEntries != afterObj.mediaEntries ||
+                    beforeObj.parentId != afterObj.parentId ||
+                    beforeObj.light != afterObj.light ||
+                    beforeObj.lightImage != afterObj.lightImage ||
+                    beforeObj.hasFlexible != afterObj.hasFlexible ||
+                    beforeObj.flexible != afterObj.flexible ||
+                    beforeObj.reflectionProbe != afterObj.reflectionProbe ||
+                    beforeObj.isAnimesh != afterObj.isAnimesh ||
+                    beforeObj.updateFlags != afterObj.updateFlags
+            if (geometryChanged) {
+                return SceneChangeKind.GEOMETRY
+            }
+            if (
+                beforeObj.position != afterObj.position ||
+                beforeObj.rotation != afterObj.rotation ||
+                beforeObj.scale != afterObj.scale
+            ) {
+                transformChanged = true
+            }
+        }
+        return if (transformChanged) SceneChangeKind.TRANSFORM else SceneChangeKind.NONE
     }
 
     internal fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {
@@ -417,6 +484,7 @@ internal class OfflineBuildStudioState(
         val beforeFaceIndex = selectedFaceIndex
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
+        committedSnapshots[localId] = storedPrim
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -434,6 +502,7 @@ internal class OfflineBuildStudioState(
             afterSelectedFaceIndex = selectedFaceIndex,
             label = preset.label,
         )
+        sceneGeometryVersion++
         revision++
         return storedPrim
     }
