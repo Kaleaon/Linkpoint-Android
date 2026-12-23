@@ -1,5 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -230,5 +238,33 @@ class WorldRadialPieMenuTest {
         assertEquals(8f, computeClampedPillLeftPx(centerXPx = 50f, pillWidthPx = 220f, viewportWidthPx = 400f, edgePadPx = 8f), 0.01f)
         // Near right edge clamps to 400 - 220 - 8 = 172
         assertEquals(172f, computeClampedPillLeftPx(centerXPx = 380f, pillWidthPx = 220f, viewportWidthPx = 400f, edgePadPx = 8f), 0.01f)
+    }
+
+    @Test
+    fun resolveRadialPieButtonBorderSuppressesFlatBorderUnderRetroBevelPacksOnly() {
+        val palette = Palettes.ALL.first()
+        val fallbackColor = Color(0xFF445566)
+        val expectedFallback = BorderStroke(1.dp, fallbackColor)
+
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            val cs = buildLinkpointColorScheme(palette, retroPack)
+            val extra = buildLinkpointExtraColors(palette, retroPack)
+            val look = LookResolver.resolve(retroPack, cs, extra)
+            assertNull(
+                "${retroPack.key} must suppress explicit flat border so 3D bevel rim renders",
+                resolveRadialPieButtonBorder(look = look, fallbackColor = fallbackColor),
+            )
+        }
+
+        for (nonRetroPack in listOf(LayoutPacks.POLISHED, LayoutPacks.METRO, LayoutPacks.CYBERPUNK, LayoutPacks.SKEUOMORPH)) {
+            val cs = buildLinkpointColorScheme(palette, nonRetroPack)
+            val extra = buildLinkpointExtraColors(palette, nonRetroPack)
+            val look = LookResolver.resolve(nonRetroPack, cs, extra)
+            assertEquals(
+                "${nonRetroPack.key} must preserve explicit 1.dp fallback border",
+                expectedFallback,
+                resolveRadialPieButtonBorder(look = look, fallbackColor = fallbackColor),
+            )
+        }
     }
 }

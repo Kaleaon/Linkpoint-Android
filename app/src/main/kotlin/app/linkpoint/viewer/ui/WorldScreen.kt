@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.Materials
@@ -114,10 +115,15 @@ fun WorldScreen(
                 multiHudState = host.multiHudState,
                 onHudStateMutated = host::onMultiHudStateMutated,
             ).also { (engine, _) ->
-                engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
-                    host.soundController.updateCameraPose(eye, center, avatarPos)
-                    host.session.updateCameraPose(eye, center)
-                }
+                bindSpatialPoseCallback(
+                    engine = engine,
+                    updateSoundPose = { eye, center, avatarPos ->
+                        host.soundController.updateCameraPose(eye, center, avatarPos)
+                    },
+                    updateSessionCameraPose = { eye, center, up ->
+                        host.session.updateCameraPose(eye, center, up)
+                    },
+                )
                 val initialHudLayout = host.hudOverlayLayoutSettings.value
                 engine.setGlobalHudLayout(
                     globalScale = initialHudLayout.globalScale,
@@ -292,4 +298,15 @@ fun WorldScreen(
         onToggleDesktopCameraHud = effectiveToggleDesktopCameraHud,
         onDismissDesktopCameraHud = effectiveDismissDesktopCameraHud,
     )
+}
+
+internal fun bindSpatialPoseCallback(
+    engine: WorldRenderEngine,
+    updateSoundPose: (eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit,
+    updateSessionCameraPose: (eye: Vec3, center: Vec3, up: Vec3) -> Unit,
+) {
+    engine.onSpatialPoseUpdated = { pose, avatarPos ->
+        updateSoundPose(pose.eye, pose.center, avatarPos)
+        updateSessionCameraPose(pose.eye, pose.center, pose.up)
+    }
 }
