@@ -3,10 +3,8 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.view.MotionEvent
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +85,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -729,7 +728,7 @@ internal fun LocalTextureSketchpadDialog(
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(MaterialTheme.shapes.small)
-                    .border(BorderStroke(1.dp, cs.outlineVariant), MaterialTheme.shapes.small)
+                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant), shape = MaterialTheme.shapes.small)
                     .semantics {
                         contentDescription = canvasCd
                         stateDescription = canvasState
@@ -942,9 +941,9 @@ internal fun LocalTextureSketchpadDialog(
                                 .size(30.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
-                                .border(
-                                    width = if (isSelected) 3.dp else 1.dp,
+                                .themedBorder(
                                     color = if (isSelected) cs.primary else cs.outline,
+                                    width = if (isSelected) 3.dp else 1.dp,
                                     shape = CircleShape,
                                 ),
                             contentAlignment = Alignment.Center,

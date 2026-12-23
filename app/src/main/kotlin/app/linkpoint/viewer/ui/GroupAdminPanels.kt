@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,7 +65,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -648,13 +645,13 @@ internal fun GroupRoleAbilityChips(
     val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         visibleAbilities.forEach { desc ->
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.small,
-                color = chipColors.container,
+                containerColor = chipColors.container,
             ) {
                 Text(
                     text = stringResource(desc.labelRes),
@@ -707,7 +704,7 @@ private fun GroupRoleCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                     Text(
                         text = role.name.ifBlank { "—" },
                         style = MaterialTheme.typography.titleSmall,
@@ -723,10 +720,10 @@ private fun GroupRoleCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Surface(
+                ThemedSurface(
                     shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    containerColor = cs.surfaceContainerHigh,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 ) {
                     Text(
                         text = pluralStringResource(R.plurals.group_member_count, role.memberCount, role.memberCount),
@@ -753,7 +750,7 @@ private fun GroupRoleCard(
             if (canEdit || canDelete) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 ) {
                     if (canEdit) {
                         ThemedButton(
@@ -810,7 +807,7 @@ internal fun LazyListScope.groupBansTabContent(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
@@ -832,7 +829,7 @@ internal fun LazyListScope.groupBansTabContent(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(Icons.Filled.GppBad, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
@@ -853,7 +850,7 @@ internal fun LazyListScope.groupBansTabContent(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onAddBan,
@@ -927,7 +924,7 @@ internal fun LazyListScope.groupBansTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         Text(
                             text = resolvedName,
                             style = MaterialTheme.typography.titleSmall,
@@ -1092,7 +1089,7 @@ internal fun RoleEditorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_role_editor_reconnecting_banner")
@@ -1475,7 +1472,7 @@ internal fun DeleteRoleConfirmDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_role_delete_reconnecting_banner")
@@ -1606,7 +1603,7 @@ internal fun BanResidentDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = query,
@@ -1707,7 +1704,7 @@ internal fun AssignMemberRolesDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_assign_roles_reconnecting_banner")
@@ -1906,7 +1903,7 @@ internal fun EditGroupInfoDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(testTag = "group_edit_info_reconnecting_banner")
@@ -2127,13 +2124,13 @@ internal fun CreateGroupDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val feeNoticeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-            Surface(
+            ThemedSurface(
                 shape = MaterialTheme.shapes.small,
-                color = feeNoticeColors.container,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                containerColor = feeNoticeColors.container,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Text(
                     text = stringResource(R.string.group_create_fee_notice),

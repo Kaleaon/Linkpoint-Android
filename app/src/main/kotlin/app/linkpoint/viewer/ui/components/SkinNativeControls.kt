@@ -70,7 +70,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
@@ -400,7 +399,7 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .testTag("skin_switch_metro"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(
@@ -454,7 +453,7 @@ fun SkinSwitchIndicator(
                     .border(resolved.controlBorderWidth, if (checked) cs.primary else cs.outlineVariant, pillShape)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
             ) {
                 if (checked) {
                     Text(
@@ -526,7 +525,7 @@ fun SkinSwitchIndicator(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Box(
                     modifier = Modifier

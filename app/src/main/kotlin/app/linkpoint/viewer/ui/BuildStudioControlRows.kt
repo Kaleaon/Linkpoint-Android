@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,7 +43,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -421,7 +420,7 @@ private fun AxisNudgeStackedChrome(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         fieldContent()
         Row(
@@ -544,7 +543,7 @@ internal fun TextureModeToggle(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             val modes =
                 listOf(
@@ -565,7 +564,7 @@ internal fun TextureModeToggle(
                         .background(if (active) cs.subtleContainerTint(ContainerTone.PRIMARY) else Color.Transparent)
                         .then(
                             if (active) {
-                                Modifier.border(1.dp, cs.primaryContainer.copy(alpha = 0.65f), shape)
+                                Modifier.themedBorder(color = cs.primaryContainer.copy(alpha = 0.65f), shape = shape)
                             } else {
                                 Modifier
                             },

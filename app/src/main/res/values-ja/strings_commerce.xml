@@ -146,6 +146,9 @@
     <string name="commerce_grid_search_region_dialog_title">リージョンで絞り込み</string>
     <string name="commerce_grid_search_region_input_label">リージョン名</string>
     <string name="commerce_grid_search_reset_filters">リセット</string>
+    <plurals name="commerce_grid_search_results_count">
+        <item quantity="other">%1$s 件の結果</item>
+    </plurals>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">%1$s ロール</item>
     </plurals>

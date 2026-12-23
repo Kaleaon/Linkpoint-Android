@@ -46,7 +46,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -566,7 +565,7 @@ internal fun BuildStudioContentsTab(
                             horizontal = 10.dp,
                             vertical = 8.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -605,8 +604,8 @@ internal fun BuildStudioContentsTab(
                         }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             if (item.isScript) {
                                 val isStatusKnown = runStatus != null

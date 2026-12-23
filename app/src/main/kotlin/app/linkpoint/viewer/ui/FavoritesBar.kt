@@ -157,7 +157,7 @@ fun FavoritesBar(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Favorite,

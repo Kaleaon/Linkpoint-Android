@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -117,7 +115,7 @@ fun <T> LinkpointAsyncStateContainer(
                             Modifier
                         },
                     ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = resolvedMessage,
@@ -178,7 +176,7 @@ private fun AsyncFailureCard(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val borderStroke = if (look.cardBorder != null) {
-        BorderStroke(look.controlBorderWidth, cs.error.copy(alpha = 0.45f))
+        LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.45f))
     } else {
         null
     }
@@ -275,7 +273,7 @@ fun LinkpointInlineStatusBanner(
             val contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer
             val accentColor = if (isError) cs.error else cs.primary
             val borderStroke = if (look.cardBorder != null) {
-                BorderStroke(look.controlBorderWidth, accentColor.copy(alpha = 0.45f))
+                LocalLinkpointLook.current.borderStroke(color = accentColor.copy(alpha = 0.45f))
             } else {
                 null
             }

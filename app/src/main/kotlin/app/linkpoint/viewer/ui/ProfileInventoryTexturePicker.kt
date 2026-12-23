@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,7 +32,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -46,6 +45,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -319,7 +319,7 @@ internal fun InventoryTexturePickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("profile_texture_picker_scope_switcher"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
@@ -356,7 +356,7 @@ internal fun InventoryTexturePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.social_texture_picker_empty),
@@ -408,13 +408,13 @@ internal fun InventoryTexturePickerDialog(
                         .weight(1f, fill = false)
                         .heightIn(max = 340.dp)
                         .testTag("profile_texture_picker_list"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     items(filteredTextures, key = { it.item.id }) { entry ->
-                        Surface(
+                        ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            containerColor = cs.surfaceContainerLow,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
@@ -427,7 +427,7 @@ internal fun InventoryTexturePickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 ProfileTexturePreview(
@@ -440,7 +440,7 @@ internal fun InventoryTexturePickerDialog(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Text(
                                         text = entry.displayName,
@@ -579,7 +579,7 @@ internal fun EditDisplayNameDialog(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
             ThemedButton(
                 onClick = onDismiss,
@@ -688,11 +688,11 @@ internal fun ProfileGroupInspectorDialog(
             ) { gp ->
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ProfileTexturePreview(

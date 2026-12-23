@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +42,6 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
@@ -237,10 +235,7 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = BorderStroke(
-                width = look.controlBorderWidth.coerceAtLeast(1.dp),
-                color = look.controlBorder,
-            ),
+            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
@@ -257,7 +252,7 @@ internal fun DesktopWindowGeometryPopover(
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
@@ -281,9 +276,9 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
-                    verticalSpacing = LocalLinkpointDensity.current.itemSpacing,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -351,9 +346,9 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointDensity.current.itemSpacing,
-                    verticalSpacing = LocalLinkpointDensity.current.itemSpacing,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -418,7 +413,7 @@ internal fun DesktopWindowGeometryPopover(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(

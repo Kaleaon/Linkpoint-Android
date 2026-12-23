@@ -54,7 +54,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -590,7 +590,7 @@ internal fun ProfileExtrasDialog(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 when (tab) {
                     ProfileTab.ABOUT -> {
@@ -865,7 +865,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
         val p: AvatarProfile? = loadedProfile
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ProfileAboutHeader(
                 host = host,
@@ -890,7 +890,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     ThemedSectionTitle(stringResource(R.string.social_profile_portrait_first_life))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.Top,
                     ) {
                         if (p.flImageId != null) {
@@ -949,7 +949,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -988,11 +988,11 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     ProfileTexturePreview(
                                         host = host,
@@ -1010,7 +1010,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                                 }
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     ProfileTexturePreview(
                                         host = host,
@@ -1171,7 +1171,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1309,7 +1309,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ProfileTexturePreview(
@@ -1322,7 +1322,7 @@ private fun ProfileExtrasDialogState.GroupsTabContent(
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = group.groupName,
@@ -1441,7 +1441,7 @@ private fun ProfileExtrasDialogState.PicksTabContent(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -1735,7 +1735,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -1978,7 +1978,7 @@ private fun <T> ProfileSelectableEntryList(
     ) { loadedItems ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             for (item in loadedItems) {
                 ThemedSurface(
@@ -2046,7 +2046,7 @@ private fun ProfileLocationDetailPanel(
         ThemedHorizontalDivider()
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
             if (d.snapshotId != Messages.NULL_UUID) {
@@ -2061,7 +2061,7 @@ private fun ProfileLocationDetailPanel(
                     modifier = Modifier.size(64.dp),
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 ThemedSectionTitle(
                     d.name.ifBlank { fallbackTitle },
                 )
@@ -2081,7 +2081,7 @@ private fun ProfileLocationDetailPanel(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (isOwnProfile) {
                 ThemedButton(
@@ -2132,7 +2132,7 @@ private fun ProfileExtrasDialogState.NotesTabContent(
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val notesDirty = notes != savedNotes
             ThemedTextField(
@@ -2399,7 +2399,7 @@ private fun ProfilePortraitEditCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProfileTexturePreview(
@@ -2412,7 +2412,7 @@ private fun ProfilePortraitEditCard(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = title,
@@ -2427,7 +2427,7 @@ private fun ProfilePortraitEditCard(
                     )
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
@@ -2478,7 +2478,7 @@ private fun ProfileAboutHeader(
     // Portrait & metadata header
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.Top,
     ) {
         ProfileTexturePreview(
@@ -2493,7 +2493,7 @@ private fun ProfileAboutHeader(
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Text(
                 text = stringResource(R.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),

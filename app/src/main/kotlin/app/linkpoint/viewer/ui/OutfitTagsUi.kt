@@ -29,7 +29,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -79,8 +78,8 @@ internal fun OutfitTagFilterChipsRow(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_tag_filter_row"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         if (selectedTag != null) {
             ThemedChip(
@@ -153,8 +152,8 @@ internal fun OutfitTagBadgesRow(
     val overflow = (tags.size - visible.size).coerceAtLeast(0)
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         visible.forEach { tag ->
             val facetLabel = stringResource(outfitTagFacetLabelRes(tag.facet))
@@ -254,8 +253,8 @@ internal fun OutfitTagEditorDialog(
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 OutfitTagFacet.entries.forEach { facet ->
                     val selected = selectedFacet == facet
@@ -271,7 +270,7 @@ internal fun OutfitTagEditorDialog(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedTextField(
@@ -324,8 +323,8 @@ internal fun OutfitTagEditorDialog(
                 )
             } else {
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     workingTags.forEach { tag ->
                         val facetLabel = stringResource(outfitTagFacetLabelRes(tag.facet))

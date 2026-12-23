@@ -34,7 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -164,11 +164,11 @@ fun RlvaAuditSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
                     val objName = list.firstOrNull()?.objectName?.ifBlank { objectFallback } ?: objectFallback
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                         ThemedSectionTitle(objName)
                         for (r in list) {
                             val label = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
@@ -208,7 +208,7 @@ fun RlvaLockedModalPlaceholder(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.System.Locked,
@@ -308,7 +308,7 @@ fun LovenseConsentBanner(
             ),
         )
         ThemedFlowActionRow(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
         ) {
             val denyLovenseCd = stringResource(R.string.social_lovense_deny_control_cd, objectLabel)
             val allowLovenseCd = stringResource(R.string.social_lovense_allow_session_cd, objectLabel)
@@ -491,7 +491,7 @@ fun LovenseControlSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 180.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(status.activeSessions, key = { it.objectId }) { active ->
                     Row(

@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +114,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -3172,7 +3170,7 @@ fun ThemedHudIconButton(
         glassEnabled = glassEnabled,
     )
     val borderModifier = if (tokens.drawExplicitBorder) {
-        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
+        Modifier.themedBorder(color = tokens.borderColor, width = tokens.borderWidth, shape = tokens.shape)
     } else {
         Modifier
     }
@@ -3495,7 +3493,7 @@ fun ThemedHudChip(
                 )
                 .then(
                     if (chipBorderPolicy.modifierBorder != null) {
-                        Modifier.border(chipBorderPolicy.modifierBorder, shape)
+                        Modifier.themedBorder(border = chipBorderPolicy.modifierBorder, shape = shape)
                     } else {
                         Modifier
                     },
@@ -3642,7 +3640,7 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             when (sectionChrome.leadingIndicator) {
                 SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
@@ -3774,7 +3772,7 @@ fun ThemedArtDecoRuleHeader(
                 stepInset = 2.5.dp,
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
             metallic = metallic,
@@ -3906,7 +3904,7 @@ fun ThemedLinearTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -3990,7 +3988,7 @@ fun ThemedStackedTrack(
                     Modifier
                 },
             )
-            .border(borderWidth, borderColor, resolvedShape),
+            .themedBorder(color = borderColor, width = borderWidth, shape = resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()

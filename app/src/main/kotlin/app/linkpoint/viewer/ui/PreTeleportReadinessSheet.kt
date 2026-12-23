@@ -36,7 +36,6 @@ import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -122,7 +121,7 @@ internal fun PreTeleportReadinessSheetContent(
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         // Header block: warning kicker, destination title, monospace coordinates
-        Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Text(
                 text = stringResource(
                     if (isCrowded) {
@@ -229,7 +228,7 @@ internal fun PreTeleportReadinessSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.teleport_readiness_protections_title),
@@ -317,7 +316,7 @@ private fun SafeArrivalProtectionBullet(text: String) {
     val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.Top,
     ) {
         Text(

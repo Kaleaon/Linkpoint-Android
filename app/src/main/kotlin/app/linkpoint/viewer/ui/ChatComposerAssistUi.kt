@@ -47,7 +47,6 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -516,7 +515,7 @@ internal fun ChatComposerAssistStrip(
             if (showHistory) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp), // guardrail-allow-literal-spacing: flush zero-gap inline group
+                    horizontalArrangement = Arrangement.Start,
                 ) {
                     ThemedIconButton(
                         onClick = controller.onRecallPrevious,
@@ -715,7 +714,7 @@ internal fun ChatComposerDictationBanner(
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Media.VoiceMic,

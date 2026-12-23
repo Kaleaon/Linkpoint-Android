@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
@@ -397,14 +396,17 @@ data class ResolvedDensityTokens(
     val menuItemHorizontalPadding: Dp,
     val menuItemVerticalPadding: Dp,
     val rowVerticalPadding: Dp,
-    val microSpacing: Dp = 2.dp,
-    val itemSpacing: Dp = 6.dp,
+    val microSpacing: Dp,
+    val compactSpacing: Dp,
     val listSpacing: Dp,
     val screenPadding: Dp,
     val cardPadding: Dp,
     val sectionSpacing: Dp,
     val minTouchTarget: Dp = MIN_TOUCH_TARGET,
 ) {
+    val itemSpacing: Dp
+        get() = compactSpacing
+
     val microArrangement: Arrangement.HorizontalOrVertical
         get() = Arrangement.spacedBy(microSpacing)
 
@@ -770,6 +772,8 @@ data class ResolvedLook(
     val inputUnfocusedBorder: Color,
     val inputTextColor: Color,
     val inputPlaceholderColor: Color,
+    val inputFocusedLabelColor: Color,
+    val inputSupportingTextColor: Color,
     // Toggle / slider control tokens (WCAG 2.2 AA chrome verified)
     val controlTrackOn: Color,
     val controlTrackOff: Color,
@@ -822,6 +826,7 @@ data class ResolvedLook(
     val hudMacroStripSurfaceAlpha: Float,
     val hudBannerBorderAlpha: Float,
     val hudOverlayBorderAlpha: Float,
+    val statusDotShape: Shape,
     val hudStatusIndicatorShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
@@ -835,6 +840,8 @@ data class ResolvedLook(
     val paletteOverlayColor: Color = Color.Unspecified,
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
+    val isLight: Boolean = false,
+    val specularHighlight: Color = Color.White,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
@@ -893,6 +900,15 @@ data class ResolvedLook(
  * and `>= 3.0:1` for chrome borders/controls) on every resolved surface pair.
  */
 object LookResolver {
+
+    /**
+     * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
+     * `BorderStroke(...)` calls in UI helper code.
+     */
+    fun borderStroke(
+        color: Color,
+        width: Dp = 1.dp,
+    ): BorderStroke = BorderStroke(width, color)
 
     /** Resolves semantic surface treatment descriptor from [LayoutPack.navChrome] per `skin-contracts.v1.json`. */
     fun surfaceTreatmentFor(layout: LayoutPack): SurfaceTreatment = when (layout.navChrome) {
@@ -1159,7 +1175,7 @@ object LookResolver {
             menuItemVerticalPadding = 6.dp,
             rowVerticalPadding = 6.dp,
             microSpacing = 2.dp,
-            itemSpacing = 4.dp,
+            compactSpacing = 4.dp,
             listSpacing = 6.dp,
             screenPadding = 8.dp,
             cardPadding = 8.dp,
@@ -1175,8 +1191,8 @@ object LookResolver {
             menuItemHorizontalPadding = 14.dp,
             menuItemVerticalPadding = 8.dp,
             rowVerticalPadding = 10.dp,
-            microSpacing = 3.dp,
-            itemSpacing = 6.dp,
+            microSpacing = 4.dp,
+            compactSpacing = 6.dp,
             listSpacing = 10.dp,
             screenPadding = 12.dp,
             cardPadding = 12.dp,
@@ -1192,8 +1208,8 @@ object LookResolver {
             menuItemHorizontalPadding = 18.dp,
             menuItemVerticalPadding = 12.dp,
             rowVerticalPadding = 14.dp,
-            microSpacing = 4.dp,
-            itemSpacing = 8.dp,
+            microSpacing = 6.dp,
+            compactSpacing = 8.dp,
             listSpacing = 14.dp,
             screenPadding = 16.dp,
             cardPadding = 16.dp,
@@ -1215,7 +1231,7 @@ object LookResolver {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
                 rowVerticalPadding = 16.dp,
                 microSpacing = 4.dp,
-                itemSpacing = 8.dp,
+                compactSpacing = 8.dp,
                 listSpacing = 16.dp,
                 screenPadding = 16.dp,
                 cardPadding = 16.dp,
@@ -1223,12 +1239,16 @@ object LookResolver {
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
+                microSpacing = 4.dp,
+                compactSpacing = 8.dp,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
+                microSpacing = 3.dp,
+                compactSpacing = 6.dp,
                 listSpacing = layout.look.gap,
             )
 
@@ -3027,7 +3047,7 @@ object LookResolver {
             null
         }
         fun withPaletteOverlay(baseTint: Color): Color = if (paletteOverlayEnabled) {
-            applyLiquidGlassOverlayTint(
+            ColorContrast.applyLiquidGlassOverlayTint(
                 tint = baseTint,
                 overlayColor = paletteOverlayColor,
                 overlayOpacity = paletteOverlayOpacity,
@@ -3037,18 +3057,15 @@ object LookResolver {
             baseTint
         }
         val frostedCardEnvelope = if (isFrosted) {
-            val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(cardContrastSurface),
+            ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = cardContrastSurface,
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(cardContrastSurface) + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedCardTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
             )
         } else {
             emptyList()
@@ -3468,17 +3485,41 @@ object LookResolver {
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
         val segActiveFg = when (look.seg) {
-            SegStyle.FILL -> chipActiveFg
+            SegStyle.FILL -> if (isFrosted) {
+                val segActiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segActiveBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_ACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = ColorContrast.isLightSurface(segActiveBg),
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                )
+                ColorContrast.ensureMinContrastAgainstAll(
+                    chipActiveFg,
+                    segActiveEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            } else {
+                chipActiveFg
+            }
 
-            SegStyle.PIVOT, SegStyle.TEXT -> if (isGloss) {
-                ColorContrast.ensureMinContrastAgainstBoth(
+            SegStyle.PIVOT, SegStyle.TEXT -> when {
+                isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
+                    colorScheme.primary,
+                    listOf(colorScheme.surface) + frostedCardEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                     colorScheme.primary,
                     colorScheme.surface,
                     ColorContrast.aeroGlossCompositedSurface(colorScheme.surface, glossHighlight),
                     ColorContrast.WCAG_AA_TEXT,
                 )
-            } else {
-                ColorContrast.ensureMinContrast(
+
+                else -> ColorContrast.ensureMinContrast(
                     colorScheme.primary,
                     colorScheme.surface,
                     ColorContrast.WCAG_AA_TEXT,
@@ -3490,29 +3531,33 @@ object LookResolver {
             SegStyle.PIVOT, SegStyle.TEXT -> Color.Transparent
         }
         val segInactiveRefBg = if (segInactiveBg == Color.Transparent) colorScheme.surface else segInactiveBg
-        val frostedSegInactiveEnvelope = if (isFrosted) {
-            val frostedSegTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(segInactiveRefBg),
-                alpha = 0.72f,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(segInactiveRefBg) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedSegTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-        } else {
-            emptyList()
-        }
         val segInactiveFg = when {
-            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
-                colorScheme.onSurfaceVariant,
-                frostedSegInactiveEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
-            )
+            isFrosted -> {
+                val segInactiveEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segInactiveRefBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_SEGMENTED_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                ) + ColorContrast.frostedControlCompositeEnvelope(
+                    baseSurface = segInactiveRefBg,
+                    alpha = ColorContrast.LIQUID_GLASS_SEGMENTED_INACTIVE_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    overlayColor = paletteOverlayColor,
+                    overlayOpacity = paletteOverlayOpacity,
+                    overlayBlendMode = paletteOverlayBlendMode,
+                ) + frostedCardEnvelope
+                ColorContrast.ensureMinContrastAgainstAll(
+                    colorScheme.onSurfaceVariant,
+                    segInactiveEnvelope,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
 
             isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
                 colorScheme.onSurfaceVariant,
@@ -3535,20 +3580,17 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerLowest
         }
-        val frostedInputEnvelope = if (isFrosted) {
-            val frostedInputTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = withPaletteOverlay(inputContainer),
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        val inputFrostedEnvelope = if (isFrosted) {
+            ColorContrast.frostedControlCompositeEnvelope(
+                baseSurface = inputContainer,
+                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
-            listOf(inputContainer) + frostedCardEnvelope + ColorContrast.liquidGlassCompositeEnvelope(
-                tint = frostedInputTint,
-                highlight = extra.specularHighlight,
-                isLight = extra.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            )
+                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
+            ) + frostedCardEnvelope
         } else {
             emptyList()
         }
@@ -3556,7 +3598,7 @@ object LookResolver {
         val inputFocusedBorder = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.primary,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_CHROME,
             )
         } else {
@@ -3569,7 +3611,7 @@ object LookResolver {
         val inputUnfocusedBorder = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 rawInputUnfocusedBorder,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_CHROME,
             )
         } else {
@@ -3582,7 +3624,7 @@ object LookResolver {
         val inputTextColor = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
         } else {
@@ -3595,7 +3637,33 @@ object LookResolver {
         val inputPlaceholderColor = if (isFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurfaceVariant,
-                frostedInputEnvelope,
+                inputFrostedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurfaceVariant,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val inputFocusedLabelColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                inputFrostedEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                inputContainer,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
+        val inputSupportingTextColor = if (isFrosted) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurfaceVariant,
+                inputFrostedEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
             )
         } else {
@@ -3661,7 +3729,12 @@ object LookResolver {
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (usesWireframeHud || look.card == CardStyle.CHAMFER) badgeShape else CircleShape
+        val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+        val hudStatusIndicatorShape = when {
+            usesWireframeHud || look.card == CardStyle.CHAMFER -> badgeShape
+            look.card == CardStyle.RULE -> statusDotShape
+            else -> CircleShape
+        }
 
         return ResolvedLook(
             look = look,
@@ -3726,6 +3799,8 @@ object LookResolver {
             inputUnfocusedBorder = inputUnfocusedBorder,
             inputTextColor = inputTextColor,
             inputPlaceholderColor = inputPlaceholderColor,
+            inputFocusedLabelColor = inputFocusedLabelColor,
+            inputSupportingTextColor = inputSupportingTextColor,
             controlTrackOn = controlTrackOn,
             controlTrackOff = controlTrackOff,
             controlThumbOn = controlThumbOn,
@@ -3772,6 +3847,7 @@ object LookResolver {
             hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
             hudBannerBorderAlpha = hudBannerBorderAlpha,
             hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,
@@ -3784,6 +3860,8 @@ object LookResolver {
             paletteOverlayColor = paletteOverlayColor,
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
+            isLight = extra.isLight,
+            specularHighlight = extra.specularHighlight,
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
             floaterChromeStates = floaterChromeStates,
