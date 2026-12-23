@@ -203,9 +203,9 @@ fun ProjectedWorldLabelOverlay(
             val safeWidth = (size.width - safeLeftPx - safeRightPx - edgeInset * 2f).coerceAtLeast(48f)
             val maxPillWidthPx = minOf(260.dp.toPx(), safeWidth).coerceAtLeast(48f)
             val maxTextWidthPx = (maxPillWidthPx - padH * 2f).roundToInt().coerceAtLeast(16)
-            val maxHoverCornerPx = 16.dp.toPx()
-            val maxNameplateCornerPx = 18.dp.toPx()
-            val bubbleCornerPx = 12.dp.toPx()
+            val maxHoverCornerPx = frameStyle.hoverCornerDp.toPx()
+            val maxNameplateCornerPx = frameStyle.nameplateCornerDp.toPx()
+            val bubbleCornerPx = frameStyle.bubbleCornerDp.toPx()
             val bubblePadH = 12.dp.toPx()
             val bubblePadV = 8.dp.toPx()
             val pointerWidthPx = 10.dp.toPx()
@@ -620,7 +620,7 @@ fun ProjectedWorldLabelOverlay(
                             val radius = if (hoverLayout.lineCount <= 2) {
                                 minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
                             } else {
-                                maxHoverCornerPx
+                                minOf(pillH * 0.5f, maxHoverCornerPx)
                             }
                             val corner = CornerRadius(radius, radius)
                             drawRoundRect(
@@ -711,6 +711,9 @@ internal data class ProjectedWorldLabelFrameStyle(
     val borderColor: Color,
     val borderWidthDp: Dp,
     val chamferCutDp: Dp,
+    val bubbleCornerDp: Dp = 0.dp,
+    val nameplateCornerDp: Dp = 0.dp,
+    val hoverCornerDp: Dp = 0.dp,
 )
 
 internal fun resolveProjectedWorldLabelFrameStyle(
@@ -726,15 +729,33 @@ internal fun resolveProjectedWorldLabelFrameStyle(
         borderColor = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder,
         borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
         chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
+        bubbleCornerDp = 0.dp,
+        nameplateCornerDp = 0.dp,
+        hoverCornerDp = 0.dp,
     )
 
-    layout.isSharpCorners -> ProjectedWorldLabelFrameStyle(
+    layout.collapsesToZeroCornerRadius -> ProjectedWorldLabelFrameStyle(
         cornerStyle = HudOverlayCornerStyle.SHARP,
         nameplateFill = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
         hoverFill = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
         borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
         borderWidthDp = 1.dp,
         chamferCutDp = 0.dp,
+        bubbleCornerDp = 0.dp,
+        nameplateCornerDp = 0.dp,
+        hoverCornerDp = 0.dp,
+    )
+
+    layout.isSharpCorners -> ProjectedWorldLabelFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.ROUNDED,
+        nameplateFill = colorScheme.surfaceContainer.copy(alpha = NAMEPLATE_PILL_ALPHA),
+        hoverFill = colorScheme.surfaceContainer.copy(alpha = HOVER_TEXT_PILL_ALPHA),
+        borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
+        borderWidthDp = 1.dp,
+        chamferCutDp = 0.dp,
+        bubbleCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 12.dp),
+        nameplateCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 18.dp),
+        hoverCornerDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 16.dp),
     )
 
     else -> ProjectedWorldLabelFrameStyle(
@@ -744,6 +765,9 @@ internal fun resolveProjectedWorldLabelFrameStyle(
         borderColor = extraColors.trackOutline.copy(alpha = 0.90f),
         borderWidthDp = 1.dp,
         chamferCutDp = 0.dp,
+        bubbleCornerDp = 12.dp,
+        nameplateCornerDp = 18.dp,
+        hoverCornerDp = 16.dp,
     )
 }
 

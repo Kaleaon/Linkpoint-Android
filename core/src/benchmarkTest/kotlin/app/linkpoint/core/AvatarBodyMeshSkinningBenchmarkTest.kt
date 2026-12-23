@@ -30,18 +30,20 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         assertEquals(expectedFaceCount, sanityFaces.size)
         assertTrue(sanityFaces.all { it.vertexCount > 20 })
 
-        // Warmup JIT
-        repeat(60) {
+        val blackhole = BenchmarkBlackhole()
+
+        // Warmup JIT thoroughly so HotSpot C2 compilation finishes before timed measurement.
+        repeat(300) {
             for (pose in poses) {
                 val skinned = AvatarBodyMesh.skinFor(pose)
                 assertEquals(expectedFaceCount, skinned.size)
+                blackhole.consume(skinned[0].positions[0])
             }
         }
 
-        val samples = 60
+        val samples = 100
         val batchSamplesNs = LongArray(samples)
         var checksum = 0f
-        val blackhole = BenchmarkBlackhole()
         val initialBlackholeState = blackhole.flush()
 
         for (s in 0 until samples) {

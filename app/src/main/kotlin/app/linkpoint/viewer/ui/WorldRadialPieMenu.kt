@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,6 +79,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -645,11 +645,29 @@ internal fun WorldRadialPieMenuContent(
     val reducedMotion = rememberReducedMotionEnabled()
     val containerFocusRequester = remember { FocusRequester() }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnMoreActions by rememberUpdatedState(onMoreActions)
     val transitionAudio = rememberModalTransitionAudioController()
     val handleDismiss: () -> Unit = {
         transitionAudio.emitCloseOnce()
         currentOnDismiss()
     }
+    val optionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val selectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val closeSoftKeyLabel = stringResource(R.string.shell_soft_key_close)
+    RegisterSoftKeys(
+        left = SoftKeyAction(
+            label = optionsSoftKeyLabel,
+            onInvoke = { currentOnMoreActions() },
+        ),
+        center = SoftKeyAction(
+            label = selectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = SoftKeyAction(
+            label = closeSoftKeyLabel,
+            onInvoke = handleDismiss,
+        ),
+    )
 
     val initialFocused = remember(slices) {
         slices.indexOfFirst { it.enabled }.coerceAtLeast(0)
@@ -1018,7 +1036,7 @@ internal fun WorldRadialPieMenuContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MyLocation,
+                        imageVector = LinkpointIcons.World.TargetCrosshair,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(16.dp),

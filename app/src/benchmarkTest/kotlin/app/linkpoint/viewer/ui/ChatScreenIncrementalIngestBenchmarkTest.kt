@@ -355,9 +355,10 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             val blackhole = BenchmarkBlackhole()
             val initialBlackholeState = blackhole.flush()
 
-            // Warmup and time scoped bursts before legacy bursts so legacy recomposition
-            // allocations do not trigger GC pauses during scoped tail-latency sampling.
-            repeat(16) {
+            // Warmup and time scoped distinct path in isolation before legacy bursts so C2
+            // compilation settles and legacy recomposition allocations do not trigger GC pauses
+            // during scoped tail-latency sampling.
+            repeat(20) {
                 val _ = runScopedBurst()
             }
             for (r in 0 until runs) {
@@ -367,6 +368,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
                 blackhole.consume(scpRecomp)
             }
 
+            // Warmup and time legacy unscoped path in isolation.
             repeat(12) {
                 val _ = runLegacyUnscopedBurst()
             }
