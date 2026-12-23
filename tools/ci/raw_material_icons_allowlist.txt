@@ -162,7 +162,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitFolderActionBar.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitTagsUi.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 46
+app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 42
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 2
@@ -240,6 +240,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldWornHudSheets.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt 6
+app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentRowCard.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt 15
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt 11
 app/src/main/kotlin/app/linkpoint/viewer/ui/components/AdaptiveActionBarPrimitives.kt 3
