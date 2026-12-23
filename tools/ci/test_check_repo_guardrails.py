@@ -2435,6 +2435,36 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_agents_md_full_ci_suite_omits_world_task(self) -> None:
+        tasks = (
+            ":world:testDebugUnitTest",
+            ":world:lintDebug",
+            ":world:lintRelease",
+        )
+        for task in tasks:
+            with self.subTest(task=task):
+                fixture = self._create_repo_fixture()
+                agents_path = fixture / "AGENTS.md"
+                content = agents_path.read_text(encoding="utf-8")
+                suite_idx = content.index("- Full CI check suite")
+                cmd_start = content.index("`./gradlew ", suite_idx)
+                cmd_end = content.index("\n", cmd_start)
+                suite_line = content[cmd_start:cmd_end]
+                target = f" {task} "
+                self.assertIn(target, suite_line)
+                updated_line = suite_line.replace(target, " ", 1)
+                updated_content = content[:cmd_start] + updated_line + content[cmd_end:]
+                # Other incidental mentions of the task in AGENTS.md remain intact.
+                self.assertIn(task, updated_content)
+                agents_path.write_text(updated_content, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"AGENTS.md: Full CI check suite command must include {task}",
+                    result.stderr,
+                )
+
     def test_fails_when_agents_md_omits_full_ci_suite_command_block(self) -> None:
         fixture = self._create_repo_fixture()
         agents_path = fixture / "AGENTS.md"
@@ -3039,6 +3069,45 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_error, result.stderr)
+
+    def test_fails_when_pre_commit_or_agents_md_or_ci_omits_world_tasks(self) -> None:
+        world_tasks = (
+            ":world:testDebugUnitTest",
+            ":world:lintDebug",
+            ":world:lintRelease",
+        )
+        for task in world_tasks:
+            cases = (
+                (
+                    ".githooks/pre-commit",
+                    (".githooks",),
+                    f'.githooks/pre-commit: missing required CI task "{task}"',
+                ),
+                (
+                    "AGENTS.md",
+                    (),
+                    f'AGENTS.md: missing required CI task "{task}"',
+                ),
+                (
+                    ".github/workflows/reusable-verify.yml",
+                    (".github",),
+                    f'reusable-verify.yml: expected active CI task "{task}" not found in workflow steps',
+                ),
+            )
+            for rel_path, writable_dirs, expected_error in cases:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture(writable_dirs=writable_dirs)
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(task, content)
+                    target_path.write_text(
+                        content.replace(task, "REMOVED_TASK"),
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected_error, result.stderr)
 
     def test_fails_when_agents_md_omits_roborazzi_record_task(self) -> None:
         fixture = self._create_repo_fixture()
@@ -4277,6 +4346,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ":wear:checkReleaseAarMetadata",
             ":wear:compileDebugUnitTestKotlin",
             ":wear:compileReleaseKotlin",
+        )
+        for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
+            for task in tasks:
+                with self.subTest(file=rel_path, task=task):
+                    fixture = self._create_repo_fixture()
+                    doc_path = fixture / rel_path
+                    content = doc_path.read_text(encoding="utf-8")
+                    target = f" {task} "
+                    idx = content.index("--write-verification-metadata")
+                    line_start = content.rfind("\n", 0, idx) + 1
+                    line_end = content.find("\n", idx)
+                    if line_end == -1:
+                        line_end = len(content)
+                    refresh_line = content[line_start:line_end]
+                    self.assertIn(target, refresh_line)
+                    updated_line = refresh_line.replace(target, " ", 1)
+                    doc_path.write_text(
+                        content[:line_start] + updated_line + content[line_end:],
+                        encoding="utf-8",
+                    )
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f"{rel_path}: local --write-verification-metadata command must include {task}",
+                        result.stderr,
+                    )
+
+    def test_fails_when_refresh_steps_omit_world_tasks(self) -> None:
+        tasks = (
+            ":world:compileDebugUnitTestKotlin",
+            ":world:compileDebugTestFixturesKotlin",
+            ":world:compileReleaseKotlin",
+        )
+        for task in tasks:
+            with self.subTest(step="write", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"write-verification-metadata step must include {task}",
+                    result.stderr,
+                )
+
+            with self.subTest(step="strict", task=task):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"            {task} \\\n"
+                self.assertEqual(content.count(target), 2)
+                first_idx = content.index(target)
+                second_idx = content.index(target, first_idx + len(target))
+                updated = content[:second_idx] + content[second_idx + len(target) :]
+                workflow_path.write_text(updated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"strict re-verification step must include {task}",
+                    result.stderr,
+                )
+
+    def test_fails_when_docs_refresh_command_omits_world_tasks(self) -> None:
+        tasks = (
+            ":world:compileDebugUnitTestKotlin",
+            ":world:compileDebugTestFixturesKotlin",
+            ":world:compileReleaseKotlin",
         )
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
             for task in tasks:

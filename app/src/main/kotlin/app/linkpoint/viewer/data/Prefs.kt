@@ -1339,6 +1339,11 @@ class Prefs(
             .coerceIn(20_000, 350_000)
         set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
+    /** Always render friends in full detail even above the global ARC ceiling (off by default). */
+    var alwaysShowFriends: Boolean
+        get() = sp.getBoolean("always_show_friends", false)
+        set(v) = sp.edit { putBoolean("always_show_friends", v) }
+
     /** OpenXR-ready stereoscopic side-by-side preview toggle (off by default). */
     var stereoPreviewEnabled: Boolean
         get() = sp.getBoolean("stereo_preview_enabled", false)
@@ -1496,24 +1501,48 @@ class Prefs(
     }
 
     /** Per-resident JellyDoll / Always-Render overrides (versioned LRU JSON, bounded to 500 entries), scoped per grid. */
-    fun loadAvatarOverrides(gridScope: String = activeGridCacheKey): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> {
+    fun loadAvatarOverrideRecords(gridScope: String = activeGridCacheKey): Map<UUID, AvatarOverrideRecord> {
         val scope = resolveGridScope(gridScope)
         val canonicalKey = "avatar_overrides_v2_$scope"
         if (sp.contains(canonicalKey)) {
-            return AvatarOverrideCodec.decode(sp.getString(canonicalKey, null))
+            return AvatarOverrideCodec.decodeRecords(sp.getString(canonicalKey, null))
         }
         if (sp.contains("avatar_overrides_v1")) {
             val legacyRaw = sp.getString("avatar_overrides_v1", null)
-            val decoded = AvatarOverrideCodec.decode(legacyRaw)
+            val decoded = AvatarOverrideCodec.decodeRecords(legacyRaw)
             sp.edit {
                 if (decoded.isNotEmpty()) {
-                    putString(canonicalKey, AvatarOverrideCodec.encode(decoded))
+                    putString(canonicalKey, AvatarOverrideCodec.encodeRecords(decoded))
                 }
                 remove("avatar_overrides_v1")
             }
             return decoded
         }
         return emptyMap()
+    }
+
+    fun saveAvatarOverrideRecords(
+        records: Map<UUID, AvatarOverrideRecord>,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "avatar_overrides_v2_$scope"
+        sp.edit {
+            putString(canonicalKey, AvatarOverrideCodec.encodeRecords(records))
+            if (sp.contains("avatar_overrides_v1")) {
+                remove("avatar_overrides_v1")
+            }
+        }
+    }
+
+    fun loadAvatarOverrides(gridScope: String = activeGridCacheKey): Map<UUID, app.linkpoint.core.scene.AvatarRenderOverride> {
+        val records = loadAvatarOverrideRecords(gridScope)
+        if (records.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<UUID, app.linkpoint.core.scene.AvatarRenderOverride>(records.size)
+        for ((id, rec) in records) {
+            out[id] = rec.override
+        }
+        return out
     }
 
     fun saveAvatarOverrides(
