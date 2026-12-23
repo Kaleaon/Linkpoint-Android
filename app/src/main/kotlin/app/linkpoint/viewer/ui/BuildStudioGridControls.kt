@@ -114,11 +114,9 @@ internal fun BuildStudioGridFrameBar(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
             ) {
                 BuildCoordinateFrame.entries.forEach { frame ->
                     val labelRes = when (frame) {
@@ -146,7 +144,6 @@ internal fun BuildStudioGridFrameBar(
                             )
                         },
                         modifier = Modifier
-                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(tag),
                     )

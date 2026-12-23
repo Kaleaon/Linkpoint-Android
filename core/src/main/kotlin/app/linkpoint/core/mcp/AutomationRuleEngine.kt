@@ -377,6 +377,10 @@ class AutomationRuleEngine(
         AutomationTriggerType.NETWORK_WIFI -> snapshot.networkTransport == NetworkTransport.WIFI
 
         AutomationTriggerType.NETWORK_CELLULAR -> snapshot.networkTransport == NetworkTransport.CELLULAR
+
+        AutomationTriggerType.CAR_MODE_CONNECTED -> snapshot.carModeActive
+
+        AutomationTriggerType.CAR_MODE_DISCONNECTED -> !snapshot.carModeActive
     }
 
     private fun areGuardConditionsActive(
@@ -641,6 +645,22 @@ class AutomationRuleEngine(
             AutomationTriggerType.NETWORK_CELLULAR -> {
                 if (prev.networkTransport != NetworkTransport.CELLULAR && next.networkTransport == NetworkTransport.CELLULAR) {
                     "${rule.name} ran when switched to cellular data"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CAR_MODE_CONNECTED -> {
+                if (!prev.carModeActive && next.carModeActive) {
+                    "${rule.name} ran when Android Auto connected"
+                } else {
+                    null
+                }
+            }
+
+            AutomationTriggerType.CAR_MODE_DISCONNECTED -> {
+                if (prev.carModeActive && !next.carModeActive) {
+                    "${rule.name} ran when Android Auto disconnected"
                 } else {
                     null
                 }
