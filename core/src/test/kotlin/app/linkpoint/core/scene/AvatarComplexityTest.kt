@@ -313,4 +313,89 @@ class AvatarComplexityTest {
         assertTrue(AvatarComplexity.isHeavy(crasherUnderCeiling, maxComplexity = 0))
         assertEquals(AvatarComplexitySeverity.JELLYDOLL, AvatarComplexity.classifySeverity(jellyDoll, maxComplexity = 0))
     }
+
+    @Test
+    fun evaluateEnforcesAlwaysShowFriendsPrecedenceBelowSafetyAndExplicitOverrides() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val meshAttachment = SimObject(
+            localId = 10L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        val ceiling = 100_000
+
+        // Above ceiling (45,000 tris -> 114,150 ARC), friend with alwaysShowFriends=false -> JellyDoll.
+        val friendDisabled = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = ceiling,
+            isFriend = true,
+            alwaysShowFriends = false,
+        )
+        assertTrue("Friend above ceiling must JellyDoll when alwaysShowFriends is false", friendDisabled.isJellyDoll)
+
+        // Friend with alwaysShowFriends=true -> full detail immediately, even when previously JellyDolled.
+        val friendEnabled = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = ceiling,
+            isFriend = true,
+            alwaysShowFriends = true,
+            wasJellyDolled = true,
+        )
+        assertFalse("Friend must render fully when alwaysShowFriends is true", friendEnabled.isJellyDoll)
+
+        // Stranger with alwaysShowFriends=true -> still JellyDolled.
+        val stranger = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = ceiling,
+            isFriend = false,
+            alwaysShowFriends = true,
+        )
+        assertTrue("Non-friend must remain JellyDolled when alwaysShowFriends is true", stranger.isJellyDoll)
+
+        // Explicit ALWAYS_JELLYDOLL overrides alwaysShowFriends=true.
+        val friendExplicitJelly = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 1_000 },
+            maxComplexity = ceiling,
+            override = AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            isFriend = true,
+            alwaysShowFriends = true,
+        )
+        assertTrue("Explicit ALWAYS_JELLYDOLL must override alwaysShowFriends", friendExplicitJelly.isJellyDoll)
+
+        // forceJellyDoll (Grief Panic Shield) overrides alwaysShowFriends=true.
+        val friendPanicShield = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 1_000 },
+            maxComplexity = ceiling,
+            forceJellyDoll = true,
+            isFriend = true,
+            alwaysShowFriends = true,
+        )
+        assertTrue("forceJellyDoll must override alwaysShowFriends", friendPanicShield.isJellyDoll)
+
+        // Crasher spike overrides alwaysShowFriends=true.
+        val friendCrasherSpike = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 150_000 },
+            maxComplexity = ceiling,
+            crasherComplexityThreshold = 350_000,
+            isFriend = true,
+            alwaysShowFriends = true,
+        )
+        assertTrue(friendCrasherSpike.isCrasherSpike)
+        assertTrue("Crasher spike must override alwaysShowFriends", friendCrasherSpike.isJellyDoll)
+    }
 }

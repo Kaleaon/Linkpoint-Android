@@ -92,6 +92,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
+import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
 import kotlinx.coroutines.Dispatchers
@@ -1293,12 +1294,12 @@ internal object PostFrameGovernorReconciliation {
 /**
  * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
  *
- * Pairs `renderer.endFrame()` submission timestamps (recorded on the render thread) with
- * `SwapChain.setFrameCompletedCallback` completion timestamps (recorded directly on Filament's
- * backend thread via an inline [java.util.concurrent.Executor]). Pending submissions are capped at
- * [maxSlots] (default 4) so dropped or uncompleted callbacks cannot leak or desynchronize timing,
- * and stale samples older than [maxSampleAgeNanos] are evicted so frame pacing never reuses
- * outdated GPU durations.
+ * Pairs pre-`renderer.endFrame()` submission timestamps (recorded on the render thread
+ * immediately before `renderer.endFrame()`) with `SwapChain.setFrameCompletedCallback` completion
+ * timestamps (recorded directly on Filament's backend thread via an inline
+ * [java.util.concurrent.Executor]). Pending submissions are capped at [maxSlots] (default 4) so
+ * dropped or uncompleted callbacks cannot leak or desynchronize timing, and stale samples older
+ * than [maxSampleAgeNanos] are evicted so frame pacing never reuses outdated GPU durations.
  */
 internal class FilamentGpuCompletionTracker(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
@@ -1320,9 +1321,10 @@ internal class FilamentGpuCompletionTracker(
         get() = synchronized(lock) { pendingCount }
 
     /**
-     * Records a frame submission timestamp at [submittedAtNanos] immediately after
-     * `renderer.endFrame()`. When all [slotCount] slots are occupied, evicts the oldest pending
-     * submission first. Performs zero heap allocations.
+     * Records a frame submission timestamp at [submittedAtNanos] immediately before
+     * `renderer.endFrame()` so inline backend completion callbacks cannot fire before the
+     * matching FIFO slot exists. When all [slotCount] slots are occupied, evicts the oldest
+     * pending submission first. Performs zero heap allocations.
      */
     fun recordSubmission(submittedAtNanos: Long): Boolean {
         if (submittedAtNanos <= 0L) return false
@@ -1337,6 +1339,19 @@ internal class FilamentGpuCompletionTracker(
             pendingCount++
         }
         return true
+    }
+
+    /**
+     * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
+     * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
+     * shifting subsequent frame pairings. Performs zero heap allocations.
+     */
+    fun discardLatestSubmission(): Boolean = synchronized(lock) {
+        if (pendingCount <= 0) return false
+        pendingCount--
+        val tail = (head + pendingCount) % slotCount
+        pendingSubmittedNanos[tail] = 0L
+        true
     }
 
     /**
@@ -2317,7 +2332,11 @@ class WorldRenderer(
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
     private val loadingAvatarSilhouetteMaterials = HashMap<Long, Pair<MaterialInstance, Boolean>>()
-    private val ibl = IndirectLightManager()
+    private val ibl = IndirectLightManager(
+        onDiffuseShIrradianceChanged = { sh12 ->
+            materials.rebindIblDiffuseSh(sh12)
+        },
+    )
     private val reflections = ReflectionsManager(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
@@ -2673,10 +2692,17 @@ class WorldRenderer(
         sharedPool.applyBudgetProfile(profile)
     }
 
-    /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
-    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) {
+    /** Configure max avatar complexity (ARC), per-avatar JellyDoll overrides, and friend exemption. */
+    override fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
+    ) {
         avatarRenderer.maxAvatarComplexity = maxArc
         avatarRenderer.avatarOverrides = overrides
+        avatarRenderer.alwaysShowFriends = alwaysShowFriends
+        avatarRenderer.friendAvatarIds = friendIds
         lastEffectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity()
         forceSync = true
     }
@@ -3245,6 +3271,23 @@ class WorldRenderer(
             hudControls.hudEditLayoutMode = value
         }
 
+    @Volatile
+    override var hudLoupeModeEnabled: Boolean = false
+
+    @Volatile
+    override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+
+    @Volatile
+    override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+
+    @Volatile
+    override var onHudLoupeCancel: (() -> Unit)? = null
+
+    override fun commitHudLoupeTap(xPx: Float, yPx: Float): HudPickHit? = hudControls.commitHudLoupeTap(null, viewportWidth, viewportHeight, xPx, yPx)
+
     /** The active HUD's scale factor (1 = default fit). */
     override val hudScaleFactor: Float get() = hudControls.hudScaleFactor
 
@@ -3390,9 +3433,13 @@ class WorldRenderer(
      * Returns true when this device, OS version (API 34+), power mode, and Filament GPU backend
      * support on-demand offscreen `RGBA16F` linear HDR snapshot capture.
      */
-    override fun isHdrSnapshotEligible(batterySaverActive: Boolean): Boolean = isHdrSnapshotRenderStateEligible(
+    override fun isHdrSnapshotEligible(
+        batterySaverActive: Boolean,
+        thermalProtectionActive: Boolean,
+    ): Boolean = isHdrSnapshotRenderStateEligible(
         deviceTier = deviceTier,
-        batterySaverActive = batterySaverActive,
+        batterySaverActive = batterySaverActive || effectiveBatterySaver,
+        thermalProtectionActive = thermalProtectionActive || appliedThermalTier == ThermalHeadroomTier.THROTTLED,
         started = started,
         destroyed = destroyed,
         viewportWidth = viewportWidth,
@@ -3426,7 +3473,7 @@ class WorldRenderer(
         maxEdgePx: Int,
         timeoutMs: Long,
     ): HdrLinearFrame? {
-        if (!isHdrSnapshotEligible(effectiveBatterySaver)) return null
+        if (!isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)) return null
         val clampedMaxEdge = maxEdgePx.coerceIn(64, 2048)
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<HdrLinearFrame?> { cont ->
@@ -3454,7 +3501,11 @@ class WorldRenderer(
         srcW: Int,
         srcH: Int,
     ) {
-        if (request.cancelled.get() || destroyed || !isHdrSnapshotEligible(effectiveBatterySaver)) {
+        if (
+            request.cancelled.get() ||
+            destroyed ||
+            !isHdrSnapshotEligible(effectiveBatterySaver, appliedThermalTier == ThermalHeadroomTier.THROTTLED)
+        ) {
             request.finish(null)
             return
         }
@@ -4339,54 +4390,61 @@ class WorldRenderer(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
-            try {
-                update(dt, frameTimeNanos)
-                runPreViewFramePasses(renderer)
-                view.viewport = Viewport(0, 0, extW, extH)
-                camera.setProjection(
-                    fovDegrees.toDouble(),
-                    extAspect,
-                    CAMERA_NEAR.toDouble(),
-                    CAMERA_FAR.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-                lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
-                setScreenOverlayLayerEnabled(true)
-                renderMonoOffscreenPassesAndMainView(
-                    renderer = renderer,
-                    activeWidth = extW,
-                    activeHeight = extH,
-                    activeAspect = extAspect,
-                )
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                    val uiRenderStartNs = System.nanoTime()
-                    hudRenderer.setViewport(extW, extH)
-                    hudRenderer.render(renderer)
-                    if (viewportWidth > 0 && viewportHeight > 0) {
-                        hudRenderer.setViewport(viewportWidth, viewportHeight)
-                    }
-                    frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
-                }
-                val hdrRequest = pendingHdrCapture.getAndSet(null)
-                if (hdrRequest != null) {
-                    executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
-                }
-            } finally {
-                val swapStartNs = System.nanoTime()
-                Trace.beginSection("Linkpoint.GpuSubmitSwap")
+            WorldFrameTrace.frame {
                 try {
-                    renderer.endFrame()
+                    update(dt, frameTimeNanos)
+                    runPreViewFramePasses(renderer)
+                    view.viewport = Viewport(0, 0, extW, extH)
+                    camera.setProjection(
+                        fovDegrees.toDouble(),
+                        extAspect,
+                        CAMERA_NEAR.toDouble(),
+                        CAMERA_FAR.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                    lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                    setScreenOverlayLayerEnabled(true)
+                    WorldFrameTrace.render {
+                        renderMonoOffscreenPassesAndMainView(
+                            renderer = renderer,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                    }
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
+                        val uiRenderStartNs = System.nanoTime()
+                        hudRenderer.setViewport(extW, extH)
+                        hudRenderer.render(renderer)
+                        if (viewportWidth > 0 && viewportHeight > 0) {
+                            hudRenderer.setViewport(viewportWidth, viewportHeight)
+                        }
+                        frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
+                    }
+                    val hdrRequest = pendingHdrCapture.getAndSet(null)
+                    if (hdrRequest != null) {
+                        executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
+                    }
                 } finally {
-                    Trace.endSection()
+                    val swapStartNs = System.nanoTime()
+                    val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
+                    WorldFrameTrace.swapAndSubmit {
+                        try {
+                            renderer.endFrame()
+                        } catch (t: Throwable) {
+                            if (recordedSubmission) {
+                                val _ = gpuCompletionTracker.discardLatestSubmission()
+                            }
+                            throw t
+                        }
+                    }
+                    val submitEndNs = System.nanoTime()
+                    frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                 }
-                val submitEndNs = System.nanoTime()
-                frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
-                val externalSubmitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(externalSubmitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(externalSubmitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -5097,17 +5155,14 @@ class WorldRenderer(
     }
 
     private fun updateFpsStatsWindow(frameTimeNanos: Long) {
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        val sample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        ) ?: return
+        publishFrameTelemetryStats(sample.normalizedFps, sample.avgFrameMs, frameTimeNanos)
+        frames = 0
+        fpsClock = frameTimeNanos
     }
 
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
@@ -5447,7 +5502,7 @@ class WorldRenderer(
             val frameCubemapToken = cubemapCapture.beginFrame()
             activeFrameCubemapToken = frameCubemapToken
             var cubemapRenderedThisFrame = false
-            CoreTrace.section("Linkpoint.Frame") {
+            WorldFrameTrace.frame {
                 try {
                     update(dt, frameTimeNanos)
                     runPreViewFramePasses(renderer)
@@ -5667,7 +5722,7 @@ class WorldRenderer(
                                 attachedSurface?.invalidateVirtualNodes()
                             }
                         }
-                        CoreTrace.section("Linkpoint.Render") {
+                        WorldFrameTrace.render {
                             renderMonoOffscreenPassesAndMainView(
                                 renderer = renderer,
                                 activeWidth = viewportWidth,
@@ -5689,17 +5744,23 @@ class WorldRenderer(
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
-                    CoreTrace.section("Linkpoint.Swap") {
-                        renderer.endFrame()
+                    val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
+                    WorldFrameTrace.swapAndSubmit {
+                        try {
+                            renderer.endFrame()
+                        } catch (t: Throwable) {
+                            if (recordedSubmission) {
+                                val _ = gpuCompletionTracker.discardLatestSubmission()
+                            }
+                            throw t
+                        }
                     }
                     frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                 }
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
-                val submitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(submitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(submitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -5778,17 +5839,7 @@ class WorldRenderer(
             )
             applyPostFrameGovernorResult(frameResult)
         }
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        updateFpsStatsWindow(frameTimeNanos)
     }
 
     private fun applyPostFrameGovernorResult(
@@ -6141,6 +6192,10 @@ class WorldRenderer(
             projectorShadowSceneMotionDirty = true
             forceSync = true
         }
+        val regionHandleForFrame = session.region.value?.handle ?: 0L
+        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+            forceSync = true
+        }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -6206,7 +6261,7 @@ class WorldRenderer(
             )
         }
         frameUiPhaseNs += (System.nanoTime() - hudSyncStartNs).coerceAtLeast(0L)
-        syncLights(dt, shouldSyncNow)
+        syncLights(dt, shouldSyncNow, regionHandleForFrame)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
             val maxTerrainChunksPerFrame = FilamentTerrainChunkController.resolveMaxChunksPerFrame(
@@ -8840,8 +8895,11 @@ class WorldRenderer(
      * rare, and the entity reconcile only re-issues what moved (spec
      * change) or what faded (intensity change).
      */
-    private fun syncLights(dt: Float, shouldSyncNow: Boolean) {
-        val regionHandle = session.region.value?.handle ?: 0L
+    private fun syncLights(
+        dt: Float,
+        shouldSyncNow: Boolean,
+        regionHandle: Long = session.region.value?.handle ?: 0L,
+    ) {
         if (regionHandle != lastLightRegionHandle) {
             val previousRegion = lastLightRegionHandle
             lastLightRegionHandle = regionHandle
@@ -14246,6 +14304,14 @@ class WorldRenderer(
                 cameraRig.recenterPassthroughFraming()
                 onCameraPassthroughRecenter?.invoke()
             },
+            isHudLoupeModeEnabled = { hudLoupeModeEnabled },
+            canStartHudLoupeAt = { view, x, y ->
+                onHudLoupeStart != null && hudControls.canStartHudLoupeAt(view, x, y)
+            },
+            onHudLoupeStart = { _, x, y -> onHudLoupeStart?.invoke(x, y) == true },
+            onHudLoupeMove = { _, x, y -> onHudLoupeMove?.invoke(x, y) },
+            onHudLoupeCommit = { _, x, y -> onHudLoupeCommit?.invoke(x, y) },
+            onHudLoupeCancel = { onHudLoupeCancel?.invoke() },
         )
     }
 
@@ -14654,6 +14720,7 @@ class WorldRenderer(
         materials.trimCaches(aggressive = true)
         terrain.trimMemory(aggressive = true)
         reclaimUnusedRetiredMaterials()
+        gpuTextures.evictInactiveOnRegionChange()
         val activeFaces = collectActiveGpuFaces()
         primCache.trim(aggressive = true, activeFaces = activeFaces)
         foliageCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -15887,8 +15954,16 @@ fun isHdrSnapshotRenderStateEligible(
     externalViewportWidth: Int = viewportWidth,
     externalViewportHeight: Int = viewportHeight,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    thermalProtectionActive: Boolean = false,
 ): Boolean {
-    if (!SnapshotCapture.isUltraHdrSupported(deviceTier = deviceTier, batterySaverEnabled = batterySaverActive, sdkInt = sdkInt)) {
+    if (
+        !SnapshotCapture.isUltraHdrSupported(
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverActive,
+            sdkInt = sdkInt,
+            thermalProtectionActive = thermalProtectionActive,
+        )
+    ) {
         return false
     }
     val activeWidth = if (externalDisplayOnlyMode) externalViewportWidth else viewportWidth

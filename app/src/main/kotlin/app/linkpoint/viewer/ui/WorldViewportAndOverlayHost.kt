@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,10 +23,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
 @Composable
@@ -222,6 +226,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraTopPadding = extraHudPadTop,
                 )
 
+                // Outer BoxWithConstraints already applies WindowInsets.safeDrawing (which consumes
+                // WindowInsets.ime under edge-to-edge + adjustResize), so maxHeight already excludes
+                // the soft keyboard. Pass 0.dp to avoid double-subtracting the IME inset.
+                val unconsumedHudImeBottomInsetDp = 0.dp
+
                 val resolved2dClusterPlacements = solveActive2dClusterPlacements(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -231,6 +240,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -270,7 +280,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     bottomCenterClearance = stackedHudBottomClearance,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
                     protectedTopEndBounds = protectedTopEndBounds,
-                    imeBottomInsetDp = imeBottomInsetDp,
+                    imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
@@ -278,7 +288,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         layoutSettings = hudOverlayLayout,
                         activeDragGuide = active2dDragGuide,
                         trailingDrawerClearanceDp = trailingDrawerClearance,
-                        imeBottomInsetDp = imeBottomInsetDp,
+                        imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     )
                 }
                 val radarSuppressed = zenMode || capturing360 || dockedViewportHostActive
@@ -291,21 +301,94 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = resolveActiveTopBanner(
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldHudTopOverlay(
+                    boxScope = this,
+                    metrics = metrics,
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeTopBanner = activeTopBanner,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldViewportFocusModeHintSlot(
+                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    activeTopBanner = activeTopBanner,
+                    hudFocused = composeHudFocused,
+                    hudTopClearance = hudTopClearance,
+                )
+                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                val hudTapMacros by host.hudTapMacros.collectAsStateWithLifecycle()
+                val hudMacroStripVisible by host.hudMacroStripVisible.collectAsStateWithLifecycle()
+                if (
+                    !zenMode &&
+                    !anyOverlayOpen &&
+                    !hudLoupeActive &&
+                    hudMacroStripVisible &&
+                    (hudTapMacros.isNotEmpty() || hudMacroRecordModeEnabled)
+                ) {
+                    HudMacroStripOverlay(
+                        macros = hudTapMacros,
+                        canShowHuds = rlvaCanShowHud,
+                        recordModeEnabled = hudMacroRecordModeEnabled,
+                        onTriggerMacro = { macro -> triggerHudMacroWithFeedback(macro) },
+                        onToggleRecordMode = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            hudMacroRecordModeEnabled = !hudMacroRecordModeEnabled
+                        },
+                        onCollapse = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            host.setHudMacroStripVisible(false)
+                        },
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                bottom = stackedHudBottomClearance + 8.dp,
+                                start = 12.dp,
+                                end = 12.dp,
+                            ),
                     )
                 }
-                WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
+                if (hudLoupeActive) {
+                    HudPrecisionLoupeOverlay(
+                        snapshotBitmap = hudLoupeSnapshotBitmap,
+                        reticleX = hudLoupeX,
+                        reticleY = hudLoupeY,
+                        pinOnRelease = hudLoupePinOnRelease,
+                        onTogglePinOnRelease = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            hudLoupePinOnRelease = !hudLoupePinOnRelease
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                pendingMacroDraftHit?.let { draftHit ->
+                    val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
+                    val defaultLabel = remember(draftHit, hudOptionLabel) {
+                        val childObj = host.session.scene.get(draftHit.pick.localId)
+                        childObj?.fullId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: hudOptionLabel
+                    }
+                    HudTapMacroNameDialog(
+                        title = stringResource(R.string.world_hud_macro_pin_title),
+                        initialLabel = defaultLabel,
+                        hudLabel = hudOptionLabel.ifBlank { defaultLabel },
+                        confirmLabel = stringResource(R.string.world_hud_macro_save_button),
+                        onConfirm = { label -> savePendingHudMacro(label) },
+                        onDismiss = { pendingMacroDraftHit = null },
+                    )
+                }
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 val isDesktopViewport = isDesktopHudViewport(

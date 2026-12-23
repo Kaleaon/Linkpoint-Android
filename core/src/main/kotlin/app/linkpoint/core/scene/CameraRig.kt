@@ -861,9 +861,14 @@ class CameraRig {
                 _modeFlow.value = target
                 if (target != CameraMode.FOCUS) {
                     focusTarget = null
+                    pendingFocusOffset = null
+                }
+                if (target != CameraMode.FREE_PAN) {
+                    pendingFreePanAnchor = null
                 }
                 if (!cameraUnlockAllowed && prev.isDecoupled) {
                     freeOffset = Vec3.ZERO
+                    clearPendingAnchors()
                     lockedYawOffset = 0f
                 }
                 if (prev == CameraMode.MOUSELOOK) {
@@ -902,6 +907,48 @@ class CameraRig {
             _focusTargetFlow.value = value
         }
     var freeOffset: Vec3 = Vec3.ZERO
+    private var lastResolvedHead: Vec3? = null
+    private var pendingFreePanAnchor: Vec3? = null
+    private var pendingFocusOffset: Vec3? = null
+
+    private fun clearPendingAnchors() {
+        pendingFreePanAnchor = null
+        pendingFocusOffset = null
+    }
+
+    private fun clampFreeOffsetToDistanceLimit(offset: Vec3): Vec3 {
+        if (maxDistanceLimit == null) return offset
+        val maxFreeOffset = (effectiveMaxDistance() + distance).coerceAtLeast(0f)
+        val len = offset.length()
+        return if (len > maxFreeOffset && len > 1e-6f) {
+            offset * (maxFreeOffset / len)
+        } else {
+            offset
+        }
+    }
+
+    private fun enterFreePanPreservingFocusAnchor() {
+        val focusPos = if (mode == CameraMode.FOCUS) _focusTarget?.fallbackPosition else null
+        val deferredFocusOffset = if (mode == CameraMode.FOCUS) pendingFocusOffset else null
+        clearPendingAnchors()
+        mode = CameraMode.FREE_PAN
+        focusTarget = null
+        freeOffset = when {
+            focusPos != null -> {
+                val head = lastResolvedHead
+                if (head != null) {
+                    clampFreeOffsetToDistanceLimit(focusPos - head)
+                } else {
+                    pendingFreePanAnchor = focusPos
+                    Vec3.ZERO
+                }
+            }
+
+            deferredFocusOffset != null -> clampFreeOffsetToDistanceLimit(deferredFocusOffset)
+
+            else -> Vec3.ZERO
+        }
+    }
 
     /** Relative yaw offset maintained while in coupled follow mode (0f = directly behind avatar head). */
     var lockedYawOffset: Float = 0f
@@ -1045,6 +1092,7 @@ class CameraRig {
             null
         }
         this.freeOffset = if (effectiveMode == CameraMode.FREE_PAN) freeOffset else Vec3.ZERO
+        clearPendingAnchors()
         lockedYawOffset = 0f
         this.yaw = wrapAngle(yaw)
         val minPitch = if (effectiveMode == CameraMode.MOUSELOOK) -1.2f else -0.45f
@@ -1277,6 +1325,7 @@ class CameraRig {
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
             pitch = pitch.coerceIn(-1.2f, 1.2f)
             clampDistance()
             return
@@ -1291,6 +1340,7 @@ class CameraRig {
                 lockedYawOffset = 0f
                 focusTarget = null
                 freeOffset = Vec3.ZERO
+                clearPendingAnchors()
                 pitch = pitch.coerceIn(-1.2f, 1.2f)
             } else {
                 sitForcedMouselook = false
@@ -1315,6 +1365,7 @@ class CameraRig {
                 mode = CameraMode.ORBIT
                 focusTarget = null
                 freeOffset = Vec3.ZERO
+                clearPendingAnchors()
                 lockedYawOffset = 0f
                 clampDistance()
             }
@@ -1346,6 +1397,7 @@ class CameraRig {
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
             distance = distance.coerceAtLeast(4.5f)
             clampDistance()
         }
@@ -1467,17 +1519,20 @@ class CameraRig {
                 lockedYawOffset = 0f
                 focusTarget = null
                 freeOffset = Vec3.ZERO
+                clearPendingAnchors()
             }
         } else if (!isMouselookAllowed() && mode == CameraMode.MOUSELOOK) {
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
         } else if (!cameraUnlockAllowed && mode.isDecoupled) {
             mode = CameraMode.ORBIT
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
         }
     }
 
@@ -1499,6 +1554,9 @@ class CameraRig {
         rollDegrees = other.rollDegrees
         focusTarget = other.focusTarget
         freeOffset = other.freeOffset
+        lastResolvedHead = other.lastResolvedHead
+        pendingFreePanAnchor = other.pendingFreePanAnchor
+        pendingFocusOffset = other.pendingFocusOffset
         lockedYawOffset = other.lockedYawOffset
         stereo = other.stereo
         minDistanceLimit = other.minDistanceLimit
@@ -1681,8 +1739,7 @@ class CameraRig {
         }
         suspendScriptedCamera()
         if (mode != CameraMode.FREE_PAN) {
-            mode = CameraMode.FREE_PAN
-            freeOffset = Vec3.ZERO
+            enterFreePanPreservingFocusAnchor()
         }
         val rightX = sin(yaw)
         val rightY = -cos(yaw)
@@ -1691,17 +1748,7 @@ class CameraRig {
             freeOffset.y + rightY * deltaRight,
             freeOffset.z + deltaUp,
         )
-        freeOffset = if (maxDistanceLimit != null) {
-            val maxFreeOffset = (effectiveMaxDistance() + distance).coerceAtLeast(0f)
-            val len = nextOffset.length()
-            if (len > maxFreeOffset && len > 1e-6f) {
-                nextOffset * (maxFreeOffset / len)
-            } else {
-                nextOffset
-            }
-        } else {
-            nextOffset
-        }
+        freeOffset = clampFreeOffsetToDistanceLimit(nextOffset)
     }
 
     fun focusOn(target: CameraFocusTarget, focusDistance: Float = 4.5f) {
@@ -1712,6 +1759,8 @@ class CameraRig {
             return
         }
         suspendScriptedCamera()
+        clearPendingAnchors()
+        freeOffset = Vec3.ZERO
         mode = CameraMode.FOCUS
         focusTarget = target
         distance = focusDistance.coerceIn(1.2f, 48f)
@@ -1789,6 +1838,7 @@ class CameraRig {
                     suspendScriptedCamera()
                     focusTarget = null
                     freeOffset = Vec3.ZERO
+                    clearPendingAnchors()
                     lockedYawOffset = 0f
                     return
                 }
@@ -1807,6 +1857,7 @@ class CameraRig {
         mode = target
         focusTarget = null
         freeOffset = Vec3.ZERO
+        clearPendingAnchors()
         lockedYawOffset = 0f
         if (target.couplesAvatarHeading && avatarYaw != null) {
             yaw = wrapAngle(avatarYaw)
@@ -1830,20 +1881,57 @@ class CameraRig {
         mode = CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
+        clearPendingAnchors()
         lockedYawOffset = 0f
         yaw = wrapAngle(avatarYaw)
     }
 
-    /** Switch to camera-only free orbit around the avatar without moving or turning the avatar. */
+    /** Switch to camera-only free orbit around the active anchor or avatar without moving or turning the avatar. */
     fun enterCameraOnlyOrbit() {
         if (isMouselookForced() || !cameraUnlockAllowed) {
             reconcileModeWithDistanceLimits()
             return
         }
         suspendScriptedCamera()
-        mode = CameraMode.FOCUS
-        focusTarget = null
-        freeOffset = Vec3.ZERO
+        when (mode) {
+            CameraMode.FOCUS -> {
+                freeOffset = Vec3.ZERO
+            }
+
+            CameraMode.FREE_PAN -> {
+                val pendingAnchor = pendingFreePanAnchor
+                val offset = freeOffset
+                clearPendingAnchors()
+                mode = CameraMode.FOCUS
+                freeOffset = Vec3.ZERO
+                when {
+                    pendingAnchor != null -> {
+                        focusTarget = CameraFocusTarget(fallbackPosition = pendingAnchor + offset)
+                    }
+
+                    offset != Vec3.ZERO -> {
+                        val head = lastResolvedHead
+                        if (head != null) {
+                            focusTarget = CameraFocusTarget(fallbackPosition = head + offset)
+                        } else {
+                            focusTarget = null
+                            pendingFocusOffset = offset
+                        }
+                    }
+
+                    else -> {
+                        focusTarget = null
+                    }
+                }
+            }
+
+            CameraMode.ORBIT, CameraMode.MOUSELOOK -> {
+                clearPendingAnchors()
+                mode = CameraMode.FOCUS
+                focusTarget = null
+                freeOffset = Vec3.ZERO
+            }
+        }
     }
 
     /** Switch to camera-only pan mode starting from the current view without moving the avatar. */
@@ -1854,9 +1942,7 @@ class CameraRig {
         }
         suspendScriptedCamera()
         if (mode != CameraMode.FREE_PAN) {
-            mode = CameraMode.FREE_PAN
-            focusTarget = null
-            freeOffset = Vec3.ZERO
+            enterFreePanPreservingFocusAnchor()
         }
     }
 
@@ -1869,6 +1955,7 @@ class CameraRig {
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
             distance = distance.coerceAtLeast(4.5f)
             clampDistance()
         } else {
@@ -1878,6 +1965,7 @@ class CameraRig {
             lockedYawOffset = 0f
             focusTarget = null
             freeOffset = Vec3.ZERO
+            clearPendingAnchors()
             if (avatarYaw != null) yaw = wrapAngle(avatarYaw)
         }
     }
@@ -1888,6 +1976,7 @@ class CameraRig {
             return
         }
         suspendScriptedCamera()
+        clearPendingAnchors()
         mode = when (mode) {
             CameraMode.ORBIT -> when {
                 cameraUnlockAllowed -> CameraMode.FOCUS
@@ -1944,6 +2033,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
+        clearPendingAnchors()
         if (preset.decouplesAvatar && cameraUnlockAllowed) {
             mode = CameraMode.FOCUS
             lockedYawOffset = 0f
@@ -1968,6 +2058,7 @@ class CameraRig {
         mouselookZoomOutAccum = 0f
         focusTarget = null
         freeOffset = Vec3.ZERO
+        clearPendingAnchors()
         if (angle.decouplesAvatar && cameraUnlockAllowed) {
             mode = CameraMode.FOCUS
             lockedYawOffset = 0f
@@ -2020,6 +2111,7 @@ class CameraRig {
         mode = if (isMouselookForced()) CameraMode.MOUSELOOK else CameraMode.ORBIT
         focusTarget = null
         freeOffset = Vec3.ZERO
+        clearPendingAnchors()
         lockedYawOffset = 0f
         rollDegrees = 0f
         fovDegrees = 60f
@@ -2054,6 +2146,7 @@ class CameraRig {
             null
         }
         freeOffset = if (effectiveMode == CameraMode.FREE_PAN) b.freeOffset else Vec3.ZERO
+        clearPendingAnchors()
         lockedYawOffset = 0f
         yaw = wrapAngle(b.yaw)
         pitch = when {
@@ -2075,6 +2168,16 @@ class CameraRig {
     fun resolveMono(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose {
         clampDistance()
         val head = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + avatarEyeHeight)
+        lastResolvedHead = head
+        if (mode == CameraMode.FREE_PAN && pendingFreePanAnchor != null) {
+            val pendingAnchor = pendingFreePanAnchor!!
+            pendingFreePanAnchor = null
+            freeOffset = clampFreeOffsetToDistanceLimit((pendingAnchor - head) + freeOffset)
+        } else if (mode == CameraMode.FOCUS && pendingFocusOffset != null) {
+            val deferredOffset = pendingFocusOffset!!
+            pendingFocusOffset = null
+            focusTarget = CameraFocusTarget(fallbackPosition = head + deferredOffset)
+        }
         val pose = when (mode) {
             CameraMode.MOUSELOOK -> {
                 val cp = cos(pitch)
@@ -2447,11 +2550,11 @@ class CameraRig {
             val headingChangedFromCamera = coupledYawChanged && autoPilotIdle && explicitTurn == 0
 
             // When a passive camera-heading drag finishes, dispatch one final settle update so the
-            // simulator locks onto the final bodyYaw.
-            val turnSettled = !coupledYawChanged && !hasMovementInput && cameraTurnPulseActive
+            // simulator locks onto the final bodyYaw (only while Auto-Pilot is idle).
+            val turnSettled = !coupledYawChanged && !hasMovementInput && autoPilotIdle && cameraTurnPulseActive
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
-            val shouldDispatch = stateChanged ||
+            val shouldDispatch = (stateChanged && (autoPilotIdle || hasMovementInput)) ||
                 (hasMovementInput && moveRefreshDue) ||
                 coupledDragStarted ||
                 continuousYawDue ||
