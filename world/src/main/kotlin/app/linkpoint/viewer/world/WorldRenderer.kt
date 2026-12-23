@@ -2310,7 +2310,10 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowShadows = shadowsSupported,
             allowSkinning = gpuSkinningSupported,
@@ -2331,7 +2334,10 @@ class WorldRenderer(
         if (destroyed || !shaderVariantWarmupSupported) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowTwoPassBlend = isTwoPassBlendAllowed(),
             allowShadows = shadowsSupported,
@@ -2700,6 +2706,24 @@ class WorldRenderer(
         get() = projectedLabels.chatBubbleFadeDurationMs
         set(value) {
             projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
+    override var showVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.showVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.showVoiceCaptionBubbles = value
+        }
+
+    override var allowVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.allowVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.allowVoiceCaptionBubbles = value
+        }
+
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = projectedLabels.voiceCaptionInputs
+        set(value) {
+            projectedLabels.voiceCaptionInputs = value
         }
 
     @Volatile override var showPropertyLines: Boolean = false
@@ -14776,8 +14800,12 @@ class WorldRenderer(
         applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
-        ssr.enabled = profile.ssrEnabled
-        if (profile.ssrEnabled) {
+        val effectiveSsrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+            profileSsrEnabled = profile.ssrEnabled,
+            usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+        )
+        ssr.enabled = effectiveSsrEnabled
+        if (effectiveSsrEnabled) {
             ssr.thickness = profile.ssrThickness
             ssr.bias = profile.ssrBias
             ssr.maxDistance = profile.ssrMaxDistance

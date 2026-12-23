@@ -969,6 +969,16 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
+     * low-tier lit material bundles (`prim_lit_low`, `prim_lit_mask_low`, `terrain_low`) are
+     * active on [DeviceTier.CONSTRAINED].
+     */
+    fun resolveEffectiveViewSsrEnabled(
+        profileSsrEnabled: Boolean,
+        usesLowTierLitMaterials: Boolean,
+    ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
+
+    /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
      * back to `TEMPORAL`.

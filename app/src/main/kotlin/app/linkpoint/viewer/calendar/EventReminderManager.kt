@@ -477,6 +477,51 @@ object EventReminderStore {
     }
 
     /**
+     * Updates localized display fields (`title`, `description`, `rawLocation`) in place for all
+     * persisted reminders belonging to [seriesId], preserving schedules, rollover timestamps,
+     * snoozed trigger times, delivery markers, numeric IDs, and remaining stages.
+     *
+     * Returns the updated reminders belonging to [seriesId] (or an empty list if none exist).
+     */
+    fun updateSeriesText(
+        context: Context,
+        seriesId: String,
+        title: String,
+        description: String,
+        rawLocation: String,
+    ): List<ScheduledEventReminder> {
+        val target = seriesId.trim()
+        if (target.isEmpty()) return emptyList()
+        return synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            val updatedSeries = ArrayList<ScheduledEventReminder>()
+            var changed = false
+            val next = current.map { item ->
+                if (item.seriesId == target) {
+                    val updatedItem = item.copy(
+                        title = title.ifBlank { item.title },
+                        description = description,
+                        rawLocation = rawLocation,
+                    )
+                    if (updatedItem != item) {
+                        changed = true
+                    }
+                    val _ = updatedSeries.add(updatedItem)
+                    updatedItem
+                } else {
+                    item
+                }
+            }
+            if (changed) {
+                writeToPrefs(sp, next)
+                syncFlowsLocked(next)
+            }
+            updatedSeries
+        }
+    }
+
+    /**
      * Removes all reminders belonging to any scope in [gridScopes] and returns the removed entries
      * so callers can cancel their [AlarmManager] intents and active notifications.
      */
@@ -752,7 +797,8 @@ object EventReminderScheduler {
         context: Context,
         reminder: ScheduledEventReminder,
     ): PendingIntent {
-        val intent = Intent(context, EventReminderReceiver::class.java).apply {
+        val appContext = context.applicationContext ?: context
+        val intent = Intent(appContext, EventReminderReceiver::class.java).apply {
             action = EventReminderReceiver.ACTION_FIRE_REMINDER
             data = reminderIntentUri(reminder.id)
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminder.id)
@@ -765,7 +811,7 @@ object EventReminderScheduler {
             }
         }
         return PendingIntent.getBroadcast(
-            context,
+            appContext,
             alarmRequestCode(reminder),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -777,13 +823,14 @@ object EventReminderScheduler {
         reminderId: String,
         numericId: Int,
     ): PendingIntent? {
-        val intent = Intent(context, EventReminderReceiver::class.java).apply {
+        val appContext = context.applicationContext ?: context
+        val intent = Intent(appContext, EventReminderReceiver::class.java).apply {
             action = EventReminderReceiver.ACTION_FIRE_REMINDER
             data = reminderIntentUri(reminderId)
             putExtra(EventReminderReceiver.EXTRA_REMINDER_ID, reminderId)
         }
         return PendingIntent.getBroadcast(
-            context,
+            appContext,
             alarmRequestCode(reminderId, numericId),
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
@@ -911,6 +958,51 @@ object EventReminderScheduler {
             val _ = scheduled.add(persisted)
         }
         return scheduled
+    }
+
+    /**
+     * Updates localized display text (`title`, `description`, `rawLocation`) in place for all
+     * existing persisted reminders in [seriesId] without canceling or rebuilding stages, preserving
+     * rolled-over schedules, snoozed trigger times, delivery state, and canceled stages.
+     *
+     * Re-registers the [AlarmManager] [PendingIntent] for each updated reminder whose
+     * `triggerAtUtcMs > nowMs` so embedded intent extras (such as `EXTRA_EVENT_TITLE`) reflect the
+     * new locale.
+     */
+    fun updateReminderSeriesLocale(
+        context: Context,
+        seriesId: String,
+        draft: CalendarEventDraft,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<ScheduledEventReminder> = updateReminderSeriesLocale(
+        context = context,
+        seriesId = seriesId,
+        draft = draft,
+        nowMs = nowMs,
+        sdkInt = Build.VERSION.SDK_INT,
+    )
+
+    internal fun updateReminderSeriesLocale(
+        context: Context,
+        seriesId: String,
+        draft: CalendarEventDraft,
+        nowMs: Long,
+        sdkInt: Int,
+    ): List<ScheduledEventReminder> {
+        val cleanSeries = seriesId.trim().ifEmpty { draft.id }
+        val updated = EventReminderStore.updateSeriesText(
+            context = context,
+            seriesId = cleanSeries,
+            title = draft.title,
+            description = draft.description,
+            rawLocation = draft.rawLocation,
+        )
+        for (reminder in updated) {
+            if (reminder.triggerAtUtcMs > nowMs) {
+                val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
+            }
+        }
+        return updated
     }
 
     /**
@@ -1101,10 +1193,11 @@ object EventReminderScheduler {
         nowMs: Long,
         sdkInt: Int,
     ): Boolean {
-        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return false
+        val appContext = context.applicationContext ?: context
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return false
         val triggerAtMs = reminder.triggerAtUtcMs.coerceAtLeast(nowMs + 1_000L)
-        val pi = buildAlarmPendingIntent(context, reminder)
-        val useExact = canScheduleExactAlarms(context, sdkInt)
+        val pi = buildAlarmPendingIntent(appContext, reminder)
+        val useExact = canScheduleExactAlarms(appContext, sdkInt)
         if (useExact) {
             try {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)

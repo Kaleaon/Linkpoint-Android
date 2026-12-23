@@ -34,17 +34,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -104,6 +98,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -699,7 +694,7 @@ internal fun CameraTextureCaptureDialog(
                             ),
                         )
                     } else {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             stringResource(
@@ -844,7 +839,7 @@ internal fun CameraTextureCaptureDialog(
                         selected = tilePreviewEnabled,
                         onClick = { tilePreviewEnabled = !tilePreviewEnabled },
                         label = { Text(stringResource(R.string.upload_camera_tile_preview)) },
-                        leadingIcon = { Icon(Icons.Filled.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        leadingIcon = { Icon(LinkpointIcons.Nav.TilesGrid, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_tile_toggle"),
                     )
                     ThemedButton(
@@ -861,7 +856,7 @@ internal fun CameraTextureCaptureDialog(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retake_btn"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.upload_camera_retake))
                     }
@@ -956,7 +951,7 @@ internal fun CameraTextureCaptureDialog(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("camera_capture_retry_btn"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.upload_camera_retry))
                     }
@@ -1396,7 +1391,7 @@ internal fun CameraColorEyedropperDialog(
                         .testTag("camera_eyedropper_apply_btn"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1526,7 +1521,7 @@ internal fun CameraColorEyedropperDialog(
                             .testTag("camera_eyedropper_freeze_btn"),
                     ) {
                         Icon(
-                            imageVector = if (isFrozen) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                            imageVector = if (isFrozen) Icons.Filled.LockOpen else LinkpointIcons.System.Locked,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1825,7 +1820,7 @@ internal fun ViewportColorLoupeDialog(
                     .testTag("viewport_loupe_apply_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2211,7 +2206,7 @@ internal fun BuildStudioPbrScannerCard(
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_preview_btn"),
                     ) {
-                        Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.VisibilityOn, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.world_build_studio_pbr_local_preview_btn))
                     }
@@ -2228,7 +2223,7 @@ internal fun BuildStudioPbrScannerCard(
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_pbr_local_revert"),
                         ) {
-                            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.world_build_studio_pbr_local_revert_btn))
                         }
