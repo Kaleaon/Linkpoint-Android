@@ -288,6 +288,7 @@ internal fun InventoryDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -310,6 +311,8 @@ internal fun InventoryDetailInspector(
 
     var isRenaming by remember(selectedId) { mutableStateOf(false) }
     var renameDraft by remember(selectedId) { mutableStateOf("") }
+    var isRenameBusy by remember(selectedId) { mutableStateOf(false) }
+    var isTrashBusy by remember(selectedId) { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -413,27 +416,50 @@ internal fun InventoryDetailInspector(
                             ThemedButton(
                                 onClick = {
                                     val trimmed = renameDraft.trim()
-                                    if (trimmed.isNotEmpty() && isConnected) {
+                                    if (trimmed.isNotEmpty() && isConnected && !isRenameBusy && !isTrashBusy) {
+                                        isRenameBusy = true
+                                        val itemId = selectedItem.id
+                                        val originalName = selectedItem.name
                                         scope.launch {
                                             try {
-                                                host.session.renameInventoryItemAsync(selectedItem.id, trimmed)
+                                                host.session.renameInventoryItemAsync(itemId, trimmed)
+                                                isRenaming = false
+                                                actionCoordinator.showStatus(
+                                                    message = ctx.getString(
+                                                        R.string.split_detail_inventory_renamed_notice,
+                                                        LocaleFormatters.isolateBidi(trimmed),
+                                                    ),
+                                                    tone = DetailInspectorStatusTone.SUCCESS,
+                                                )
                                             } catch (e: CancellationException) {
                                                 throw e
-                                            } catch (_: Exception) {
-                                                // Error surfaced via session state
+                                            } catch (e: Exception) {
+                                                actionCoordinator.showError(
+                                                    e.toUserFacingError(
+                                                        ctx,
+                                                        fallbackMessage = ctx.getString(
+                                                            R.string.split_detail_inventory_rename_failed,
+                                                            LocaleFormatters.isolateBidi(originalName),
+                                                        ),
+                                                    ),
+                                                )
+                                            } finally {
+                                                isRenameBusy = false
                                             }
-                                            isRenaming = false
                                         }
                                     }
                                 },
-                                enabled = isConnected && renameDraft.isNotBlank(),
+                                enabled = isConnected && renameDraft.isNotBlank() && !isRenameBusy && !isTrashBusy,
                                 variant = ThemedButtonVariant.PRIMARY,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("detail_inventory_rename_save"),
                             ) {
                                 Text(stringResource(R.string.outfits_save_in_place))
                             }
                             ThemedButton(
                                 onClick = { isRenaming = false },
+                                enabled = !isRenameBusy,
                                 variant = ThemedButtonVariant.OUTLINED,
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
@@ -451,11 +477,27 @@ internal fun InventoryDetailInspector(
             ) {
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            val _ = host.session.wearItem(resolved, replace = false)
+                        if (isConnected && !isTrashBusy && !isRenameBusy) {
+                            val itemName = LocaleFormatters.isolateBidi(resolved.name)
+                            val result = host.session.wearItemResult(resolved, replace = false)
+                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                context = ctx,
+                                result = result,
+                                fallbackErrorMessage = ctx.getString(
+                                    R.string.split_detail_inventory_wear_failed,
+                                    itemName,
+                                ),
+                            ) { ok ->
+                                ok.detail?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.outfits_item_wearing, itemName)
+                            }
+                            actionCoordinator.showOutcome(
+                                message = outcome.message,
+                                isError = outcome.isError,
+                            )
                         }
                     },
-                    enabled = isConnected,
+                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -465,11 +507,27 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            val _ = host.session.rezInventoryItem(resolved)
+                        if (isConnected && !isTrashBusy && !isRenameBusy) {
+                            val itemName = LocaleFormatters.isolateBidi(resolved.name)
+                            val result = host.session.rezInventoryItemResult(resolved)
+                            val outcome = InventoryActionLogic.formatOutfitActionOutcome(
+                                context = ctx,
+                                result = result,
+                                fallbackErrorMessage = ctx.getString(
+                                    R.string.split_detail_inventory_rez_failed,
+                                    itemName,
+                                ),
+                            ) { ok ->
+                                ok.detail?.takeIf { it.isNotBlank() }
+                                    ?: ctx.getString(R.string.split_detail_inventory_rezzed_notice, itemName)
+                            }
+                            actionCoordinator.showOutcome(
+                                message = outcome.message,
+                                isError = outcome.isError,
+                            )
                         }
                     },
-                    enabled = isConnected,
+                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -482,7 +540,7 @@ internal fun InventoryDetailInspector(
                         renameDraft = selectedItem.name
                         isRenaming = true
                     },
-                    enabled = isConnected && !selectedItem.isLink,
+                    enabled = isConnected && !selectedItem.isLink && !isRenameBusy && !isTrashBusy,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -492,20 +550,85 @@ internal fun InventoryDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            scope.launch {
-                                try {
-                                    host.session.trashInventoryItemAsync(selectedItem.id)
-                                    selectionState.selectInventoryItemId(null)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Error surfaced via session state
-                                }
-                            }
+                        if (isConnected && !isTrashBusy && !isRenameBusy) {
+                            val itemId = selectedItem.id
+                            val priorParentId = selectedItem.parentId
+                            val itemName = LocaleFormatters.isolateBidi(
+                                resolved.name.ifBlank { selectedItem.name },
+                            )
+                            actionCoordinator.requestConfirmation(
+                                DetailInspectorConfirmation(
+                                    title = ctx.getString(R.string.inventory_bulk_delete_title),
+                                    message = ctx.getString(
+                                        R.string.split_detail_inventory_trash_confirm_body,
+                                        itemName,
+                                    ),
+                                    confirmLabel = ctx.getString(R.string.inventory_bulk_delete_confirm),
+                                    onConfirm = {
+                                        if (isTrashBusy) return@DetailInspectorConfirmation
+                                        isTrashBusy = true
+                                        actionCoordinator.scope.launch {
+                                            try {
+                                                host.session.trashInventoryItemAsync(itemId)
+                                                selectionState.selectInventoryItemId(null)
+                                                actionCoordinator.showUndo(
+                                                    message = ctx.getString(
+                                                        R.string.split_detail_inventory_trashed_notice,
+                                                        itemName,
+                                                    ),
+                                                    undoLabel = ctx.getString(R.string.shell_undo_action),
+                                                    clearOnNullSelection = false,
+                                                ) {
+                                                    actionCoordinator.scope.launch {
+                                                        try {
+                                                            host.session.moveInventoryItemAsync(itemId, priorParentId)
+                                                            selectionState.selectInventoryItemId(itemId)
+                                                            actionCoordinator.showStatus(
+                                                                message = ctx.getString(
+                                                                    R.string.split_detail_inventory_restored_notice,
+                                                                    itemName,
+                                                                ),
+                                                                tone = DetailInspectorStatusTone.SUCCESS,
+                                                                preserveAcrossNextSelectionChange = true,
+                                                            )
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            actionCoordinator.showError(
+                                                                e.toUserFacingError(
+                                                                    ctx,
+                                                                    fallbackMessage = ctx.getString(
+                                                                        R.string.split_detail_inventory_restore_failed,
+                                                                        itemName,
+                                                                    ),
+                                                                ),
+                                                                clearOnNullSelection = false,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                actionCoordinator.showError(
+                                                    e.toUserFacingError(
+                                                        ctx,
+                                                        fallbackMessage = ctx.getString(
+                                                            R.string.split_detail_inventory_trash_failed,
+                                                            itemName,
+                                                        ),
+                                                    ),
+                                                )
+                                            } finally {
+                                                isTrashBusy = false
+                                            }
+                                        }
+                                    },
+                                ),
+                            )
                         }
                     },
-                    enabled = isConnected,
+                    enabled = isConnected && !isTrashBusy && !isRenameBusy,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -523,7 +646,9 @@ internal fun OutfitsDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -532,7 +657,13 @@ internal fun OutfitsDetailInspector(
     val pinnedIds by host.pinnedOutfitIds.collectAsStateWithLifecycle()
     val outfitTagsByFolder by host.outfitTagsByFolder.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
+    val isOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
+    var isLocalOutfitActionBusy by remember { mutableStateOf(false) }
     val isConnected = connState == ConnectionState.CONNECTED
+    val canMutateOutfit = InventoryActionLogic.canMutateOutfit(
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy || isLocalOutfitActionBusy,
+    )
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(inv) {
@@ -630,35 +761,49 @@ internal fun OutfitsDetailInspector(
             ) {
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            scope.launch {
-                                val _ = host.session.wearOutfitFolderResult(folder.id, replace = true)
+                        if (!canMutateOutfit) return@ThemedButton
+                        isLocalOutfitActionBusy = true
+                        scope.launch {
+                            try {
+                                val status = ctx.executeOutfitWearAction(folder.name, replace = true) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = true)
+                                }
+                                actionCoordinator.showOutcome(status.text, isError = status.isError)
+                            } finally {
+                                isLocalOutfitActionBusy = false
                             }
                         }
                     },
-                    enabled = isConnected,
+                    enabled = canMutateOutfit,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_outfit_action_wear"),
                 ) {
-                    Text(stringResource(R.string.bom_wardrobe_action_wear))
+                    Text(stringResource(R.string.split_detail_outfit_action_wear))
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            scope.launch {
-                                val _ = host.session.wearOutfitFolderResult(folder.id, replace = false)
+                        if (!canMutateOutfit) return@ThemedButton
+                        isLocalOutfitActionBusy = true
+                        scope.launch {
+                            try {
+                                val status = ctx.executeOutfitWearAction(folder.name, replace = false) {
+                                    host.session.wearOutfitFolderResult(folder.id, replace = false)
+                                }
+                                actionCoordinator.showOutcome(status.text, isError = status.isError)
+                            } finally {
+                                isLocalOutfitActionBusy = false
                             }
                         }
                     },
-                    enabled = isConnected,
+                    enabled = canMutateOutfit,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_outfit_action_add"),
                 ) {
-                    Text(stringResource(R.string.settings_land_experiences_add_item_action))
+                    Text(stringResource(R.string.split_detail_outfit_action_add))
                 }
                 ThemedButton(
                     onClick = { val _ = host.togglePinnedOutfit(folder.id) },
@@ -675,19 +820,36 @@ internal fun OutfitsDetailInspector(
                 }
                 ThemedButton(
                     onClick = {
-                        if (isConnected) {
-                            scope.launch {
-                                val _ = host.session.removeOutfitFolderResult(folder.id)
+                        if (!canMutateOutfit) return@ThemedButton
+                        isLocalOutfitActionBusy = true
+                        scope.launch {
+                            try {
+                                val status = ctx.executeOutfitRemoveAction(
+                                    folderName = folder.name,
+                                    fallbackSuccess = ctx.getString(
+                                        R.string.outfits_remove_folder_success_fallback,
+                                        folder.name,
+                                    ),
+                                    fallbackError = ctx.getString(
+                                        R.string.outfits_remove_folder_failed_fallback,
+                                        folder.name,
+                                    ),
+                                ) {
+                                    host.session.removeOutfitFolderResult(folder.id)
+                                }
+                                actionCoordinator.showOutcome(status.text, isError = status.isError)
+                            } finally {
+                                isLocalOutfitActionBusy = false
                             }
                         }
                     },
-                    enabled = isConnected,
+                    enabled = canMutateOutfit,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("detail_outfit_action_remove"),
                 ) {
-                    Text(stringResource(R.string.settings_land_experiences_remove))
+                    Text(stringResource(R.string.split_detail_outfit_action_remove))
                 }
             }
         }
@@ -699,7 +861,9 @@ internal fun ObjectsDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
+    val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val connState by host.session.state.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -780,6 +944,7 @@ internal fun ObjectsDetailInspector(
             }
 
             val selectedFullId = selected.fullId
+            val isolatedObjectName = LocaleFormatters.isolateBidi(selected.name.ifBlank { "—" })
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -788,13 +953,43 @@ internal fun ObjectsDetailInspector(
                 ThemedButton(
                     onClick = {
                         if (isConnected) {
-                            val _ = host.session.touchObject(
-                                selected.localId,
-                                0,
-                                selected.worldPos,
-                                Vec3.ZERO,
-                                Vec3.ZERO,
-                            )
+                            try {
+                                val touched = host.session.touchObject(
+                                    selected.localId,
+                                    0,
+                                    selected.worldPos,
+                                    Vec3.ZERO,
+                                    Vec3.ZERO,
+                                )
+                                if (touched) {
+                                    actionCoordinator.showStatus(
+                                        message = ctx.getString(
+                                            R.string.split_detail_object_touched_notice,
+                                            isolatedObjectName,
+                                        ),
+                                        tone = DetailInspectorStatusTone.SUCCESS,
+                                    )
+                                } else {
+                                    actionCoordinator.showError(
+                                        ctx.getString(
+                                            R.string.split_detail_object_touch_failed,
+                                            isolatedObjectName,
+                                        ),
+                                    )
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                actionCoordinator.showError(
+                                    e.toUserFacingError(
+                                        ctx,
+                                        fallbackMessage = ctx.getString(
+                                            R.string.split_detail_object_touch_failed,
+                                            isolatedObjectName,
+                                        ),
+                                    ),
+                                )
+                            }
                         }
                     },
                     enabled = isConnected,
@@ -809,7 +1004,37 @@ internal fun ObjectsDetailInspector(
                     ThemedButton(
                         onClick = {
                             if (isConnected) {
-                                val _ = host.session.sitOn(selectedFullId)
+                                try {
+                                    val sat = host.session.sitOn(selectedFullId)
+                                    if (sat) {
+                                        actionCoordinator.showStatus(
+                                            message = ctx.getString(
+                                                R.string.split_detail_object_sat_notice,
+                                                isolatedObjectName,
+                                            ),
+                                            tone = DetailInspectorStatusTone.SUCCESS,
+                                        )
+                                    } else {
+                                        actionCoordinator.showError(
+                                            ctx.getString(
+                                                R.string.split_detail_object_sit_failed,
+                                                isolatedObjectName,
+                                            ),
+                                        )
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    actionCoordinator.showError(
+                                        e.toUserFacingError(
+                                            ctx,
+                                            fallbackMessage = ctx.getString(
+                                                R.string.split_detail_object_sit_failed,
+                                                isolatedObjectName,
+                                            ),
+                                        ),
+                                    )
+                                }
                             }
                         },
                         enabled = isConnected,
@@ -824,7 +1049,28 @@ internal fun ObjectsDetailInspector(
                 ThemedButton(
                     onClick = {
                         if (isConnected) {
-                            host.session.takeObject(selected.localId)
+                            try {
+                                host.session.takeObject(selected.localId)
+                                actionCoordinator.showStatus(
+                                    message = ctx.getString(
+                                        R.string.split_detail_object_taken_notice,
+                                        isolatedObjectName,
+                                    ),
+                                    tone = DetailInspectorStatusTone.SUCCESS,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                actionCoordinator.showError(
+                                    e.toUserFacingError(
+                                        ctx,
+                                        fallbackMessage = ctx.getString(
+                                            R.string.split_detail_object_take_failed,
+                                            isolatedObjectName,
+                                        ),
+                                    ),
+                                )
+                            }
                         }
                     },
                     enabled = isConnected,
@@ -838,12 +1084,64 @@ internal fun ObjectsDetailInspector(
                 if (selectedFullId != null) {
                     ThemedButton(
                         onClick = {
-                            host.session.muteEntity(
-                                id = selectedFullId,
-                                name = selected.name,
-                                isObject = true,
-                            )
+                            if (isConnected) {
+                                val muteId = selectedFullId
+                                val muteName = selected.name
+                                try {
+                                    host.session.muteEntity(
+                                        id = muteId,
+                                        name = muteName,
+                                        isObject = true,
+                                    )
+                                    actionCoordinator.showUndo(
+                                        message = ctx.getString(
+                                            R.string.split_detail_object_muted_notice,
+                                            isolatedObjectName,
+                                        ),
+                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                    ) {
+                                        try {
+                                            host.session.unmuteEntity(
+                                                id = muteId,
+                                                name = muteName,
+                                            )
+                                            actionCoordinator.showStatus(
+                                                message = ctx.getString(
+                                                    R.string.split_detail_object_unmuted_notice,
+                                                    isolatedObjectName,
+                                                ),
+                                                tone = DetailInspectorStatusTone.SUCCESS,
+                                            )
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            actionCoordinator.showError(
+                                                e.toUserFacingError(
+                                                    ctx,
+                                                    fallbackMessage = ctx.getString(
+                                                        R.string.split_detail_object_unmute_failed,
+                                                        isolatedObjectName,
+                                                    ),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    actionCoordinator.showError(
+                                        e.toUserFacingError(
+                                            ctx,
+                                            fallbackMessage = ctx.getString(
+                                                R.string.split_detail_object_mute_failed,
+                                                isolatedObjectName,
+                                            ),
+                                        ),
+                                    )
+                                }
+                            }
                         },
+                        enabled = isConnected,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1151,7 +1449,9 @@ internal fun MuteListDetailInspector(
     host: ViewerHost,
     selectionState: NonWorldSplitSelectionState,
     modifier: Modifier = Modifier,
+    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
 ) {
+    val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -1243,10 +1543,68 @@ internal fun MuteListDetailInspector(
                     ) {
                         ThemedButton(
                             onClick = {
-                                if (liveEntry != null) {
-                                    host.session.unmuteEntry(liveEntry)
+                                val entrySnapshot = liveEntry
+                                if (entrySnapshot == null) {
+                                    selectionState.clearMuteSelection()
+                                    return@ThemedButton
                                 }
-                                selectionState.clearMuteSelection()
+                                val isolatedName = LocaleFormatters.isolateBidi(displayName)
+                                try {
+                                    host.session.unmuteEntry(entrySnapshot)
+                                    selectionState.clearMuteSelection()
+                                    actionCoordinator.showUndo(
+                                        message = ctx.getString(
+                                            R.string.split_detail_mute_unblocked_notice,
+                                            isolatedName,
+                                        ),
+                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        clearOnNullSelection = false,
+                                    ) {
+                                        try {
+                                            host.session.muteEntity(
+                                                id = entrySnapshot.id,
+                                                name = entrySnapshot.name,
+                                                isObject = entrySnapshot.type == MuteType.OBJECT,
+                                                flags = entrySnapshot.flags,
+                                                muteType = entrySnapshot.type,
+                                            )
+                                            selectionState.selectMuteEntry(entrySnapshot)
+                                            actionCoordinator.showStatus(
+                                                message = ctx.getString(
+                                                    R.string.split_detail_mute_restored_notice,
+                                                    isolatedName,
+                                                ),
+                                                tone = DetailInspectorStatusTone.SUCCESS,
+                                                preserveAcrossNextSelectionChange = true,
+                                            )
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            actionCoordinator.showError(
+                                                e.toUserFacingError(
+                                                    ctx,
+                                                    fallbackMessage = ctx.getString(
+                                                        R.string.split_detail_mute_restore_failed,
+                                                        isolatedName,
+                                                    ),
+                                                ),
+                                                clearOnNullSelection = false,
+                                            )
+                                        }
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    actionCoordinator.showError(
+                                        e.toUserFacingError(
+                                            ctx,
+                                            fallbackMessage = ctx.getString(
+                                                R.string.split_detail_mute_unblock_failed,
+                                                isolatedName,
+                                            ),
+                                        ),
+                                    )
+                                }
                             },
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier
@@ -1315,8 +1673,60 @@ internal fun MuteListDetailInspector(
                     ) {
                         ThemedButton(
                             onClick = {
-                                val _ = host.removeFromAssetBlacklist(selected.id)
+                                val soundSnapshot = liveSound
+                                val soundId = selected.id
+                                val isPermanent = selected.isPermanent
+                                val soundName = soundSnapshot?.name.orEmpty()
+                                val soundType = soundSnapshot?.type ?: AssetBlacklistType.SOUND
+                                val isolatedName = LocaleFormatters.isolateBidi(displayName)
+                                val removed = host.removeFromAssetBlacklist(soundId)
                                 selectionState.clearMuteSelection()
+                                if (removed) {
+                                    actionCoordinator.showUndo(
+                                        message = ctx.getString(
+                                            R.string.split_detail_mute_unblocked_notice,
+                                            isolatedName,
+                                        ),
+                                        undoLabel = ctx.getString(R.string.shell_undo_action),
+                                        clearOnNullSelection = false,
+                                    ) {
+                                        val restored = if (isPermanent) {
+                                            host.derenderPermanent(
+                                                id = soundId,
+                                                name = soundName,
+                                                type = soundType,
+                                            )
+                                        } else {
+                                            host.derenderTemporary(
+                                                id = soundId,
+                                                name = soundName,
+                                                type = soundType,
+                                            )
+                                        }
+                                        if (restored) {
+                                            selectionState.selectBlockedSound(
+                                                soundId = soundId,
+                                                isPermanent = isPermanent,
+                                            )
+                                            actionCoordinator.showStatus(
+                                                message = ctx.getString(
+                                                    R.string.split_detail_mute_restored_notice,
+                                                    isolatedName,
+                                                ),
+                                                tone = DetailInspectorStatusTone.SUCCESS,
+                                                preserveAcrossNextSelectionChange = true,
+                                            )
+                                        } else {
+                                            actionCoordinator.showError(
+                                                ctx.getString(
+                                                    R.string.split_detail_mute_restore_failed,
+                                                    isolatedName,
+                                                ),
+                                                clearOnNullSelection = false,
+                                            )
+                                        }
+                                    }
+                                }
                             },
                             variant = ThemedButtonVariant.PRIMARY,
                             modifier = Modifier
