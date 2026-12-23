@@ -67,8 +67,8 @@ EXPECTED_BUILD_CACHE_SPECS = {
         ["app-debug-", "app-build-", "core-"],
     ),
     "app-macrobenchmark": (
-        "app-debug",
-        ["app-debug-", "app-build-", "core-"],
+        "app-build",
+        ["app-build-", "core-"],
     ),
     "import-build-compile": (
         "app-debug",
@@ -519,6 +519,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         job_label: str,
         steps: list,
         config_scope: str,
+        build_scope: str,
     ) -> None:
         for step in steps:
             if not isinstance(step, dict):
@@ -569,9 +570,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             f"{job_label}: baseline refresh job must not save gradle-build-cache-v2",
         )
 
+        build_fallbacks_by_scope = {
+            "app-debug": ["app-debug-", "app-build-", "core-"],
+            "app-build": ["app-build-", "core-"],
+        }
+        self.assertIn(
+            build_scope,
+            build_fallbacks_by_scope,
+            f"{job_label}: unexpected build_scope {build_scope!r}",
+        )
+
         build_restore_idx, build_restore = build_restores[0]
         expected_build_key = (
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{build_scope}-"
             "${{ github.sha }}-${{ github.run_attempt }}"
         )
         self.assertEqual(build_restore.get("id"), "restore-build-cache")
@@ -583,8 +594,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             if line.strip()
         ]
         expected_fallbacks = [
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-            "gradle-build-cache-v2-${{ runner.os }}-core-",
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{prefix}"
+            for prefix in build_fallbacks_by_scope[build_scope]
         ]
         self.assertEqual(actual_fallbacks, expected_fallbacks)
 
@@ -750,7 +761,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-baseline: JVM benchmark refresh must pass include-ndk: false to setup-android-sdk",
         )
 
-        self._assert_read_only_refresh_gradle_caches("refresh-baseline", steps, "benchmarks")
+        self._assert_read_only_refresh_gradle_caches(
+            "refresh-baseline",
+            steps,
+            "benchmarks",
+            "app-debug",
+        )
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
         steps = self._jobs["app-test-and-lint"]["steps"]
@@ -1619,6 +1635,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-pss-soak-baseline",
             steps,
             "app-instrumentation",
+            "app-debug",
         )
         self._assert_refresh_ccache_wiring(
             "refresh-pss-soak-baseline",
@@ -1689,6 +1706,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-thermal-stability-baseline",
             steps,
             "app-instrumentation",
+            "app-debug",
         )
         self._assert_refresh_ccache_wiring(
             "refresh-thermal-stability-baseline",
@@ -1774,6 +1792,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-macrobenchmark-baseline",
             steps,
             "app-macrobenchmark",
+            "app-build",
         )
         self._assert_refresh_ccache_wiring(
             "refresh-macrobenchmark-baseline",
@@ -1829,6 +1848,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "generate-baseline-profile",
             steps,
             "app-macrobenchmark",
+            "app-build",
         )
         self._assert_refresh_ccache_wiring(
             "generate-baseline-profile",
