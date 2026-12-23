@@ -1106,6 +1106,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
@@ -1878,6 +1879,7 @@ class AccessibleControlsTest {
         assertTrue(outfitsFile.exists())
         assertTrue(actionBarFile.exists())
         val source = outfitsFile.readText() +
+            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt").readText() +
             resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt").readText()
         val actionBarSource = actionBarFile.readText()
 

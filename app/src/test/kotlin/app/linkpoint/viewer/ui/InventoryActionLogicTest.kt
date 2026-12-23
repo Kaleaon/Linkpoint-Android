@@ -1507,7 +1507,7 @@ class InventoryActionLogicTest {
         assertFalse("BomWearablesStatusCard must not contain empty AssistChip onClick = {}", Regex("""AssistChip\s*\([^)]*onClick\s*=\s*\{\s*\}""").containsMatchIn(dialogsSrc))
         assertTrue("Shared AttachmentPointPickerDialog must exist", dialogsSrc.contains("fun AttachmentPointPickerDialog("))
 
-        val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readUiFile("OutfitsAppearanceScreen.kt") + "\n" + readUiFile("AppearanceEditorTab.kt")
         val outfitsComposablesSrc = outfitsSrc.substringAfter("fun OutfitsAppearanceScreen")
         assertFalse(
             "OutfitsAppearanceScreen composables must not hardcode Blocked by RLVa fallback",
