@@ -1,15 +1,30 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -365,5 +380,102 @@ class GridSearchPeopleSocialActionsComposeRobolectricTest {
         val _ = addFriendBtn.performClick()
         composeRule.waitForIdle()
         assertFalse(strangerId in app.host.session.outgoingFriendRequests.value)
+    }
+
+    @Test
+    fun peopleRowContainerIsNotClickableAndConfirmationBannerAnnouncesPolitely() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(session = app.host.session)
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SEARCH, "people")
+        seedGridSearchState(
+            app.host.session,
+            GridSearchState(
+                tab = GridSearchTab.PEOPLE,
+                query = "Nova",
+                hasSearched = true,
+                people = listOf(DirPeopleResult(strangerId, "Nova", "Resident", online = true)),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GridSearchScreen(app.host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Outer card must not expose a nested click action.
+        val _ = composeRule.onNodeWithTag("grid_search_people_row_$strangerId").assertHasNoClickAction()
+        val _ = composeRule.onNodeWithTag("grid_search_results_summary")
+            .assertIsDisplayed()
+            .assertTextContains("1 result", substring = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+        // Sending a friend request shows a polite confirmation status banner.
+        val _ = composeRule.onNodeWithTag("grid_search_people_add_friend_$strangerId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_search_status_message")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun peopleSearchResultRowWrapsLongNameAndStatusAt320dpAnd2xFontScale() {
+        val longFirstName = "AlexandriaConstance"
+        val longLastName = "MontgomeryVandenbergResident"
+        val fullName = "$longFirstName $longLastName"
+        val longStatus = "Offline / Hidden Presence Status Across Regions"
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        PeopleSearchResultRow(
+                            person = DirPeopleResult(strangerId, longFirstName, longLastName, online = false),
+                            relationship = PeopleSearchRelationship.NONE,
+                            isConnected = true,
+                            statusLabel = longStatus,
+                            friendBadgeLabel = "Friend",
+                            offeredBadgeLabel = "Offered",
+                            addFriendLabel = "Add Friend",
+                            imLabel = "IM",
+                            profileLabel = "Profile",
+                            onAddFriend = {},
+                            onOpenIm = {},
+                            onOpenProfile = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nameLayoutResults = mutableListOf<TextLayoutResult>()
+        val nameMatcher = composeRule.onNodeWithText(fullName).assertIsDisplayed()
+        val nameNode = nameMatcher.fetchSemanticsNode()
+        val _ = nameNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(nameLayoutResults)
+        assertTrue("Expected fullName TextLayoutResult", nameLayoutResults.isNotEmpty())
+        val nameLayout = nameLayoutResults.first()
+        assertEquals("Expected fullName to allow unlimited lines", Int.MAX_VALUE, nameLayout.layoutInput.maxLines)
+        assertTrue("Expected fullName not to use Ellipsis overflow", nameLayout.layoutInput.overflow != TextOverflow.Ellipsis)
+        assertFalse("Expected fullName not to overflow vertically", nameLayout.didOverflowHeight)
+        assertFalse("Expected fullName not to be ellipsized", nameLayout.isLineEllipsized(nameLayout.lineCount - 1))
+        assertTrue("Expected fullName bounds within 320dp", nameMatcher.getUnclippedBoundsInRoot().right <= 321.dp)
+
+        val statusLayoutResults = mutableListOf<TextLayoutResult>()
+        val statusMatcher = composeRule.onNodeWithText(longStatus).assertIsDisplayed()
+        val statusNode = statusMatcher.fetchSemanticsNode()
+        val _ = statusNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(statusLayoutResults)
+        assertTrue("Expected statusLabel TextLayoutResult", statusLayoutResults.isNotEmpty())
+        val statusLayout = statusLayoutResults.first()
+        assertEquals("Expected statusLabel to allow unlimited lines", Int.MAX_VALUE, statusLayout.layoutInput.maxLines)
+        assertTrue("Expected statusLabel not to use Ellipsis overflow", statusLayout.layoutInput.overflow != TextOverflow.Ellipsis)
+        assertFalse("Expected statusLabel not to overflow vertically", statusLayout.didOverflowHeight)
+        assertFalse("Expected statusLabel not to be ellipsized", statusLayout.isLineEllipsized(statusLayout.lineCount - 1))
+        assertTrue("Expected statusLabel bounds within 320dp", statusMatcher.getUnclippedBoundsInRoot().right <= 321.dp)
     }
 }
