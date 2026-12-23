@@ -549,6 +549,9 @@ class ParcelAudioBridgePlayer(
     private var playing: Boolean = false
 
     @Volatile
+    private var standby: Boolean = false
+
+    @Volatile
     private var currentMediaId: String = ParcelAudioBrowseTree.MEDIA_ID_PARCEL_MUSIC
 
     @Volatile
@@ -570,10 +573,14 @@ class ParcelAudioBridgePlayer(
         isPlaying: Boolean,
         metadata: MediaMetadata?,
         mediaId: String? = null,
+        standby: Boolean = false,
     ) {
         active = isActive
         playing = isActive && isPlaying
-        if (metadata != null) {
+        this.standby = !isActive && standby
+        if (!isActive && standby) {
+            currentMetadata = MediaMetadata.EMPTY
+        } else if (metadata != null) {
             currentMetadata = metadata
         } else if (!isActive) {
             currentMetadata = MediaMetadata.EMPTY
@@ -626,15 +633,21 @@ class ParcelAudioBridgePlayer(
             .build()
         val effectiveActive = briefingActive || active
         val effectivePlaying = if (briefingActive) briefingPlaying else playing
+        val effectiveStandby = !effectiveActive && standby
         val effectiveMediaId = if (briefingActive) {
             ParcelAudioBrowseTree.MEDIA_ID_COMMUTE_BRIEFING
         } else {
             currentMediaId
         }
-        val effectiveMetadata = if (briefingActive) briefingMetadata else currentMetadata
+        val effectiveMetadata = when {
+            briefingActive -> briefingMetadata
+            effectiveStandby -> MediaMetadata.EMPTY
+            else -> currentMetadata
+        }
         val playbackState = when {
             effectivePlaying -> Player.STATE_READY
             effectiveActive -> Player.STATE_READY
+            effectiveStandby -> Player.STATE_READY
             else -> Player.STATE_IDLE
         }
         val builder = State.Builder()
@@ -653,6 +666,19 @@ class ParcelAudioBridgePlayer(
                 .setIsDynamic(true)
                 .build()
             val _ = builder.setPlaylist(listOf(itemData))
+        } else if (effectiveStandby) {
+            // Media3 SimpleBasePlayer requires a non-empty playlist whenever playbackState is
+            // STATE_READY; use an empty-metadata standby placeholder so no stale track is shown.
+            val standbyItem = MediaItem.Builder()
+                .setMediaId(MEDIA_ID_HEADSET_PTT_STANDBY)
+                .setMediaMetadata(MediaMetadata.EMPTY)
+                .build()
+            val standbyItemData = MediaItemData.Builder(MEDIA_ID_HEADSET_PTT_STANDBY)
+                .setMediaItem(standbyItem)
+                .setMediaMetadata(MediaMetadata.EMPTY)
+                .setIsDynamic(true)
+                .build()
+            val _ = builder.setPlaylist(listOf(standbyItemData))
         }
         return builder.build()
     }
@@ -937,6 +963,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         val router = commandRouter ?: return
         when (action) {
             Intent.ACTION_MEDIA_BUTTON -> {
+                if (mediaButtonHandler(intent)) {
+                    return
+                }
                 val keyEvent = IntentCompat.getParcelableExtra(
                     intent,
                     Intent.EXTRA_KEY_EVENT,
@@ -1013,11 +1042,12 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     ) {
         if (attachedParcelAudio === parcelAudio) return
         attachedParcelAudio = parcelAudio
-        parcelAudio.attachLibrarySession(session) { isActive, isPlaying, metadata ->
+        parcelAudio.attachLibrarySession(session) { isActive, isPlaying, metadata, standby ->
             player.updatePlaybackState(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 metadata = metadata,
+                standby = standby,
             )
         }
     }
