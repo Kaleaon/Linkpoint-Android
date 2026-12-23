@@ -70,12 +70,16 @@ fun ThemedContentColumn(
 /**
  * Resolves the effective maximum content width for a responsive screen container by taking the
  * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever both are specified.
+ * `520.dp`) whenever [applyReadingMeasure] is `true` and both are specified. Multi-column splits
+ * and adaptive grids can pass `applyReadingMeasure = false` to preserve [maxWidth] without
+ * single-column reading-measure clamping.
  */
 fun effectiveResponsiveMaxWidth(
     maxWidth: Dp,
     lookMeasure: Dp?,
+    applyReadingMeasure: Boolean = true,
 ): Dp = when {
+    !applyReadingMeasure -> maxWidth
     lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
     lookMeasure != null -> lookMeasure
     else -> maxWidth
@@ -84,7 +88,8 @@ fun effectiveResponsiveMaxWidth(
 /**
  * Shared responsive screen container that centers its child on wide viewports and applies
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
- * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`).
+ * [maxWidth] cap and, when [applyReadingMeasure] is `true`, `LocalLinkpointLook.current.measure`
+ * (e.g. Press `520.dp`).
  */
 @Composable
 fun ResponsiveScreenContainer(
@@ -95,11 +100,16 @@ fun ResponsiveScreenContainer(
     recessed: Boolean = false,
     highlighted: Boolean = false,
     contentModifier: Modifier = Modifier,
+    applyReadingMeasure: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
     val resolvedContentPadding = contentPadding ?: look.densityTokens.screenContentPadding
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = maxWidth,
+        lookMeasure = look.measure,
+        applyReadingMeasure = applyReadingMeasure,
+    )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
         recessed -> Modifier.background(look.recessedSurface)
@@ -128,7 +138,7 @@ fun ResponsiveScreenContainer(
 /**
  * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
- * `LocalLinkpointLook.current.measure`.
+ * `LocalLinkpointLook.current.measure` when [applyReadingMeasure] is `true`.
  */
 @Composable
 fun ResponsiveLazyColumn(
@@ -141,13 +151,18 @@ fun ResponsiveLazyColumn(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     recessed: Boolean = false,
     highlighted: Boolean = false,
+    applyReadingMeasure: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
     val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = maxWidth,
+        lookMeasure = look.measure,
+        applyReadingMeasure = applyReadingMeasure,
+    )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
         recessed -> Modifier.background(look.recessedSurface)

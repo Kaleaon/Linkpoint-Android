@@ -125,7 +125,6 @@ import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -3300,6 +3299,7 @@ private fun LoginResponsiveLayout(
             val wideContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_WIDE_MAX_WIDTH,
                 lookMeasure = look.measure,
+                applyReadingMeasure = false,
             )
             val compactContentMaxWidth = effectiveResponsiveMaxWidth(
                 maxWidth = LOGIN_COMPACT_MAX_WIDTH,

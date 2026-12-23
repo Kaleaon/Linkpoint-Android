@@ -123,6 +123,7 @@ fun OutfitsAppearanceScreen(
         maxWidth = 840.dp,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
+        applyReadingMeasure = false,
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             when (activeSubView) {
@@ -858,7 +859,11 @@ private fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        applyReadingMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -1266,7 +1271,11 @@ private fun OutfitsWornSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        applyReadingMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,

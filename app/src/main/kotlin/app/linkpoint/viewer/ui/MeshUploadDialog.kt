@@ -1750,7 +1750,13 @@ fun AssetUploadScreen(
                     )
                 },
                 modifier = Modifier
-                    .widthIn(max = effectiveResponsiveMaxWidth(if (isWide) 1160.dp else 720.dp, LocalLinkpointLook.current.measure))
+                    .widthIn(
+                        max = effectiveResponsiveMaxWidth(
+                            maxWidth = if (isWide) 1160.dp else 720.dp,
+                            lookMeasure = LocalLinkpointLook.current.measure,
+                            applyReadingMeasure = !isWide,
+                        ),
+                    )
                     .fillMaxSize()
                     .testTag("asset_upload_screen"),
             ) {

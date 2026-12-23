@@ -52,6 +52,34 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenApplyReadingMeasureIsFalse() {
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, applyReadingMeasure = true),
+        )
+        assertEquals(
+            1100.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+        )
+        assertEquals(
+            1160.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+        )
+        assertEquals(
+            840.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+        )
+        assertEquals(
+            1120.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, applyReadingMeasure = false),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, applyReadingMeasure = false),
+        )
+    }
+
+    @Test
     fun adaptiveSheetBreakpointsMatchReaderAndStudioSpecs() {
         // Phone (< 600.dp)
         assertEquals(
