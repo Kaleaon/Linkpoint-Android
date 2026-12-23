@@ -640,11 +640,13 @@ class GlesDiagnosticsTelemetryTest {
         )
         assertEquals(96_256L, envGeomBytes)
 
+        val skyIblLiveBytes = 65_536L + 32_760L + 131_064L
         val populated = GlesGpuMemoryBreakdown.populate(
             out = breakdown,
             cachedTextureBytes = 1_000_000L,
             mediaTextureBytes = 250_000L,
             legacyBumpTextureBytes = 65_536L,
+            skyIblTextureBytes = skyIblLiveBytes,
             sharedGeometryCacheBytes = 400_000L,
             ownedDrawnGeometryBytes = 120_000L,
             environmentGeometryBytes = envGeomBytes,
@@ -657,7 +659,7 @@ class GlesDiagnosticsTelemetryTest {
             waterReflectionTargetBytes = 512L * 256L * 11L,
         )
 
-        assertEquals(1_315_536L, populated.textureBytes)
+        assertEquals(1_315_536L + skyIblLiveBytes, populated.textureBytes)
         assertEquals(644_992L, populated.geometryBytes)
         assertEquals(
             2048L * 2048L * 3L + 1000L * 500L * 11L + 512L * 256L * 11L,
@@ -668,12 +670,14 @@ class GlesDiagnosticsTelemetryTest {
             populated.totalBytes,
         )
 
-        // Aggressive trim releases shadow, post, and water reflection targets -> live passBufferBytes == 0
+        // Aggressive trim releases shadow, post, water reflection targets, and dynamic sky IBL cubemap
+        val skyIblAfterAggressiveTrim = 65_536L + 32_760L
         val afterTrim = GlesGpuMemoryBreakdown.populate(
             out = breakdown,
             cachedTextureBytes = 500_000L,
             mediaTextureBytes = 0L,
             legacyBumpTextureBytes = 0L,
+            skyIblTextureBytes = skyIblAfterAggressiveTrim,
             sharedGeometryCacheBytes = 100_000L,
             ownedDrawnGeometryBytes = 0L,
             environmentGeometryBytes = envGeomBytes,
@@ -689,9 +693,29 @@ class GlesDiagnosticsTelemetryTest {
 
         // Verify CPU scratch pool bytes are NOT added into GPU residency breakdown
         assertTrue(GlesGeometryBuilder.scratchPoolPooledBytes >= 0L)
-        assertEquals(500_000L, afterTrim.textureBytes)
+        assertEquals(500_000L + skyIblAfterAggressiveTrim, afterTrim.textureBytes)
         assertEquals(100_000L + envGeomBytes + GlesPostBloomPass.QUAD_VBO_BYTES, afterTrim.geometryBytes)
         assertEquals(afterTrim.textureBytes + afterTrim.geometryBytes, afterTrim.totalBytes)
+
+        // Full sky IBL teardown drops skyIblTextureBytes to 0
+        val afterTeardown = GlesGpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 500_000L,
+            mediaTextureBytes = 0L,
+            legacyBumpTextureBytes = 0L,
+            skyIblTextureBytes = 0L,
+            sharedGeometryCacheBytes = 100_000L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = envGeomBytes,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            postPassGeometryBytes = GlesPostBloomPass.QUAD_VBO_BYTES,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+        )
+        assertEquals(500_000L, afterTeardown.textureBytes)
 
         // Fresh unallocated owners report 0 bytes
         val bumpCache = GlesLegacyBumpCache()
@@ -703,6 +727,94 @@ class GlesDiagnosticsTelemetryTest {
         assertEquals(0L, waterPrims.estimatedGeometryBytes)
         waterPrims.resetAfterContextLoss()
         assertEquals(0L, waterPrims.estimatedGeometryBytes)
+    }
+
+    @Test
+    fun postBloomTargetBytesAccountsForSsaoAndSsrAcrossFormatsAndRelease() {
+        val fullW = 1920
+        val fullH = 1080
+        val fullPixels = fullW.toLong() * fullH.toLong()
+        val halfPixels = (fullW / 2).toLong() * (fullH / 2).toLong()
+        val baseSceneBytes = fullPixels * (8L + 3L)
+
+        // 2 half-res RGBA8 SSAO targets (4 Bpp each) + 1 half-res RGBA16F SSR target (8 Bpp)
+        val expectedWithRgba16fSsr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 8L
+        assertEquals(
+            expectedWithRgba16fSsr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel,
+            ),
+        )
+
+        // Fallback SSR target on RGBA8 (4 Bpp) instead of RGBA16F (8 Bpp)
+        val expectedWithRgba8Ssr = baseSceneBytes + halfPixels * 4L * 2L + halfPixels * 4L
+        assertEquals(
+            expectedWithRgba8Ssr,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 2,
+                hasSsrTarget = true,
+                ssrBytesPerPixel = GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel,
+            ),
+        )
+
+        // Shedding SSAO & SSR drops their target bytes back to baseSceneBytes
+        assertEquals(
+            baseSceneBytes,
+            GlesPostBloomPass.computeAllocatedTargetBytes(
+                fboWidth = fullW,
+                fboHeight = fullH,
+                hasSceneColor = true,
+                colorBytesPerPixel = 8,
+                hasSceneDepth = true,
+                sceneDepthBytesPerPixel = 3,
+                ssaoTargetCount = 0,
+                hasSsrTarget = false,
+                ssrBytesPerPixel = 0,
+            ),
+        )
+
+        // Verify live GlesPostBloomPass.allocatedTargetBytes tracks ssaoTexA/B, ssrTex, and ssrBytesPerPixel
+        val pass = GlesPostBloomPass(isEs3 = true)
+        fun setField(name: String, value: Any) {
+            GlesPostBloomPass::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(pass, value)
+            }
+        }
+        setField("fboWidth", fullW)
+        setField("fboHeight", fullH)
+        setField("sceneColorTex", 11)
+        setField("sceneDepthTex", 12)
+        setField("sceneDepthBytesPerPixel", 3)
+        setField("activeColorTarget", GlesOffscreenFormatPolicy.SPEC_RGBA16F)
+        setField("ssaoTexA", 21)
+        setField("ssaoTexB", 22)
+        setField("ssrTex", 31)
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA16F.bytesPerPixel)
+        assertEquals(expectedWithRgba16fSsr, pass.allocatedTargetBytes)
+
+        setField("ssrBytesPerPixel", GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel)
+        assertEquals(expectedWithRgba8Ssr, pass.allocatedTargetBytes)
+
+        setField("ssaoTexA", 0)
+        setField("ssaoTexB", 0)
+        setField("ssrTex", 0)
+        setField("ssrBytesPerPixel", 0)
+        assertEquals(baseSceneBytes, pass.allocatedTargetBytes)
     }
 
     @Test

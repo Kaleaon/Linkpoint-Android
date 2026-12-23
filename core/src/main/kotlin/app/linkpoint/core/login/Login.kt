@@ -408,7 +408,7 @@ object LoginClient {
         "map-server-url", "voice-config", "tutorial_setting", "login-flags", "global-textures",
     )
 
-    fun md5Hex(text: String): String = MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    fun md5Hex(text: String): String = MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)).toHexString()
 
     /** The grid hashes only the first 16 characters of the password. */
     fun hashPassword(password: String): String = "$1$" + md5Hex(password.take(16))

@@ -1016,6 +1016,8 @@
     <string name="inventory_marketplace_error_invalid_response">Réponse non valide reçue de Marketplace.</string>
     <string name="inventory_marketplace_error_load_failed">Impossible de charger les annonces Marketplace.</string>
     <string name="inventory_marketplace_error_missing_capability">Direct Delivery n\'est pas disponible sur cette région.</string>
+    <string name="inventory_marketplace_error_missing_stock_folder">Cette annonce ne possède pas de dossier de stock à synchroniser.</string>
+    <string name="inventory_marketplace_error_stock_folder_fetch_failed">Impossible de récupérer le dossier de stock de l\'annonce. Réessayez.</string>
     <string name="inventory_marketplace_error_unsupported_grid">Direct Delivery Marketplace n\'est pas pris en charge sur cette grille.</string>
     <string name="inventory_marketplace_fallback_listing_title">Annonce #%1$d</string>
     <string name="inventory_marketplace_filter_active">Actives</string>
