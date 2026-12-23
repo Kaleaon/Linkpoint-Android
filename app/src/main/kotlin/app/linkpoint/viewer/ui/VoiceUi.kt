@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -1972,11 +1971,12 @@ fun VoiceActivityMeter(
             } else {
                 cs.outlineVariant
             }
+            val progressTrackShape = LocalLinkpointLook.current.progressTrackShape
             Box(
                 modifier = Modifier
                     .width(2.5.dp)
                     .height(maxBarHeight * fraction.coerceIn(0.18f, 1f))
-                    .clip(CircleShape)
+                    .clip(progressTrackShape)
                     .background(barColor),
             )
         }

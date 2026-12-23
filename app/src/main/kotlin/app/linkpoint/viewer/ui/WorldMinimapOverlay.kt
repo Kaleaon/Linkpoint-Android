@@ -19,20 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ColorScheme
@@ -116,6 +104,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -940,7 +929,7 @@ fun WorldMinimapOverlay(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("minimap_close_button"),
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -964,7 +953,7 @@ fun WorldMinimapOverlay(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("minimap_close_button"),
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -1749,7 +1738,7 @@ private fun MinimapExpandedHeader(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("minimap_close_button"),
         ) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.world_minimap_close_cd), modifier = Modifier.size(18.dp))
         }
     }
     if (stackExpandedHeader) {
@@ -1852,7 +1841,7 @@ private fun MinimapOverflowMenuButton(
                 .testTag("minimap_menu_button"),
         ) {
             Icon(
-                imageVector = Icons.Filled.MoreVert,
+                imageVector = LinkpointIcons.Action.MoreVertical,
                 contentDescription = stringResource(R.string.world_minimap_menu_cd),
                 modifier = Modifier.size(18.dp),
             )
@@ -1866,7 +1855,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_chat_rings)) },
                 leadingIcon = {
                     if (state.showChatRings) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showChatRings,
@@ -1878,7 +1867,7 @@ private fun MinimapOverflowMenuButton(
                 enabled = state.showChatRings,
                 leadingIcon = {
                     if (state.showWhisperRing) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showWhisperRing,
@@ -1890,7 +1879,7 @@ private fun MinimapOverflowMenuButton(
                 enabled = state.showChatRings,
                 leadingIcon = {
                     if (state.showChatRing) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showChatRing,
@@ -1902,7 +1891,7 @@ private fun MinimapOverflowMenuButton(
                 enabled = state.showChatRings,
                 leadingIcon = {
                     if (state.showShoutRing) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showShoutRing,
@@ -1914,7 +1903,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_auto_center)) },
                 leadingIcon = {
                     if (state.autoCenter) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.autoCenter,
@@ -1924,7 +1913,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_recenter)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -1962,7 +1951,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_show_objects)) },
                 leadingIcon = {
                     if (state.showObjects) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showObjects,
@@ -1973,7 +1962,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_show_property_lines)) },
                 leadingIcon = {
                     if (state.showPropertyLines) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showPropertyLines,
@@ -1984,7 +1973,7 @@ private fun MinimapOverflowMenuButton(
                 text = { Text(stringResource(R.string.world_minimap_show_parcels_for_sale)) },
                 leadingIcon = {
                     if (state.showParcelsForSale) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 },
                 selected = state.showParcelsForSale,
@@ -2006,7 +1995,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_minimap_world_map)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.WorldMap, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = {
                     menuExpanded = false
@@ -2018,7 +2007,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_north_cd)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.ChevronUp, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = onPanNorth,
                 modifier = Modifier.testTag("minimap_menu_pan_north"),
@@ -2026,7 +2015,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_south_cd)) },
                 leadingIcon = {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = onPanSouth,
                 modifier = Modifier.testTag("minimap_menu_pan_south"),
@@ -2034,7 +2023,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_east_cd)) },
                 leadingIcon = {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = onPanEast,
                 modifier = Modifier.testTag("minimap_menu_pan_east"),
@@ -2042,7 +2031,7 @@ private fun MinimapOverflowMenuButton(
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.world_map_pan_west_cd)) },
                 leadingIcon = {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Nav.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 onClick = onPanWest,
                 modifier = Modifier.testTag("minimap_menu_pan_west"),
@@ -2063,7 +2052,7 @@ private fun MinimapBottomControls(
     if (state.isPanned) {
         ThemedHudChip(
             label = stringResource(R.string.world_minimap_recenter),
-            icon = Icons.Filled.MyLocation,
+            icon = LinkpointIcons.World.TargetCrosshair,
             active = true,
             accent = cs.primary,
             onClick = onRecenter,
@@ -2093,7 +2082,7 @@ private fun MinimapBottomControls(
             } else {
                 stringResource(R.string.world_minimap_north_up_short)
             },
-            icon = Icons.Filled.Explore,
+            icon = LinkpointIcons.World.Compass,
             checked = !state.rotateWithCamera,
             stateDescription = if (state.rotateWithCamera) {
                 stringResource(R.string.world_minimap_rotate_with_camera)
@@ -2530,7 +2519,7 @@ internal fun MinimapResidentCalloutPill(
                         .testTag("minimap_callout_dismiss_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.world_minimap_callout_dismiss_cd),
                         modifier = Modifier.size(16.dp),
                     )
@@ -2588,7 +2577,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = profileLabel,
-                    icon = Icons.Filled.Info,
+                    icon = LinkpointIcons.Status.Info,
                     onClick = onOpenProfile,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
@@ -2616,7 +2605,7 @@ internal fun MinimapResidentCalloutPill(
                 )
                 ThemedHudChip(
                     label = trackLabel,
-                    icon = if (isTracked) Icons.Filled.Stop else Icons.Filled.MyLocation,
+                    icon = if (isTracked) Icons.Filled.Stop else LinkpointIcons.World.TargetCrosshair,
                     active = isTracked,
                     checked = isTracked,
                     onClick = onToggleTracking,
@@ -2706,7 +2695,7 @@ fun WaypointAutopilotStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
-            Icon(Icons.Filled.Navigation, contentDescription = stringResource(R.string.world_minimap_autopilot_waypoint_cd), modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.World.Navigation, contentDescription = stringResource(R.string.world_minimap_autopilot_waypoint_cd), modifier = Modifier.size(16.dp))
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),

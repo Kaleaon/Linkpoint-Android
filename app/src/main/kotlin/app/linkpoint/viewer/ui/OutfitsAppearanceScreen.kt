@@ -57,7 +57,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.LLWearable
@@ -1761,7 +1763,25 @@ private fun OutfitsAndWornFolderActionDialogs(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        val canConfirmDelete = isConnected && !isOutfitMutationBusy
+        val inv by host.session.inventory.collectAsStateWithLifecycle()
+        val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+        val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+        val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+            inv.activeWornItemIds(
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+            )
+        }
+        val wornBlockerReason = remember(inv, pendingDelete.id, pendingDelete.name, activeWornItemIds) {
+            inv.firstWornDescendantItem(pendingDelete.id, activeWornItemIds)?.let { worn ->
+                SessionNoticeReason.AncestorContainsWornItem(
+                    folderName = pendingDelete.name,
+                    wornItemName = worn.name,
+                    action = WornItemBlockedAction.DELETE,
+                )
+            }
+        }
+        val canConfirmDelete = isConnected && !isOutfitMutationBusy && wornBlockerReason == null
         ThemedDialog(
             title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = onDismissDelete,
@@ -1771,6 +1791,25 @@ private fun OutfitsAndWornFolderActionDialogs(
                     onClick = {
                         if (!isConnected || isOutfitMutationBusy) return@ThemedButton
                         val target = pendingDelete
+                        val liveInv = host.session.inventory.value
+                        val liveBlocker = liveInv.firstWornDescendantItem(
+                            folderId = target.id,
+                            activeWornItemIds = host.session.activeWornItemIds(liveInv),
+                        )
+                        if (liveBlocker != null) {
+                            onDismissDelete()
+                            onStatus(
+                                OutfitStatusMessage(
+                                    text = SessionNoticeReason.AncestorContainsWornItem(
+                                        folderName = target.name,
+                                        wornItemName = liveBlocker.name,
+                                        action = WornItemBlockedAction.DELETE,
+                                    ).toLocalizedMessage(ctx),
+                                    isError = true,
+                                ),
+                            )
+                            return@ThemedButton
+                        }
                         onDismissDelete()
                         scope.launch {
                             try {
@@ -1809,7 +1848,14 @@ private fun OutfitsAndWornFolderActionDialogs(
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         ) {
-            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+            if (wornBlockerReason != null) {
+                Text(
+                    text = wornBlockerReason.toLocalizedMessage(),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+            }
         }
     }
 }
