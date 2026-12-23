@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -1450,6 +1451,106 @@ class GlesSkyIblTest {
         assertTrue(gl.texUploads.any { it.width == 128 && it.height == 128 && it.internalFormat == GLES30.GL_RG16F })
         assertTrue(gl.texUploads.any { it.width == 32 && it.height == 32 && it.internalFormat == GLES30.GL_R11F_G11F_B10F })
         assertEquals(65_536L + 32_760L + 32_760L, manager.estimatedGpuBytes)
+        manager.destroy()
+        assertEquals(0L, manager.estimatedGpuBytes)
+    }
+
+    @Test
+    fun publicConstructorAttachesSharedProcessStaticIblCache() {
+        val first = GlesSkyIblManager(
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize,
+        )
+        val second = GlesSkyIblManager()
+
+        assertNotNull("Public constructor must attach a shared static IBL cache", first.staticIblCache)
+        assertSame(GlesSkyIblManager.sharedStaticIblCache, first.staticIblCache)
+        assertSame(first.staticIblCache, second.staticIblCache)
+        assertFalse(first.hasActiveWorkerExecutor)
+        assertFalse(second.hasActiveWorkerExecutor)
+
+        first.handleContextLost()
+        second.handleContextLost()
+    }
+
+    @Test
+    fun coldStartupWithDynamicEnabledAndRebuildPausedUploadsNeutralIblWhenPolledWithDynamicUploadDisabled() {
+        val staticExec = ManualExecutorService()
+        val dynamicExec = ManualExecutorService()
+        var executorCreatedCount = 0
+        var prepareCalls = 0
+        val staticCache = GlesStaticIblCache(
+            executor = staticExec,
+            prepareAssets = {
+                prepareCalls++
+                testStaticAssets()
+            },
+        )
+        val gl = FakeGlesSkyIblGlOps()
+        val manager = GlesSkyIblManager(
+            workerExecutor = null,
+            cubemapSize = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED).skyCubemapSize,
+            glOps = gl,
+            executorFactory = {
+                executorCreatedCount++
+                dynamicExec
+            },
+            staticIblCache = staticCache,
+        )
+
+        manager.initGlResources()
+        assertEquals(0, prepareCalls)
+        assertEquals(0, executorCreatedCount)
+        assertFalse(manager.isReady)
+
+        val sample = defaultEnvSample()
+        val ambient = floatArrayOf(0.25f, 0.25f, 0.25f)
+        manager.syncEnvironment(sample, ambient, dynamicEnabled = true, allowRebuild = false)
+        assertEquals("Paused dynamic rebuild must not spawn dynamic worker", 0, executorCreatedCount)
+
+        // While static preparation is still pending, pollAndUpload(allowDynamicUpload = false) is a no-op
+        // and bindForLocations keeps uIblParams.x disabled at 0.0.
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
+        manager.bindForLocations(
+            paramsLoc = 1,
+            shLoc = 2,
+            envLoc = 3,
+            lutLoc = 4,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 0.85f,
+        )
+        assertEquals(0f, gl.uniform4fCalls[1]!![0], 1e-6f)
+
+        // Once the static cache finishes, polling with allowDynamicUpload = false uploads neutral sky IBL
+        // and enables uIblParams.x == 1.0 without starting dynamic cubemap generation.
+        assertEquals(1, staticExec.runAll())
+        assertEquals(1, prepareCalls)
+        assertTrue(
+            "pollAndUpload(allowDynamicUpload = false) must upload cached static IBL",
+            manager.pollAndUpload(allowDynamicUpload = false),
+        )
+        assertTrue(manager.isReady)
+        assertTrue(manager.isBrdfLutReady)
+        assertTrue(manager.isNeutralCubemapReady)
+        assertFalse(manager.isDynamicCubemapReady)
+        assertEquals(0, executorCreatedCount)
+
+        manager.bindForLocations(
+            paramsLoc = 1,
+            shLoc = 2,
+            envLoc = 3,
+            lutLoc = 4,
+            envMapUnit = GlesSkyIblManager.LIT_IBL_ENV_TEXTURE_UNIT,
+            brdfLutUnit = GlesSkyIblManager.LIT_BRDF_LUT_TEXTURE_UNIT,
+            ambiance = 0.85f,
+        )
+        val enabledParams = gl.uniform4fCalls[1]!!
+        assertEquals(1f, enabledParams[0], 1e-6f)
+        assertEquals(5f, enabledParams[1], 1e-6f)
+        assertEquals(0.85f, enabledParams[3], 1e-6f)
+
+        // Subsequent polls do not re-upload static assets.
+        assertFalse(manager.pollAndUpload(allowDynamicUpload = false))
         manager.destroy()
         assertEquals(0L, manager.estimatedGpuBytes)
     }

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
+import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureUsage
 import org.junit.Assert.assertEquals
@@ -44,13 +46,14 @@ class SharedTextureStreamerPrepBenchmarkTest {
             enabled = true,
         )
 
-        fun runBatch(workerCount: Int): Long {
+        fun runBatch(workerCount: Int, blackhole: BenchmarkBlackhole? = null): Long {
             val executor = SharedTextureStreamer.createWorkerExecutor(workerCount)
             val pool = SharedRenderResourcePool(
                 maxTexturePoolBytes = 64L * 1024L * 1024L,
                 maxGeometryPoolBytes = 1024L * 1024L,
                 streamerWorkerExecutor = executor,
             )
+            val preparedOutputs = arrayOfNulls<PreparedFilamentTexture>(textureCount)
             try {
                 val done = CountDownLatch(textureCount)
                 val startNs = System.nanoTime()
@@ -63,6 +66,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
                             allowCompactRgb565 = true,
                             config = prepConfig,
                         )
+                        preparedOutputs[i] = prepared
                         val stripped = SharedTextureStreamer.stripRawLevels(decoded)
                         val _ = pool.putTexture(id, stripped, filamentPrepared = prepared)
                         done.countDown()
@@ -70,7 +74,14 @@ class SharedTextureStreamerPrepBenchmarkTest {
                 }
                 assertTrue("Batch of $textureCount textures must complete", done.await(30L, TimeUnit.SECONDS))
                 val elapsedNs = System.nanoTime() - startNs
-                assertEquals(textureCount, pool.textureCount)
+                val residentCount = pool.textureCount
+                assertEquals(textureCount, residentCount)
+                if (blackhole != null) {
+                    for (i in 0 until textureCount) {
+                        blackhole.consume(preparedOutputs[i])
+                    }
+                    blackhole.consume(residentCount)
+                }
                 return elapsedNs
             } finally {
                 pool.shutdown()
@@ -78,28 +89,65 @@ class SharedTextureStreamerPrepBenchmarkTest {
             }
         }
 
-        // Warm up JIT on both paths before measuring.
-        val _ = runBatch(workerCount = 1)
-        val _ = runBatch(workerCount = 3)
-
-        val singleThreadMs = runBatch(workerCount = 1) / 1_000_000.0
         val priorityPoolWorkers = minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        val priorityPoolMs = runBatch(workerCount = priorityPoolWorkers) / 1_000_000.0
-        val speedup = singleThreadMs / priorityPoolMs.coerceAtLeast(0.001)
+        val warmupRounds = 3
+        val sampleCount = 30
 
-        println(
-            "SharedTextureStreamerPrepBenchmark (32x 512x512 RGBA8 sRGB -> RGB565 mips): " +
-                "single-thread=%.2f ms, %d-thread priority pool=%.2f ms (%.2fx speedup)".format(
-                    singleThreadMs,
-                    priorityPoolWorkers,
-                    priorityPoolMs,
-                    speedup,
-                ),
+        // Warm up JIT on both paths before measuring.
+        repeat(warmupRounds) {
+            val _ = runBatch(workerCount = 1)
+            val _ = runBatch(workerCount = priorityPoolWorkers)
+        }
+
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+        val singleThreadSamplesNs = LongArray(sampleCount)
+        val priorityPoolSamplesNs = LongArray(sampleCount)
+        val speedupSamples = DoubleArray(sampleCount)
+
+        for (sampleIdx in 0 until sampleCount) {
+            val singleNs = runBatch(workerCount = 1, blackhole = blackhole)
+            val poolNs = runBatch(workerCount = priorityPoolWorkers, blackhole = blackhole)
+            singleThreadSamplesNs[sampleIdx] = singleNs
+            priorityPoolSamplesNs[sampleIdx] = poolNs
+            speedupSamples[sampleIdx] = singleNs.toDouble() / poolNs.coerceAtLeast(1L).toDouble()
+        }
+
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume prepared texture results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
+
+        BenchmarkReporter.recordNanos(
+            suite = "SharedTextureStreamerPrepBenchmarkTest",
+            metric = "prepare_32x512_srgb_rgb565_single_thread",
+            samplesNanos = singleThreadSamplesNs,
+            unit = "ms",
+            direction = BenchmarkReporter.Direction.LOWER_IS_BETTER,
         )
+        BenchmarkReporter.recordNanos(
+            suite = "SharedTextureStreamerPrepBenchmarkTest",
+            metric = "prepare_32x512_srgb_rgb565_priority_pool",
+            samplesNanos = priorityPoolSamplesNs,
+            unit = "ms",
+            direction = BenchmarkReporter.Direction.LOWER_IS_BETTER,
+        )
+        BenchmarkReporter.recordSamples(
+            suite = "SharedTextureStreamerPrepBenchmarkTest",
+            metric = "prepare_32x512_srgb_rgb565_speedup",
+            unit = "ratio",
+            samples = speedupSamples,
+            direction = BenchmarkReporter.Direction.HIGHER_IS_BETTER,
+        )
+
+        val medianSingleMs = singleThreadSamplesNs.sorted()[sampleCount / 2] / 1_000_000.0
+        val medianPoolMs = priorityPoolSamplesNs.sorted()[sampleCount / 2] / 1_000_000.0
+        val medianSpeedup = speedupSamples.sorted()[sampleCount / 2]
         if (priorityPoolWorkers >= 2) {
             assertTrue(
-                "Expected measurable speedup with $priorityPoolWorkers workers (single=${"%.2f".format(singleThreadMs)}ms, pool=${"%.2f".format(priorityPoolMs)}ms)",
-                priorityPoolMs < singleThreadMs,
+                "Expected measurable median speedup with $priorityPoolWorkers workers " +
+                    "(single=${"%.2f".format(medianSingleMs)}ms, pool=${"%.2f".format(medianPoolMs)}ms, " +
+                    "speedup=${"%.2f".format(medianSpeedup)}x)",
+                medianSpeedup > 1.0,
             )
         }
     }

@@ -131,13 +131,14 @@ class SystemAudioPolicyGate constructor(
 
     /**
      * Evaluates OS policy for foreground incoming voice call ringtones.
-     * Strictly enforces OS Silent, Vibrate, Do Not Disturb, and suppresses ringing during active
-     * cellular, VoIP, or ringtone audio modes.
+     * Strictly enforces OS Silent, Vibrate, and suppresses ringing during active cellular, VoIP,
+     * or ringtone audio modes. Enforces OS Do Not Disturb unless [bypassDnd] is `true` (e.g.
+     * for starred VIP friend direct P2P voice calls).
      */
-    fun allowsIncomingRingtone(): Boolean {
+    fun allowsIncomingRingtone(bypassDnd: Boolean = false): Boolean {
         if (!isAudioModeNormal()) return false
         if (!isRingerModeAudible()) return false
-        if (!isInterruptionFilterAllowed()) return false
+        if (!bypassDnd && !isInterruptionFilterAllowed()) return false
         return true
     }
 

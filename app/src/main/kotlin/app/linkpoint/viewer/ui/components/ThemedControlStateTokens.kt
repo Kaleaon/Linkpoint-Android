@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
@@ -488,9 +490,21 @@ internal data class ThemedTabRowStyle(
     val dividerColor: Color,
     val dividerThickness: Dp,
     val indicatorShape: Shape,
+    val showDivider: Boolean = true,
 )
 
 internal fun resolveThemedTabRowStyle(look: ResolvedLook): ThemedTabRowStyle {
+    if (look.look.seg == SegStyle.PIVOT) {
+        return ThemedTabRowStyle(
+            containerColor = Color.Transparent,
+            contentColor = look.segActiveContent,
+            unselectedContentColor = look.segInactiveContent,
+            dividerColor = Color.Transparent,
+            dividerThickness = 0.dp,
+            indicatorShape = RectangleShape,
+            showDivider = false,
+        )
+    }
     val containerColor = look.sectionSurface
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,
@@ -726,13 +740,28 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     )
 }
 
+internal fun shouldRouteExplicitCardBorderToRule(
+    look: ResolvedLook,
+    useDefaultBorder: Boolean,
+    border: BorderStroke?,
+    allowRuleBorderRouting: Boolean = true,
+): Boolean = useDefaultBorder &&
+    allowRuleBorderRouting &&
+    look.cardTopRuleWidth > 0.dp &&
+    border?.brush is SolidColor
+
 internal fun shouldRouteCardBorderColorToRule(
     look: ResolvedLook,
     useDefaultBorder: Boolean,
     border: BorderStroke?,
-): Boolean = useDefaultBorder &&
-    border == null &&
-    (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
+    allowRuleBorderRouting: Boolean = true,
+): Boolean {
+    if (!useDefaultBorder || !allowRuleBorderRouting) return false
+    if (shouldRouteExplicitCardBorderToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
+        return true
+    }
+    return border == null && (look.cardTopRuleWidth > 0.dp || look.cardBottomRuleWidth > 0.dp)
+}
 
 internal fun resolveThemedCardSurfacePolicy(
     look: ResolvedLook,
@@ -744,11 +773,12 @@ internal fun resolveThemedCardSurfacePolicy(
     useDefaultBorder: Boolean = true,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    allowRuleBorderRouting: Boolean = true,
 ): ThemedCardSurfacePolicy {
-    val callerBorder = border ?: if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)) {
+    val callerBorder = if (shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)) {
         null
     } else {
-        borderColor?.let { look.borderStroke(it) }
+        border ?: borderColor?.let { look.borderStroke(it) }
     }
     return resolveThemedSurfaceBackdropPolicy(
         surfaceTreatment = look.surfaceTreatment,
@@ -787,13 +817,14 @@ internal fun resolveThemedSurfacePolicy(
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
     val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
-    val effectiveBorder = border ?: if (routeBorderColorToRule) {
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
+    val effectiveBorder = if (routeBorderColorToRule) {
         null
     } else {
-        borderColor?.let { look.borderStroke(it) }
+        border ?: borderColor?.let { look.borderStroke(it) }
     }
     val style = resolveThemedSurfaceStyle(
         look = look,
@@ -806,6 +837,7 @@ internal fun resolveThemedSurfacePolicy(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val defaultBorder = when (role) {
         ThemedSurfaceRole.PANEL -> look.panelBorder
