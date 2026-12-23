@@ -1109,6 +1109,12 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_cam_hud">CAM HUD</string>
     <string name="shell_desktop_cam_hud_cd">Camera HUD controls</string>
     <string name="shell_desktop_floater_open">Open</string>
+    <string name="shell_desktop_menu_build">Build</string>
+    <string name="shell_desktop_menu_edit">Edit</string>
+    <string name="shell_desktop_menu_file">File</string>
+    <string name="shell_desktop_menu_help">Help</string>
+    <string name="shell_desktop_menu_view">View</string>
+    <string name="shell_desktop_menu_world">World</string>
     <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
     <string name="shell_desktop_say_button">SAY</string>
