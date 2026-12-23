@@ -296,12 +296,21 @@ internal class GlesDrawShadowState {
         hasSpecularMap: Boolean,
         specularFlipY: Boolean,
         specularTexLinear: Boolean,
+        specularChannelMask: Float = if (hasSpecularMap) 3f else 0f,
     ): Boolean {
         if (loc < 0) return false
+        val channelBits =
+            when {
+                !hasSpecularMap || specularChannelMask < 0.5f -> 0
+                specularChannelMask < 1.5f -> 1
+                specularChannelMask < 2.5f -> 2
+                else -> 3
+            }
         val mask =
             (if (hasSpecularMap) 1 else 0) or
                 (if (specularFlipY) 2 else 0) or
-                (if (specularTexLinear) 4 else 0)
+                (if (specularTexLinear) 4 else 0) or
+                (channelBits shl 3)
         if (mask == lastSpecularMapParamsMask) return false
         lastSpecularMapParamsMask = mask
         return true
