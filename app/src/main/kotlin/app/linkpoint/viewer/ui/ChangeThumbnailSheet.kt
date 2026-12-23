@@ -80,6 +80,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -732,6 +733,7 @@ internal fun ChangeThumbnailSheet(
         modifier = Modifier.testTag("change_thumbnail_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -759,10 +761,14 @@ internal fun ChangeThumbnailSheet(
                         .testTag("change_thumbnail_title"),
                 )
                 ThemedIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("change_thumbnail_close"),
+                    playInteractionSound = false,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
