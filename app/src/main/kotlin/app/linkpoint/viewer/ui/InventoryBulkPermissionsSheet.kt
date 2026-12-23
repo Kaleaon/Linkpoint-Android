@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -242,7 +241,7 @@ internal fun InventoryBulkPermissionsSheet(
                             leadingIcon = if (allSelected) {
                                 {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = LinkpointIcons.Status.Confirm,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -270,7 +269,7 @@ internal fun InventoryBulkPermissionsSheet(
                                 leadingIcon = if (isSelected) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            imageVector = LinkpointIcons.Status.Confirm,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

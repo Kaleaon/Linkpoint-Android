@@ -32,8 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -84,11 +86,12 @@ internal fun HudAdjustModeBanner(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                val scaleBadgeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
-                    containerColor = cs.primaryContainer.copy(alpha = 0.92f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                    contentColor = cs.onPrimaryContainer,
+                    containerColor = scaleBadgeColors.container,
+                    contentColor = scaleBadgeColors.content,
                     modifier = Modifier.testTag("world_hud_scale_badge"),
                 ) {
                     Text(
@@ -136,11 +139,12 @@ internal fun DiagnosticPickModeBanner(
     onCancel: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.tertiaryContainer.copy(alpha = 0.95f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onTertiaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         border = LocalLinkpointLook.current.borderStroke(cs.tertiary, width = 1.5.dp),
         modifier = Modifier
             .linkpointPoliteStatus("Tap any 3D object or attachment to inspect")
@@ -198,11 +202,12 @@ internal fun RenderFallbackModeBanner(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
-        containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-        contentColor = cs.onTertiaryContainer,
+        containerColor = bannerColors.container,
+        contentColor = bannerColors.content,
         borderColor = cs.tertiary.copy(alpha = 0.55f),
         modifier = Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -220,7 +225,7 @@ internal fun RenderFallbackModeBanner(
                 Icon(
                     imageVector = Icons.Filled.Info,
                     contentDescription = null,
-                    tint = cs.onTertiaryContainer,
+                    tint = bannerColors.content,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(
@@ -254,7 +259,7 @@ internal fun RenderFallbackModeBanner(
                 ) {
                     Text(
                         text = stringResource(R.string.render_fallback_settings_action),
-                        color = cs.onTertiaryContainer,
+                        color = bannerColors.content,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -267,7 +272,7 @@ internal fun RenderFallbackModeBanner(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
-                        tint = cs.onTertiaryContainer,
+                        tint = bannerColors.content,
                     )
                 }
             }

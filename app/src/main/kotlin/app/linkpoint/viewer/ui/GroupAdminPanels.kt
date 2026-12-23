@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -144,6 +145,7 @@ internal fun rememberGroupInlineLoader(
     timeoutMs: Long = GROUP_INLINE_LOAD_TIMEOUT_MS,
     request: (UUID) -> Unit,
 ): GroupInlineLoaderController {
+    val context = LocalContext.current
     var retryNonce by remember(groupId) { mutableIntStateOf(0) }
     var loadState by remember(groupId) { mutableStateOf(GroupInlineLoadState()) }
     val currentHasData by rememberUpdatedState(hasData)
@@ -172,7 +174,11 @@ internal fun rememberGroupInlineLoader(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            errorMsg = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: failureMessage
+            errorMsg = e.toUserFacingError(
+                context = context,
+                fallbackMessage = failureMessage,
+                logTag = "GroupAdminPanels",
+            )
             false
         }
         if (!dispatched) {
@@ -677,6 +683,7 @@ internal fun RoleEditorDialog(
         title != baselineTitle ||
         description != baselineDescription ||
         powers != baselinePowers
+    val context = LocalContext.current
     val nameRequiredText = stringResource(R.string.group_role_name_required)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val saveFailedMsg = stringResource(R.string.group_role_save_failed)
@@ -732,7 +739,11 @@ internal fun RoleEditorDialog(
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
-                        submitError = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: saveFailedMsg
+                        submitError = e.toUserFacingError(
+                            context = context,
+                            fallbackMessage = saveFailedMsg,
+                            logTag = "GroupAdminPanels",
+                        )
                         false
                     }
                     if (succeeded) {
@@ -1250,6 +1261,7 @@ internal fun EditGroupInfoDialog(
         openEnrollment != defaults.openEnrollment ||
         showInList != defaults.showInList ||
         maturePublish != defaults.maturePublish
+    val context = LocalContext.current
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -1302,7 +1314,11 @@ internal fun EditGroupInfoDialog(
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
-                        submitError = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: saveFailedMsg
+                        submitError = e.toUserFacingError(
+                            context = context,
+                            fallbackMessage = saveFailedMsg,
+                            logTag = "GroupAdminPanels",
+                        )
                         false
                     }
                     if (succeeded) {
@@ -1467,6 +1483,7 @@ internal fun CreateGroupDialog(
         !showInList ||
         maturePublish
 
+    val context = LocalContext.current
     val nameRequiredMsg = stringResource(R.string.group_create_name_required)
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
@@ -1668,7 +1685,11 @@ internal fun CreateGroupDialog(
                                 throw e
                             } catch (e: Exception) {
                                 submitting = false
-                                submitError = e.message?.ifBlank { null } ?: genericFailMsg
+                                submitError = e.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = genericFailMsg,
+                                    logTag = "GroupAdminPanels",
+                                )
                             }
                         }
                     },

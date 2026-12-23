@@ -1768,4 +1768,158 @@ class FilamentVulkanBackendTest {
         assertEquals(1, renderedCount)
         assertEquals(listOf(pacedTick to com.google.android.filament.Renderer.SkipFrameHint.SPURIOUS), skippedCalls)
     }
+
+    @Test
+    fun `recordVulkanInitFailureAutoFallback persists sanitized INIT_FAILURE only in AUTO mode and downgrades secondary pre-flights`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val fingerprint = "generic/lowend/lowend:13/TP1A.220624.014/1:user/release-keys"
+        val appVersion = "1.2.3:45"
+
+        // Explicit VULKAN and OPENGL_ES preferences must never write the Auto-mode latch.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertNull(
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = prefs,
+                currentFingerprint = fingerprint,
+                currentAppVersion = appVersion,
+            ),
+        )
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            error = IllegalStateException("unexpected"),
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertNull(
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = prefs,
+                currentFingerprint = fingerprint,
+                currentAppVersion = appVersion,
+            ),
+        )
+
+        // AUTO mode persists INIT_FAILURE with file paths and control characters sanitized.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER\tat /vendor/lib64/libvulkan.so\nfailed"),
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        val latched = RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+            prefs = prefs,
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "VK_ERROR_INCOMPATIBLE_DRIVER at [path] failed",
+            ),
+            latched,
+        )
+
+        // Blank or null exception message falls back to exception simple class name.
+        val blankPrefs = Prefs(InMemorySharedPreferences())
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = blankPrefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = UnsatisfiedLinkError("   \n\t  "),
+            currentFingerprint = fingerprint,
+            currentAppVersion = appVersion,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "UnsatisfiedLinkError",
+            ),
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(
+                prefs = blankPrefs,
+                currentFingerprint = fingerprint,
+                currentAppVersion = appVersion,
+            ),
+        )
+
+        // All secondary pre-flight helpers honor the latched INIT_FAILURE in AUTO mode and bypass it for explicit VULKAN.
+        val eligible = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 34)
+        val planetAuto = evaluatePlanetPreFlight(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = latched,
+        )
+        val dressingAuto = evaluateDressingRoomPreFlight(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = latched,
+        )
+        val buildStudioAuto = evaluateBuildStudioPreFlight(
+            vulkanCapability = eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = latched,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, planetAuto.activeFilamentApi)
+        assertEquals(FilamentBackendApi.OPENGL_ES, dressingAuto.activeFilamentApi)
+        assertEquals(FilamentBackendApi.OPENGL_ES, buildStudioAuto.activeFilamentApi)
+        val expectedReason = RenderFallbackReason.VulkanInitFailed("VK_ERROR_INCOMPATIBLE_DRIVER at [path] failed")
+        assertEquals(expectedReason, planetAuto.fallbackReason)
+        assertEquals(expectedReason, dressingAuto.fallbackReason)
+        assertEquals(expectedReason, buildStudioAuto.fallbackReason)
+
+        // Explicit VULKAN still bypasses the Auto-mode latch on all three secondary renderers.
+        assertEquals(
+            FilamentBackendApi.VULKAN,
+            evaluatePlanetPreFlight(
+                vulkanCapability = eligible,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.VULKAN,
+                filamentInitError = null,
+                vulkanRuntimeFallbackActive = true,
+                vulkanRuntimeFallbackLatch = latched,
+            ).activeFilamentApi,
+        )
+        assertEquals(
+            FilamentBackendApi.VULKAN,
+            evaluateDressingRoomPreFlight(
+                vulkanCapability = eligible,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.VULKAN,
+                filamentInitError = null,
+                vulkanRuntimeFallbackActive = true,
+                vulkanRuntimeFallbackLatch = latched,
+            ).activeFilamentApi,
+        )
+        assertEquals(
+            FilamentBackendApi.VULKAN,
+            evaluateBuildStudioPreFlight(
+                vulkanCapability = eligible,
+                glesMajor = 3,
+                glesMinor = 2,
+                filamentApiPreference = FilamentGraphicsApi.VULKAN,
+                filamentInitError = null,
+                vulkanRuntimeFallbackActive = true,
+                vulkanRuntimeFallbackLatch = latched,
+            ).activeFilamentApi,
+        )
+    }
 }
