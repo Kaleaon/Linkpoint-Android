@@ -3574,6 +3574,7 @@ internal fun Modifier.themedSurfaceTreatment(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    bevelRaised: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
         isLight
@@ -3585,13 +3586,13 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
-                raised = true,
+                raised = bevelRaised,
                 drawRim = drawRim,
                 cornerRadii = cornerRadii,
             )

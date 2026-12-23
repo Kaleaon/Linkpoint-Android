@@ -1,11 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -533,6 +549,201 @@ class DesktopChromeModelTest {
                 app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_F, ctrl = true),
             )?.labelRes,
         )
+    }
+
+    @Test
+    fun allTwentyOneLayoutPacksApplySurfaceTreatmentPolicyAcrossBarsAndBarControls() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        val frostedKeys = setOf("liquid_glass", "polished", "orbital", "psp_xmb")
+        val aquaKeys = setOf("mac_aqua")
+        val glossKeys = setOf("frutiger_aero")
+        val bevelKeys = setOf("win95", "winamp", "skeuomorph")
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects, palette.desktopAdaptation)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            assertEquals("Pack ${pack.key} look treatment must match LookResolver", treatment, look.surfaceTreatment)
+
+            when (pack.key) {
+                in frostedKeys -> assertEquals("Pack ${pack.key} must be FROSTED", SurfaceTreatment.FROSTED, treatment)
+                in aquaKeys -> assertEquals("Pack ${pack.key} must be AQUA_PORCELAIN", SurfaceTreatment.AQUA_PORCELAIN, treatment)
+                in glossKeys -> assertEquals("Pack ${pack.key} must be GLOSS", SurfaceTreatment.GLOSS, treatment)
+                in bevelKeys -> assertEquals("Pack ${pack.key} must be BEVEL", SurfaceTreatment.BEVEL, treatment)
+                else -> assertEquals("Pack ${pack.key} must be STANDARD", SurfaceTreatment.STANDARD, treatment)
+            }
+
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            val isBevel = treatment == SurfaceTreatment.BEVEL
+
+            for (glassEnabled in listOf(true, false)) {
+                val isGlossGlass = treatment == SurfaceTreatment.GLOSS && glassEnabled
+                val barBorder = if (isGlossGlass) {
+                    null
+                } else {
+                    resolveDesktopBarBorder(look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+                }
+                val menuBarContainer = if (treatment == SurfaceTreatment.GLOSS) cs.surfaceContainerHigh else cs.surfaceContainer
+                val taskbarContainer = when {
+                    isSharpBevel -> cs.surface
+                    treatment == SurfaceTreatment.GLOSS -> cs.surfaceContainerHigh
+                    else -> cs.surfaceContainer
+                }
+
+                // 1 & 2. DesktopMenuBar and DesktopTaskbar
+                for ((barName, barContainer) in listOf("DesktopMenuBar" to menuBarContainer, "DesktopTaskbar" to taskbarContainer)) {
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        shape = RectangleShape,
+                        containerColor = barContainer,
+                        border = barBorder,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    when {
+                        treatment == SurfaceTreatment.FROSTED && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for shader backdrop", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} must route border to frosted rim to avoid double borders", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.GLOSS && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use gloss shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for gloss shader", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} gloss bar must omit duplicate surface border", policy.surfaceBorder)
+                        }
+
+                        (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled -> {
+                            assertFalse("$barName/${pack.key} must disable shader backdrop when glass is off", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} must fall back to opaque surface when glass is off", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} must retain hairline border when glass is off", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+                            assertFalse("$barName/${pack.key} Aqua porcelain must keep native opaque fill", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} Aqua porcelain surface must be opaque", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} Aqua porcelain must keep bar border", policy.surfaceBorder)
+                        }
+
+                        isSharpBevel -> {
+                            assertFalse("$barName/${pack.key} sharp bevel must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} sharp bevel must omit flat border", policy.surfaceBorder)
+                        }
+
+                        else -> {
+                            assertFalse("$barName/${pack.key} must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNotNull("$barName/${pack.key} must retain bar border", policy.surfaceBorder)
+                        }
+                    }
+
+                    // Verify WCAG 2.2 AA (>= 4.5:1) contrast for resolved bar foreground tokens
+                    val fgColors = resolveDesktopBarForegroundColors(
+                        surfaceTreatment = treatment,
+                        barContainerColor = barContainer,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                    )
+                    val opaqueBar = barContainer.copy(alpha = 1f)
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) primaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.primaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) secondaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.secondaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) accentText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.accentText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) expandedContent contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.expandedContent, cs.primaryContainer.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // 3. DesktopMenuBarTrigger (idle transparent on non-bevel + expanded opaque on all packs)
+                val idleTriggerContainer = if (isBevel) cs.surface else Color.Transparent
+                val (_, idleTriggerPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = idleTriggerContainer,
+                    border = if (isSharpBevel || !isBevel) null else look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth),
+                    useDefaultBorder = false,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowSurfaceTreatment = true,
+                )
+                if (!isBevel) {
+                    assertFalse("Idle non-bevel trigger (${pack.key}) must not paint shader backdrop", idleTriggerPolicy.useShaderBackdrop)
+                    assertEquals("Idle non-bevel trigger (${pack.key}) must stay Transparent", Color.Transparent, idleTriggerPolicy.surfaceColor)
+                    assertNull("Idle non-bevel trigger (${pack.key}) must not draw border", idleTriggerPolicy.surfaceBorder)
+                }
+
+                // 4, 5, 6. Expanded trigger, DesktopInlineChatInput, DesktopTaskbarWindowPill, DesktopTaskbarToggleButton
+                val controlCases = listOf(
+                    "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
+                    "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
+                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
+                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
+                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                )
+                for ((controlName, pair) in controlCases) {
+                    val (container, border) = pair
+                    val (_, controlPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = container,
+                        border = if (isSharpBevel) null else border,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    val expectsShader = (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && glassEnabled
+                    assertEquals(
+                        "$controlName/${pack.key} (glass=$glassEnabled) shader backdrop parity mismatch",
+                        expectsShader,
+                        controlPolicy.useShaderBackdrop,
+                    )
+                    if (treatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                        assertNull("$controlName/${pack.key} frosted control must not double-draw border", controlPolicy.surfaceBorder)
+                    } else if ((treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled) {
+                        assertEquals("$controlName/${pack.key} must fall back to opaque when glass is off", 1f, controlPolicy.surfaceColor.alpha, 0.001f)
+                        assertNotNull("$controlName/${pack.key} must keep hairline border when glass is off", controlPolicy.surfaceBorder)
+                    }
+
+                    val controlFg = resolveDesktopSurfaceForegroundColor(
+                        surfaceTreatment = treatment,
+                        containerColor = container,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                        preferred = if (container == cs.primaryContainer) cs.onPrimaryContainer else cs.onSurface,
+                        alternate = cs.onSurface,
+                    )
+                    assertTrue(
+                        "$controlName/${pack.key} (glass=$glassEnabled) foreground contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(controlFg, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
     }
 
     @Test
