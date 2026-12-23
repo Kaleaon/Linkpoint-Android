@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.AssetUploadQuote
@@ -90,6 +91,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -116,6 +118,7 @@ internal suspend fun ingestBulkUriToItem(
     preferredKind: UploadAssetKind? = null,
     overrideDisplayName: String? = null,
     stagedFilePath: String? = null,
+    spoolPayload: ((itemId: Int, payloadBytes: ByteArray) -> BulkSpoolWriteResult)? = null,
 ): BulkUriIngestionOutcome = withContext(Dispatchers.IO) {
     val metadata = queryPickedUriMetadata(
         contentResolver = ctx.contentResolver,
@@ -139,6 +142,78 @@ internal suspend fun ingestBulkUriToItem(
         ),
         thumbnail = null,
     )
+
+    fun buildReadyOutcome(
+        kind: UploadAssetKind,
+        inspection: AssetInspection,
+        encodedPayload: ByteArray,
+        thumbnail: Bitmap?,
+    ): BulkUriIngestionOutcome {
+        val spooler = spoolPayload
+        if (spooler == null) {
+            return BulkUriIngestionOutcome(
+                item = BulkUploadItem(
+                    id = itemId,
+                    sourceUri = uri.toString(),
+                    stagedFilePath = stagedFilePath,
+                    encodedByteSize = encodedPayload.size.toLong(),
+                    fileName = resolvedName,
+                    assetName = defaultAssetName,
+                    kind = kind,
+                    status = BulkUploadItemStatus.READY,
+                    inspection = inspection,
+                    payloadBytes = encodedPayload,
+                ),
+                thumbnail = thumbnail,
+            )
+        }
+        return when (val writeResult = spooler(itemId, encodedPayload)) {
+            is BulkSpoolWriteResult.Written -> BulkUriIngestionOutcome(
+                item = BulkUploadItem(
+                    id = itemId,
+                    sourceUri = uri.toString(),
+                    stagedFilePath = stagedFilePath,
+                    spooledPayloadPath = writeResult.file.absolutePath,
+                    encodedByteSize = writeResult.byteSize,
+                    fileName = resolvedName,
+                    assetName = defaultAssetName,
+                    kind = kind,
+                    status = BulkUploadItemStatus.READY,
+                    inspection = AssetUploadLogic.stripEncodedBytes(inspection),
+                    payloadBytes = null,
+                ),
+                thumbnail = thumbnail,
+            )
+
+            is BulkSpoolWriteResult.BudgetExceeded -> {
+                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+                val limitLabel = AssetUploadLogic.formatByteSize(
+                    writeResult.maxSpoolBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                )
+                skippedItem(
+                    reason = ctx.getString(R.string.upload_bulk_spool_budget_exceeded, limitLabel),
+                    kind = kind,
+                )
+            }
+
+            is BulkSpoolWriteResult.LowFreeSpace -> {
+                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+                skippedItem(
+                    reason = ctx.getString(R.string.upload_bulk_spool_low_storage),
+                    kind = kind,
+                )
+            }
+
+            is BulkSpoolWriteResult.Error -> {
+                if (thumbnail != null && !thumbnail.isRecycled) thumbnail.recycle()
+                skippedItem(
+                    reason = writeResult.message?.takeIf { it.isNotBlank() }
+                        ?: ctx.getString(R.string.commerce_upload_error_load_selected_asset),
+                    kind = kind,
+                )
+            }
+        }
+    }
 
     var resolvedKindForError: UploadAssetKind? = preferredKind
     try {
@@ -208,18 +283,10 @@ internal suspend fun ingestBulkUriToItem(
                         kind = UploadAssetKind.IMAGE,
                     )
                 }
-                BulkUriIngestionOutcome(
-                    item = BulkUploadItem(
-                        id = itemId,
-                        sourceUri = uri.toString(),
-                        stagedFilePath = stagedFilePath,
-                        fileName = resolvedName,
-                        assetName = defaultAssetName,
-                        kind = UploadAssetKind.IMAGE,
-                        status = BulkUploadItemStatus.READY,
-                        inspection = info,
-                        payloadBytes = encoded,
-                    ),
+                buildReadyOutcome(
+                    kind = UploadAssetKind.IMAGE,
+                    inspection = info,
+                    encodedPayload = encoded,
                     thumbnail = thumb,
                 )
             }
@@ -248,18 +315,10 @@ internal suspend fun ingestBulkUriToItem(
                         kind = UploadAssetKind.SOUND,
                     )
                 }
-                BulkUriIngestionOutcome(
-                    item = BulkUploadItem(
-                        id = itemId,
-                        sourceUri = uri.toString(),
-                        stagedFilePath = stagedFilePath,
-                        fileName = resolvedName,
-                        assetName = defaultAssetName,
-                        kind = UploadAssetKind.SOUND,
-                        status = BulkUploadItemStatus.READY,
-                        inspection = outcome.inspection,
-                        payloadBytes = encoded,
-                    ),
+                buildReadyOutcome(
+                    kind = UploadAssetKind.SOUND,
+                    inspection = outcome.inspection,
+                    encodedPayload = encoded,
                     thumbnail = null,
                 )
             }
@@ -288,18 +347,10 @@ internal suspend fun ingestBulkUriToItem(
                         kind = UploadAssetKind.ANIMATION,
                     )
                 }
-                BulkUriIngestionOutcome(
-                    item = BulkUploadItem(
-                        id = itemId,
-                        sourceUri = uri.toString(),
-                        stagedFilePath = stagedFilePath,
-                        fileName = resolvedName,
-                        assetName = defaultAssetName,
-                        kind = UploadAssetKind.ANIMATION,
-                        status = BulkUploadItemStatus.READY,
-                        inspection = info,
-                        payloadBytes = encoded,
-                    ),
+                buildReadyOutcome(
+                    kind = UploadAssetKind.ANIMATION,
+                    inspection = info,
+                    encodedPayload = encoded,
                     thumbnail = null,
                 )
             }
@@ -322,18 +373,10 @@ internal suspend fun ingestBulkUriToItem(
                 }
                 parsed.fold(
                     onSuccess = { info ->
-                        BulkUriIngestionOutcome(
-                            item = BulkUploadItem(
-                                id = itemId,
-                                sourceUri = uri.toString(),
-                                stagedFilePath = stagedFilePath,
-                                fileName = resolvedName,
-                                assetName = defaultAssetName,
-                                kind = UploadAssetKind.MATERIAL,
-                                status = BulkUploadItemStatus.READY,
-                                inspection = info,
-                                payloadBytes = rawBytes,
-                            ),
+                        buildReadyOutcome(
+                            kind = UploadAssetKind.MATERIAL,
+                            inspection = info,
+                            encodedPayload = rawBytes,
                             thumbnail = null,
                         )
                     },
@@ -363,18 +406,10 @@ internal suspend fun ingestBulkUriToItem(
                     AssetUploadLogic.inspectText(rawBytes, resolvedName)
                 }
                 val payload = if (info.isScript) rawBytes else NotecardParser.ensureLindenNotecard(rawBytes)
-                BulkUriIngestionOutcome(
-                    item = BulkUploadItem(
-                        id = itemId,
-                        sourceUri = uri.toString(),
-                        stagedFilePath = stagedFilePath,
-                        fileName = resolvedName,
-                        assetName = defaultAssetName,
-                        kind = UploadAssetKind.TEXT,
-                        status = BulkUploadItemStatus.READY,
-                        inspection = info,
-                        payloadBytes = payload,
-                    ),
+                buildReadyOutcome(
+                    kind = UploadAssetKind.TEXT,
+                    inspection = info,
+                    encodedPayload = payload,
                     thumbnail = null,
                 )
             }
@@ -481,10 +516,12 @@ internal object BulkUploadRunner {
         initialQuotes: Map<Int, AssetUploadQuote>,
         requestFreshQuote: suspend (BulkUploadItem) -> AssetUploadQuote,
         confirmUpload: suspend (AssetUploadQuote, ByteArray) -> AssetUploadResult,
+        loadPayload: suspend (BulkUploadItem) -> ByteArray? = { it.payloadBytes },
         onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
         onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
         onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
         defaultFailureMessage: String = "Upload failed.",
+        missingPayloadMessage: String = "Encoded payload is missing or empty.",
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
         val total = uploadable.size
@@ -494,19 +531,17 @@ internal object BulkUploadRunner {
         var requotedCount = 0
 
         for ((index, item) in uploadable.withIndex()) {
-            val payload = item.payloadBytes
-            if (payload == null || payload.isEmpty()) {
-                val err = "Encoded payload is empty."
-                failedErrors[item.id] = err
-                onItemUpdated(item.id, BulkUploadItemStatus.FAILED, item.quote, null, err)
-                onProgress(index + 1, total, item.assetName, succeededIds.size, failedErrors.size)
-                continue
-            }
-
             onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, initialQuotes[item.id] ?: item.quote, null, null)
             onProgress(index, total, item.assetName, succeededIds.size, failedErrors.size)
 
             try {
+                val payload = loadPayload(item)
+                if (payload == null || payload.isEmpty()) {
+                    failedErrors[item.id] = missingPayloadMessage
+                    onItemUpdated(item.id, BulkUploadItemStatus.FAILED, initialQuotes[item.id] ?: item.quote, null, missingPayloadMessage)
+                    onProgress(index + 1, total, item.assetName, succeededIds.size, failedErrors.size)
+                    continue
+                }
                 var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
                 val result = try {
                     confirmUpload(activeQuote, payload)
@@ -1464,6 +1499,10 @@ internal class BulkUploadController(
     private val ctx: Context,
     private val scope: CoroutineScope,
     private val audioTranscoder: AudioUploadTranscoder,
+    private val maxQueueItems: Int = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems,
+    private val maxSpoolBytes: Long = host.prefs.deviceTierDefaults.bulkUploadMaxSpoolBytes,
+    private val minFreeSpaceBytes: Long = BulkUploadSpooler.DEFAULT_MIN_FREE_SPACE_BYTES,
+    private val usableSpaceProvider: (File) -> Long = { dir -> InboundShareStager.allocatableSpaceBytes(ctx, dir) },
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
@@ -1471,6 +1510,36 @@ internal class BulkUploadController(
     var preparing by mutableStateOf(false)
     var quoteState by mutableStateOf<BatchUploadQuoteState>(BatchUploadQuoteState.Idle)
     var batchDirPath by mutableStateOf<String?>(null)
+    var spoolDirPath by mutableStateOf<String?>(null)
+        private set
+
+    private val activeIngestJobs = mutableListOf<Job>()
+
+    private fun ensureSpoolDir(): File {
+        val existing = spoolDirPath?.let(::File)
+        if (existing != null && existing.isDirectory) {
+            return existing
+        }
+        val created = BulkUploadSpooler.createSessionDir(ctx.cacheDir)
+        spoolDirPath = created.absolutePath
+        host.activeBulkUploadSpoolDirPath = created.absolutePath
+        return created
+    }
+
+    private fun deleteActiveSpoolDir() {
+        val prevSpool = spoolDirPath
+        spoolDirPath = null
+        if (host.activeBulkUploadSpoolDirPath == prevSpool) {
+            host.activeBulkUploadSpoolDirPath = null
+        }
+        if (!prevSpool.isNullOrBlank()) {
+            val _ = BulkUploadSpooler.deleteSessionDir(prevSpool)
+        }
+    }
+
+    private fun currentSpooledBytes(): Long = queue.sumOf { item ->
+        if (!item.spooledPayloadPath.isNullOrBlank()) item.encodedByteSize else 0L
+    }
 
     fun invalidateQuotes() {
         if (quoteState !is BatchUploadQuoteState.Idle) {
@@ -1495,15 +1564,52 @@ internal class BulkUploadController(
     }
 
     fun clear() {
+        activeIngestJobs.forEach { it.cancel() }
+        activeIngestJobs.clear()
         val prevDir = batchDirPath
         batchDirPath = null
         if (!prevDir.isNullOrBlank()) {
             val _ = InboundShareStager.deleteBatchDirectory(prevDir)
         }
+        deleteActiveSpoolDir()
         thumbnails.values.forEach { bmp -> if (!bmp.isRecycled) bmp.recycle() }
         thumbnails = emptyMap()
         queue = emptyList()
+        preparing = false
         quoteState = BatchUploadQuoteState.Idle
+    }
+
+    /** Release all active spool files, staged batch files, and thumbnails when the dialog is disposed. */
+    fun dispose() {
+        clear()
+    }
+
+    /**
+     * Respond to [ViewerHost.trimMemory]:
+     * - [MemoryTrimTier.NORMAL]: recycle thumbnails of uploaded/skipped items (and any orphaned entries).
+     * - [MemoryTrimTier.AGGRESSIVE]: recycle all queued thumbnails while preserving spooled payload files.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (thumbnails.isEmpty()) return
+        if (tier.isAggressive) {
+            thumbnails.values.forEach { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            thumbnails = emptyMap()
+            return
+        }
+        val statusById = queue.associate { it.id to it.status }
+        val retained = LinkedHashMap<Int, Bitmap>(thumbnails.size)
+        for ((itemId, bmp) in thumbnails) {
+            val status = statusById[itemId]
+            val shouldEvict = status == null ||
+                status == BulkUploadItemStatus.UPLOADED ||
+                status == BulkUploadItemStatus.SKIPPED
+            if (shouldEvict) {
+                if (!bmp.isRecycled) bmp.recycle()
+            } else {
+                retained[itemId] = bmp
+            }
+        }
+        thumbnails = retained
     }
 
     fun renameItem(itemId: Int, newName: String) {
@@ -1530,9 +1636,13 @@ internal class BulkUploadController(
     fun removeItem(itemId: Int) {
         val removed = queue.firstOrNull { it.id == itemId }
         removed?.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+        val _ = BulkUploadSpooler.deletePayloadFile(removed?.spooledPayloadPath)
         thumbnails[itemId]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
         thumbnails = thumbnails - itemId
         queue = queue.filterNot { it.id == itemId }
+        if (queue.isEmpty()) {
+            deleteActiveSpoolDir()
+        }
         invalidateQuotes()
     }
 
@@ -1547,27 +1657,55 @@ internal class BulkUploadController(
         if (uris.isEmpty()) return
         onBeforeEnqueue()
         invalidateQuotes()
+        val activeCount = queue.count {
+            it.status != BulkUploadItemStatus.UPLOADED && it.status != BulkUploadItemStatus.SKIPPED
+        }
+        val remainingSlots = (maxQueueItems - activeCount).coerceAtLeast(0)
         val startId = nextItemId
         nextItemId += uris.size
+        val acceptedIndices = mutableListOf<Int>()
         val placeholders = uris.mapIndexed { idx, uri ->
+            val itemId = startId + idx
             val providedName = displayNames.getOrNull(idx)?.takeIf { it.isNotBlank() }
-            val fallbackName = providedName ?: defaultBulkAssetFileName(startId + idx)
-            BulkUploadItem(
-                id = startId + idx,
-                sourceUri = uri.toString(),
-                stagedFilePath = stagedPaths.getOrNull(idx),
-                fileName = fallbackName,
-                assetName = fallbackName.substringBeforeLast('.').ifBlank { fallbackName }.take(63),
-                status = BulkUploadItemStatus.PREPARING,
-            )
+            val fallbackName = providedName ?: defaultBulkAssetFileName(itemId)
+            val stagedPath = stagedPaths.getOrNull(idx)
+            if (idx < remainingSlots) {
+                val _ = acceptedIndices.add(idx)
+                BulkUploadItem(
+                    id = itemId,
+                    sourceUri = uri.toString(),
+                    stagedFilePath = stagedPath,
+                    fileName = fallbackName,
+                    assetName = fallbackName.substringBeforeLast('.').ifBlank { fallbackName }.take(63),
+                    status = BulkUploadItemStatus.PREPARING,
+                )
+            } else {
+                if (!stagedPath.isNullOrBlank()) {
+                    val _ = runCatching { File(stagedPath).delete() }
+                }
+                BulkUploadItem(
+                    id = itemId,
+                    sourceUri = uri.toString(),
+                    stagedFilePath = null,
+                    fileName = fallbackName,
+                    assetName = fallbackName.substringBeforeLast('.').ifBlank { fallbackName }.take(63),
+                    status = BulkUploadItemStatus.SKIPPED,
+                    skipReason = ctx.getString(R.string.upload_bulk_queue_limit_reached, maxQueueItems),
+                )
+            }
         }
         queue = queue + placeholders
-        scope.launch {
+        if (acceptedIndices.isEmpty()) return
+
+        val spoolDir = ensureSpoolDir()
+        var jobRef: Job? = null
+        val job = scope.launch {
             preparing = true
             try {
-                for (idx in uris.indices) {
+                for (idx in acceptedIndices) {
                     val itemId = startId + idx
                     if (queue.none { it.id == itemId }) continue
+                    val spooledSoFar = currentSpooledBytes()
                     val outcome = ingestBulkUriToItem(
                         ctx = ctx,
                         audioTranscoder = audioTranscoder,
@@ -1577,18 +1715,33 @@ internal class BulkUploadController(
                         preferredKind = preferredKind,
                         overrideDisplayName = displayNames.getOrNull(idx),
                         stagedFilePath = stagedPaths.getOrNull(idx),
+                        spoolPayload = { id, bytes ->
+                            BulkUploadSpooler.writePayload(
+                                spoolDir = spoolDir,
+                                itemId = id,
+                                payloadBytes = bytes,
+                                currentSpooledBytes = spooledSoFar,
+                                maxSpoolBytes = maxSpoolBytes,
+                                minFreeSpaceBytes = minFreeSpaceBytes,
+                                usableSpaceProvider = { usableSpaceProvider(spoolDir) },
+                            )
+                        },
                     )
                     if (queue.any { it.id == itemId }) {
                         queue = queue.map { existing -> if (existing.id == itemId) outcome.item else existing }
                         outcome.thumbnail?.let { thumb -> thumbnails = thumbnails + (itemId to thumb) }
                     } else {
+                        val _ = BulkUploadSpooler.deletePayloadFile(outcome.item.spooledPayloadPath)
                         outcome.thumbnail?.let { thumb -> if (!thumb.isRecycled) thumb.recycle() }
                     }
                 }
             } finally {
-                preparing = false
+                jobRef?.let { val _ = activeIngestJobs.remove(it) }
+                preparing = activeIngestJobs.any { it.isActive }
             }
         }
+        jobRef = job
+        val _ = activeIngestJobs.add(job)
     }
 
     fun quoteAndConfirm(
@@ -1630,6 +1783,17 @@ internal class BulkUploadController(
                         confirmUpload = { quote, payload ->
                             host.session.confirmAssetUpload(quote = quote, payload = payload)
                         },
+                        loadPayload = { item ->
+                            withContext(Dispatchers.IO) {
+                                val spooledPath = item.spooledPayloadPath
+                                if (!spooledPath.isNullOrBlank()) {
+                                    BulkUploadSpooler.readPayload(spooledPath)
+                                } else {
+                                    item.payloadBytes
+                                }
+                            }
+                        },
+                        missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->
                                 if (entry.id == itemId) {
@@ -1655,6 +1819,22 @@ internal class BulkUploadController(
                         },
                         onItemUploaded = { uploadedItem, result ->
                             uploadedItem.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+                            val _ = BulkUploadSpooler.deletePayloadFile(uploadedItem.spooledPayloadPath)
+                            thumbnails[uploadedItem.id]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+                            thumbnails = thumbnails - uploadedItem.id
+                            queue = queue.map { entry ->
+                                if (entry.id == uploadedItem.id) {
+                                    entry.copy(
+                                        stagedFilePath = null,
+                                        spooledPayloadPath = null,
+                                        encodedByteSize = 0L,
+                                        payloadBytes = null,
+                                        inspection = entry.inspection?.let(AssetUploadLogic::stripEncodedBytes),
+                                    )
+                                } else {
+                                    entry
+                                }
+                            }
                             onReceiptAdded(
                                 UploadedAssetReceipt(
                                     kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
@@ -1685,6 +1865,7 @@ internal class BulkUploadController(
                         if (!dirToClean.isNullOrBlank()) {
                             val _ = InboundShareStager.deleteBatchDirectory(dirToClean)
                         }
+                        deleteActiveSpoolDir()
                     }
                     host.session.refreshBalance()
                 } catch (ce: CancellationException) {

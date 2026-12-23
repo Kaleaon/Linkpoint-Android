@@ -2,7 +2,6 @@ package app.linkpoint.core.diagnostics
 
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.parcel.BanLineMode
-import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.scene.MeshFace
@@ -22,9 +21,7 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sqrt
-import kotlin.math.tan
 
 /** Controls which parts of the self avatar and self attachments remain visible in Mouselook. */
 enum class MouselookSelfVisibility(val storageKey: String) {
