@@ -10,6 +10,7 @@ import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Repeatable JVM microbenchmark measuring wall-clock preparation latency for 32 concurrent
@@ -45,6 +46,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
             supportsRgb565 = true,
             enabled = true,
         )
+        val checksum = AtomicInteger(0)
 
         fun runBatch(workerCount: Int, blackhole: BenchmarkBlackhole? = null): Long {
             val executor = SharedTextureStreamer.createWorkerExecutor(workerCount)
@@ -69,6 +71,7 @@ class SharedTextureStreamerPrepBenchmarkTest {
                         preparedOutputs[i] = prepared
                         val stripped = SharedTextureStreamer.stripRawLevels(decoded)
                         val _ = pool.putTexture(id, stripped, filamentPrepared = prepared)
+                        val _ = checksum.addAndGet(prepared?.levels?.size ?: 0)
                         done.countDown()
                     }
                 }
