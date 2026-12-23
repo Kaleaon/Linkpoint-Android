@@ -431,6 +431,13 @@ enum class CurrentOutfitItemAction {
     DELETE,
 }
 
+/** Pure-JVM destructive action blocked on actively worn items or folders containing them. */
+enum class WornItemGuardAction {
+    MOVE_TO_TRASH,
+    DELETE_PERMANENTLY,
+    EMPTY_FOLDER,
+}
+
 /** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
 enum class EditableInventoryItemKind {
     NOTECARD,
@@ -569,9 +576,11 @@ sealed interface SessionNoticeReason {
         val protectedChildName: String,
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
+        val action: WornItemGuardAction = WornItemGuardAction.MOVE_TO_TRASH,
     ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason

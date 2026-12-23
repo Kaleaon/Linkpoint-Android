@@ -603,16 +603,32 @@ private fun InventoryOrganizeDialogsHost(
 
         // Permanent Deletion Confirmation Dialog
         confirmPermanentDelete?.let { target ->
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornBlockedItem = remember(inv, target, activeWornItemIds) {
+                when (target) {
+                    is InventoryTarget.Item -> target.item.takeIf { it.id in activeWornItemIds }
+                    is InventoryTarget.Folder -> inv.firstWornDescendantItem(target.folder.id, activeWornItemIds)
+                }
+            }
             ThemedDialog(
                 title = stringResource(R.string.social_info_delete_permanently),
                 onDismissRequest = { confirmPermanentDelete = null },
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornBlockedItem == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (wornBlockedItem != null) return@ThemedButton
                             confirmPermanentDelete = null
                             val preDeleteState = host.session.inventory.value
                             runMutation("delete") {
@@ -642,12 +658,45 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_named, LocaleFormatters.isolateBidi(target.name)))
+                Text(
+                    when {
+                        wornBlockedItem != null && target is InventoryTarget.Item ->
+                            stringResource(
+                                R.string.core_notice_worn_item_cannot_delete,
+                                LocaleFormatters.isolateBidi(wornBlockedItem.name),
+                            )
+
+                        wornBlockedItem != null && target is InventoryTarget.Folder ->
+                            stringResource(
+                                R.string.core_notice_ancestor_contains_worn_item_delete,
+                                LocaleFormatters.isolateBidi(target.folder.name),
+                                LocaleFormatters.isolateBidi(wornBlockedItem.name),
+                            )
+
+                        else ->
+                            stringResource(
+                                R.string.social_info_permanently_delete_named,
+                                LocaleFormatters.isolateBidi(target.name),
+                            )
+                    },
+                )
             }
         }
 
         // Empty Trash Confirmation Dialog
         if (confirmEmptyTrash && trashId != null) {
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornInTrash = remember(inv, trashId, activeWornItemIds) {
+                inv.firstWornDescendantItem(trashId, activeWornItemIds)
+            }
+            val trashFolderName = inv.folders[trashId]?.name ?: stringResource(R.string.social_info_empty_trash)
             val trashDescendantCount = inv.trashDescendantCount()
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_trash),
@@ -655,11 +704,13 @@ private fun InventoryOrganizeDialogsHost(
                 modifier = Modifier.testTag("inventory_empty_trash_dialog"),
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornInTrash == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (wornInTrash != null) return@ThemedButton
                             confirmEmptyTrash = false
                             runMutation("empty Trash") {
                                 host.session.purgeInventoryFolderAsync(trashId)
@@ -672,14 +723,23 @@ private fun InventoryOrganizeDialogsHost(
                 },
             ) {
                 Text(
-                    if (trashDescendantCount > 0) {
-                        pluralStringResource(
-                            R.plurals.inventory_trash_empty_confirm_count,
-                            trashDescendantCount,
-                            trashDescendantCount,
-                        )
-                    } else {
-                        stringResource(R.string.social_info_permanently_delete_all_folders_and)
+                    when {
+                        wornInTrash != null ->
+                            stringResource(
+                                R.string.core_notice_ancestor_contains_worn_item_empty,
+                                LocaleFormatters.isolateBidi(trashFolderName),
+                                LocaleFormatters.isolateBidi(wornInTrash.name),
+                            )
+
+                        trashDescendantCount > 0 ->
+                            pluralStringResource(
+                                R.plurals.inventory_trash_empty_confirm_count,
+                                trashDescendantCount,
+                                trashDescendantCount,
+                            )
+
+                        else ->
+                            stringResource(R.string.social_info_permanently_delete_all_folders_and)
                     },
                 )
             }
@@ -687,17 +747,31 @@ private fun InventoryOrganizeDialogsHost(
 
         // Empty Lost and Found Confirmation Dialog
         if (confirmEmptyLostAndFound && lostAndFoundId != null) {
+            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+                inv.activeWornItemIds(
+                    wornWearables = wornWearables,
+                    wornAttachmentIds = wornAttachmentIds,
+                )
+            }
+            val wornInLostAndFound = remember(inv, lostAndFoundId, activeWornItemIds) {
+                inv.firstWornDescendantItem(lostAndFoundId, activeWornItemIds)
+            }
+            val lostAndFoundFolderName = inv.folders[lostAndFoundId]?.name ?: stringResource(R.string.social_info_empty_lost_and_found)
             ThemedDialog(
                 title = stringResource(R.string.social_info_empty_lost_and_found),
                 onDismissRequest = { confirmEmptyLostAndFound = false },
                 modifier = Modifier.testTag("inventory_empty_lost_and_found_dialog"),
                 confirmButton = {
                     ThemedButton(
+                        enabled = wornInLostAndFound == null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         onClick = {
+                            if (wornInLostAndFound != null) return@ThemedButton
                             confirmEmptyLostAndFound = false
                             val prePurgeState = host.session.inventory.value
                             runMutation("empty Lost and Found") {
@@ -715,7 +789,17 @@ private fun InventoryOrganizeDialogsHost(
                     ThemedButton(onClick = { confirmEmptyLostAndFound = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
                 },
             ) {
-                Text(stringResource(R.string.social_info_permanently_delete_all_lost_and_found))
+                Text(
+                    if (wornInLostAndFound != null) {
+                        stringResource(
+                            R.string.core_notice_ancestor_contains_worn_item_empty,
+                            LocaleFormatters.isolateBidi(lostAndFoundFolderName),
+                            LocaleFormatters.isolateBidi(wornInLostAndFound.name),
+                        )
+                    } else {
+                        stringResource(R.string.social_info_permanently_delete_all_lost_and_found)
+                    },
+                )
             }
         }
     }

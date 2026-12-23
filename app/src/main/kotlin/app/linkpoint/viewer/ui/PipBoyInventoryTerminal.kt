@@ -1231,8 +1231,15 @@ internal fun PipBoyInventoryInspectorPane(
                             val resolved = inv.resolveItem(item)
                             val targetId = inv.linkTargetId(item)
                             val effectiveType = inv.effectiveAssetType(item)
-                            val caps = remember(inv, target) {
-                                InventoryActionLogic.capabilitiesFor(inv, target)
+                            val caps = remember(inv, target, wornWearables, wornAttachmentIds) {
+                                InventoryActionLogic.capabilitiesFor(
+                                    state = inv,
+                                    target = target,
+                                    activeWornItemIds = inv.activeWornItemIds(
+                                        wornWearables = wornWearables,
+                                        wornAttachmentIds = wornAttachmentIds,
+                                    ),
+                                )
                             }
                             when (effectiveType) {
                                 InventoryActionLogic.ASSET_CLOTHING,

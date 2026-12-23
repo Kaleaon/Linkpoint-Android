@@ -74,6 +74,7 @@ import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -1712,7 +1713,19 @@ private fun OutfitsAndWornFolderActionDialogs(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        val canConfirmDelete = isConnected && !isOutfitMutationBusy
+        val inv by host.session.inventory.collectAsStateWithLifecycle()
+        val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
+        val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
+        val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
+            inv.activeWornItemIds(
+                wornWearables = wornWearables,
+                wornAttachmentIds = wornAttachmentIds,
+            )
+        }
+        val wornDescendant = remember(inv, pendingDelete.id, activeWornItemIds) {
+            inv.firstWornDescendantItem(pendingDelete.id, activeWornItemIds)
+        }
+        val canConfirmDelete = isConnected && !isOutfitMutationBusy && wornDescendant == null
         ThemedDialog(
             title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = onDismissDelete,
@@ -1720,7 +1733,7 @@ private fun OutfitsAndWornFolderActionDialogs(
                 ThemedButton(
                     enabled = canConfirmDelete,
                     onClick = {
-                        if (!isConnected || isOutfitMutationBusy) return@ThemedButton
+                        if (!canConfirmDelete) return@ThemedButton
                         val target = pendingDelete
                         onDismissDelete()
                         scope.launch {
@@ -1760,7 +1773,17 @@ private fun OutfitsAndWornFolderActionDialogs(
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         ) {
-            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+            Text(
+                if (wornDescendant != null) {
+                    stringResource(
+                        R.string.core_notice_ancestor_contains_worn_item_delete,
+                        LocaleFormatters.isolateBidi(pendingDelete.name),
+                        LocaleFormatters.isolateBidi(wornDescendant.name),
+                    )
+                } else {
+                    stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)
+                },
+            )
         }
     }
 }

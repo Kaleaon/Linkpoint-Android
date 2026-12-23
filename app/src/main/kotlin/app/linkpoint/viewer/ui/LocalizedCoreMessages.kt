@@ -38,6 +38,7 @@ import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
+import app.linkpoint.core.model.WornItemGuardAction
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.RecoveryErrorCode
 import app.linkpoint.core.net.TerrainRawXferException
@@ -609,9 +610,22 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
         }
     }
 
+    is SessionNoticeReason.WornItemCannotDelete -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_delete, listOf(name))
+        } else {
+            LocalizedStringSpec(R.string.core_notice_worn_item_cannot_delete_generic)
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem ->
         LocalizedStringSpec(
-            R.string.core_notice_ancestor_contains_worn_item,
+            when (action) {
+                WornItemGuardAction.MOVE_TO_TRASH -> R.string.core_notice_ancestor_contains_worn_item
+                WornItemGuardAction.DELETE_PERMANENTLY -> R.string.core_notice_ancestor_contains_worn_item_delete
+                WornItemGuardAction.EMPTY_FOLDER -> R.string.core_notice_ancestor_contains_worn_item_empty
+            },
             listOf(folderName, wornItemName),
         )
 
