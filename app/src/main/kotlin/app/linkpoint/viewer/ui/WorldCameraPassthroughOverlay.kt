@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,9 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -54,12 +56,6 @@ import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
-
-private val ArViewfinderAccentCyan = Color(0xFF8CEAFF)
-private val ArViewfinderOnAccent = Color(0xFF002430)
-private val ArViewfinderGlassFill = Color(0xA6141922)
-private val ArViewfinderGlassBorder = Color(0x33FFFFFF)
-private val ArViewfinderRecordRed = Color(0xFFFF4B4B)
 
 internal enum class ArPassthroughShutterAction {
     STOP_RECORDING,
@@ -101,8 +97,9 @@ internal fun resolveArPassthroughShutterAction(
 
 /**
  * Full-screen mixed-reality camera viewfinder HUD for Camera Passthrough (both ARCore 6DoF and
- * CameraX 2D fallback). Matches the approved minimal top-bar + bottom pill deck + circular shutter
- * layout so the live camera feed and anchored avatar remain unobstructed.
+ * CameraX 2D fallback). Matches the approved minimal top-bar + bottom chip deck + shutter layout
+ * while adapting shapes, surfaces, borders, spacing, and typography to [LocalLinkpointLook] and
+ * [MaterialTheme.colorScheme] so the live camera feed and anchored avatar remain unobstructed.
  */
 @Composable
 internal fun WorldCameraPassthroughOverlay(
@@ -125,16 +122,59 @@ internal fun WorldCameraPassthroughOverlay(
     isVideoBusy: Boolean = false,
     videoElapsedMs: Long = 0L,
 ) {
-    val statusTitle = resolveArPassthroughStatusTitle(state)
+    val look = LocalLinkpointLook.current
+    val colorScheme = MaterialTheme.colorScheme
+    val densityTokens = look.densityTokens
+    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
+    val barSurfaceColor = colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+    val barBorderColor = colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha)
+    val containerSurfaceColor = colorScheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)
+
+    val statusTitle = formatArHudLabel(resolveArPassthroughStatusTitle(state), look)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {
         stringResource(R.string.world_phototools_passthrough_switch_camera_front)
     } else {
         stringResource(R.string.world_phototools_passthrough_switch_camera_rear)
     }
-    val resetActionLabel = if (state.isArCoreActive) {
-        stringResource(R.string.world_phototools_arcore_reset_anchor)
+    val resetActionLabel = formatArHudLabel(
+        if (state.isArCoreActive) {
+            stringResource(R.string.world_phototools_arcore_reset_anchor)
+        } else {
+            stringResource(R.string.world_phototools_passthrough_recenter)
+        },
+        look,
+    )
+
+    val topBarChromeModifier = if (isBrutalist) {
+        Modifier
+            .background(barSurfaceColor)
+            .border(
+                width = look.hudOverlayBorderWidth,
+                color = barBorderColor,
+                shape = look.cardShape,
+            )
     } else {
-        stringResource(R.string.world_phototools_passthrough_recenter)
+        Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(barSurfaceColor, Color.Transparent),
+            ),
+        )
+    }
+
+    val bottomBarChromeModifier = if (isBrutalist) {
+        Modifier
+            .background(barSurfaceColor)
+            .border(
+                width = look.hudOverlayBorderWidth,
+                color = barBorderColor,
+                shape = look.cardShape,
+            )
+    } else {
+        Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(Color.Transparent, barSurfaceColor),
+            ),
+        )
     }
 
     Box(
@@ -142,66 +182,84 @@ internal fun WorldCameraPassthroughOverlay(
             .fillMaxSize()
             .testTag("world_ar_passthrough_overlay"),
     ) {
-        // Top scrim + navigation / tracking status / reset anchor bar
+        // Top bar: navigation / tracking status / reset anchor
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0x99000000), Color.Transparent),
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .then(topBarChromeModifier)
+                .padding(
+                    horizontal = densityTokens.screenPadding,
+                    vertical = densityTokens.controlVerticalPadding,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onExitPassthrough,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = colorScheme.onSurface,
+                    ),
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(densityTokens.minTouchTarget)
                         .testTag("ar_passthrough_exit"),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Nav.Back,
                         contentDescription = stringResource(R.string.world_phototools_arcore_exit_cd),
-                        tint = Color.White,
+                        tint = colorScheme.onSurface,
                     )
                 }
 
                 Text(
                     text = statusTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = look.hudChipLabelFontFamily,
+                        letterSpacing = look.hudChipLabelLetterSpacing,
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = densityTokens.listSpacing)
                         .testTag("ar_passthrough_status_title"),
                 )
 
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(CircleShape)
+                        .defaultMinSize(
+                            minWidth = densityTokens.minTouchTarget,
+                            minHeight = densityTokens.minTouchTarget,
+                        )
+                        .clip(look.buttonShape)
+                        .background(containerSurfaceColor)
+                        .border(
+                            width = look.hudOverlayBorderWidth,
+                            color = barBorderColor,
+                            shape = look.buttonShape,
+                        )
                         .audioClickable(
                             role = Role.Button,
                             onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
                         )
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = densityTokens.controlHorizontalPadding)
                         .testTag("ar_passthrough_reset_anchor"),
                 ) {
                     Text(
                         text = resetActionLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = look.hudChipLabelFontFamily,
+                            letterSpacing = look.hudChipLabelLetterSpacing,
+                        ),
                         fontWeight = FontWeight.SemiBold,
-                        color = ArViewfinderAccentCyan,
+                        color = colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -209,30 +267,36 @@ internal fun WorldCameraPassthroughOverlay(
             }
 
             if (isVideoRecording) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(densityTokens.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = ArViewfinderGlassFill,
-                    border = LocalLinkpointLook.current.borderStroke(ArViewfinderRecordRed),
+                    shape = look.badgeShape,
+                    containerColor = containerSurfaceColor,
+                    border = BorderStroke(look.hudOverlayBorderWidth, colorScheme.error),
                     modifier = Modifier.testTag("ar_passthrough_recording_badge"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(
+                            horizontal = densityTokens.controlHorizontalPadding,
+                            vertical = densityTokens.controlVerticalPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
-                                .background(ArViewfinderRecordRed),
+                                .clip(look.hudStatusIndicatorShape)
+                                .background(colorScheme.error),
                         )
                         Text(
                             text = ViewportVideoMediaStore.formatDurationLabel(videoElapsedMs),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.hudChipLabelFontFamily,
+                                letterSpacing = look.hudChipLabelLetterSpacing,
+                            ),
                             fontWeight = FontWeight.SemiBold,
-                            color = LocalLinkpoint.current.onOverlayScrim,
+                            color = colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -248,46 +312,51 @@ internal fun WorldCameraPassthroughOverlay(
                 fallbackNotice = notice,
             )
             if (topNotice != null) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(densityTokens.listSpacing))
                 Surface(
-                    shape = CircleShape,
-                    color = ArViewfinderGlassFill,
-                    border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+                    shape = look.chipShape,
+                    color = containerSurfaceColor,
+                    border = BorderStroke(look.hudOverlayBorderWidth, barBorderColor),
                     modifier = Modifier.testTag("ar_passthrough_notice"),
                 ) {
                     Text(
                         text = topNotice,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = LocalLinkpoint.current.onOverlayScrim,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = look.hudChipLabelFontFamily,
+                            letterSpacing = look.hudChipLabelLetterSpacing,
+                        ),
+                        color = colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(
+                                horizontal = densityTokens.controlHorizontalPadding,
+                                vertical = densityTokens.controlVerticalPadding,
+                            )
                             .linkpointPoliteStatus(),
                     )
                 }
             }
         }
 
-        // Bottom scrim + pill chips + Photo/Video switch + 72dp circular shutter
+        // Bottom bar: viewfinder chips + Photo/Video switch + shutter
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color(0xB8000000)),
-                    ),
-                )
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .then(bottomBarChromeModifier)
+                .padding(
+                    horizontal = densityTokens.screenPadding,
+                    vertical = densityTokens.screenPadding,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
                     .testTag("ar_passthrough_chip_row"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.isArCoreActive) {
@@ -296,6 +365,8 @@ internal fun WorldCameraPassthroughOverlay(
                         active = state.liveLightMatchEnabled,
                         showActiveDot = true,
                         icon = null,
+                        look = look,
+                        colorScheme = colorScheme,
                         onClick = onToggleLiveLightMatch,
                         modifier = Modifier.testTag("ar_passthrough_live_light_match"),
                     )
@@ -305,6 +376,8 @@ internal fun WorldCameraPassthroughOverlay(
                     active = false,
                     showActiveDot = false,
                     icon = LinkpointIcons.Media.Camera,
+                    look = look,
+                    colorScheme = colorScheme,
                     onClick = onToggleLens,
                     modifier = Modifier.testTag("ar_passthrough_switch_camera"),
                 )
@@ -313,6 +386,8 @@ internal fun WorldCameraPassthroughOverlay(
                     active = false,
                     showActiveDot = false,
                     icon = LinkpointIcons.System.Sliders,
+                    look = look,
+                    colorScheme = colorScheme,
                     onClick = onOpenPhototools,
                     modifier = Modifier.testTag("ar_passthrough_phototools"),
                 )
@@ -322,6 +397,8 @@ internal fun WorldCameraPassthroughOverlay(
                 ArCaptureModeToggle(
                     captureMode = captureMode,
                     enabled = !isVideoRecording && !isVideoBusy,
+                    look = look,
+                    colorScheme = colorScheme,
                     onSelectCaptureMode = onSelectCaptureMode,
                 )
             }
@@ -331,11 +408,18 @@ internal fun WorldCameraPassthroughOverlay(
                 isVideoRecording = isVideoRecording,
                 isVideoBusy = isVideoBusy,
                 isCapturingPhoto = isCapturingPhoto,
+                look = look,
+                colorScheme = colorScheme,
                 onClick = onShutterClick,
             )
         }
     }
 }
+
+private fun formatArHudLabel(
+    label: String,
+    look: ResolvedLook,
+): String = if (look.uppercaseLabels) label.uppercase() else label
 
 @Composable
 private fun resolveArPassthroughStatusTitle(state: CameraPassthroughState): String = when {
@@ -361,34 +445,51 @@ private fun ArViewfinderPillButton(
     active: Boolean,
     showActiveDot: Boolean,
     icon: ImageVector?,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassFill
-    val contentColor = if (active) ArViewfinderOnAccent else Color.White
-    val borderColor = if (active) ArViewfinderAccentCyan else ArViewfinderGlassBorder
+    val densityTokens = look.densityTokens
+    val containerColor = if (active) {
+        colorScheme.primary.copy(alpha = look.hudOverlaySurfaceAlpha)
+    } else {
+        colorScheme.surfaceContainerHigh.copy(alpha = look.hudChipInactiveAlpha)
+    }
+    val contentColor = if (active) colorScheme.onPrimary else colorScheme.onSurface
+    val borderColor = if (active) {
+        colorScheme.primary.copy(alpha = look.hudOverlayBorderAlpha)
+    } else {
+        colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha)
+    }
 
     Surface(
-        shape = CircleShape,
+        shape = look.chipShape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(look.hudOverlayBorderWidth, borderColor),
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
+            .defaultMinSize(
+                minWidth = densityTokens.minTouchTarget,
+                minHeight = densityTokens.minTouchTarget,
+            )
+            .clip(look.chipShape)
             .semantics { selected = active }
             .audioClickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(
+                horizontal = densityTokens.controlHorizontalPadding,
+                vertical = densityTokens.controlVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             if (showActiveDot) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (active) ArViewfinderOnAccent else ArViewfinderAccentCyan),
+                        .clip(look.hudStatusIndicatorShape)
+                        .background(if (active) colorScheme.onPrimary else colorScheme.primary),
                 )
             } else if (icon != null) {
                 Icon(
@@ -399,8 +500,11 @@ private fun ArViewfinderPillButton(
                 )
             }
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
+                text = formatArHudLabel(label, look),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = look.hudChipLabelFontFamily,
+                    letterSpacing = look.hudChipLabelLetterSpacing,
+                ),
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
@@ -414,30 +518,40 @@ private fun ArViewfinderPillButton(
 private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
     enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
 ) {
+    val segmentGap = look.densityTokens.listSpacing.coerceAtMost(6.dp)
     Surface(
-        shape = CircleShape,
-        color = ArViewfinderGlassFill,
-        border = BorderStroke(1.dp, ArViewfinderGlassBorder),
+        shape = look.segShape,
+        color = colorScheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha),
+        border = BorderStroke(
+            look.hudOverlayBorderWidth,
+            colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha),
+        ),
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
+            modifier = Modifier.padding(segmentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ArCaptureModeSegment(
                 label = stringResource(R.string.world_phototools_arcore_mode_photo),
                 selected = captureMode == PhototoolsCaptureMode.PHOTO,
                 enabled = enabled,
+                look = look,
+                colorScheme = colorScheme,
                 onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
                 modifier = Modifier.testTag("ar_passthrough_mode_photo"),
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(segmentGap))
             ArCaptureModeSegment(
                 label = stringResource(R.string.world_phototools_arcore_mode_video),
                 selected = captureMode == PhototoolsCaptureMode.VIDEO,
                 enabled = enabled,
+                look = look,
+                colorScheme = colorScheme,
                 onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
                 modifier = Modifier.testTag("ar_passthrough_mode_video"),
             )
@@ -450,17 +564,26 @@ private fun ArCaptureModeSegment(
     label: String,
     selected: Boolean,
     enabled: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val baseColor = if (selected) Color.White else Color(0xB3FFFFFF)
-    val labelColor = if (enabled) baseColor else baseColor.copy(alpha = baseColor.alpha * 0.5f)
+    val densityTokens = look.densityTokens
+    val containerColor = if (selected) {
+        colorScheme.primary.copy(alpha = look.hudOverlaySurfaceAlpha)
+    } else {
+        Color.Transparent
+    }
+    val baseContentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
+    val contentColor = if (enabled) baseContentColor else baseContentColor.copy(alpha = baseContentColor.alpha * 0.5f)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(if (selected) Color(0x3DFFFFFF) else Color.Transparent)
+            .defaultMinSize(minWidth = 76.dp, minHeight = densityTokens.minTouchTarget)
+            .clip(look.segShape)
+            .background(containerColor)
             .audioSelectable(
                 selected = selected,
                 enabled = enabled,
@@ -468,13 +591,16 @@ private fun ArCaptureModeSegment(
                 sound = UiInteractionSound.SELECTION_TICK,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = densityTokens.controlHorizontalPadding),
     ) {
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
+            text = formatArHudLabel(label, look),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = look.hudChipLabelFontFamily,
+                letterSpacing = look.hudChipLabelLetterSpacing,
+            ),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = labelColor,
+            color = contentColor,
         )
     }
 }
@@ -485,6 +611,8 @@ private fun ArShutterButton(
     isVideoRecording: Boolean,
     isVideoBusy: Boolean,
     isCapturingPhoto: Boolean,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
     onClick: () -> Unit,
 ) {
     val cd = when {
@@ -502,8 +630,13 @@ private fun ArShutterButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(72.dp)
-            .clip(CircleShape)
-            .border(width = 4.dp, color = Color.White, shape = CircleShape)
+            .clip(look.buttonShape)
+            .background(colorScheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha))
+            .border(
+                width = look.hudOverlayBorderWidth,
+                color = colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha),
+                shape = look.buttonShape,
+            )
             .semantics { contentDescription = cd }
             .audioClickable(
                 enabled = !isCapturingPhoto && !isVideoBusy,
@@ -517,8 +650,8 @@ private fun ArShutterButton(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(ArViewfinderRecordRed)
+                        .clip(look.badgeShape)
+                        .background(colorScheme.error)
                         .testTag("ar_passthrough_shutter_stop_indicator"),
                 )
             }
@@ -527,9 +660,9 @@ private fun ArShutterButton(
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(CircleShape)
+                        .clip(look.buttonShape)
                         .background(
-                            if (isVideoBusy) ArViewfinderRecordRed.copy(alpha = 0.6f) else ArViewfinderRecordRed,
+                            if (isVideoBusy) colorScheme.error.copy(alpha = 0.6f) else colorScheme.error,
                         ),
                 )
             }
@@ -538,8 +671,14 @@ private fun ArShutterButton(
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(CircleShape)
-                        .background(if (isCapturingPhoto) Color(0x99FFFFFF) else Color.White),
+                        .clip(look.buttonShape)
+                        .background(
+                            if (isCapturingPhoto) {
+                                colorScheme.primary.copy(alpha = 0.6f)
+                            } else {
+                                colorScheme.primary
+                            },
+                        ),
                 )
             }
         }
