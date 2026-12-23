@@ -94,7 +94,27 @@ internal class CofSyncCoordinator(
         targetOrLinkIds: Set<UUID>,
     ): Boolean = withOptionalLock {
         if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
-        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+        removeLinksMatchingLocked(cofId, targetOrLinkIds)
+    }
+
+    /**
+     * Resolve `FT_CURRENT_OUTFIT` on demand and remove COF entries matching any ID in
+     * [targetOrLinkIds] (by entry `id` or `AT_LINK.assetId`).
+     * Fetches COF first if unloaded before scanning COF entries.
+     */
+    suspend fun removeLinksMatching(
+        targetOrLinkIds: Set<UUID>,
+    ): Boolean = withOptionalLock {
+        if (targetOrLinkIds.isEmpty()) return@withOptionalLock true
+        val cofId = resolveCofIdLocked() ?: return@withOptionalLock false
+        removeLinksMatchingLocked(cofId, targetOrLinkIds)
+    }
+
+    private suspend fun removeLinksMatchingLocked(
+        cofId: UUID,
+        targetOrLinkIds: Set<UUID>,
+    ): Boolean {
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return false
         val matchingIds =
             inventoryFlow.value.items[cofId]
                 .orEmpty()
@@ -102,7 +122,7 @@ internal class CofSyncCoordinator(
                     entry.id in targetOrLinkIds ||
                         (entry.assetType == ViewerSession.AT_LINK && entry.assetId in targetOrLinkIds)
                 }.map { it.id }
-        removeLinksByIdsLocked(cofId, matchingIds)
+        return removeLinksByIdsLocked(cofId, matchingIds)
     }
 
     /**
