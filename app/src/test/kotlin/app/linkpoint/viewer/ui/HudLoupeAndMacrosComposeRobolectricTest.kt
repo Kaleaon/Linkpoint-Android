@@ -40,6 +40,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
@@ -600,6 +601,124 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         composeRule.onNodeWithText("Release to Tap").assertIsDisplayed()
         composeRule.onNodeWithTag("world_hud_loupe_pin_macro_btn").performClick()
         assertEquals(1, pinToggled)
+    }
+
+    @Test
+    fun resolveHudLoupeMaxLongEdgePxCapsByDeviceTierAndBatterySaver() {
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.CONSTRAINED, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.STANDARD, batterySaver = true),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_STANDARD_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = false),
+        )
+        assertEquals(
+            HUD_LOUPE_MAX_LONG_EDGE_CONSTRAINED_PX,
+            resolveHudLoupeMaxLongEdgePx(DeviceTier.HIGH_END, batterySaver = true),
+        )
+    }
+
+    @Test
+    fun computeHudLoupeProjectionStaysAccurateOnDownscaledLoupeBitmaps() {
+        val configs = listOf(
+            Triple(1080f to 2400f, 288 to 640, 432f),
+            Triple(1080f to 2400f, 486 to 1080, 432f),
+            Triple(1440f to 3120f, 295 to 640, 576f),
+        )
+        for ((viewport, bitmap, lensSize) in configs) {
+            val (viewportW, viewportH) = viewport
+            val (bmpW, bmpH) = bitmap
+            val samplePoints = listOf(
+                viewportW * 0.5f to viewportH * 0.5f,
+                0f to 0f,
+                viewportW to 0f,
+                0f to viewportH,
+                viewportW to viewportH,
+                24f to viewportH * 0.5f,
+                (viewportW - 24f) to viewportH * 0.5f,
+                viewportW * 0.5f to 24f,
+                viewportW * 0.5f to (viewportH - 24f),
+            )
+            for ((rx, ry) in samplePoints) {
+                val proj = computeHudLoupeProjection(
+                    reticleX = rx,
+                    reticleY = ry,
+                    viewportWidthPx = viewportW,
+                    viewportHeightPx = viewportH,
+                    bitmapWidthPx = bmpW,
+                    bitmapHeightPx = bmpH,
+                    lensWidthPx = lensSize,
+                    lensHeightPx = lensSize,
+                )
+                assertTrue(proj.srcOffset.x >= 0)
+                assertTrue(proj.srcOffset.y >= 0)
+                assertTrue(proj.srcOffset.x + proj.srcSize.width <= bmpW)
+                assertTrue(proj.srcOffset.y + proj.srcSize.height <= bmpH)
+                val expectedBmpX = (rx / viewportW).coerceIn(0f, 1f) * bmpW
+                val expectedBmpY = (ry / viewportH).coerceIn(0f, 1f) * bmpH
+                val projectedBmpX = proj.srcOffset.x + (proj.crosshairOffset.x / lensSize) * proj.srcSize.width
+                val projectedBmpY = proj.srcOffset.y + (proj.crosshairOffset.y / lensSize) * proj.srcSize.height
+                assertEquals("X aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpX, projectedBmpX, 0.01f)
+                assertEquals("Y aiming drift on ${bmpW}x$bmpH for ($rx, $ry)", expectedBmpY, projectedBmpY, 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun hudPrecisionLoupeOverlayContinuesRenderingCleanlyWhenBitmapRecycledOnTrim() {
+        val snapshot = Bitmap.createBitmap(288, 640, Bitmap.Config.ARGB_8888)
+        var activeBitmap by mutableStateOf<Bitmap?>(snapshot)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 400.dp, height = 800.dp)) {
+                        HudPrecisionLoupeOverlay(
+                            snapshotBitmap = activeBitmap,
+                            reticleX = 200f,
+                            reticleY = 400f,
+                            pinOnRelease = false,
+                            onTogglePinOnRelease = {},
+                        )
+                    }
+                }
+            }
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+
+            // Simulate trimMemory recycling the loupe bitmap mid-gesture.
+            composeRule.runOnIdle {
+                activeBitmap = null
+                if (!snapshot.isRecycled) {
+                    snapshot.recycle()
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_circle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_zoom_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_action_pill").assertIsDisplayed()
+        } finally {
+            if (!snapshot.isRecycled) {
+                snapshot.recycle()
+            }
+        }
     }
 
     @Test

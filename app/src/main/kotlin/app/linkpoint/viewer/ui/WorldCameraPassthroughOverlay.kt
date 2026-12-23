@@ -47,9 +47,50 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
+import app.linkpoint.viewer.world.ViewportVideoMediaStore
+
+internal enum class ArPassthroughShutterAction {
+    STOP_RECORDING,
+    IGNORE,
+    START_RECORDING,
+    CAPTURE_PHOTO,
+}
+
+internal fun resolveArPassthroughTopNotice(
+    captureStatus: String?,
+    fallbackNotice: String?,
+): String? = captureStatus?.takeIf { it.isNotBlank() }
+    ?: fallbackNotice?.takeIf { it.isNotBlank() }
+
+internal fun resolveArPassthroughCaptureMode(
+    currentMode: PhototoolsCaptureMode,
+    requestedMode: PhototoolsCaptureMode,
+    videoState: VideoRecordingSnapshot,
+): PhototoolsCaptureMode = if (videoState.isRecording || videoState.isBusy) {
+    currentMode
+} else {
+    requestedMode
+}
+
+internal fun resolveArPassthroughShutterAction(
+    supportsViewportVideoRecording: Boolean,
+    captureMode: PhototoolsCaptureMode,
+    videoState: VideoRecordingSnapshot,
+): ArPassthroughShutterAction = when {
+    videoState.isRecording -> ArPassthroughShutterAction.STOP_RECORDING
+
+    videoState.isBusy -> ArPassthroughShutterAction.IGNORE
+
+    supportsViewportVideoRecording && captureMode == PhototoolsCaptureMode.VIDEO ->
+        ArPassthroughShutterAction.START_RECORDING
+
+    else -> ArPassthroughShutterAction.CAPTURE_PHOTO
+}
 
 /**
  * Full-screen mixed-reality camera viewfinder HUD for Camera Passthrough (both ARCore 6DoF and
@@ -75,6 +116,9 @@ internal fun WorldCameraPassthroughOverlay(
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
     onShutterClick: () -> Unit,
     modifier: Modifier = Modifier,
+    captureStatus: String? = null,
+    isVideoBusy: Boolean = false,
+    videoElapsedMs: Long = 0L,
 ) {
     val scrimColors = rememberViewportOverlayScrimColors()
     val look = LocalLinkpointLook.current
@@ -217,7 +261,53 @@ internal fun WorldCameraPassthroughOverlay(
                     }
                 }
 
-                if (!notice.isNullOrBlank()) {
+                if (isVideoRecording) {
+                    Spacer(modifier = Modifier.height(densityTokens.listSpacing))
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = scrimColors.glassPillContainer,
+                        contentColor = scrimColors.glassPillContent,
+                        borderColor = scrimColors.recordIndicatorColor,
+                        modifier = Modifier.testTag("ar_passthrough_recording_badge"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = densityTokens.controlHorizontalPadding,
+                                vertical = densityTokens.controlVerticalPadding,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(look.hudStatusIndicatorShape)
+                                    .background(scrimColors.recordIndicatorColor),
+                            )
+                            Text(
+                                text = ViewportVideoMediaStore.formatDurationLabel(videoElapsedMs),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = look.hudChipLabelFontFamily,
+                                    letterSpacing = look.hudChipLabelLetterSpacing,
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = scrimColors.glassPillContent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .linkpointPoliteStatus()
+                                    .testTag("ar_passthrough_recording_duration"),
+                            )
+                        }
+                    }
+                }
+
+                val topNotice = resolveArPassthroughTopNotice(
+                    captureStatus = captureStatus,
+                    fallbackNotice = notice,
+                )
+                if (topNotice != null) {
                     Spacer(modifier = Modifier.height(densityTokens.listSpacing))
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
@@ -228,7 +318,7 @@ internal fun WorldCameraPassthroughOverlay(
                         modifier = Modifier.testTag("ar_passthrough_notice"),
                     ) {
                         Text(
-                            text = notice,
+                            text = topNotice,
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = look.hudChipLabelFontFamily,
                                 letterSpacing = look.hudChipLabelLetterSpacing,
@@ -236,10 +326,12 @@ internal fun WorldCameraPassthroughOverlay(
                             color = scrimColors.glassPillContent,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                horizontal = densityTokens.controlHorizontalPadding,
-                                vertical = densityTokens.controlVerticalPadding,
-                            ),
+                            modifier = Modifier
+                                .padding(
+                                    horizontal = densityTokens.controlHorizontalPadding,
+                                    vertical = densityTokens.controlVerticalPadding,
+                                )
+                                .linkpointPoliteStatus(),
                         )
                     }
                 }
@@ -333,6 +425,7 @@ internal fun WorldCameraPassthroughOverlay(
                 if (videoRecordingSupported) {
                     ArCaptureModeToggle(
                         captureMode = captureMode,
+                        enabled = !isVideoRecording && !isVideoBusy,
                         scrimColors = scrimColors,
                         look = look,
                         onSelectCaptureMode = onSelectCaptureMode,
@@ -342,6 +435,7 @@ internal fun WorldCameraPassthroughOverlay(
                 ArShutterButton(
                     captureMode = if (videoRecordingSupported) captureMode else PhototoolsCaptureMode.PHOTO,
                     isVideoRecording = isVideoRecording,
+                    isVideoBusy = isVideoBusy,
                     isCapturingPhoto = isCapturingPhoto,
                     scrimColors = scrimColors,
                     look = look,
@@ -449,6 +543,7 @@ private fun ArViewfinderPillButton(
 @Composable
 private fun ArCaptureModeToggle(
     captureMode: PhototoolsCaptureMode,
+    enabled: Boolean,
     scrimColors: ViewportOverlayScrimColors,
     look: ResolvedLook,
     onSelectCaptureMode: (PhototoolsCaptureMode) -> Unit,
@@ -469,6 +564,7 @@ private fun ArCaptureModeToggle(
             ArCaptureModeSegment(
                 label = stringResource(R.string.world_phototools_arcore_mode_photo),
                 selected = captureMode == PhototoolsCaptureMode.PHOTO,
+                enabled = enabled,
                 scrimColors = scrimColors,
                 look = look,
                 onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
@@ -478,6 +574,7 @@ private fun ArCaptureModeToggle(
             ArCaptureModeSegment(
                 label = stringResource(R.string.world_phototools_arcore_mode_video),
                 selected = captureMode == PhototoolsCaptureMode.VIDEO,
+                enabled = enabled,
                 scrimColors = scrimColors,
                 look = look,
                 onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
@@ -491,12 +588,16 @@ private fun ArCaptureModeToggle(
 private fun ArCaptureModeSegment(
     label: String,
     selected: Boolean,
+    enabled: Boolean,
     scrimColors: ViewportOverlayScrimColors,
     look: ResolvedLook,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val densityTokens = look.densityTokens
+    val baseContentColor = if (selected) scrimColors.modeSelectedContent else scrimColors.modeUnselectedContent
+    val contentColor = if (enabled) baseContentColor else baseContentColor.copy(alpha = baseContentColor.alpha * 0.5f)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -505,6 +606,7 @@ private fun ArCaptureModeSegment(
             .background(if (selected) scrimColors.modeSelectedContainer else Color.Transparent)
             .audioSelectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.Tab,
                 sound = UiInteractionSound.SELECTION_TICK,
                 onClick = onClick,
@@ -518,7 +620,7 @@ private fun ArCaptureModeSegment(
                 letterSpacing = look.hudChipLabelLetterSpacing,
             ),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) scrimColors.modeSelectedContent else scrimColors.modeUnselectedContent,
+            color = contentColor,
         )
     }
 }
@@ -527,13 +629,14 @@ private fun ArCaptureModeSegment(
 private fun ArShutterButton(
     captureMode: PhototoolsCaptureMode,
     isVideoRecording: Boolean,
+    isVideoBusy: Boolean,
     isCapturingPhoto: Boolean,
     scrimColors: ViewportOverlayScrimColors,
     look: ResolvedLook,
     onClick: () -> Unit,
 ) {
     val cd = when {
-        captureMode == PhototoolsCaptureMode.VIDEO && isVideoRecording ->
+        isVideoRecording ->
             stringResource(R.string.world_phototools_arcore_shutter_video_stop_cd)
 
         captureMode == PhototoolsCaptureMode.VIDEO ->
@@ -551,19 +654,20 @@ private fun ArShutterButton(
             .border(width = 4.dp, color = scrimColors.shutterRingColor, shape = look.buttonShape)
             .semantics { contentDescription = cd }
             .audioClickable(
-                enabled = !isCapturingPhoto,
+                enabled = !isCapturingPhoto && !isVideoBusy,
                 role = Role.Button,
                 onClick = onClick,
             )
             .testTag("ar_passthrough_shutter"),
     ) {
         when {
-            captureMode == PhototoolsCaptureMode.VIDEO && isVideoRecording -> {
+            isVideoRecording -> {
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(look.badgeShape)
-                        .background(scrimColors.recordIndicatorColor),
+                        .background(scrimColors.recordIndicatorColor)
+                        .testTag("ar_passthrough_shutter_stop_indicator"),
                 )
             }
 
@@ -572,7 +676,13 @@ private fun ArShutterButton(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(look.buttonShape)
-                        .background(scrimColors.recordIndicatorColor),
+                        .background(
+                            if (isVideoBusy) {
+                                scrimColors.recordIndicatorColor.copy(alpha = 0.6f)
+                            } else {
+                                scrimColors.recordIndicatorColor
+                            },
+                        ),
                 )
             }
 
