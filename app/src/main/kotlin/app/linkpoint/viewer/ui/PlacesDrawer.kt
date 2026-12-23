@@ -1953,6 +1953,7 @@ private fun ColumnScope.PlacesFavoritesTabContent(
     val controlsRow: @Composable () -> Unit = {
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
+            horizontalSpacing = 8.dp,
             content = {
                 ThemedSwitchRow(
                     title = stringResource(R.string.world_places_favorites_bar_toggle),
@@ -2184,79 +2185,80 @@ private fun ColumnScope.PlacesLandmarksTabContent(
     val cs = MaterialTheme.colorScheme
     val isSearchingLandmarks = landmarkFilter.isNotBlank()
     val filterRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedTextField(
-                value = landmarkFilter,
-                onValueChange = onLandmarkFilterChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("places_landmarks_filter"),
-                label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
-                leadingIcon = {
+        AdaptiveContentActionRow(
+            horizontalSpacing = 8.dp,
+            content = {
+                ThemedTextField(
+                    value = landmarkFilter,
+                    onValueChange = onLandmarkFilterChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("places_landmarks_filter"),
+                    label = { Text(stringResource(R.string.world_places_filter_landmarks)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        if (landmarkFilter.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { onLandmarkFilterChange("") },
+                                modifier = Modifier
+                                    .defaultMinSize(
+                                        minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                        minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
+                                    )
+                                    .testTag("places_landmarks_filter_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Clear,
+                                    contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                )
+            },
+            actions = {
+                ThemedButton(
+                    enabled = isConnected && landmarkTree.rootFolderId != null,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    onClick = onRequestNewFolder,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("places_new_folder_button"),
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = Icons.Filled.Add,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                },
-                trailingIcon = {
-                    if (landmarkFilter.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = { onLandmarkFilterChange("") },
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                    minHeight = StatePrimitivesDefaults.MIN_CTA_TOUCH_TARGET,
-                                )
-                                .testTag("places_landmarks_filter_clear"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Clear,
-                                contentDescription = stringResource(R.string.world_places_clear_landmark_filter_cd),
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-            )
-            ThemedButton(
-                enabled = isConnected && landmarkTree.rootFolderId != null,
-                variant = ThemedButtonVariant.OUTLINED,
-                onClick = onRequestNewFolder,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("places_new_folder_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.world_places_create_folder_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedHudChip(
+                    label = stringResource(
+                        if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
+                    ),
+                    icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                    accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
+                    onClick = onToggleTileView,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("places_view_mode_toggle"),
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.world_places_create_folder_button),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedHudChip(
-                label = stringResource(
-                    if (tileView) R.string.world_places_view_mode_list else R.string.world_places_view_mode_tiles,
-                ),
-                icon = if (tileView) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
-                accessibilityLabel = stringResource(R.string.world_places_view_mode_toggle_cd),
-                onClick = onToggleTileView,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("places_view_mode_toggle"),
-            )
-        }
+            },
+        )
     }
     val renderSearchLandmarkRow: @Composable (InventoryItem) -> Unit = { item ->
         val assetId = remember(item, inv) {

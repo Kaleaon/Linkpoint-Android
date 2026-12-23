@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">接受</string>
     <string name="wear_action_away">离开</string>
     <string name="wear_action_back">返回</string>
     <string name="wear_action_busy">忙碌</string>
     <string name="wear_action_cancel">取消</string>
     <string name="wear_action_confirm_tp">传送</string>
+    <string name="wear_action_decline">拒绝</string>
     <string name="wear_action_mute">静音麦克风</string>
     <string name="wear_action_online">在线</string>
     <string name="wear_action_shutter">快门</string>
@@ -61,6 +63,14 @@
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">%1$d 条未读</item>
     </plurals>
+    <string name="wear_nav_offers">请求</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="other">%1$d 条待处理</item>
+    </plurals>
+    <string name="wear_nav_outfits">装扮</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="other">%1$d 套已保存</item>
+    </plurals>
     <string name="wear_nav_radar">雷达</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="other">附近 %1$d 人</item>
@@ -69,6 +79,23 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d 个可用</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">支付 L$%2$d 加入 %1$s？</string>
+    <string name="wear_offer_confirm_group_fee_title">加入付费群组？</string>
+    <string name="wear_offer_confirm_lure_body">接受来自 %1$s 的传送邀请？</string>
+    <string name="wear_offer_confirm_lure_title">接受传送？</string>
+    <string name="wear_offer_kind_conference">会议</string>
+    <string name="wear_offer_kind_friend">好友</string>
+    <string name="wear_offer_kind_group">群组</string>
+    <string name="wear_offer_kind_inventory">物品栏</string>
+    <string name="wear_offer_kind_lure">传送邀请</string>
+    <string name="wear_offer_kind_tp_request">传送请求</string>
+    <string name="wear_offers_empty">暂无待处理请求</string>
+    <string name="wear_offers_fee_linden">费用：L$%1$d</string>
+    <string name="wear_offers_title">待处理请求</string>
+    <string name="wear_outfits_active_badge">当前</string>
+    <string name="wear_outfits_empty">暂无已保存装扮</string>
+    <string name="wear_outfits_title">已保存装扮</string>
+    <string name="wear_outfits_wearing_hint">当前穿着的装扮</string>
     <string name="wear_presence_away">离开</string>
     <string name="wear_presence_busy">忙碌</string>
     <string name="wear_presence_offline">离线</string>
@@ -87,6 +114,9 @@
     <string name="wear_teleport_confirm_title">传送回家？</string>
     <string name="wear_tile_description">查看 Second Life 状态，并切换语音静音或离开状态。</string>
     <string name="wear_tile_label">Linkpoint 在线状态</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="other">%1$d 条请求</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d 私聊</string>
     <string name="wear_voice_live">麦克风已开</string>
     <string name="wear_voice_muted">已静音</string>

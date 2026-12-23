@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 
@@ -34,11 +37,16 @@ internal fun InventoryFilterSheet(
     filterState: InventoryFilterState,
     selectedAssetTypes: Set<Int>,
     enabled: Boolean,
+    hasPersistedLastLogoff: Boolean = true,
     onSelectAssetFilter: (InventoryAssetFilter) -> Unit,
     onToggleExtraAssetType: (AssetTypeFilterChip) -> Unit,
     onTogglePermissionFilter: (InventoryPermissionFilter) -> Unit,
     onToggleIncludeTrash: (Boolean) -> Unit,
     onToggleDemosOnly: (Boolean) -> Unit,
+    onToggleSinceLogoff: (Boolean) -> Unit = {},
+    onSelectDateDirection: (InventoryDateDirection) -> Unit = {},
+    onHoursAgoChange: (Int) -> Unit = {},
+    onDaysAgoChange: (Int) -> Unit = {},
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -136,6 +144,89 @@ internal fun InventoryFilterSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
+                val dateFilter = filterState.dateFilter
+                val relativeDateEnabled = enabled && !dateFilter.sinceLogoff
+                val dateDirectionItems = remember {
+                    listOf(
+                        InventoryDateDirection.NEWER_THAN to R.string.inventory_filter_date_newer_than,
+                        InventoryDateDirection.OLDER_THAN to R.string.inventory_filter_date_older_than,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    Text(
+                        text = stringResource(R.string.inventory_filter_section_date),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.inventory_filter_since_logoff),
+                        summary = stringResource(
+                            if (hasPersistedLastLogoff) {
+                                R.string.inventory_filter_since_logoff_summary
+                            } else {
+                                R.string.inventory_filter_since_logoff_fallback_summary
+                            },
+                        ),
+                        checked = dateFilter.sinceLogoff,
+                        onCheckedChange = onToggleSinceLogoff,
+                        enabled = enabled,
+                        modifier = Modifier.testTag("inventory_filter_since_logoff"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        dateDirectionItems.forEach { (direction, labelRes) ->
+                            val selected = dateFilter.direction == direction
+                            ThemedChip(
+                                selected = selected,
+                                enabled = relativeDateEnabled,
+                                onClick = { onSelectDateDirection(direction) },
+                                label = { Text(stringResource(labelRes)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_date_${direction.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ThemedTextField(
+                            value = if (dateFilter.sanitizedHoursAgo > 0) dateFilter.sanitizedHoursAgo.toString() else "",
+                            onValueChange = { raw -> onHoursAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
+                            enabled = relativeDateEnabled,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.inventory_filter_date_hours)) },
+                            placeholder = { Text("0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_filter_date_hours"),
+                        )
+                        ThemedTextField(
+                            value = if (dateFilter.sanitizedDaysAgo > 0) dateFilter.sanitizedDaysAgo.toString() else "",
+                            onValueChange = { raw -> onDaysAgoChange(InventoryDateFilter.parseAgeInput(raw)) },
+                            enabled = relativeDateEnabled,
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.inventory_filter_date_days)) },
+                            placeholder = { Text("0") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_filter_date_days"),
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.inventory_filter_section_category),
