@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Ignorato %1$d collegamento danneggiato nell\'outfit.</item>
         <item quantity="many">Ignorati %1$d collegamenti danneggiati nell\'outfit.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">La cartella protetta %1$s non può essere svuotata. Rimuovi prima la protezione.</string>
     <string name="core_notice_user_folder_protected">La cartella protetta %1$s non può essere modificata. Rimuovi prima la protezione.</string>
     <string name="core_notice_wearables_syncing">Gli indumenti si stanno ancora sincronizzando con il server. Riprova tra un momento.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Gli elementi indossati non possono essere spostati nel Cestino. Toglili o staccali prima.</string>
     <string name="core_recovery_attempts_progress">Tentativo %1$d di %2$d</string>
@@ -851,6 +855,15 @@
     <string name="hop_itinerary_cross_grid_confirm">Teletrasporta comunque</string>
     <string name="hop_itinerary_cross_grid_title">Avviso tappa su altra grid</string>
     <string name="hop_itinerary_default_name">Il mio tour</string>
+    <string name="hop_itinerary_delete_confirm_active_warning">%1$s Questo tour è attualmente attivo e verrà interrotto.</string>
+    <plurals name="hop_itinerary_delete_confirm_message">
+        <item quantity="one">Eliminare «%1$s» e la sua %2$d tappa? Puoi annullare subito questa azione.</item>
+        <item quantity="many">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+        <item quantity="other">Eliminare «%1$s» e le sue %2$d tappe? Puoi annullare subito questa azione.</item>
+    </plurals>
+    <string name="hop_itinerary_delete_confirm_message_empty">Eliminare «%1$s»? Puoi annullare subito questa azione.</string>
+    <string name="hop_itinerary_delete_confirm_title">Eliminare il tour?</string>
+    <string name="hop_itinerary_deleted_undo_message">Tour «%1$s» eliminato</string>
     <string name="hop_itinerary_empty_hint">Crea un tour o importa un elenco SLURL o codice QR condiviso per accodare più teletrasporti.</string>
     <string name="hop_itinerary_hud_collapse_cd">Comprimi HUD del tour</string>
     <string name="hop_itinerary_hud_completed">Tour completato</string>
@@ -888,6 +901,7 @@
     <string name="hop_itinerary_start_tour">Avvia tour</string>
     <string name="hop_itinerary_stop_actions_cd">Azioni tappa per %1$s</string>
     <string name="hop_itinerary_stop_deferred_tag"> · Rinviata</string>
+    <string name="hop_itinerary_stop_removed_undo_message">Tappa «%1$s» rimossa</string>
     <string name="hop_itinerary_teleport_stop_cd">Teletrasporta a %1$s</string>
     <string name="hover_height_decrease_cd">Abbassa altezza sospensione di 0,01 metri</string>
     <string name="hover_height_increase_cd">Alza altezza sospensione di 0,01 metri</string>
@@ -1213,6 +1227,9 @@
     <string name="inventory_multi_select_done">Esci dalla selezione</string>
     <string name="inventory_multi_select_select_all">Seleziona tutto</string>
     <string name="inventory_multi_select_toggle">Seleziona elementi</string>
+    <string name="inventory_nav_back_cd">Indietro</string>
+    <string name="inventory_nav_forward_cd">Avanti</string>
+    <string name="inventory_nav_target_missing">La cartella precedente non è più disponibile.</string>
     <string name="inventory_open_folder_action">Apri cartella</string>
     <string name="inventory_open_item_action">Apri elemento</string>
     <string name="inventory_picker_root_my_inventory">Il mio inventario</string>
@@ -1267,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Rimuovi protezione per %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
     <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
+    <string name="inventory_redo_applied">Ripetuto: %1$s</string>
+    <string name="inventory_redo_target_missing">Impossibile ripetere: l\'elemento o la cartella non esiste più.</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_marketplace">Inserzioni Marketplace</string>
@@ -1345,6 +1364,14 @@
     <string name="inventory_tab_recent">Recenti</string>
     <string name="inventory_tab_worn">Indossati</string>
     <string name="inventory_takeoff_failed">Impossibile togliere %1$s. Riprova.</string>
+    <string name="inventory_undo_action_move">spostamento</string>
+    <string name="inventory_undo_action_rename">rinomina</string>
+    <string name="inventory_undo_action_trash">spostamento nel Cestino</string>
+    <string name="inventory_undo_applied">Annullato: %1$s</string>
+    <string name="inventory_undo_moved">%1$s spostato</string>
+    <string name="inventory_undo_renamed">Rinominato in %1$s</string>
+    <string name="inventory_undo_target_missing">Impossibile annullare: l\'elemento o la cartella non esiste più.</string>
+    <string name="inventory_undo_trashed">%1$s spostato nel Cestino</string>
     <string name="inventory_unprotect_folder">Rimuovi protezione cartella</string>
     <string name="link_manager_action_clean_up">Pulisci</string>
     <string name="link_manager_affected_folders">Outfit e cartelle interessati (%1$d)</string>
@@ -1732,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Stacca tutti gli accessori indossati sul corpo e gli HUD in un solo passaggio. Gli accessori bloccati da RLVa restano indossati.</string>
     <string name="outfits_detach_all_confirm_title">Staccare tutti gli accessori?</string>
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
+    <string name="outfits_detach_all_include_huds_label">Stacca anche gli HUD indossati</string>
     <string name="outfits_diagnostics_collapse_cd">Comprimi diagnostica aspetto</string>
     <string name="outfits_diagnostics_expand_cd">Espandi diagnostica aspetto</string>
     <string name="outfits_diagnostics_section_subtitle">Rigenerazione texture BoM e strumenti stato avatar</string>

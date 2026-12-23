@@ -42,6 +42,7 @@ import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,8 @@ fun InventoryScreen(
     val reduceMotion by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     val pendingReveal by host.pendingInventoryReveal.collectAsStateWithLifecycle()
     val inventoryClipboard by host.inventoryClipboard.collectAsStateWithLifecycle()
+    val navHistory by host.inventoryNavigationHistory.collectAsStateWithLifecycle()
+    val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
@@ -129,6 +132,10 @@ fun InventoryScreen(
     val uiState = rememberInventoryUiState(host)
     val findOriginalNotLoadedMsg = stringResource(R.string.inventory_find_original_not_loaded)
     val findOriginalBrokenMsg = stringResource(R.string.inventory_find_original_broken)
+    val navTargetMissingMsg = stringResource(R.string.inventory_nav_target_missing)
+    val undoActionLabel = stringResource(R.string.shell_undo_action)
+    val undoTargetMissingMsg = stringResource(R.string.inventory_undo_target_missing)
+    val redoTargetMissingMsg = stringResource(R.string.inventory_redo_target_missing)
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
@@ -137,6 +144,10 @@ fun InventoryScreen(
     val activeTab = resolveInventorySubViewTab(activeSubView)
     val isLibraryTab = activeTab == InventoryTab.LIBRARY
     with(uiState) {
+        // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
+        val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !host.session.rlva.canOpenInventory()
+        }
         val pendingLinkManager by host.pendingOpenLinkManager.collectAsStateWithLifecycle()
         LaunchedEffect(pendingLinkManager) {
             if (pendingLinkManager != null) {
@@ -154,6 +165,91 @@ fun InventoryScreen(
             if (selectionState.hasSelection) {
                 selectionState = selectionState.clearSelection()
             }
+        }
+        fun currentNavigationLocation(): InventoryNavigationLocation = InventoryNavigationLocation(
+            tab = activeTab,
+            path = when (activeTab) {
+                InventoryTab.LIBRARY -> libraryPath
+                InventoryTab.ALL -> path
+                else -> emptyList()
+            },
+        )
+        fun applyNavigationLocation(target: InventoryNavigationLocation) {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, target.subViewKey())
+            when (target.tab) {
+                InventoryTab.LIBRARY -> libraryPath = target.path
+                InventoryTab.ALL -> path = target.path
+                else -> Unit
+            }
+        }
+        fun navigateToLocation(
+            target: InventoryNavigationLocation,
+            recordHistory: Boolean = true,
+        ) {
+            if (recordHistory) {
+                val from = currentNavigationLocation()
+                host.inventoryNavigationHistory.value =
+                    host.inventoryNavigationHistory.value.recordTransition(from = from, to = target)
+            }
+            applyNavigationLocation(target)
+        }
+        fun navigateToPath(newPath: List<UUID>) {
+            navigateToLocation(
+                target = InventoryNavigationLocation(tab = InventoryTab.ALL, path = newPath),
+                recordHistory = true,
+            )
+        }
+        fun navigateToLibraryPath(newPath: List<UUID>) {
+            navigateToLocation(
+                target = InventoryNavigationLocation(tab = InventoryTab.LIBRARY, path = newPath),
+                recordHistory = true,
+            )
+        }
+        fun stepNavigationBack() {
+            if (mutationBusy || inventoryLocked) return
+            val result = host.inventoryNavigationHistory.value.stepBack(
+                current = currentNavigationLocation(),
+                inv = inv,
+            )
+            host.inventoryNavigationHistory.value = result.state
+            val target = result.target
+            if (target != null) {
+                clearActiveSelection()
+                applyNavigationLocation(target)
+            } else if (result.skippedStaleCount > 0) {
+                uiScope.launch {
+                    snack.currentSnackbarData?.dismiss()
+                    val _ = snack.showSnackbar(
+                        message = navTargetMissingMsg,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        }
+        fun stepNavigationForward() {
+            if (mutationBusy || inventoryLocked) return
+            val result = host.inventoryNavigationHistory.value.stepForward(
+                current = currentNavigationLocation(),
+                inv = inv,
+            )
+            host.inventoryNavigationHistory.value = result.state
+            val target = result.target
+            if (target != null) {
+                clearActiveSelection()
+                applyNavigationLocation(target)
+            } else if (result.skippedStaleCount > 0) {
+                uiScope.launch {
+                    snack.currentSnackbarData?.dismiss()
+                    val _ = snack.showSnackbar(
+                        message = navTargetMissingMsg,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        }
+        LaunchedEffect(inv) {
+            host.inventoryNavigationHistory.value = host.inventoryNavigationHistory.value.pruneMissing(inv)
+            host.inventoryUndoCoordinator.pruneStale(inv)
         }
         LaunchedEffect(activeTab) {
             clearActiveSelection()
@@ -186,13 +282,11 @@ fun InventoryScreen(
                         selectionState = selectionState.exitMultiSelect()
                     }
                     clearSearchAndFilters()
-                    if (resolution.isLibrary) {
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
-                        libraryPath = resolution.navigationPath
-                    } else {
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                        path = resolution.navigationPath
-                    }
+                    val targetLocation = InventoryNavigationLocation(
+                        tab = if (resolution.isLibrary) InventoryTab.LIBRARY else InventoryTab.ALL,
+                        path = resolution.navigationPath,
+                    )
+                    navigateToLocation(target = targetLocation, recordHistory = true)
                     sortOrder = InventorySortOrder.NAME_ASC
                     pendingScrollTarget = resolution
                 }
@@ -226,13 +320,23 @@ fun InventoryScreen(
                 highlightedEntryId = null
             }
         }
-        val inventoryBackEnabled = !showAssetUpload && (mutationBusy || selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty() || libraryPath.isNotEmpty())
+        val inventoryBackEnabled = !showAssetUpload && (
+            mutationBusy ||
+                selectionState.isMultiSelectMode ||
+                hasActiveSearch ||
+                navHistory.canGoBack ||
+                filterState.tab != InventoryTab.ALL ||
+                path.isNotEmpty() ||
+                libraryPath.isNotEmpty()
+            )
         val handleInventoryBack: () -> Unit = {
             if (!mutationBusy) {
                 when {
                     selectionState.isMultiSelectMode -> selectionState = selectionState.exitMultiSelect()
 
                     hasActiveSearch -> clearSearchAndFilters()
+
+                    navHistory.canGoBack -> stepNavigationBack()
 
                     isLibraryTab && libraryPath.isNotEmpty() -> {
                         clearActiveSelection()
@@ -251,10 +355,6 @@ fun InventoryScreen(
                     }
                 }
             }
-        }
-        // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
-        val inventoryLocked = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canOpenInventory()
         }
         if (inventoryLocked) {
             RlvaLockedScreenPlaceholder(
@@ -337,6 +437,77 @@ fun InventoryScreen(
             )
         }
 
+        val undoExecutor = remember(host.session) {
+            ViewerSessionInventoryUndoExecutor(host.session)
+        }
+
+        fun describeUndoCommandAction(command: InventoryUndoCommand): String = when (command) {
+            is InventoryUndoCommand.Rename -> ctx.getString(R.string.inventory_undo_action_rename)
+            is InventoryUndoCommand.Move -> ctx.getString(R.string.inventory_undo_action_move)
+            is InventoryUndoCommand.Trash -> ctx.getString(R.string.inventory_undo_action_trash)
+        }
+
+        fun runUndoOrRedo(isRedo: Boolean) {
+            if (mutationBusy || !isConnected || inventoryLocked) return
+            uiScope.launch {
+                mutationBusy = true
+                error = null
+                canRetryInventoryLoad = false
+                lastFailedRefreshFolderId = null
+                val outcome = try {
+                    if (isRedo) {
+                        host.inventoryUndoCoordinator.redo(undoExecutor)
+                    } else {
+                        host.inventoryUndoCoordinator.undo(undoExecutor)
+                    }
+                } finally {
+                    mutationBusy = false
+                }
+                when (outcome) {
+                    is InventoryUndoOutcome.Applied -> {
+                        val actionLabel = describeUndoCommandAction(outcome.command)
+                        val msg = ctx.getString(
+                            if (isRedo) R.string.inventory_redo_applied else R.string.inventory_undo_applied,
+                            actionLabel,
+                        )
+                        snack.currentSnackbarData?.dismiss()
+                        val _ = snack.showSnackbar(
+                            message = msg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+
+                    is InventoryUndoOutcome.StaleTarget -> {
+                        snack.currentSnackbarData?.dismiss()
+                        val _ = snack.showSnackbar(
+                            message = if (isRedo) redoTargetMissingMsg else undoTargetMissingMsg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+
+                    is InventoryUndoOutcome.Failed -> {
+                        val fallbackLabel = if (isRedo) "redo" else "undo"
+                        val msg = outcome.cause.toUserFacingError(
+                            ctx,
+                            fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, fallbackLabel),
+                        )
+                        error = msg
+                        snack.currentSnackbarData?.dismiss()
+                        val _ = snack.showSnackbar(
+                            message = msg,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+
+                    InventoryUndoOutcome.NothingToApply -> Unit
+                }
+            }
+        }
+
+        fun performUndo() = runUndoOrRedo(isRedo = false)
+
+        fun performRedo() = runUndoOrRedo(isRedo = true)
+
         fun runBulkOperation(
             verb: String,
             pastTense: String,
@@ -355,6 +526,29 @@ fun InventoryScreen(
             block = block,
         )
 
+        fun runReversibleBulkOperation(
+            verb: String,
+            pastTense: String,
+            totalCount: Int = selectedTargets.size,
+            syncSelection: Boolean = true,
+            buildUndoCommand: (BulkInventoryResult) -> InventoryUndoCommand?,
+            block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
+        ) = launchBulkInventoryOperation(
+            ctx = ctx,
+            uiScope = uiScope,
+            uiState = uiState,
+            snack = snack,
+            totalCount = totalCount,
+            verb = verb,
+            pastTense = pastTense,
+            syncSelection = syncSelection,
+            undoLabel = undoActionLabel,
+            buildUndoCommand = buildUndoCommand,
+            onRecordUndoCommand = host.inventoryUndoCoordinator::record,
+            onUndoAction = ::performUndo,
+            block = block,
+        )
+
         val activePath = if (isLibraryTab) libraryPath else path
         val libraryMissing = isLibraryTab && libraryRoot == null
         val current: UUID = if (isLibraryTab) {
@@ -367,7 +561,31 @@ fun InventoryScreen(
         val lostAndFoundId = inv.lostAndFoundFolderId()
         val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
-        fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(ctx, uiScope, uiState, actionLabel, block)
+        fun runMutation(actionLabel: String, block: suspend () -> Unit) = launchInventoryMutation(ctx, uiScope, uiState, actionLabel, block = block)
+
+        fun runReversibleMutation(
+            actionLabel: String,
+            command: InventoryUndoCommand,
+            snackbarMessage: String,
+            block: suspend () -> Unit,
+        ) = launchInventoryMutation(
+            ctx = ctx,
+            uiScope = uiScope,
+            uiState = uiState,
+            actionLabel = actionLabel,
+            onSuccess = {
+                host.inventoryUndoCoordinator.record(command)
+                uiScope.launch {
+                    val _ = showUndoSnackbar(
+                        hostState = snack,
+                        message = snackbarMessage,
+                        undoLabel = undoActionLabel,
+                        onUndo = ::performUndo,
+                    )
+                }
+            },
+            block = block,
+        )
 
         fun pasteClipboardIntoFolder(folder: InventoryFolder) = pasteInventoryClipboardIntoFolder(host, ctx, folder, ::runMutation, { outfitNotice = it }, { error = it }) { bulkFailureDetails = it }
 
@@ -536,13 +754,11 @@ fun InventoryScreen(
                     val targetFolderId = inv.resolveLinkedFolderId(item)
                     if (targetFolderId != null) {
                         clearSearchAndFilters()
-                        if (inv.isLibraryFolder(targetFolderId)) {
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
-                            libraryPath = inv.navigationPathTo(targetFolderId)
-                        } else {
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                            path = inv.navigationPathTo(targetFolderId)
-                        }
+                        val targetLocation = InventoryNavigationLocation(
+                            tab = if (inv.isLibraryFolder(targetFolderId)) InventoryTab.LIBRARY else InventoryTab.ALL,
+                            path = inv.navigationPathTo(targetFolderId),
+                        )
+                        navigateToLocation(target = targetLocation, recordHistory = true)
                         return
                     }
                 }
@@ -555,8 +771,8 @@ fun InventoryScreen(
                 uiState = uiState,
                 item = item,
                 clearSearchAndFilters = ::clearSearchAndFilters,
-                onPathChange = { path = it },
-                onLibraryPathChange = { libraryPath = it },
+                onPathChange = ::navigateToPath,
+                onLibraryPathChange = ::navigateToLibraryPath,
             )
         }
 
@@ -638,8 +854,8 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = { path = it },
-                        onLibraryPathChange = { libraryPath = it },
+                        onPathChange = ::navigateToPath,
+                        onLibraryPathChange = ::navigateToLibraryPath,
                         filterQuery = filterQuery,
                         onFilterQueryChange = { filterQuery = it },
                         nowEpochSec = nowEpochSec,
@@ -698,8 +914,16 @@ fun InventoryScreen(
                         wornAttachmentIds = wornAttachmentIds,
                         path = path,
                         libraryPath = libraryPath,
-                        onPathChange = { path = it },
-                        onLibraryPathChange = { libraryPath = it },
+                        onPathChange = ::navigateToPath,
+                        onLibraryPathChange = ::navigateToLibraryPath,
+                        canGoBack = navHistory.canGoBack,
+                        canGoForward = navHistory.canGoForward,
+                        onNavigateBack = ::stepNavigationBack,
+                        onNavigateForward = ::stepNavigationForward,
+                        canUndo = undoState.canUndo,
+                        canRedo = undoState.canRedo,
+                        onUndo = ::performUndo,
+                        onRedo = ::performRedo,
                         filterQuery = filterQuery,
                         onFilterQueryChange = { filterQuery = it },
                         nowEpochSec = nowEpochSec,
@@ -764,9 +988,11 @@ fun InventoryScreen(
             clearSearchAndFilters = ::clearSearchAndFilters,
             applyFindOriginalResolution = ::applyFindOriginalResolution,
             runMutation = ::runMutation,
+            runReversibleMutation = ::runReversibleMutation,
             onPasteClipboard = ::pasteClipboardIntoFolder,
             onPasteClipboardAsLink = ::pasteClipboardLinkIntoFolder,
             runBulkOperation = ::runBulkOperation,
+            runReversibleBulkOperation = ::runReversibleBulkOperation,
             folders = folders,
             items = items,
         )
@@ -796,6 +1022,14 @@ private fun ClassicInventoryBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onNavigateBack: () -> Unit = {},
+    onNavigateForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     nowEpochSec: Long,
@@ -872,6 +1106,15 @@ private fun ClassicInventoryBody(
                             totalCount = totalCount,
                             indexedCount = indexedCount,
                             isLoaded = isLoaded,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
                             triggerManualRefresh = triggerManualRefresh,
                         )
                         InventorySearchAndStatusSection(
@@ -960,6 +1203,7 @@ private fun launchInventoryMutation(
     uiScope: CoroutineScope,
     uiState: InventoryUiState,
     actionLabel: String,
+    onSuccess: (() -> Unit)? = null,
     block: suspend () -> Unit,
 ) {
     with(uiState) {
@@ -968,14 +1212,19 @@ private fun launchInventoryMutation(
             error = null
             canRetryInventoryLoad = false
             lastFailedRefreshFolderId = null
+            var succeeded = false
             try {
                 block()
+                succeeded = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_action_failed, actionLabel))
             } finally {
                 mutationBusy = false
+            }
+            if (succeeded) {
+                onSuccess?.invoke()
             }
         }
     }
@@ -1039,6 +1288,10 @@ private fun launchBulkInventoryOperation(
     verb: String,
     pastTense: String,
     syncSelection: Boolean = true,
+    undoLabel: String? = null,
+    buildUndoCommand: ((BulkInventoryResult) -> InventoryUndoCommand?)? = null,
+    onRecordUndoCommand: ((InventoryUndoCommand) -> Unit)? = null,
+    onUndoAction: (() -> Unit)? = null,
     block: suspend (onProgress: (Int, Int) -> Unit) -> BulkInventoryResult,
 ) {
     with(uiState) {
@@ -1050,6 +1303,9 @@ private fun launchBulkInventoryOperation(
             error = null
             canRetryInventoryLoad = false
             lastFailedRefreshFolderId = null
+            var completionSummary: String? = null
+            var undoRecorded = false
+            var failureMessage: String? = null
             try {
                 val result = block { done, total ->
                     bulkProgress = done to total
@@ -1064,30 +1320,50 @@ private fun launchBulkInventoryOperation(
                         .filter { it.isNotBlank() }
                         .distinct()
                 }
-                val summary = InventoryActionLogic.formatBulkActionSummary(
+                val undoCommand = buildUndoCommand?.invoke(result)
+                if (undoCommand != null && onRecordUndoCommand != null) {
+                    onRecordUndoCommand(undoCommand)
+                    undoRecorded = true
+                }
+                completionSummary = InventoryActionLogic.formatBulkActionSummary(
                     actionPastTense = pastTense,
                     succeeded = result.succeeded,
                     failed = result.failed,
                 ).asString(ctx)
-                snack.currentSnackbarData?.dismiss()
-                snack.showSnackbar(
-                    message = summary,
-                    duration = SnackbarDuration.Short,
-                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val msg = e.toUserFacingError(ctx, fallbackMessage = ctx.getString(R.string.social_inventory_complete_failed, verb))
                 error = msg
-                snack.currentSnackbarData?.dismiss()
-                snack.showSnackbar(
-                    message = msg,
-                    duration = SnackbarDuration.Short,
-                )
+                failureMessage = msg
             } finally {
                 bulkProgress = null
                 bulkActionVerb = null
                 mutationBusy = false
+            }
+            val summary = completionSummary
+            val failure = failureMessage
+            if (summary != null) {
+                if (undoRecorded && onUndoAction != null) {
+                    val _ = showUndoSnackbar(
+                        hostState = snack,
+                        message = summary,
+                        undoLabel = undoLabel,
+                        onUndo = onUndoAction,
+                    )
+                } else {
+                    snack.currentSnackbarData?.dismiss()
+                    val _ = snack.showSnackbar(
+                        message = summary,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            } else if (failure != null) {
+                snack.currentSnackbarData?.dismiss()
+                val _ = snack.showSnackbar(
+                    message = failure,
+                    duration = SnackbarDuration.Short,
+                )
             }
         }
     }
