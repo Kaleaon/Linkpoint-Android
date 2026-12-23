@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -745,6 +747,127 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         assertEquals("Primary slot should never dispose across TABLETOP collapse/expand", 0, primaryDisposals)
         for (token in primaryTokens) {
             assertSame(initialToken, token)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun foldableTwoPaneScaffold_portraitStackedUsesVerticalColumnWithoutHingeSpacerAndPreservesState() {
+        var splitMode by mutableStateOf(SplitCockpitMode.PORTRAIT_STACKED)
+        var showSecondary by mutableStateOf(true)
+        var primaryDisposals = 0
+        var secondaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        val secondaryTokens = mutableListOf<Any>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides WindowPostureState.FLAT) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = splitMode,
+                        posture = WindowPostureState.FLAT,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 660f,
+                        containerHeightPx = 1024f,
+                        showSecondary = showSecondary,
+                        primaryWeight = 0.56f,
+                        secondaryWeight = 0.44f,
+                        trailingTabletopBar = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("portrait_stacked_bottom_toggle_bar"),
+                            )
+                        },
+                        primaryContent = { paneModifier ->
+                            val token = remember { Any() }
+                            var clicks by remember { mutableIntStateOf(0) }
+                            primaryTokens += token
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            Box(
+                                modifier = paneModifier
+                                    .testTag("portrait_stacked_primary")
+                                    .clickable { clicks++ },
+                            ) {
+                                Text("primary:$clicks", modifier = Modifier.testTag("portrait_stacked_primary_count"))
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            val token = remember { Any() }
+                            var clicks by remember { mutableIntStateOf(0) }
+                            secondaryTokens += token
+                            DisposableEffect(Unit) {
+                                onDispose { secondaryDisposals++ }
+                            }
+                            Box(
+                                modifier = paneModifier
+                                    .testTag("portrait_stacked_secondary")
+                                    .clickable { clicks++ },
+                            ) {
+                                Text("secondary:$clicks", modifier = Modifier.testTag("portrait_stacked_secondary_count"))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialPrimaryToken = primaryTokens.first()
+        val initialSecondaryToken = secondaryTokens.first()
+
+        // Verify vertical stacking, full width, and absence of foldable posture_hinge_spacer
+        val primaryBounds = composeRule.onNodeWithTag("portrait_stacked_primary").getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("portrait_stacked_secondary").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected secondary pane stacked below primary in PORTRAIT_STACKED",
+            secondaryBounds.top >= primaryBounds.bottom - 2.dp,
+        )
+        assertEquals(primaryBounds.width.value, secondaryBounds.width.value, 2f)
+        assertTrue(
+            "PORTRAIT_STACKED must not render posture_hinge_spacer",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+
+        val _ = composeRule.onNodeWithTag("portrait_stacked_primary").performClick()
+        val _ = composeRule.onNodeWithTag("portrait_stacked_secondary").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("portrait_stacked_primary_count", useUnmergedTree = true).assertTextEquals("primary:1")
+        val _ = composeRule.onNodeWithTag("portrait_stacked_secondary_count", useUnmergedTree = true).assertTextEquals("secondary:1")
+
+        // Transition PORTRAIT_STACKED -> WIDE_HORIZONTAL preserves slot identity and click state
+        composeRule.runOnIdle {
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL
+        }
+        composeRule.waitForIdle()
+        val widePrimaryBounds = composeRule.onNodeWithTag("portrait_stacked_primary").getUnclippedBoundsInRoot()
+        val wideSecondaryBounds = composeRule.onNodeWithTag("portrait_stacked_secondary").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected side-by-side panes after transitioning to WIDE_HORIZONTAL",
+            wideSecondaryBounds.left >= widePrimaryBounds.right - 2.dp,
+        )
+        val _ = composeRule.onNodeWithTag("portrait_stacked_primary_count", useUnmergedTree = true).assertTextEquals("primary:1")
+        val _ = composeRule.onNodeWithTag("portrait_stacked_secondary_count", useUnmergedTree = true).assertTextEquals("secondary:1")
+
+        // Transition back to PORTRAIT_STACKED and collapse secondary pane
+        composeRule.runOnIdle {
+            splitMode = SplitCockpitMode.PORTRAIT_STACKED
+            showSecondary = false
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("portrait_stacked_secondary").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("portrait_stacked_primary_count", useUnmergedTree = true).assertTextEquals("primary:1")
+
+        assertEquals("Primary slot should never be disposed across PORTRAIT_STACKED transitions", 0, primaryDisposals)
+        assertEquals("Secondary slot should only dispose when collapsed", 1, secondaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialPrimaryToken, token)
+        }
+        for (token in secondaryTokens) {
+            assertSame(initialSecondaryToken, token)
         }
     }
 }

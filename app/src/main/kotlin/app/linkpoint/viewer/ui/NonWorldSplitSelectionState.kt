@@ -51,12 +51,13 @@ sealed interface MuteDetailSelection {
 }
 
 /**
- * Shared, typed split selection state holder coordinating primary list screens and trailing
- * contextual detail inspectors inside [NonWorldSplitHost].
+ * Shared, typed split selection state holder coordinating primary list screens and contextual
+ * detail inspectors inside [NonWorldSplitHost].
  *
  * Primary screens check [isSplitDetailPaneActive] before publishing selections so single-pane
- * phone layouts (`< 600.dp`) and flat portrait layouts below `840.dp` preserve existing modal
- * detail sheet behavior unchanged.
+ * phone layouts (`< 600.dp`) and non-split windows preserve existing modal detail sheet behavior
+ * unchanged, while wide horizontal, foldable, and portrait-stacked splits route taps directly to
+ * the visible detail inspector.
  */
 @Stable
 class NonWorldSplitSelectionState {

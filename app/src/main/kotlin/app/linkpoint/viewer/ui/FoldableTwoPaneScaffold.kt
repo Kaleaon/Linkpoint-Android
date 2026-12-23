@@ -37,7 +37,8 @@ internal val LocalFoldableLeadingPaneSpanDp = compositionLocalOf<Dp?> { null }
 /**
  * Shared foldable-aware two-pane scaffold that centralizes [computeHingeSplitGeometry],
  * `posture_hinge_spacer` rendering, and [movableContentOf] slot preservation across
- * `TABLETOP`, `BOOK`, `WIDE_HORIZONTAL`, and single-pane (`NONE` / collapsed secondary) layouts.
+ * `TABLETOP`, `BOOK`, `PORTRAIT_STACKED`, `WIDE_HORIZONTAL`, and single-pane (`NONE` / collapsed
+ * secondary) layouts.
  *
  * Both [primaryContent] and [secondaryContent] are wrapped in [movableContentOf] backed by
  * [rememberUpdatedState] so remembered UI state (scroll positions, open menus, active tabs,
@@ -102,7 +103,8 @@ internal fun FoldableTwoPaneScaffold(
         }
     }
 
-    if (!showSecondary && (splitMode != SplitCockpitMode.TABLETOP || trailingTabletopBar == null)) {
+    val isVerticalStackedMode = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    if (!showSecondary && (!isVerticalStackedMode || trailingTabletopBar == null)) {
         renderSinglePane()
         return
     }
@@ -251,6 +253,35 @@ internal fun FoldableTwoPaneScaffold(
                 }
                 movableSecondary(trailingModifier)
                 trailingHorizontalRail?.invoke()
+            }
+        }
+
+        SplitCockpitMode.PORTRAIT_STACKED -> {
+            Column(modifier = modifier.fillMaxSize()) {
+                val topModifier = if (!showSecondary) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(primaryWeight)
+                }
+                CompositionLocalProvider(LocalFoldableLeadingPaneSpanDp provides null) {
+                    movablePrimary(topModifier)
+                }
+                if (showSecondary) {
+                    ThemedHorizontalDivider()
+                    movableSecondary(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(secondaryWeight),
+                    )
+                }
+                if (trailingTabletopBar != null) {
+                    ThemedHorizontalDivider()
+                    trailingTabletopBar()
+                }
             }
         }
 
