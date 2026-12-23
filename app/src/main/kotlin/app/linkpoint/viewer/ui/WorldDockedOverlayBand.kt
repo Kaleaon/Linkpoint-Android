@@ -29,7 +29,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -89,6 +91,7 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                     ) {
                         if (isSeated) {
                             val standLockedState = stringResource(R.string.world_rlva_locked_state)
+                            val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
                             ThemedButton(
                                 enabled = isStandUpButtonEnabled(
                                     isConnected = isConnected,
@@ -100,8 +103,8 @@ internal fun WorldScreenState.WorldDockedOverlayBand(
                                     }
                                 },
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = cs.tertiaryContainer.copy(alpha = 0.94f), // guardrail-allow-container-alpha: near-opaque HUD overlay chrome
-                                    contentColor = cs.onTertiaryContainer,
+                                    containerColor = standButtonColors.container,
+                                    contentColor = standButtonColors.content,
                                 ),
                                 border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
                                 shape = MaterialTheme.shapes.medium,

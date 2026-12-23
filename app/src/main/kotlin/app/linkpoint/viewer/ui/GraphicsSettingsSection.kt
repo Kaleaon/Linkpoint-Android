@@ -293,6 +293,7 @@ private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgrad
 internal fun GraphicsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
+    onOpenAvatarRenderSettings: () -> Unit = {},
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -307,6 +308,8 @@ internal fun GraphicsSettingsPanel(
     val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
@@ -921,6 +924,39 @@ internal fun GraphicsSettingsPanel(
                     valueFormatter = { "${it.roundToInt()} ARC" },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                    summary = if (maxArc > 0) {
+                        stringResource(
+                            R.string.avatar_render_settings_always_show_friends_summary,
+                            "${(maxArc / 1_000f).roundToInt()}k",
+                        )
+                    } else {
+                        stringResource(R.string.avatar_render_settings_always_show_friends_summary_unlimited)
+                    },
+                    checked = alwaysShowFriends,
+                    onCheckedChange = host::setAlwaysShowFriends,
+                    modifier = Modifier.testTag("settings_always_show_friends_toggle"),
+                )
+                ThemedButton(
+                    onClick = onOpenAvatarRenderSettings,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_avatar_render_settings_button"),
+                ) {
+                    Text(
+                        if (avatarOverrides.isNotEmpty()) {
+                            stringResource(
+                                R.string.avatar_render_settings_open_button_with_count,
+                                avatarOverrides.size,
+                            )
+                        } else {
+                            stringResource(R.string.avatar_render_settings_open_button)
+                        },
+                    )
+                }
                 ThemedSwitchRow(
                     title = stringResource(R.string.settings_graphics_hw_bone_skinning),
                     summary = if (gpuSkinning) {

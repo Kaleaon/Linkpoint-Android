@@ -194,18 +194,18 @@ internal fun MarketplaceListingsView(
             onRequestUnlist = { row -> pendingStatusChange = row to false },
             onSyncStock = { row ->
                 val listingId = row.listingId ?: return@MarketplaceListingsBody
-                val stockCount = row.effectiveStockCount ?: 0
                 uiScope.launch {
                     actionBusy = true
                     actionError = null
                     try {
-                        val _ = host.session.syncMarketplaceListingStock(
+                        val updated = host.session.syncMarketplaceListingStock(
                             listingId = listingId,
-                            stockCount = stockCount,
                             listingFolderId = row.folderId,
                             versionFolderId = row.versionFolderId,
                         )
-                        showNotice(localizedCtx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, stockCount))
+                        updated.countOnHand?.let { syncedCount ->
+                            showNotice(localizedCtx.getString(R.string.inventory_marketplace_stock_synced_notice, row.folderName, syncedCount))
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -724,15 +724,17 @@ private fun MarketplaceListingCard(
                         ) {
                             Text(stringResource(R.string.inventory_marketplace_action_activate))
                         }
-                        ThemedButton(
-                            onClick = onSyncStock,
-                            enabled = !busy,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_sync_stock_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(R.string.inventory_marketplace_action_sync_stock))
+                        if (row.hasStockTracking) {
+                            ThemedButton(
+                                onClick = onSyncStock,
+                                enabled = !busy,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
+                            ) {
+                                Text(stringResource(R.string.inventory_marketplace_action_sync_stock))
+                            }
                         }
                         ThemedButton(
                             onClick = onOpenWeb,
