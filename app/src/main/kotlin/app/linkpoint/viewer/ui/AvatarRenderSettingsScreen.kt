@@ -212,6 +212,7 @@ internal fun AvatarRenderSettingsScreen(
                 ThemedTextField(
                     value = search,
                     onValueChange = { search = it },
+                    accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
                     placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
                     leadingIcon = {
                         Icon(

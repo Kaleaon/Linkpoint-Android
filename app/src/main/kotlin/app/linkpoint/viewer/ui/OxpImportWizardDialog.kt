@@ -736,7 +736,7 @@ private fun OxpCountCell(
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(LocalLinkpointLook.current.statusDotShape)
+                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                 .background(dotColor),
         )
         Text(

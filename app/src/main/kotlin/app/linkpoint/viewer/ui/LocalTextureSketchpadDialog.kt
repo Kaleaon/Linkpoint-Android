@@ -908,6 +908,7 @@ internal fun LocalTextureSketchpadDialog(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                val swatchShape = LocalLinkpointLook.current.swatchShape
                 SKETCHPAD_SWATCHES.forEachIndexed { index, swatch ->
                     val isSelected = !isEraser && selectedColorArgb == swatch.argb
                     val swatchName = stringResource(swatch.nameRes)
@@ -922,7 +923,7 @@ internal fun LocalTextureSketchpadDialog(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(LocalLinkpointLook.current.buttonShape)
+                            .clip(swatchShape)
                             .audioSelectable(
                                 selected = isSelected,
                                 role = Role.RadioButton,

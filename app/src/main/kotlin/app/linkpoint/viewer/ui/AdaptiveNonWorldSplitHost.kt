@@ -83,6 +83,12 @@ enum class PersistentSidePaneMode {
         RADAR -> MAP
         MAP -> BOTH
     }
+
+    fun previous(): PersistentSidePaneMode = when (this) {
+        BOTH -> MAP
+        RADAR -> BOTH
+        MAP -> RADAR
+    }
 }
 
 /** Destinations that host a contextual two-pane detail inspector on wide/foldable layouts. */
@@ -195,6 +201,22 @@ internal fun nextAllowedSidePaneMode(
     val currentIndex = allowed.indexOf(currentMode)
     return if (currentIndex >= 0) {
         allowed[(currentIndex + 1) % allowed.size]
+    } else {
+        allowed.first()
+    }
+}
+
+/**
+ * Cycles [currentMode] to the previous mode allowed for [destination].
+ */
+internal fun previousAllowedSidePaneMode(
+    destination: NavDestination,
+    currentMode: PersistentSidePaneMode,
+): PersistentSidePaneMode {
+    val allowed = allowedSidePaneModesFor(destination)
+    val currentIndex = allowed.indexOf(currentMode)
+    return if (currentIndex >= 0) {
+        allowed[(currentIndex - 1 + allowed.size) % allowed.size]
     } else {
         allowed.first()
     }
