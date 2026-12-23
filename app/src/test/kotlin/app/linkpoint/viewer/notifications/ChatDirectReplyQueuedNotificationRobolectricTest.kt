@@ -184,4 +184,68 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
         assertNull(noBubblePosted.bubbleMetadata)
         assertNull(noBubblePosted.shortcutId)
     }
+
+    @Test
+    fun allFiveDirectReplyPostPathsPreserveVipFriendImNotificationChannel() {
+        val vipId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+        )
+        val vipTarget = DirectReplyTarget.PrivateIm(
+            peerId = vipId,
+            sessionId = sessionId,
+            peerName = "Partner VIP",
+            isVipFriend = true,
+        )
+        fun requestFor(notificationId: Int) = DirectReplyRequest(
+            target = vipTarget,
+            replyText = "On my way!",
+            notificationId = notificationId,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        fun snapshotFor(notificationId: Int) = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(vipId),
+            notificationId = notificationId,
+            baseChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            deliveryChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            title = "Partner VIP",
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = vipId,
+                displayName = "Partner VIP",
+            ),
+            totalUnreadCount = 0,
+            inboxLines = listOf("Are you free?", "You: On my way!"),
+            latestLine = "You: On my way!",
+            latestTimestampMs = 2_000L,
+            messages = listOf(
+                UnreadLine(text = "Are you free?", timestampMs = 1_000L, senderName = "Partner VIP", outgoing = false),
+                UnreadLine(text = "On my way!", timestampMs = 2_000L, senderName = "You", outgoing = true),
+            ),
+            replyPeerId = vipId,
+            replySessionId = sessionId,
+        )
+
+        val expectedChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(1)
+
+        poster.postDirectReplySent(requestFor(6201), senderName = "You", timestampMs = 2_000L)
+        assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6201)?.channelId)
+
+        poster.postDirectReplyQueued(requestFor(6202), senderName = "You", timestampMs = 2_000L, snapshot = snapshotFor(6202))
+        assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6202)?.channelId)
+
+        poster.postDirectReplyDisconnected(requestFor(6203))
+        assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6203)?.channelId)
+
+        poster.postDirectReplyStaleSession(requestFor(6204))
+        assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6204)?.channelId)
+
+        poster.postDirectReplyBlocked(requestFor(6205))
+        assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6205)?.channelId)
+    }
 }

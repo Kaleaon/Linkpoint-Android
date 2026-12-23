@@ -206,6 +206,48 @@ fun LcarsSweepBar(
 }
 
 /**
+ * Tokenized LCARS header code badge (for example the compact world-mode `"47"` badge)
+ * using [LcarsChromeTokens.worldBadgeShape] and density-scaled padding tokens.
+ */
+@Composable
+fun LcarsCodeBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+) {
+    Box(
+        modifier = modifier
+            .clip(tokens.worldBadgeShape)
+            .background(containerColor)
+            .padding(
+                horizontal = tokens.worldBadgeHorizontalPadding,
+                vertical = tokens.worldBadgeVerticalPadding,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Pure helper resolving effective [LcarsElbowHeader] horizontal overhang: when [showSweepBar]
+ * is `false` (such as wide world mode), overhang is `0.dp` so no dangling elbow stub renders.
+ */
+internal fun resolveLcarsElbowOverhang(
+    showSweepBar: Boolean,
+    elbowOverhang: Dp,
+): Dp = if (showSweepBar) elbowOverhang.coerceAtLeast(0.dp) else 0.dp
+
+/**
  * Shared LCARS concave-elbow header combining a [buildLcarsElbowPath] spine/elbow canvas,
  * optional spine code label, tokenized [LcarsSweepBar], and optional header content slot.
  */
@@ -240,9 +282,14 @@ fun LcarsElbowHeader(
         verticalAlignment = if (showSweepBar) Alignment.Top else Alignment.CenterVertically,
     ) {
         if (showLeadingElbow) {
+            val effectiveOverhang = resolveLcarsElbowOverhang(
+                showSweepBar = showSweepBar,
+                elbowOverhang = elbowOverhang,
+            )
+            val effectiveInnerRadius = if (showSweepBar) innerRadius else 0.dp
             Box(
                 modifier = Modifier
-                    .width(spineWidth + elbowOverhang)
+                    .width(spineWidth + effectiveOverhang)
                     .fillMaxHeight(),
             ) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -252,7 +299,7 @@ fun LcarsElbowHeader(
                         spineWidthPx = spineWidth.toPx(),
                         barHeightPx = barHeight.toPx(),
                         outerRadiusPx = outerRadius.toPx(),
-                        innerRadiusPx = innerRadius.toPx(),
+                        innerRadiusPx = effectiveInnerRadius.toPx(),
                     )
                     drawPath(elbowPath, color = elbowColor)
                 }
@@ -310,7 +357,7 @@ fun LcarsPanelSpine(
     tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
     tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
 ) {
-    val totalWidth = tokens.wideSpineWidth + tokens.panelSpineSweepBarHeight
+    val totalWidth = tokens.panelSpineTotalWidth
     Column(
         modifier = modifier
             .width(totalWidth)

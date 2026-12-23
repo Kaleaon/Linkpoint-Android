@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zum Aufnehmen von Live-Farben mit der Kamerapipette zuzulassen.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Kamerazugriff für Farbpipette</string>
     <string name="camera_permission_recovery_eep_lighting_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um Kamerazugriff zum Abtasten realer Beleuchtung für deinen EEP-Himmel zu erlauben.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Kamerazugriff für EEP-Lichtabgleich</string>
     <string name="camera_permission_recovery_live_face_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff für das Live-Streaming von Gesichtsausdrücken auf deinen Avatar zuzulassen.</string>
@@ -566,6 +568,11 @@
     <string name="social_chat_block_resident">Blockbewohner</string>
     <string name="social_chat_copy_message">Kopiernachricht</string>
     <string name="social_chat_decline">Rückgang</string>
+    <string name="social_chat_group_moderation_capability_unavailable">Gruppenmoderation ist in dieser Region nicht verfügbar.</string>
+    <string name="social_chat_group_moderation_invalid_target">Ungültige Gruppe oder ungültiger Teilnehmer.</string>
+    <string name="social_chat_group_moderation_not_connected">Nicht mit dem Grid verbunden.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Du kannst dich selbst nicht in der Gruppe stummschalten.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Der Simulator hat die Gruppen-Stummschaltung abgelehnt.</string>
     <string name="social_chat_group_roster">Gruppe Roster</string>
     <string name="social_chat_group_roster_block_personally">Persönlich blockieren</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s persönlich blockieren</string>

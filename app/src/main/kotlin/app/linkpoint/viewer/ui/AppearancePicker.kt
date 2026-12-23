@@ -41,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -301,7 +303,11 @@ fun AppearanceBottomSheet(
                         validationErrors = emptyList()
                         errorMessage = context.getString(
                             R.string.theme_studio_error_export_failed,
-                            err.message ?: err::class.simpleName.orEmpty(),
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackResId = R.string.core_error_generic,
+                                logTag = "ThemeStudio",
+                            ),
                         )
                     },
                 )
@@ -337,7 +343,11 @@ fun AppearanceBottomSheet(
                         validationErrors = emptyList()
                         errorMessage = context.getString(
                             R.string.theme_studio_error_file_import,
-                            err.message ?: context.getString(R.string.theme_studio_error_unable_read_file),
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackResId = R.string.theme_studio_error_unable_read_file,
+                                logTag = "ThemeStudio",
+                            ),
                         )
                     },
                 )
@@ -1067,11 +1077,11 @@ internal fun previewCardBorder(
 
     PreviewCardChrome.BEVEL_3D,
     PreviewCardChrome.ART_DECO_STEPPED,
-    PreviewCardChrome.SWISS_HAIRLINE,
     -> null
 
     PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke()
 
+    PreviewCardChrome.SWISS_HAIRLINE,
     PreviewCardChrome.SKEUOMORPH_TACTILE,
     PreviewCardChrome.METRO_FLAT,
     PreviewCardChrome.STANDARD,
@@ -1097,7 +1107,7 @@ internal fun previewCardBorder(
 }
 
 internal fun previewCardTopRuleWidth(previewLook: ResolvedLook): Dp = if (previewLook.previewCardChrome == PreviewCardChrome.SWISS_HAIRLINE) {
-    previewLook.cardTopRuleWidth.coerceAtLeast(1.dp)
+    previewLook.cardTopRuleWidth
 } else {
     0.dp
 }
@@ -1529,6 +1539,22 @@ private fun rememberMaterialYouPreviewSwatches(): List<Color> {
     }
 }
 
+/**
+ * Resolves the container and clip shape for a featured design combo chip.
+ *
+ * Art Deco stepped chips always use [RectangleShape] so the surface fill and clip align with
+ * [Modifier.artDecoSteppedFrame]'s sharp rectangular border and stepped corner brackets even when
+ * a rounded active layout (such as Liquid Glass or M3 Expressive) is selected.
+ */
+internal fun resolveFeaturedComboChipShape(
+    activeLayout: LayoutPack,
+    comboLayout: LayoutPack,
+): Shape = if (LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED) {
+    RectangleShape
+} else {
+    SettingsThemeStyle.buttonShape(activeLayout)
+}
+
 /** One-tap curated design combos (Pip-Boy 3000, Mojave Amber, Stargate Atlantis, Liquid Glass, etc.). */
 @Composable
 private fun FeaturedDesignCombosStrip(
@@ -1554,7 +1580,10 @@ private fun FeaturedDesignCombosStrip(
                 val comboPalette = Palettes.byKey(combo.paletteKey)
                 val isSelected = currentLayoutKey == combo.layoutKey && currentPaletteKey == combo.paletteKey
                 val isArtDecoStepped = LookResolver.previewCardChromeFor(comboLayout) == PreviewCardChrome.ART_DECO_STEPPED
-                val shape = SettingsThemeStyle.buttonShape(layout)
+                val shape = resolveFeaturedComboChipShape(
+                    activeLayout = layout,
+                    comboLayout = comboLayout,
+                )
                 val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
                 val comboSwatches = if (comboPalette.isDynamicPalette()) {
                     listOf(materialYouSwatches[0], materialYouSwatches[2], materialYouSwatches[3])

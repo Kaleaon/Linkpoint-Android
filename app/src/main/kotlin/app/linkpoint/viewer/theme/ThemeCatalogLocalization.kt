@@ -41,6 +41,7 @@ fun PaletteDef.localizedNoteResOrNull(): Int? = when (key) {
 
 @StringRes
 fun FeaturedDesignCombo.localizedLabelResOrNull(): Int? = labelRes ?: when (id) {
+    "art_deco_gold" -> R.string.settings_theme_combo_art_deco_gold_label
     "frutiger_aero_glass" -> R.string.settings_theme_combo_frutiger_aero_glass_label
     "m3_material_you" -> R.string.settings_theme_combo_material_you_label
     else -> null
