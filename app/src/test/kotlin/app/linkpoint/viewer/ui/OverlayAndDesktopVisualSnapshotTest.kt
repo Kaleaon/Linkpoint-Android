@@ -54,6 +54,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -105,6 +106,14 @@ object OverlayAndDesktopVisualSnapshotSpec {
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
         SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
     )
+
+    const val CONFIG_DESKTOP_INTERMEDIATE_840DP = "overlay_desktop_workspace_840dp"
+
+    fun invariantConfigName(snapshotFileName: String): String = snapshotFileName.removeSuffix(".png")
+
+    val INVARIANT_CONFIG_NAMES: Set<String> = REQUIRED_SNAPSHOTS
+        .mapTo(linkedSetOf()) { invariantConfigName(it) } +
+        CONFIG_DESKTOP_INTERMEDIATE_840DP
 }
 
 /**
@@ -171,15 +180,61 @@ class OverlayAndDesktopVisualSnapshotTest {
         fileName,
     ).path
 
-    private fun captureRoot(fileName: String, settleTimeMs: Long = 0L) {
+    private fun assertSurfaceInvariants(
+        surfaceId: String,
+        surfaceDisplayName: String,
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        useDialogRootIfPresent: Boolean = false,
+    ) {
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = surfaceId,
+            surfaceDisplayName = surfaceDisplayName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = useDialogRootIfPresent,
+        )
+        val evaluation = LayoutInvariantBaseline.evaluate(
+            configName = configName,
+            observedViolations = violations,
+        )
+        assertTrue(
+            evaluation.formatFailureReport(),
+            evaluation.isClean,
+        )
+    }
+
+    private fun captureRoot(
+        fileName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        settleTimeMs: Long = 0L,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         composeRule.onRoot().captureRoboImage(
             filePath = snapshotOutputPath(fileName),
             roborazziOptions = SNAPSHOT_OPTIONS,
         )
+        val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
+        assertSurfaceInvariants(
+            surfaceId = configName,
+            surfaceDisplayName = configName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = false,
+        )
     }
 
-    private fun captureDialogOrRoot(fileName: String, settleTimeMs: Long = 300L) {
+    private fun captureDialogOrRoot(
+        fileName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        settleTimeMs: Long = 300L,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val dialogs = composeRule.onAllNodes(isDialog()).fetchSemanticsNodes()
         if (dialogs.isNotEmpty()) {
@@ -193,6 +248,15 @@ class OverlayAndDesktopVisualSnapshotTest {
                 roborazziOptions = SNAPSHOT_OPTIONS,
             )
         }
+        val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
+        assertSurfaceInvariants(
+            surfaceId = configName,
+            surfaceDisplayName = configName,
+            configName = configName,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            useDialogRootIfPresent = true,
+        )
     }
 
     @Composable
@@ -357,7 +421,11 @@ class OverlayAndDesktopVisualSnapshotTest {
         composeRule.setContent {
             DesktopChromeSnapshotHost(palette = darkPalette, app = app)
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     @Test
@@ -368,7 +436,31 @@ class OverlayAndDesktopVisualSnapshotTest {
         composeRule.setContent {
             DesktopChromeSnapshotHost(palette = lightPalette, app = app)
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun desktopWorkspaceShellIntermediate840dpInvariants() {
+        RuntimeEnvironment.setQualifiers("w840dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            DesktopChromeSnapshotHost(palette = darkPalette, app = app)
+        }
+        advanceDeterministicFrames()
+        assertSurfaceInvariants(
+            surfaceId = OverlayAndDesktopVisualSnapshotSpec.CONFIG_DESKTOP_INTERMEDIATE_840DP,
+            surfaceDisplayName = "DesktopWorkspaceShell (840x600dp)",
+            configName = OverlayAndDesktopVisualSnapshotSpec.CONFIG_DESKTOP_INTERMEDIATE_840DP,
+            viewportWidthDp = 840f,
+            viewportHeightDp = 600f,
+            useDialogRootIfPresent = false,
+        )
     }
 
     @Test
@@ -390,6 +482,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_BOTTOM,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.BOTTOM_SHEET, observedPresentation)
@@ -415,6 +509,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_TRAILING_SIDE,
+            viewportWidthDp = 768f,
+            viewportHeightDp = 1024f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, observedPresentation)
@@ -440,6 +536,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CENTERED_MODAL,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
@@ -465,6 +563,8 @@ class OverlayAndDesktopVisualSnapshotTest {
         }
         captureDialogOrRoot(
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_SHEET_CREATIVE_STUDIO_TWO_COLUMN,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
             settleTimeMs = 1000L,
         )
         assertEquals(AdaptiveSheetPresentation.CENTERED_MODAL, observedPresentation)
@@ -502,7 +602,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_DARK)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_DARK,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -536,7 +640,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LIGHT)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_THEMED_DIALOG_LIGHT,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -556,7 +664,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_CONFIRM_DESTRUCTIVE_DIALOG,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -586,7 +698,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureDialogOrRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG)
+        captureDialogOrRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_LSL_SCRIPT_EDITOR_DIALOG,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     @Test
@@ -610,7 +726,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_EEP_EDITOR_DIALOG)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_EEP_EDITOR_DIALOG,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -635,7 +755,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_PHOTOTOOLS_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_PHOTOTOOLS_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -660,7 +784,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_POSER_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_POSER_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -684,7 +812,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_QUICK_PREFS_DRAWER)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_QUICK_PREFS_DRAWER,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -726,7 +858,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_DOCKED,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+        )
     }
 
     @Test
@@ -768,7 +904,11 @@ class OverlayAndDesktopVisualSnapshotTest {
                 }
             }
         }
-        captureRoot(OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING)
+        captureRoot(
+            fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_WORLD_OVERLAY_SHEET_HOST_TRAILING,
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+        )
     }
 
     private companion object {
