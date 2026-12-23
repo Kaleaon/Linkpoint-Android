@@ -149,15 +149,26 @@
                 vec2 envBrdf = clamp(vec2(-1.04, 1.04) * probeDfgA004 + probeDfgR.zw, vec2(0.0), vec2(1.0));
                 vec3 probeBrdf = probeF0 * envBrdf.x + vec3(envBrdf.y);
                 float probeIblIntensity = max(materialParams.uLocalProbeParams.y, 0.0);
-                vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * material.ambientOcclusion * probeBlend;
+                float surfaceAo = clamp(material.ambientOcclusion, 0.0, 1.0);
+                float probeSpecAo = pbrSpecularAo(probeNdotV, surfaceAo, probeRoughness * probeRoughness);
+                vec3 probeSpecOcclusion = pbrGtaoMultiBounce(probeSpecAo, probeF0);
+                vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * probeSpecOcclusion * probeBlend;
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
                 probeContribution *= material.baseColor.a;
 #endif
-                postAdd += probeContribution;
-                // Attenuate infinite-distance IBL specular to preserve energy balance
-                // without darkening dielectric diffuse irradiance or double-counting metals.
-                material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));
-                material.ambientOcclusion *= mix(1.0, max(1.0 - probeBlend, 0.0), material.metallic);
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic);
+#else
+                vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic);
+#endif
+                vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;
+#ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
+                probeDiffuseSh *= material.baseColor.a;
+#endif
+                postAdd += probeContribution + probeDiffuseSh;
+                // Suppress Filament's infinite-distance IBL via ambientOcclusion while
+                // keeping material.reflectance intact for direct sun, moon, and local lights.
+                material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);
             }
         }
 #endif

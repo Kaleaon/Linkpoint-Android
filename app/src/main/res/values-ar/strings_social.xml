@@ -215,7 +215,7 @@
     <string name="enum_abuse_report_category_disturbing_peace_region_resources">إزعاج عام &gt; استخدام غير عادل لموارد المنطقة</string>
     <string name="enum_abuse_report_category_disturbing_peace_repetitive_spam">إزعاج عام &gt; رسائل مزعجة متكررة</string>
     <string name="enum_abuse_report_category_fraud_land">احتيال &gt; أراضٍ</string>
-    <string name="enum_abuse_report_category_fraud_linden_dollar">احتيال &gt; L$</string>
+    <string name="enum_abuse_report_category_fraud_linden_dollar">احتيال &gt; &#x2066;L$&#x2069;</string>
     <string name="enum_abuse_report_category_fraud_pyramid_scheme">احتيال &gt; مخطط هرمي أو رسائل متسلسلة</string>
     <string name="enum_abuse_report_category_fraud_us_dollar">احتيال &gt; US$</string>
     <string name="enum_abuse_report_category_harassment_ad_farms">مضايقة &gt; مزارع إعلانات / إزعاج بصري</string>
@@ -466,7 +466,7 @@
         <item quantity="many">%1$d عرضًا معلقًا</item>
         <item quantity="other">%1$d عرض معلق</item>
     </plurals>
-    <string name="notif_permission_debit">تحذير خصم L$ (%1$s): %2$s</string>
+    <string name="notif_permission_debit">تحذير خصم &#x2066;L$&#x2069; (%1$s): %2$s</string>
     <string name="notif_permission_fallback">إذن برنامج نصي</string>
     <string name="notif_permission_request">طلب إذن (%1$s): %2$s</string>
     <plurals name="notif_unread_messages_count">
@@ -1252,8 +1252,8 @@
     <string name="social_people_modify_objects">تعديل الأجسام</string>
     <string name="social_people_my_profile">بلدي بروفيسور</string>
     <string name="social_people_offer_teleport">العرض الهاتفي</string>
-    <string name="social_people_pay_l">دفع L$</string>
-    <string name="social_people_pay_linden">دفع L$</string>
+    <string name="social_people_pay_l">دفع &#x2066;L$&#x2069;</string>
+    <string name="social_people_pay_linden">دفع &#x2066;L$&#x2069;</string>
     <string name="social_people_pending_requests_accept">قبول</string>
     <string name="social_people_pending_requests_decline">رفض</string>
     <plurals name="social_people_pending_requests_title">
@@ -1383,8 +1383,8 @@
     <string name="social_profile_create_classified_ad">إنشاء إعلان مبوب</string>
     <string name="social_profile_current_region">المنطقة الحالية: %1$s</string>
     <string name="social_profile_delete_classified_confirm">حذف الإعلان المبوب</string>
-    <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
-    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (⁦L$%2$d⁩/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ L$ غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message">هل تريد حذف الإعلان المبوب \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
+    <string name="social_profile_delete_classified_message_with_fee">هل تريد حذف الإعلان المبوب \"%1$s\" (⁦L$%2$d⁩/أسبوعيًا) نهائيًا؟ سيؤدي هذا إلى إزالة الإعلان من ملفك الشخصي ومن البحث. رسوم الإعلان الأسبوعية بـ &#x2066;L$&#x2069; غير قابلة للاسترداد.</string>
     <string name="social_profile_delete_classified_title">حذف الإعلان المبوب؟</string>
     <string name="social_profile_delete_pick_confirm">حذف المختار</string>
     <string name="social_profile_delete_pick_message">هل تريد حذف المختار \"%1$s\" نهائيًا؟ سيؤدي هذا إلى إزالته من ملفك الشخصي ولا يمكن التراجع عنه.</string>
@@ -1450,7 +1450,7 @@
     <string name="social_profile_extras_teleport_to_pick">الانتقال إلى المختار</string>
     <string name="social_profile_extras_web">الويب: %1$s</string>
     <string name="social_profile_extras_web_url">رابط الويب</string>
-    <string name="social_profile_extras_weekly_listing_fee_l">تسجيل الرسوم الأسبوعية (L$)</string>
+    <string name="social_profile_extras_weekly_listing_fee_l">تسجيل الرسوم الأسبوعية (&#x2066;L$&#x2069;)</string>
     <string name="social_profile_find_on_map">بحث على الخريطة</string>
     <string name="social_profile_friend_controls">إعدادات الصديق</string>
     <string name="social_profile_friend_permissions_failed">تعذر تحديث صلاحيات الصديق.</string>
@@ -1715,8 +1715,8 @@
     <string name="social_rlva_object_fallback">كائن</string>
     <string name="social_rlva_restriction_active_subtitle">قيد RLVa نشط</string>
     <string name="social_script_caution_announcement">%1$s من %2$s، المالك %3$s. %4$s</string>
-    <string name="social_script_caution_debit_body">يسمح منح صلاحية السحب لهذا النص البرمجي بسحب L$ مباشرة من حسابك دون السؤال مجدداً. اسمح فقط للكائنات التابعة لمالكين تثق بهم تماماً.</string>
-    <string name="social_script_caution_debit_title">هل تسمح للنص البرمجي بسحب L$؟</string>
+    <string name="social_script_caution_debit_body">يسمح منح صلاحية السحب لهذا النص البرمجي بسحب &#x2066;L$&#x2069; مباشرة من حسابك دون السؤال مجدداً. اسمح فقط للكائنات التابعة لمالكين تثق بهم تماماً.</string>
+    <string name="social_script_caution_debit_title">هل تسمح للنص البرمجي بسحب &#x2066;L$&#x2069;؟</string>
     <string name="social_script_caution_elevated_body">يطلب هذا النص البرمجي صلاحيات متقدمة (%1$s). اسمح بذلك فقط إذا كنت تثق بهذا الكائن ومالكه.</string>
     <string name="social_script_caution_elevated_title">هل تمنح صلاحيات متقدمة للنص البرمجي؟</string>
     <string name="social_script_perm_block_object_cd">حظر الكائن %1$s (المالك: %2$s)</string>
