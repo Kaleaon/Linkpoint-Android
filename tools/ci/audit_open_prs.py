@@ -1463,11 +1463,12 @@ def should_update_stale_branch(
     recover_stalled: bool = False,
 ) -> bool:
     """Return True if an open, non-draft, same-repo, MERGEABLE stale PR should be refreshed via update-branch."""
+    if not branch_update_client_configured:
+        return False
     if pr.is_draft or pr.is_cross_repository:
         return False
     is_zero_check_recovery = (
         recover_stalled
-        and branch_update_client_configured
         and len(pr.check_contexts) == 0
         and pr.check_contexts_complete
         and not _has_active_checks(pr.check_contexts)
@@ -2425,6 +2426,12 @@ def audit_pull_requests(
             policy_error = str(exc) or exc.__class__.__name__
 
     results: list[dict[str, Any]] = []
+    if branch_update_client is None and effective_max_updates > 0:
+        print(
+            "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
+            "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
+            file=sys.stderr,
+        )
     rebases_triggered = 0
     for pr in sorted(pull_requests, key=lambda item: item.number):
         enriched = pr
@@ -2772,11 +2779,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else None
     )
     if branch_update_client is None:
-        print(
-            "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
-            "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
-            file=sys.stderr,
-        )
+        if args.recover_stalled or args.max_branch_updates <= 0:
+            print(
+                "[audit_open_prs] warning: BRANCH_UPDATE_TOKEN is unset; "
+                "skipping update-branch API calls (failing closed to avoid GITHUB_TOKEN check suppression).",
+                file=sys.stderr,
+            )
         if args.recover_stalled:
             print(
                 "audit_open_prs error: --recover-stalled requires BRANCH_UPDATE_TOKEN to be set.",
