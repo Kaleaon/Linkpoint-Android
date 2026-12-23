@@ -770,6 +770,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    private val _pocketModeEnabled = MutableStateFlow(false)
+
+    /** True while Pocket 3D-Off mode is active, decoupling 3D throttle clamping from OS background state. */
+    val pocketModeEnabled: StateFlow<Boolean> = _pocketModeEnabled
     private val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
 
     /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
@@ -40749,13 +40753,51 @@ class ViewerSession(
 
     private fun updateAgentPaused(paused: Boolean) {
         val wasPaused = _agentPaused.value
-        val profile = BackgroundPowerProfile.forPausedState(paused)
+        val profile = BackgroundPowerProfile.forState(
+            agentPaused = paused,
+            pocketModeEnabled = _pocketModeEnabled.value,
+        )
         applyCircuitPingSilenceToAllCircuits(profile)
         _powerProfile.value = profile
         _agentPaused.value = paused
         if (wasPaused && !paused) {
             val _ = agentUpdateWake.trySend(Unit)
             val _ = watchdogWake.trySend(Unit)
+        }
+    }
+
+    /**
+     * Toggles Pocket 3D-Off mode independently of OS background state. When enabled, clears the
+     * renderer camera snapshot so [AgentUpdateCoordinator] runs headlessly with a `null` camera
+     * pose, switches [_powerProfile] to [BackgroundPowerProfile.POCKET_MODE] (lowered
+     * `AgentThrottle` and clamped `AgentUpdate.Far`), and pushes the updated throttle and
+     * `AgentUpdate` immediately when connected. Disabling while foregrounded restores full
+     * foreground `AgentThrottle` and `AgentUpdate.Far` without relogging.
+     */
+    fun setPocketModeEnabled(enabled: Boolean) {
+        val changed = synchronized(pauseLock) {
+            if (_pocketModeEnabled.value == enabled) {
+                false
+            } else {
+                _pocketModeEnabled.value = enabled
+                if (enabled) {
+                    agentUpdateCoordinator.clearCameraPose()
+                }
+                val profile = BackgroundPowerProfile.forState(
+                    agentPaused = _agentPaused.value,
+                    pocketModeEnabled = enabled,
+                )
+                applyCircuitPingSilenceToAllCircuits(profile)
+                _powerProfile.value = profile
+                if (!enabled && !_agentPaused.value) {
+                    val _ = agentUpdateWake.trySend(Unit)
+                }
+                true
+            }
+        }
+        if (changed && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendActiveThrottleToAllCircuits()
+            sendAgentUpdate()
         }
     }
 

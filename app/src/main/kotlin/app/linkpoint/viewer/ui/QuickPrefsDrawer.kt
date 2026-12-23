@@ -397,6 +397,14 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setGlowOn,
                 modifier = Modifier.testTag("quick_prefs_glow"),
             )
+            val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+            ThemedSwitchRow(
+                title = stringResource(R.string.pocket_mode_quick_prefs_title),
+                summary = stringResource(R.string.pocket_mode_quick_prefs_summary),
+                checked = pocketModeEnabled,
+                onCheckedChange = host::setPocketModeEnabled,
+                modifier = Modifier.testTag("quick_prefs_pocket_mode"),
+            )
             ThemedSwitchRow(
                 title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
                 checked = batterySaver,

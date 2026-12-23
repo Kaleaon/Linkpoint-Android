@@ -113,6 +113,18 @@ class MeshFetcher(
     val maxRawCacheBytes: Long
         get() = downloads.maxCachedBytes
 
+    /** True while 3D mesh HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
+    val sceneFetchPaused: Boolean
+        get() = downloads.downloadsPaused
+
+    /**
+     * Pause or resume new 3D mesh HTTP downloads at runtime without altering capability URLs or
+     * recording negative-cache failures.
+     */
+    fun setSceneFetchPaused(paused: Boolean) {
+        downloads.setDownloadsPaused(paused)
+    }
+
     private class MeshMetadata(
         val triangleCount: Int,
         val faceCount: Int,
