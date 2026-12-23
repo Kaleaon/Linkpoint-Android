@@ -2200,7 +2200,7 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
     internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2221,6 +2221,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -6298,6 +6307,10 @@ class ViewerHost(
                             autoReconnectActive = willAutoReconnect,
                         )
                         val drainedQueuedIds = if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState && !userInitiatedLogout) {
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            }
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
@@ -7531,6 +7544,32 @@ class ViewerHost(
                     snapshot = snapshot,
                     forceImmediate = forceImmediate,
                 )
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.offers,
+            ) { state, offers ->
+                WearCompanionSnapshotMapper.mapPendingOffers(
+                    connectionState = state,
+                    offers = offers,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.outfitsInventorySnapshot,
+            ) { state, outfits ->
+                WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = state,
+                    snapshot = outfits,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -9445,6 +9484,8 @@ class ViewerHost(
 
     fun logout() {
         val signedOutScope = activeAccountKey()
+        val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+        prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -14800,6 +14841,10 @@ class ViewerHost(
         )
         _bulkUploadTrimEvent.value = MemoryTrimEvent(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L

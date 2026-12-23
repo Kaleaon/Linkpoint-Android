@@ -448,6 +448,43 @@ class GlesDrawShadowStateTest {
                 specularTexLinear = true,
             ),
         )
+        // Specular channel mask transitions (ALPHA_ONLY=1, RGB_ONLY=2, PACKED_RGBA=3) invalidate cache.
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+                specularChannelMask = 1f,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+                specularChannelMask = 1f,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+                specularChannelMask = 2f,
+            ),
+        )
+        assertTrue(
+            state.shouldUploadSpecularMapParams(
+                15,
+                hasSpecularMap = true,
+                specularFlipY = true,
+                specularTexLinear = true,
+                specularChannelMask = 3f,
+            ),
+        )
 
         // KHR_SLOT_SPECULAR deduplicates xform and rotation independently of KHR_SLOT_OCCLUSION.
         assertTrue(state.shouldUploadKhrXform(GlesDrawShadowState.KHR_SLOT_OCCLUSION, 30, 0.1f, 0.2f, 1f, 1f))

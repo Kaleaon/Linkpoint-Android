@@ -481,10 +481,8 @@ class StudioPlanRezzerTest {
             },
         )
         val expectedEstimate = OfflineLandImpactEstimator.estimateStudioPlan(complexPlan)
-        assertTrue(
-            "Expected twisted torus plan LI (${expectedEstimate.landImpact}) to exceed prim count (4)",
-            expectedEstimate.landImpact > complexPlan.prims.size,
-        )
+        assertFalse(expectedEstimate.usesMeshAccounting)
+        assertEquals(complexPlan.prims.size, expectedEstimate.landImpact)
 
         // Disconnected + RLVa restricted + null parcel: preserves blockers and still returns advisory LI + budget.
         val offlineResult = evaluateStudioPlanPreflight(
@@ -495,7 +493,7 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = false,
             plan = complexPlan,
-            targetParcelBudget = 10,
+            targetParcelBudget = 3,
         )
         assertFalse(offlineResult.canRez)
         assertTrue(StudioPlanPreflightBlocker.NotConnected in offlineResult.blockers)
@@ -523,26 +521,35 @@ class StudioPlanRezzerTest {
         assertFalse(emptyResult.hasAdvisoryLandImpactWarning)
 
         // Connected parcel has enough raw prim slots (10 >= 4) so canRez is true,
-        // but advisory Land Impact exceeds remaining parcel capacity (expectedEstimate.landImpact > 10),
+        // but mesh-accounted advisory Land Impact exceeds remaining parcel capacity (> 10),
         // surfacing an advisory warning without replacing connected capacity checks.
+        val meshProjectBase = complexPlan.toPrimforgeProject()
+        val meshProject = meshProjectBase.copy(
+            prims = meshProjectBase.prims.mapIndexed { idx, prim ->
+                if (idx == 0) prim.copy(materialIds = listOf(UUID(1L, 1L))) else prim
+            },
+        )
+        val meshExpectedEstimate = OfflineLandImpactEstimator.estimatePrimforgeProject(meshProject)
+        assertTrue(meshExpectedEstimate.usesMeshAccounting)
+        assertTrue(meshExpectedEstimate.landImpact > 10)
         val tightParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
             totalPrims = 90,
         )
-        val connectedWarning = evaluateStudioPlanPreflight(
+        val connectedWarning = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
             parcel = tightParcel,
             selfId = SELF_ID,
             activeGroupId = null,
             groups = emptyList(),
             rlvaAllowsRez = true,
-            plan = complexPlan,
+            project = meshProject,
         )
         assertTrue(connectedWarning.canRez)
         assertEquals(10, connectedWarning.remainingPrims)
-        assertEquals(expectedEstimate, connectedWarning.advisoryLandImpact)
+        assertEquals(meshExpectedEstimate, connectedWarning.advisoryLandImpact)
         assertTrue(connectedWarning.exceedsConnectedRemainingCapacity)
         assertTrue(connectedWarning.hasAdvisoryLandImpactWarning)
     }

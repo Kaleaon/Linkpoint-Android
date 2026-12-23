@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,7 +30,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
@@ -49,6 +52,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
@@ -71,6 +76,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -806,5 +813,140 @@ class LookCompareComposeTest {
         composeRule.waitForIdle()
         assertFalse(bypassActive)
         assertTrue(bypassEvents.isEmpty())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun compareHoldChipEmitsToggleAudioAcrossPointerKeyAndSemanticsAndStaysSilentWhenDisabled() {
+        var bypassActive by mutableStateOf(false)
+        var compareEnabled by mutableStateOf(true)
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsLookCompareBar(
+                        comparison = CinematicLookComparisonState(bypassActive = bypassActive),
+                        compareEnabled = compareEnabled,
+                        liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                        onBypassChange = { bypassActive = it },
+                        onSplitWipeToggle = {},
+                        onTogglePinReference = {},
+                        onResetLook = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val holdChip = composeRule.onNodeWithTag("phototools_compare_hold")
+
+        // Pointer press-and-release emits TOGGLE_ON then TOGGLE_OFF.
+        val _ = holdChip.performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Keyboard hold suppresses repeat KeyDown TOGGLE_ON spam and stray KeyUp TOGGLE_OFF.
+        sounds.clear()
+        val _ = holdChip.requestFocus().assertIsFocused()
+        val _ = holdChip.performKeyInput { keyDown(Key.Spacebar) }
+        composeRule.waitForIdle()
+        val _ = holdChip.performKeyInput { keyDown(Key.Enter) }
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performKeyInput { keyUp(Key.Spacebar) }
+        composeRule.waitForIdle()
+        val _ = holdChip.performKeyInput { keyUp(Key.Enter) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Accessibility semantics click toggles active state with TOGGLE_ON / TOGGLE_OFF.
+        sounds.clear()
+        val _ = holdChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        val _ = holdChip.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF), sounds)
+
+        // Disabled chip remains silent for pointer and key input.
+        sounds.clear()
+        composeRule.runOnUiThread { compareEnabled = false }
+        composeRule.waitForIdle()
+        val _ = holdChip.performTouchInput {
+            down(center)
+            up()
+        }
+        val _ = holdChip.performKeyInput { keyDown(Key.Spacebar) }
+        composeRule.waitForIdle()
+        assertFalse(bypassActive)
+        assertTrue(sounds.isEmpty())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun splitWipeDividerEmitsSliderDetentOnDragArrowKeysAndSetProgress() {
+        var ratio by mutableFloatStateOf(0.50f)
+        val sounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 180.dp)) {
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = ratio,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { ratio = it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val handle = composeRule.onNodeWithTag("viewport_look_compare_handle")
+
+        // Dragging across detent buckets emits SLIDER_DETENT.
+        val _ = handle.performTouchInput {
+            swipeRight(startX = centerX, endX = centerX + 120f)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected drag to advance ratio (got $ratio)", ratio > 0.50f)
+        assertTrue("Expected SLIDER_DETENT on split drag (got $sounds)", UiInteractionSound.SLIDER_DETENT in sounds)
+
+        // Arrow key step emits SLIDER_DETENT after entering D-pad capture and passing the rate-limit interval.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60))
+        val ratioBeforeKey = ratio
+        val _ = handle.requestFocus().assertIsFocused()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        sounds.clear()
+        val _ = handle.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionLeft to decrease ratio", ratio < ratioBeforeKey)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), sounds)
+
+        // Semantics setProgress emits SLIDER_DETENT when crossing buckets.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(60))
+        sounds.clear()
+        val _ = handle.performSemanticsAction(SemanticsActions.SetProgress) { action ->
+            val _ = action(0.20f)
+        }
+        composeRule.waitForIdle()
+        assertEquals(0.20f, ratio, 0.001f)
+        assertEquals(listOf(UiInteractionSound.SLIDER_DETENT), sounds)
     }
 }
