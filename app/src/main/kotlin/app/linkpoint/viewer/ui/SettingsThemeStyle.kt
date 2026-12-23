@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -380,10 +379,11 @@ fun PresetGroupHeaderStrip(
             }
 
             NavChrome.MAC_AQUA -> {
+                val badgeShape = LocalLinkpointLook.current.badgeShape
                 Box(
                     Modifier
                         .size(width = 18.dp, height = 10.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(badgeShape)
                         .macAquaGel(base = groupAccent, highlight = lp.specularHighlight, cornerRadius = 999.dp)
                         .testTag("preset_group_indicator_mac_aqua"),
                 )
