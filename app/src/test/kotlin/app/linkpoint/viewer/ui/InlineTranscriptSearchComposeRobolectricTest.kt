@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
@@ -35,6 +41,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.shouldStackInlineTranscriptSearchControls
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +56,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class InlineTranscriptSearchComposeRobolectricTest {
@@ -584,5 +596,84 @@ class InlineTranscriptSearchComposeRobolectricTest {
             "Expected counter (${counterBounds.right}) not to overlap previous button (${prevBounds.left}) at 200% font scale",
             counterBounds.right <= prevBounds.left + 1.dp,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun inlineTranscriptSearchRendersSunkenRetroInputWellInWin95AndFlatBorderInNonWin95() {
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        var query by mutableStateOf("")
+        val worldInput = WorldInputController()
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = activePack) {
+                    InlineTranscriptSearchBar(
+                        visible = true,
+                        query = query,
+                        onQueryChange = { query = it },
+                        activeMatchIndex = 0,
+                        totalMatches = 0,
+                        onPrevious = {},
+                        onNext = {},
+                        onClose = {},
+                        worldInput = worldInput,
+                        testTagPrefix = "local_chat",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("local_chat_search_input_well").assertIsDisplayed()
+        composeRule.onNodeWithTag("local_chat_search_input").performTextInput("Cordova")
+        composeRule.waitForIdle()
+        assertEquals("Cordova", query)
+
+        // retroInputWell applies padding(horizontal = 6.dp, vertical = 4.dp) before testTag, so expand
+        // by (6, 4) px at Density(1f) to capture the outer sunkenWellBevel frame around the input well.
+        val wellBitmap = captureNodeBitmap(
+            rootView = rootView,
+            tag = "local_chat_search_input_well",
+            expandHorizontalPx = 6,
+            expandVerticalPx = 4,
+        )
+        val midX = wellBitmap.width / 2
+        val topLum = ColorContrast.relativeLuminance(Color(wellBitmap.getPixel(midX, 0)))
+        val bottomLum = ColorContrast.relativeLuminance(Color(wellBitmap.getPixel(midX, wellBitmap.height - 1)))
+        assertTrue(
+            "WIN95 inline search input well must render sunken 3D bevel (bottom=$bottomLum > top=$topLum)",
+            bottomLum > topLum,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_search_input_well").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("local_chat_search_input").assertIsDisplayed()
+    }
+
+    private fun captureNodeBitmap(
+        rootView: View,
+        tag: String,
+        expandHorizontalPx: Int = 0,
+        expandVerticalPx: Int = 0,
+    ): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = (bounds.left.roundToInt() - expandHorizontalPx).coerceIn(0, fullBitmap.width - 1)
+        val top = (bounds.top.roundToInt() - expandVerticalPx).coerceIn(0, fullBitmap.height - 1)
+        val right = (bounds.right.roundToInt() + expandHorizontalPx).coerceIn(left + 1, fullBitmap.width)
+        val bottom = (bounds.bottom.roundToInt() + expandVerticalPx).coerceIn(top + 1, fullBitmap.height)
+        return Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
     }
 }

@@ -333,6 +333,17 @@
     <string name="inventory_preview_stop">Ferma</string>
     <string name="inventory_sheet_edit_script">Modifica script</string>
     <string name="inventory_sheet_view_script">Visualizza script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Eliminare definitivamente %1$d elemento nel Cestino? Questa operazione non può essere annullata.</item>
+        <item quantity="many">Eliminare definitivamente %1$d elementi nel Cestino? Questa operazione non può essere annullata.</item>
+        <item quantity="other">Eliminare definitivamente %1$d elementi nel Cestino? Questa operazione non può essere annullata.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Il Cestino è vuoto</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d elemento nel Cestino</item>
+        <item quantity="many">%1$d elementi nel Cestino</item>
+        <item quantity="other">%1$d elementi nel Cestino</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Annulla</string>
     <string name="mic_permission_recovery_dictation_body">L\'autorizzazione del microfono è disattivata. Apri le impostazioni di Android per consentire l\'accesso al microfono e dettare i messaggi di chat.</string>
     <string name="mic_permission_recovery_dictation_title">Accesso al microfono per la dettatura</string>
@@ -755,10 +766,29 @@
     </plurals>
     <string name="social_contact_sets_teleport_set">Teletrasporta set</string>
     <string name="social_contact_sets_title">Set di contatti</string>
+    <string name="social_contacts_add_contact">Aggiungi contatto</string>
+    <string name="social_contacts_add_dialog_hint">Scegli un amico non salvato o un residente recente, oppure inserisci nome e UUID.</string>
+    <string name="social_contacts_add_dialog_title">Aggiungi contatto</string>
+    <string name="social_contacts_add_error_empty_name">Inserisci il nome del residente.</string>
+    <string name="social_contacts_add_error_invalid_uuid">Inserisci un UUID residente valido.</string>
+    <string name="social_contacts_add_manual_section">Oppure inserisci i dettagli del residente</string>
+    <string name="social_contacts_add_name_label">Nome residente</string>
+    <string name="social_contacts_add_note_label">Nota (facoltativa)</string>
+    <string name="social_contacts_add_pick_section">Amici e residenti recenti</string>
+    <string name="social_contacts_add_uuid_label">UUID residente</string>
+    <string name="social_contacts_blocked_empty">Nessun residente, oggetto o gruppo bloccato.</string>
+    <string name="social_contacts_blocked_filter_empty">Nessun elemento bloccato corrisponde a “%1$s”.</string>
+    <string name="social_contacts_clear_search">Cancella ricerca</string>
     <string name="social_contacts_delete_cd">Elimina contatto %1$s</string>
-    <string name="social_contacts_empty_hint">Salva amici dalla scheda Persone per tenerli qui.</string>
+    <string name="social_contacts_edit_cd">Modifica contatto %1$s</string>
+    <string name="social_contacts_empty_hint">Salva qui note e link esterni per i residenti. Tocca Aggiungi contatto per salvare il primo.</string>
+    <string name="social_contacts_filter_empty">Nessun contatto corrisponde a “%1$s”.</string>
+    <string name="social_contacts_groups_empty">Non fai ancora parte di alcun gruppo.</string>
+    <string name="social_contacts_groups_filter_empty">Nessun gruppo corrisponde a “%1$s”.</string>
     <string name="social_contacts_no_note_or_links">Nessuna nota o link</string>
     <string name="social_contacts_open_profile_cd">Apri profilo di %1$s</string>
+    <string name="social_contacts_search_label">Cerca nella rubrica</string>
+    <string name="social_contacts_search_placeholder">Cerca contatti, note o link</string>
     <string name="social_contacts_send_im_cd">Invia IM a %1$s</string>
     <string name="social_display_name_format_display_and_username">Nome visualizzato (nome utente)</string>
     <string name="social_display_name_format_display_only">Solo nome visualizzato</string>
