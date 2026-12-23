@@ -338,7 +338,7 @@ class HopItineraryStore(
     private fun fileForScope(accountScope: String): File {
         val normalized = accountScope.trim().lowercase().ifEmpty { "default" }
         val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray())
-        val hex = digest.joinToString("") { "%02x".format(it) }.take(24)
+        val hex = digest.toHexString(0, 12)
         return File(storageDir, "itineraries_$hex.json")
     }
 

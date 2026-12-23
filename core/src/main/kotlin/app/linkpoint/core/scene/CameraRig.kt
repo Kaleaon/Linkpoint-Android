@@ -2384,11 +2384,11 @@ class CameraRig {
             val headingChangedFromCamera = coupledYawChanged && autoPilotIdle && explicitTurn == 0
 
             // When a passive camera-heading drag finishes, dispatch one final settle update so the
-            // simulator locks onto the final bodyYaw.
-            val turnSettled = !coupledYawChanged && !hasMovementInput && cameraTurnPulseActive
+            // simulator locks onto the final bodyYaw (only while Auto-Pilot is idle).
+            val turnSettled = !coupledYawChanged && !hasMovementInput && autoPilotIdle && cameraTurnPulseActive
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
-            val shouldDispatch = stateChanged ||
+            val shouldDispatch = (stateChanged && (autoPilotIdle || hasMovementInput)) ||
                 (hasMovementInput && moveRefreshDue) ||
                 coupledDragStarted ||
                 continuousYawDue ||
