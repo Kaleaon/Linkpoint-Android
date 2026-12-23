@@ -747,7 +747,7 @@ private fun OxpCountCell(
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(look.badgeShape)
+                .clip(look.hudStatusIndicatorShape)
                 .background(dotColor),
         )
         Text(

@@ -1886,7 +1886,7 @@ jobs:
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
 
-      - name: Run core, world, and app JVM benchmark suites
+      - name: Run core, world, viewer-data, media-audio, app JVM, and host native benchmark suites
         id: run-benchmarks
         run: |
           set -euo pipefail
@@ -1900,7 +1900,13 @@ jobs:
           ./gradlew \
             :core:benchmarkTest \
             :world:benchmarkTest \
+            :viewer-data:benchmarkTest \
+            :media-audio:benchmarkTest \
             :app:benchmarkTest \
+            :app:benchmarkNativeJ2k \
+            :app:benchmarkNativeTexcomp \
+            :app:benchmarkNativeVorbis \
+            :app:benchmarkNativeVoiceApm \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -1930,12 +1936,15 @@ jobs:
 
           set +e
           python3 tools/ci/report_benchmarks.py \
-            --title "JVM Benchmarks" \
+            --title "JVM and Native Benchmarks" \
             --results-dir core/build/reports/benchmarks \
             --results-dir world/build/reports/benchmarks \
+            --results-dir viewer-data/build/reports/benchmarks \
+            --results-dir media-audio/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
             --fail-on-new \
+            --check-suites-root . \
             --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
             --summary-file "${SUMMARY_PASS1}" \
@@ -1953,9 +1962,16 @@ jobs:
           fi
 
           rm -rf build/reports/benchmarks-pass1
-          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/world build/reports/benchmarks-pass1/app
+          mkdir -p \
+            build/reports/benchmarks-pass1/core \
+            build/reports/benchmarks-pass1/world \
+            build/reports/benchmarks-pass1/viewer-data \
+            build/reports/benchmarks-pass1/media-audio \
+            build/reports/benchmarks-pass1/app
           cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/core/ 2>/dev/null || true
           cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/world/ 2>/dev/null || true
+          cp -f viewer-data/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/viewer-data/ 2>/dev/null || true
+          cp -f media-audio/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/media-audio/ 2>/dev/null || true
           cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
           echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
@@ -1969,23 +1985,52 @@ jobs:
           RERUN_FILE="build/reports/p95_rerun_suites.txt"
           CORE_TESTS=()
           WORLD_TESTS=()
+          VIEWER_DATA_TESTS=()
+          MEDIA_AUDIO_TESTS=()
           APP_TESTS=()
+          NATIVE_TASKS=()
           while IFS= read -r suite; do
             [ -z "${suite}" ] && continue
+            case "${suite}" in
+              NativeJ2kBenchmark)
+                NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
+                continue
+                ;;
+              NativeTexcompBenchmark)
+                NATIVE_TASKS+=(:app:benchmarkNativeTexcomp)
+                continue
+                ;;
+              NativeVorbisBenchmark)
+                NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
+                continue
+                ;;
+              NativeVoiceApmBenchmark)
+                NATIVE_TASKS+=(:app:benchmarkNativeVoiceApm)
+                continue
+                ;;
+            esac
             if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
               CORE_TESTS+=(--tests "*${suite}")
             elif [ -f "build/reports/benchmarks-pass1/world/${suite}.json" ]; then
               WORLD_TESTS+=(--tests "*${suite}")
+            elif [ -f "build/reports/benchmarks-pass1/viewer-data/${suite}.json" ]; then
+              VIEWER_DATA_TESTS+=(--tests "*${suite}")
+            elif [ -f "build/reports/benchmarks-pass1/media-audio/${suite}.json" ]; then
+              MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
             elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
               APP_TESTS+=(--tests "*${suite}")
             elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               CORE_TESTS+=(--tests "*${suite}")
             elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               WORLD_TESTS+=(--tests "*${suite}")
+            elif find viewer-data/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+              VIEWER_DATA_TESTS+=(--tests "*${suite}")
+            elif find media-audio/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+              MEDIA_AUDIO_TESTS+=(--tests "*${suite}")
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
             else
-              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, or :app for p95 confirmation rerun."
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for p95 confirmation rerun."
               exit 1
             fi
           done < "${RERUN_FILE}"
@@ -1997,8 +2042,17 @@ jobs:
           if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
             GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
           fi
+          if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}")
+          fi
+          if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}")
+          fi
           if [ "${#APP_TESTS[@]}" -gt 0 ]; then
             GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+          fi
+          if [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=("${NATIVE_TASKS[@]}")
           fi
 
           ./gradlew \
@@ -2019,18 +2073,27 @@ jobs:
           if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
             cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
-          if [ "${#APP_TESTS[@]}" -gt 0 ]; then
+          if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
+            cp -f viewer-data/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
+          fi
+          if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
+            cp -f media-audio/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
+          fi
+          if [ "${#APP_TESTS[@]}" -gt 0 ] || [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
             cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
 
           python3 tools/ci/report_benchmarks.py \
-            --title "JVM Benchmarks" \
+            --title "JVM and Native Benchmarks" \
             --results-dir build/reports/benchmarks-pass1/core \
             --results-dir build/reports/benchmarks-pass1/world \
+            --results-dir build/reports/benchmarks-pass1/viewer-data \
+            --results-dir build/reports/benchmarks-pass1/media-audio \
             --results-dir build/reports/benchmarks-pass1/app \
             --confirm-results-dir build/reports/benchmarks-confirm \
             --baseline tools/ci/benchmark_baseline.json \
-            --fail-on-new
+            --fail-on-new \
+            --check-suites-root .
 
       - name: Upload benchmark JSON reports
         if: ${{ !cancelled() }}
@@ -2040,6 +2103,8 @@ jobs:
           path: |
             core/build/reports/benchmarks/**/*.json
             world/build/reports/benchmarks/**/*.json
+            viewer-data/build/reports/benchmarks/**/*.json
+            media-audio/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
             build/reports/benchmarks-pass1/**/*.json
             build/reports/benchmarks-confirm/**/*.json

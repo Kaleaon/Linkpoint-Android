@@ -289,7 +289,7 @@ class UiSemanticTokenGuardrailTest {
     private val literalSpacedByRegex = Regex("""\bArrangement\.spacedBy\s*\(\s*(?:space\s*=\s*)?\d+(?:\.\d+)?\.dp\b""")
     private val inlineLiteralSpacingExemptionRegex = Regex("""//\s*guardrail-allow-literal-spacing:\s*\S+""")
     private val densityTokenRefRegex = Regex(
-        """\b(?:densityTokens|microSpacing|compactSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
+        """\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap""",
     )
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
@@ -449,35 +449,47 @@ class UiSemanticTokenGuardrailTest {
     )
 
     /**
-     * All map pins and radar markers now use `LocalLinkpointLook.current.badgeShape`.
-     * No structural `ThemedClickableSurface`, `Surface`, or `ThemedSurface` CircleShape
-     * exemptions remain.
+     * Narrow, documented allowlists for legitimate circular geometry:
+     * - Geometric viewport optics (`VirtualTouchJoystick.kt`, `WorldRadialPieMenu.kt`,
+     *   `WorldViewportLabelsAndReticle.kt`)
+     * - Skin-native circular controls & shells (`components/LiquidGlassShaders.kt`,
+     *   `components/SkinNativeControls.kt`, `ClassicAppShells.kt`, `FloaterWindowFrame.kt`,
+     *   `components/DesktopChromeControls.kt`, `WorldChatBarSupport.kt`)
      */
     private val circularClickableSurfaceAllowlist = emptySet<String>()
     private val circularSurfaceAllowlist = emptySet<String>()
     private val circularThemedSurfaceAllowlist = emptyMap<String, Int>()
 
     /**
-     * Ratcheted per-file count caps for legitimate circular non-badge [Box] usages: small
-     * status/legend dots, color swatches, skin-native radio/switch/slider thumbs, mouselook
-     * reticle, circular joystick/pie-menu focus rings, audio waveform bar, and macOS Aqua
-     * traffic-light dots.
+     * Ratcheted per-file count caps for legitimate circular [Box] usages in geometric optics and
+     * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        "AssetUploadPreviewCards.kt" to 1,
-        "BuildStudioAlignUi.kt" to 1,
-        "BuildStudioPbrSection.kt" to 1,
-        "ContactSetsUi.kt" to 5,
-        "CustomThemeStudioSection.kt" to 2,
-        "InventoryMediaPreviewSheet.kt" to 1,
-        "LoginScreen.kt" to 1,
+        // Geometric viewport optics (3 files)
         "VirtualTouchJoystick.kt" to 1,
-        "VoiceUi.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
+        // Shell & skin-native circular controls
         "components/LiquidGlassShaders.kt" to 1,
         "components/SkinNativeControls.kt" to 16,
-        "components/ThemedToolChrome.kt" to 4,
+    )
+
+    /**
+     * Narrow allowlist for any non-comment, non-import [CircleShape] reference (including helper
+     * functions and property assignments outside direct composable arguments). Restricted strictly
+     * to the 3 geometric optics files and 5 shell / skin-native / core control files.
+     */
+    private val circleShapeExpressionAllowlist = setOf(
+        // Geometric viewport optics
+        "VirtualTouchJoystick.kt",
+        "WorldRadialPieMenu.kt",
+        "WorldViewportLabelsAndReticle.kt",
+        // Shell & skin-native circular controls / core shape-inspection utilities
+        "WorldChatBarSupport.kt",
+        "components/DesktopChromeControls.kt",
+        "components/LiquidGlassShaders.kt",
+        "components/SkinNativeControls.kt",
+        "components/ThemedControls.kt",
     )
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
@@ -911,6 +923,35 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
+    /**
+     * Catches any non-comment, non-import [CircleShape] reference in non-shell UI files, including
+     * helper expressions or property assignments outside direct composable arguments (such as
+     * `LoginHeaderStyle.PSP_XMB_DOT -> CircleShape` or `val dotShape = CircleShape`).
+     */
+    private fun findNonShellCircleShapeExpressionViolations(
+        relPath: String,
+        lines: List<String>,
+        allowFileAllowlist: Boolean = true,
+        matchedAllowlistFiles: MutableSet<String>? = null,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        lines.forEachIndexed { idx, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("import ")) {
+                return@forEachIndexed
+            }
+            val codeBeforeInlineComment = trimmed.substringBefore("//")
+            if (circleShapeRegex.find(codeBeforeInlineComment) != null) {
+                if (allowFileAllowlist && relPath in circleShapeExpressionAllowlist) {
+                    matchedAllowlistFiles?.add(relPath)
+                } else {
+                    violations += "$relPath:${idx + 1} (CircleShape expression): $trimmed"
+                }
+            }
+        }
+        return violations
+    }
+
     private fun findRawMaterial3ControlViolations(
         relPath: String,
         lines: List<String>,
@@ -1081,15 +1122,29 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = mutableListOf<String>()
         val matchedAllowlistHits = mutableSetOf<Pair<String, String>>()
+        val matchedExpressionAllowlistFiles = mutableSetOf<String>()
 
         for ((relPath, lines) in files) {
             violations += findAdHocCircleShapeViolations(
                 relPath = relPath,
                 lines = lines,
                 matchedAllowlistHits = matchedAllowlistHits,
-                includeCircularBox = false,
-                includeCircularThemedSurface = false,
+                includeCircularBox = true,
+                includeCircularThemedSurface = true,
             )
+            violations += findNonShellCircleShapeExpressionViolations(
+                relPath = relPath,
+                lines = lines,
+                allowFileAllowlist = true,
+                matchedAllowlistFiles = matchedExpressionAllowlistFiles,
+            )
+        }
+
+        for (relPath in circleShapeExpressionAllowlist) {
+            if (relPath !in matchedExpressionAllowlistFiles) {
+                violations += "$relPath: stale circleShapeExpressionAllowlist entry " +
+                    "(0 remaining CircleShape expressions; remove from allowlist)"
+            }
         }
 
         for (relPath in circularClickableSurfaceAllowlist) {
@@ -1227,13 +1282,37 @@ class UiSemanticTokenGuardrailTest {
             "Expected raw Surface CircleShape in PeopleScreens.kt to be rejected after migrating to ThemedSurface, got: $unallowlistedRadarSurfaceViolations",
             unallowlistedRadarSurfaceViolations.size == 1,
         )
-        val unallowlistedMapPinViolations = findAdHocCircleShapeViolations(
+        val rejectedMapPinViolations = findAdHocCircleShapeViolations(
             relPath = "MapScreen.kt",
             lines = listOf("ThemedClickableSurface(shape = CircleShape, onClick = {}) {}"),
         )
+        assertEquals(
+            "Expected map pin CircleShape in MapScreen.kt to be rejected after migrating to badgeShape, got: $rejectedMapPinViolations",
+            1,
+            rejectedMapPinViolations.size,
+        )
+        val allowedOpticsBoxViolations = findAdHocCircleShapeViolations(
+            relPath = "VirtualTouchJoystick.kt",
+            lines = listOf("Box(modifier = Modifier.clip(CircleShape)) {}"),
+        )
         assertTrue(
-            "Expected map pin CircleShape in MapScreen.kt to be rejected after migrating to badgeShape, got: $unallowlistedMapPinViolations",
-            unallowlistedMapPinViolations.size == 1,
+            "Expected geometric optics CircleShape in VirtualTouchJoystick.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
+            allowedOpticsBoxViolations.isEmpty(),
+        )
+        val helperExpressionViolations = findNonShellCircleShapeExpressionViolations(
+            relPath = "LoginScreen.kt",
+            lines = listOf(
+                "import androidx.compose.foundation.shape.CircleShape",
+                "// CircleShape in comment is ignored",
+                "internal fun helper(flag: Boolean): Shape = if (flag) CircleShape else badgeShape",
+                "val dotShape = CircleShape",
+                "val semanticShape = LocalLinkpointLook.current.hudStatusIndicatorShape",
+            ),
+        )
+        assertEquals(
+            "Expected helper expression CircleShape assignments in non-shell files to be rejected, got: $helperExpressionViolations",
+            2,
+            helperExpressionViolations.size,
         )
 
         val rawControlLines = listOf(
@@ -2823,6 +2902,15 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected file referencing densityTokens to pass",
             findDensityAdoptionViolation("MigratedScreen.kt", migratedDensityTokens) == null,
+        )
+
+        val migratedLocalDensity = listOf(
+            "val density = LocalLinkpointDensity.current",
+            "Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {}",
+        )
+        assertTrue(
+            "Expected file referencing LocalLinkpointDensity to pass",
+            findDensityAdoptionViolation("LocalDensityScreen.kt", migratedLocalDensity) == null,
         )
 
         val migratedLookGap = listOf(
