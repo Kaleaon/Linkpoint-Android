@@ -1167,16 +1167,16 @@ class StudioPlanRezCoordinator(
     private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    private val primCorrelator = RezzedPrimCorrelator(
+        session = session,
+        rezObjectTimeoutMs = rezObjectTimeoutMs,
+    )
+
     init {
         require(assetBatchConcurrency >= 1) {
             "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
         }
     }
-
-    private val primCorrelator = RezzedPrimCorrelator(
-        session = session,
-        rezObjectTimeoutMs = rezObjectTimeoutMs,
-    )
 
     private sealed interface AssetQuoteRequest {
         data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest

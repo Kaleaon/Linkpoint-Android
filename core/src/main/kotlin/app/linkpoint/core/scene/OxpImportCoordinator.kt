@@ -278,16 +278,16 @@ class OxpImportCoordinator(
     private val rezObjectTimeoutMs: Long = RezzedPrimCorrelator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    private val primCorrelator = RezzedPrimCorrelator(
+        session = session,
+        rezObjectTimeoutMs = rezObjectTimeoutMs,
+    )
+
     init {
         require(assetBatchConcurrency >= 1) {
             "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
         }
     }
-
-    private val primCorrelator = RezzedPrimCorrelator(
-        session = session,
-        rezObjectTimeoutMs = rezObjectTimeoutMs,
-    )
 
     private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
 
@@ -724,7 +724,6 @@ class OxpImportCoordinator(
                 }
 
                 primCorrelator.deselectIfNeeded(matched)
-
                 completedSteps++
 
                 // Phase 3 (per prim): Restore exported object contents via copyInventoryToTask.
