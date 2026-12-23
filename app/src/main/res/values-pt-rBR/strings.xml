@@ -1072,6 +1072,7 @@
     <string name="inventory_bulk_verb_sharing">Partilhar</string>
     <string name="inventory_bulk_verb_wearing">Vestido</string>
     <string name="inventory_bulk_wear_add">Usar / Adicionar</string>
+    <string name="inventory_clear_filters">Limpar filtros</string>
     <string name="inventory_clipboard_bar_item">Área de transferência: %1$s</string>
     <string name="inventory_clipboard_clear">Limpar</string>
     <string name="inventory_clipboard_clear_cd">Limpar área de transferência do inventário</string>

@@ -1,11 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -32,8 +39,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryRefreshUiTest {
@@ -453,5 +463,325 @@ class InventoryRefreshUiTest {
         } finally {
             setSessionField(host.session, "_inventoryCrawlProgress", InventoryCrawlProgress())
         }
+    }
+
+    private fun singleItemFolderLlsdResponse(folderId: UUID, itemId: UUID, assetId: UUID, itemName: String): ByteArray =
+        """
+            <llsd><map><key>folders</key><array><map>
+              <key>folder_id</key><uuid>$folderId</uuid>
+              <key>version</key><integer>2</integer>
+              <key>categories</key><array/>
+              <key>items</key><array><map>
+                <key>item_id</key><uuid>$itemId</uuid>
+                <key>parent_id</key><uuid>$folderId</uuid>
+                <key>name</key><string>$itemName</string>
+                <key>type</key><integer>6</integer>
+                <key>inv_type</key><integer>6</integer>
+                <key>desc</key><string></string>
+                <key>asset_id</key><uuid>$assetId</uuid>
+              </map></array>
+            </map></array></map></llsd>
+        """.trimIndent().toByteArray()
+
+    @Test
+    fun emptyFolderLoadFailureRendersCenteredErrorCardAndRetriesWithoutDuplicateInlineBanner() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000021")
+        val itemId = UUID.fromString("10000000-0000-4000-8000-000000000021")
+        val assetId = UUID.fromString("20000000-0000-4000-8000-000000000021")
+        val fetchCapUrl = "https://sim.test/caps/fetch-inv-error"
+        val shouldFail = AtomicBoolean(true)
+        val attempts = AtomicInteger(0)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == fetchCapUrl) {
+                    attempts.incrementAndGet()
+                    if (shouldFail.get()) {
+                        throw IOException("Timed out while fetching folder contents from the grid.")
+                    }
+                    return HttpResponse(200, singleItemFolderLlsdResponse(rootId, itemId, assetId, "Recovered Lantern"))
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            httpOverride = fakeHttp,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val initialState = InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = emptyMap(),
+                loaded = emptySet(),
+            )
+            setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            ViewerSession::class.java.getDeclaredField("agentIdBacking").apply {
+                isAccessible = true
+                set(host.session, UUID.fromString("11111111-1111-4111-8111-111111111121"))
+            }
+            setSessionField(host.session, "_capabilities", mapOf("FetchInventoryDescendents2" to fetchCapUrl))
+            setSessionField(host.session, "_inventory", initialState)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("linkpoint_state_block_error")).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("linkpoint_state_block_error").assertIsDisplayed()
+            composeRule.onNodeWithText("Could not load this folder").assertIsDisplayed()
+            composeRule.onNodeWithTag("linkpoint_state_block_primary_cta").assertIsDisplayed().assertIsEnabled()
+            composeRule.onNodeWithTag("inventory_retry_load").assertDoesNotExist()
+
+            val attemptsBeforeRetry = attempts.get()
+            shouldFail.set(false)
+            composeRule.onNodeWithTag("linkpoint_state_block_primary_cta").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasText("Recovered Lantern")).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("linkpoint_state_block_error").assertDoesNotExist()
+            composeRule.onNodeWithText("Recovered Lantern").assertIsDisplayed()
+            assertTrue("Expected retry click to issue a new fetch request", attempts.get() > attemptsBeforeRetry)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun emptyFolderErrorWithoutRetryCapabilityOmitsRetryButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000022")
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+        val uiState = InventoryUiState(
+            initialLayoutMode = InventoryLayoutMode.LIST,
+            onPersistLayoutMode = {},
+            initialRecentsStripCollapsed = false,
+            onPersistRecentsStripCollapsed = {},
+            getLastFailedRefreshFolderId = { null },
+            setLastFailedRefreshFolderId = {},
+            getNotecardEditorMode = { null },
+            setNotecardEditorMode = {},
+            getLinkManagerRequest = { null },
+            setLinkManagerRequest = {},
+        ).apply {
+            error = "Permission denied while updating folder."
+            canRetryInventoryLoad = false
+            loading = false
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(Modifier.fillMaxSize()) {
+                    InventoryContentListSection(
+                        host = app.host,
+                        uiState = uiState,
+                        enableCrossPaneDrag = false,
+                        inv = state,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isOutfitMutationBusy = false,
+                        listState = rememberLazyListState(),
+                        gridState = rememberLazyGridState(),
+                        path = emptyList(),
+                        libraryPath = emptyList(),
+                        onPathChange = {},
+                        onLibraryPathChange = {},
+                        filterQuery = "",
+                        onFilterQueryChange = {},
+                        nowEpochSec = 1_700_000_000L,
+                        isLibraryTab = false,
+                        filterState = InventoryFilterState(),
+                        libraryRoot = null,
+                        clearActiveSelection = {},
+                        clearSearchAndFilters = {},
+                        onRetryInventoryLoad = {},
+                        selectedTargets = emptyList(),
+                        bulkCaps = InventoryActionLogic.bulkCapabilitiesFor(state, emptyList()),
+                        runBulkOperation = { _, _, _ -> },
+                        visible = InventoryVisibleEntries(
+                            isGlobalSearch = false,
+                            folders = emptyList(),
+                            items = emptyList(),
+                        ),
+                        folders = emptyList(),
+                        items = emptyList(),
+                        handlePrimaryItemTap = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("linkpoint_state_block_error").assertIsDisplayed()
+        composeRule.onNodeWithText("Could not load this folder").assertIsDisplayed()
+        composeRule.onNodeWithText("Permission denied while updating folder.").assertIsDisplayed()
+        composeRule.onNodeWithTag("linkpoint_state_block_primary_cta").assertDoesNotExist()
+    }
+
+    @Test
+    fun refreshFailureWithCachedItemsRetainsInlineBannerInsteadOfErrorCard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000023")
+        val cachedItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000023"),
+            parentId = rootId,
+            name = "Cached Sword",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000023"),
+        )
+        val fetchCapUrl = "https://sim.test/caps/fetch-inv-cached-error"
+
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url == fetchCapUrl) {
+                    throw IOException("Grid fetch failed")
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val host = ViewerHost(
+            app = app,
+            httpOverride = fakeHttp,
+            initialEndpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val initialState = InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                ),
+                items = mapOf(rootId to listOf(cachedItem)),
+                loaded = setOf(rootId),
+            )
+            setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+            ViewerSession::class.java.getDeclaredField("agentIdBacking").apply {
+                isAccessible = true
+                set(host.session, UUID.fromString("11111111-1111-4111-8111-111111111123"))
+            }
+            setSessionField(host.session, "_capabilities", mapOf("FetchInventoryDescendents2" to fetchCapUrl))
+            setSessionField(host.session, "_inventory", initialState)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Cached Sword").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("inventory_refresh")).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("inventory_refresh").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("inventory_retry_load")).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("inventory_retry_load").assertIsDisplayed().assertIsEnabled()
+            composeRule.onNodeWithText("Cached Sword").assertIsDisplayed()
+            composeRule.onNodeWithTag("linkpoint_state_block_error").assertDoesNotExist()
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun filteredEmptyStateProvidesOneTapClearFiltersAction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000024")
+        val jacket = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000024"),
+            parentId = rootId,
+            name = "Silver Jacket",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000024"),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = mapOf(rootId to listOf(jacket)),
+            loaded = setOf(rootId),
+        )
+        setSessionField(host.session, "_inventory", state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Silver Jacket").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_search_input").performTextInput("NonexistentQuery")
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag("linkpoint_state_block_empty")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("No items match the current search or filters.").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear filters").assertIsDisplayed()
+        composeRule.onNodeWithTag("linkpoint_state_block_primary_cta").assertIsDisplayed().performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Silver Jacket")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("linkpoint_state_block_empty").assertDoesNotExist()
+        composeRule.onNodeWithText("Silver Jacket").assertIsDisplayed()
     }
 }

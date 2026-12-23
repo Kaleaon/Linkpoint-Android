@@ -288,6 +288,7 @@
     <string name="enum_palette_family_all">Tous</string>
     <string name="enum_palette_family_console_amber">Console et ambre</string>
     <string name="enum_palette_family_daylight">Lumière du jour</string>
+    <string name="enum_palette_family_dynamic">Dynamique</string>
     <string name="enum_palette_family_metal_jewel">Métal et joyau</string>
     <string name="enum_palette_family_terminal_neon">Terminal et néon</string>
     <string name="enum_parcel_admin_tab_access">Accès et retour</string>
@@ -2366,6 +2367,7 @@
     <string name="settings_settings_theme_style_tagline_all">Tous les packs de couleurs sélectionnés de chaque groupe de préréglages</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Palettes LCARS, ambre chaud, cramoisi et commandement tactique</string>
     <string name="settings_settings_theme_style_tagline_daylight">Thèmes clairs très lisibles : papier, aéro, civique et glacial</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Couleurs adaptatives Material You extraites du fond d\'écran</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tons bijoux profonds associés à l\'or, l\'argent, le bronze et le platine</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Thèmes sombres très contrastés : télémétrie, phosphore et néon</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

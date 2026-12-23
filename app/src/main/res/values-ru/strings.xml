@@ -1105,6 +1105,7 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_clear_filters">Сбросить фильтры</string>
     <string name="inventory_clipboard_bar_item">Буфер обмена: %1$s</string>
     <string name="inventory_clipboard_clear">Очистить</string>
     <string name="inventory_clipboard_clear_cd">Очистить буфер обмена инвентаря</string>

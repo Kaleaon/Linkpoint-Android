@@ -1006,6 +1006,7 @@
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
+    <string name="inventory_clear_filters">필터 지우기</string>
     <string name="inventory_clipboard_bar_item">클립보드: %1$s</string>
     <string name="inventory_clipboard_clear">비우기</string>
     <string name="inventory_clipboard_clear_cd">인벤토리 클립보드 비우기</string>

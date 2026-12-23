@@ -1171,6 +1171,7 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_clear_filters">مسح الفلاتر</string>
     <string name="inventory_clipboard_bar_item">الحافظة: %1$s</string>
     <string name="inventory_clipboard_clear">مسح</string>
     <string name="inventory_clipboard_clear_cd">مسح حافظة المخزون</string>

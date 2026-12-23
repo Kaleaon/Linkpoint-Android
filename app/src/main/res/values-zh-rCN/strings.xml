@@ -1006,6 +1006,7 @@
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
+    <string name="inventory_clear_filters">清除筛选</string>
     <string name="inventory_clipboard_bar_item">剪贴板：%1$s</string>
     <string name="inventory_clipboard_clear">清空</string>
     <string name="inventory_clipboard_clear_cd">清空物品栏剪贴板</string>
