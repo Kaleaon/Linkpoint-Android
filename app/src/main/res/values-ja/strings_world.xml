@@ -3013,7 +3013,9 @@
     <string name="world_oxp_import_estimated_fee_label">予想アップロード料金:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">未見積</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
-    <string name="world_oxp_import_failed_summary">%1$d プリム後にインポート失敗: %2$s</string>
+    <plurals name="world_oxp_import_failed_summary">
+        <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
+    </plurals>
     <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>

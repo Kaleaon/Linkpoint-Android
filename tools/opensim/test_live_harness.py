@@ -508,6 +508,75 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("OpenSim Console Log (tail)", summary)
             self.assertIn("ERROR: sample simulator error", summary)
 
+    def test_forwards_fail_on_new_and_handles_unsupported_ais3_cof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = os.path.join(tmp, "results")
+            latency = os.path.join(tmp, "live-latency")
+            os.makedirs(results)
+            os.makedirs(latency)
+            with open(os.path.join(results, "TEST-live.xml"), "w", encoding="utf-8") as f:
+                f.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveTest" tests="1" skipped="0" failures="0" errors="0">\n'
+                    '  <testcase name="streamsAndDecodesRegionContent" classname="app.linkpoint.core.OpenSimLiveTest"/>\n'
+                    '</testsuite>\n'
+                )
+            baseline_path = os.path.join(tmp, "baseline.json")
+            with open(baseline_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "schemaVersion": 1,\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
+                    '  "metrics": {"OpenSimLiveTest.streamsAndDecodesRegionContent::login": {"elapsedMs": 80.0}}\n'
+                    '}\n'
+                )
+            report_path = os.path.join(latency, "live.json")
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 82},\n'
+                    '    {"name": "ais3_cof", "elapsedMs": 0, "status": "UNSUPPORTED"}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            summary_path = os.path.join(tmp, "summary.md")
+            rc_ok = report_junit.main([
+                "--results-dir", results,
+                "--latency-dir", latency,
+                "--latency-baseline", baseline_path,
+                "--fail-on-latency-regression",
+                "--fail-on-new",
+                "--summary-file", summary_path,
+            ])
+            self.assertEqual(rc_ok, 0)
+
+            with open(report_path, "w", encoding="utf-8") as f:
+                f.write(
+                    '{\n'
+                    '  "suite": "OpenSimLiveTest",\n'
+                    '  "testName": "streamsAndDecodesRegionContent",\n'
+                    '  "operations": [\n'
+                    '    {"name": "login", "elapsedMs": 82},\n'
+                    '    {"name": "new_supported_op", "elapsedMs": 15}\n'
+                    '  ]\n'
+                    '}\n'
+                )
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                rc_fail = report_junit.main([
+                    "--results-dir", results,
+                    "--latency-dir", latency,
+                    "--latency-baseline", baseline_path,
+                    "--fail-on-latency-regression",
+                    "--fail-on-new",
+                    "--summary-file", summary_path,
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("new_supported_op", out.getvalue())
+
 
 class WorkloadProfileHarnessTest(unittest.TestCase):
     def test_resolve_profile_spec_for_all_canonical_profiles(self):
