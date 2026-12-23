@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 
 /**
  * Semantic slider track geometry driven by [ResolvedLook.sliderTrackStyle].
@@ -643,6 +644,13 @@ data class ResolvedLook(
      */
     val cardElevation: Dp
         get() = cardShadowElevation
+
+    /**
+     * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
+     * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
+     */
+    val isCommandPromptChrome: Boolean
+        get() = chromeProfile == ChromeProfile.TERMINAL_CRT
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
@@ -1842,9 +1850,13 @@ object LookResolver {
         val isFlatWireframe = isFlatWireframeOverlay(layout)
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+        val isSharpFlatWireframe = isFlatWireframe &&
+            layout.cornerProfile == CornerProfile.SHARP &&
+            layout.cornerMedium <= 0.dp &&
+            cornerStyle == DesktopCornerStyle.SHARP
 
         val shape: Shape = when {
-            isBevelFrame -> RectangleShape
+            isBevelFrame || isSharpFlatWireframe -> RectangleShape
 
             isSweepDesk || cornerStyle == DesktopCornerStyle.PILL -> {
                 val topRadius = wc.panelRadius.coerceAtLeast(if (isSweepDesk) 22.dp else 16.dp)
@@ -1991,10 +2003,8 @@ object LookResolver {
         }
         val titleLetterSpacingEm = when {
             isTitlebarChrome -> 0.04f
-            headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED -> 0.16f
-            headerStyle == DesktopHeaderStyle.FLAT -> 0.04f
-            headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.06f
-            else -> 0.14f
+            layout.headerLetterSpacing <= 0f -> 0.0f
+            else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
         }
 
         val elbowBadgeBackground = when (sweep.accentBand) {
@@ -2042,7 +2052,7 @@ object LookResolver {
         }
         val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame -> RectangleShape
+            isTitlebarChrome || isBevelFrame || isSharpFlatWireframe -> RectangleShape
             wc.controlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(wc.controlRadius)
         }
@@ -2239,7 +2249,7 @@ object LookResolver {
             else -> colorScheme.surfaceContainerLow
         }
         val panelSurface = when (look.card) {
-            CardStyle.CAP -> colorScheme.background.copy(alpha = 0.94f)
+            CardStyle.CAP -> colorScheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BOX -> when {
                 layout.cornerSmall == 0.dp -> colorScheme.surfaceContainer.copy(alpha = 0.97f)
@@ -2253,13 +2263,13 @@ object LookResolver {
 
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
 
-            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.SOFT -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.BEVEL -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
 
-            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = 0.92f)
+            CardStyle.GLOSS -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
-            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = 0.86f)
+            CardStyle.FROSTED -> colorScheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
 
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
 
@@ -2270,9 +2280,29 @@ object LookResolver {
         val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val rawOverlay = paletteEffects?.overlays
+        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
+        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
+        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
+        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
+        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
+            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        fun withPaletteOverlay(baseTint: Color): Color = if (paletteOverlayEnabled) {
+            applyLiquidGlassOverlayTint(
+                tint = baseTint,
+                overlayColor = paletteOverlayColor,
+                overlayOpacity = paletteOverlayOpacity,
+                overlayBlendMode = paletteOverlayBlendMode,
+            )
+        } else {
+            baseTint
+        }
         val frostedCardEnvelope = if (isFrosted) {
             val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = cardContrastSurface,
+                baseTint = withPaletteOverlay(cardContrastSurface),
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2450,7 +2480,7 @@ object LookResolver {
         }
         val outlinedBtnSurfaces = if (surfaceTreatment == SurfaceTreatment.FROSTED) {
             val frostedButtonTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh),
                 alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2491,17 +2521,26 @@ object LookResolver {
                 ColorContrast.WCAG_AA_TEXT,
             )
         }
-        val textBtnFg = ColorContrast.ensureMinContrast(
-            colorScheme.primary,
-            cardContrastSurface,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val textBtnFg = if (look.card == CardStyle.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.primary,
+                frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.primary,
+                cardContrastSurface,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
 
         // Liquid Glass shell chrome translucent + damped AGSL contrast envelope
+        val liquidGlassChromeBaseTint = withPaletteOverlay(colorScheme.surfaceContainerHigh)
         val liquidGlassChromeEnvelope = buildList {
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
             val railTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2516,7 +2555,7 @@ object LookResolver {
                 ),
             )
             val topBarTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2531,7 +2570,7 @@ object LookResolver {
                 ),
             )
             val dockTint = ColorContrast.resolveLiquidGlassTint(
-                baseTint = colorScheme.surfaceContainerHigh,
+                baseTint = liquidGlassChromeBaseTint,
                 alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
                 highlight = extra.specularHighlight,
                 isLight = extra.isLight,
@@ -2576,11 +2615,19 @@ object LookResolver {
             CardStyle.CRT -> colorScheme.background
             else -> colorScheme.surfaceContainerHigh
         }
-        val chipInactiveFg = ColorContrast.ensureMinContrast(
-            colorScheme.onSurface,
-            chipInactiveBg,
-            ColorContrast.WCAG_AA_TEXT,
-        )
+        val chipInactiveFg = if (look.card == CardStyle.FROSTED) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                colorScheme.onSurface,
+                listOf(chipInactiveBg) + frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                colorScheme.onSurface,
+                chipInactiveBg,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+        }
         val chipBorderColor = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outlineVariant,
             chipInactiveBg,
@@ -2670,16 +2717,6 @@ object LookResolver {
         val rawBlur = paletteEffects?.blur
         val paletteBlurEnabled = rawBlur != null && rawBlur.enabled && rawBlur.radius > 0f
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
-        val rawOverlay = paletteEffects?.overlays
-        val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
-        val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
-        val paletteOverlayColor = if (paletteOverlayEnabled) Color(rawOverlay.color) else Color.Unspecified
-        val paletteOverlayOpacity = if (paletteOverlayEnabled) clampedOverlayOpacity else 0f
-        val paletteOverlayBlendMode = if (paletteOverlayEnabled) {
-            rawOverlay.blendMode.trim().takeIf { it.isNotEmpty() }
-        } else {
-            null
-        }
 
         return ResolvedLook(
             look = look,

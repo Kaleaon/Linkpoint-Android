@@ -2129,8 +2129,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match surfaceContainerLow", scheme.surfaceContainerLow, softLook.tileSurface)
                 assertEquals(
-                    "$tag panelSurface must match surfaceContainerLow@0.86f",
-                    scheme.surfaceContainerLow.copy(alpha = 0.86f),
+                    "$tag panelSurface must match surfaceContainerLow@HUD_OVERLAY_SURFACE_ALPHA",
+                    scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                     softLook.panelSurface,
                 )
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
@@ -2168,7 +2168,7 @@ class LookTokenAndControlContractTest {
 
                 assertEquals("$tag cardSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match CardStyle.FROSTED (surfaceContainerLow)", scheme.surfaceContainerLow, softLook.tileSurface)
-                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ 0.86f)", scheme.surfaceContainerLow.copy(alpha = 0.86f), softLook.panelSurface)
+                assertEquals("$tag panelSurface must match CardStyle.FROSTED (surfaceContainerLow @ HUD_OVERLAY_SURFACE_ALPHA)", scheme.surfaceContainerLow.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA), softLook.panelSurface)
                 assertEquals("$tag cardSurface must equal FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must equal FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must equal FROSTED", frostedLook.panelSurface, softLook.panelSurface)
@@ -3846,13 +3846,34 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
+                        val expectedLetterSpacingEm = if (pack.headerLetterSpacing <= 0f) {
+                            0.0f
+                        } else {
+                            (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
+                        }
+                        assertEquals(
+                            "${pack.key} titleLetterSpacingEm",
+                            expectedLetterSpacingEm,
+                            chrome.titleLetterSpacingEm,
+                            0.0001f,
+                        )
                         assertFalse(chrome.actionButtonUseBevel)
-                        val expectedActionShape = if (chrome.isBevelFrame || wc.controlRadius <= 0.dp) {
+                        val isSharpFlatWireframe = resolvedLook.flatOverlayChrome &&
+                            pack.cornerProfile == CornerProfile.SHARP &&
+                            pack.cornerMedium <= 0.dp &&
+                            wc.cornerStyle == DesktopCornerStyle.SHARP
+                        val expectedActionShape = if (chrome.isBevelFrame || isSharpFlatWireframe || wc.controlRadius <= 0.dp) {
                             RectangleShape
                         } else {
                             RoundedCornerShape(wc.controlRadius)
                         }
                         assertEquals(expectedActionShape, chrome.actionButtonShape)
+                    }
+
+                    if (pack == LayoutPacks.BRUTALIST) {
+                        assertEquals("Brutalist titleLetterSpacingEm", 0.0f, chrome.titleLetterSpacingEm, 0.0001f)
+                        assertEquals("Brutalist floater borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("Brutalist floater shape", RectangleShape, chrome.shape)
                     }
                 }
             }

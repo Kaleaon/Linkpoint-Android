@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
@@ -65,11 +64,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
@@ -154,6 +156,7 @@ internal fun DesktopMenuBarTrigger(
         fontSize = LocalLinkpointLook.current.desktopAdaptation.menuBar.fontSize,
         letterSpacing = LocalLinkpointLook.current.desktopAdaptation.menuBar.letterSpacingEm.em,
     ),
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val displayLabel = LookResolver.applyDesktopTextTransform(label, textTransform)
     Box(
@@ -185,10 +188,11 @@ internal fun DesktopMenuBarTrigger(
                 role = Role.Button,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),
@@ -228,6 +232,8 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = LookResolver.resolveDesktopCornerShape(
@@ -235,20 +241,22 @@ internal fun DesktopDropdownMenuItemRow(
     )
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
-        Modifier.toggleable(
+        Modifier.audioToggleable(
             value = checked,
-            enabled = enabled,
-            role = Role.Checkbox,
             interactionSource = interactionSource,
             indication = LocalIndication.current,
+            enabled = enabled,
+            role = Role.Checkbox,
+            sound = toggleSound,
             onValueChange = { onClick() },
         )
     } else {
-        Modifier.clickable(
-            enabled = enabled,
-            role = Role.Button,
+        Modifier.audioClickable(
             interactionSource = interactionSource,
             indication = LocalIndication.current,
+            enabled = enabled,
+            role = Role.Button,
+            sound = sound,
             onClick = onClick,
         )
     }
@@ -331,6 +339,7 @@ internal fun DesktopStatusActionButton(
         LocalLinkpointLook.current.desktopAdaptation.windowChrome.controlRadius,
     ),
     contentPadding: PaddingValues = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -339,10 +348,11 @@ internal fun DesktopStatusActionButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
             .clip(shape)
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),
@@ -374,6 +384,7 @@ internal fun DesktopInlineChatInput(
     ),
     frameModifier: Modifier? = null,
     submitFrameModifier: Modifier = Modifier,
+    submitSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
     val inputInteractionSource = remember { MutableInteractionSource() }
@@ -449,10 +460,11 @@ internal fun DesktopInlineChatInput(
                     contentDescription = sayButtonDescription
                 }
                 .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
-                .clickable(
+                .audioClickable(
                     interactionSource = sayInteractionSource,
                     indication = LocalIndication.current,
                     role = Role.Button,
+                    sound = submitSound,
                     onClick = onSubmit,
                 )
                 .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -473,10 +485,40 @@ internal fun DesktopInlineChatInput(
 }
 
 /**
+ * Resolves the border width for desktop taskbar pills and toggle/dock buttons from [look].
+ * Sharp [CardStyle.BOX] layouts (such as Brutalist and Terminal) keep their canonical
+ * [ResolvedLook.controlBorderWidth] (`1.dp`) across both active and inactive states, while other
+ * layouts emphasize active controls with a thicker `2.dp` border.
+ */
+internal fun resolveDesktopTaskbarControlBorderWidth(
+    look: ResolvedLook,
+    isActive: Boolean,
+): Dp {
+    val isSharpBox = look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP
+    return when {
+        isSharpBox -> look.controlBorderWidth
+        isActive -> maxOf(2.dp, look.controlBorderWidth)
+        else -> look.controlBorderWidth
+    }
+}
+
+/**
+ * Resolves the leading focus indicator shape for [DesktopTaskbarWindowPill] from [look].
+ * Sharp [CardStyle.BOX] layouts use [RectangleShape] to preserve their 0dp sharp grid;
+ * other layouts use [CircleShape].
+ */
+internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = if (look.look.card == CardStyle.BOX && look.cornerProfile == CornerProfile.SHARP) {
+    RectangleShape
+} else {
+    CircleShape
+}
+
+/**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
- * (active dot + thicker border for active windows, minimize icon + italic styling for minimized
- * windows) to satisfy WCAG 2.2 SC 4.1.2, SC 1.4.1, SC 2.4.7, and SC 2.5.8.
+ * (leading focus marker + semibold text + resolved active border for focused windows, minimize
+ * icon + italic styling for minimized windows) to satisfy WCAG 2.2 SC 4.1.2, SC 1.4.1, SC 2.4.7,
+ * and SC 2.5.8.
  */
 @Composable
 internal fun DesktopTaskbarWindowPill(
@@ -490,8 +532,10 @@ internal fun DesktopTaskbarWindowPill(
         LocalLinkpointLook.current.desktopAdaptation.taskbar.buttonRadius,
     ),
     frameModifier: Modifier? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val interactionSource = remember { MutableInteractionSource() }
     val pillContainerColor = when {
         isFocused -> cs.primaryContainer
@@ -508,7 +552,8 @@ internal fun DesktopTaskbarWindowPill(
         isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
         else -> cs.outlineVariant
     }
-    val pillBorderWidth = if (isFocused) 2.dp else 1.dp
+    val pillBorderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = isFocused)
+    val focusIndicatorShape = resolveDesktopTaskbarFocusIndicatorShape(look)
     val windowStateLabel = when {
         isFocused -> stringResource(R.string.shell_desktop_window_state_active)
         isMinimized -> stringResource(R.string.shell_desktop_window_state_minimized)
@@ -527,22 +572,23 @@ internal fun DesktopTaskbarWindowPill(
                 stateDescription = windowStateLabel
             }
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .clickable(
+            .audioClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Button,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         when {
             isFocused -> {
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(focusIndicatorShape)
                         .background(pillContentColor),
                 )
             }
@@ -572,9 +618,9 @@ internal fun DesktopTaskbarWindowPill(
 /**
  * Shared accessible taskbar toggle/dock button used by `CAM HUD` and the 8 default dock buttons.
  *
- * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.toggleable],
+ * Exposes [Role.Button], [androidx.compose.ui.state.ToggleableState] via [Modifier.audioToggleable],
  * and full descriptive [accessibleLabel] via `contentDescription` (WCAG 2.2 SC 4.1.2). Pairs
- * active container colors with a thicker `2.dp` border and a leading checkmark indicator so state
+ * active container colors with a resolved active border and a leading checkmark indicator so state
  * is never communicated by color alone (WCAG 2.2 SC 1.4.1).
  */
 @Composable
@@ -591,14 +637,16 @@ internal fun DesktopTaskbarToggleButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 7.dp, vertical = 4.dp),
     activeIndicatorTestTag: String? = null,
     frameModifier: Modifier? = null,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val interactionSource = remember { MutableInteractionSource() }
     val containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val contentColor = if (active) cs.onPrimaryContainer else cs.onSurface
     val borderColor = if (active) cs.primary else cs.outlineVariant
-    val borderWidth = if (active) 2.dp else 1.dp
+    val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
     Row(
         modifier = modifier
@@ -611,17 +659,18 @@ internal fun DesktopTaskbarToggleButton(
                 contentDescription = accessibleLabel
             }
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .toggleable(
+            .audioToggleable(
                 value = active,
-                enabled = enabled,
-                role = Role.Button,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                sound = sound,
                 onValueChange = { onClick() },
             )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         if (active) {
             Icon(

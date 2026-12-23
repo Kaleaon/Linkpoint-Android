@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -678,7 +677,7 @@ internal fun Win95ClassicShell(
                                         Text(
                                             text = state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onPrimary.copy(alpha = 0.85f),
+                                            color = cs.onPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -778,7 +777,7 @@ internal fun Win95ClassicShell(
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.GridView,
+                                            imageVector = LinkpointIcons.Nav.TilesGrid,
                                             contentDescription = stringResource(R.string.shell_classic_start_menu),
                                             tint = cs.primary,
                                             modifier = Modifier.size(14.dp),
@@ -968,7 +967,7 @@ private fun FrutigerAeroStartOrb(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.GridView,
+            imageVector = LinkpointIcons.Nav.TilesGrid,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(18.dp),

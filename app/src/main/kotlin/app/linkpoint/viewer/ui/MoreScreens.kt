@@ -126,6 +126,8 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.skeuomorphRoundedBevel
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
 internal enum class MoreSection(
@@ -583,7 +585,7 @@ fun MoreScreen(
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
-            cacheOverview.allGridsBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
+            cacheOverview.enforcedGlobalBytesUsed.coerceAtLeast(cacheOverview.totalBytesUsed)
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availableWidth =
@@ -951,6 +953,19 @@ private fun MoreHubTile(
                 } else {
                     Modifier
                 }
+            }
+
+            navChrome == NavChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = 5.dp,
+                )
             }
 
             else -> {
@@ -1571,12 +1586,24 @@ private fun MoreProfileCard(
                     )
             }
 
+            PreviewCardChrome.STARGATE_COMMAND -> {
+                val tactical = stargateTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                Modifier.stargateTacticalFrame(
+                    borderColor = tactical.border,
+                    chevronColor = tactical.chevronActive,
+                    chamferSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                )
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
-            PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
@@ -1771,7 +1798,7 @@ internal fun resolveMoreHubChromeConfig(
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
             else -> look.sectionSurface
         },
-        profileAndTileBorder = if (aeroGlossActive) null else sectionCardBorder,
+        profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
         useAeroTileGloss = aeroGlossActive,
