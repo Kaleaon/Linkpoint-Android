@@ -364,7 +364,10 @@ internal fun DesktopOverlayModalContainer(
 }
 
 @Composable
-private fun desktopFloaterTitle(panelDef: LpPanelDef): String = stringResource(panelDef.titleRes)
+private fun desktopFloaterTitle(panelDef: LpPanelDef): String = when (panelDef.id) {
+    "friends" -> stringResource(R.string.tab_people)
+    else -> stringResource(panelDef.titleRes)
+}
 
 @Composable
 private fun DesktopFloaterPanelContent(
