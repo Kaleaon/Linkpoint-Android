@@ -8,10 +8,9 @@
    - Known HTTPS-only Linden Lab and update domains (Linden Lab, GitHub)
      stay cleartext-denied below (domain-config wins over base-config),
      and login/caps/splash/updater/MCP enforce per-grid policy in code
-     via EndpointPolicy.requireHttpsOrLoopback / wss (with per-grid
-     opt-in via Grid.allowCleartextCaps for OpenSim capability URLs
-     such as OSgrid and Kitely rather than globally blocking them at
-     the OS level).
+     via EndpointPolicy.requireHttpsOrLoopback / wss. Third-party OpenSim
+     grids (such as OSgrid and Kitely) are governed per-grid via
+     Grid.allowCleartextCaps rather than globally blocked at the OS level.
    - Coil web image and map tile loading uses a dedicated HTTPS-first
      client with ConnectionSpec.MODERN_TLS (CoilImageHttpGuard).
    - Parcel media clients additionally enforce public-only hosts/IPs,
