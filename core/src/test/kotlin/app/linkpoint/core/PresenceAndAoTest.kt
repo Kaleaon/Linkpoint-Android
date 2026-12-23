@@ -215,6 +215,84 @@ class PresenceAndAoTest {
     }
 
     @Test
+    fun `PresenceAutoReplyPolicy skips Busy auto-reply for VIP friends when configured while preserving muted precedence`() {
+        val policy = PresenceAutoReplyPolicy()
+        val selfId = UUID.randomUUID()
+        val vipId = UUID.randomUUID()
+        val nonVipId = UUID.randomUUID()
+        val cfg = PresenceConfig(
+            status = PresenceStatus.BUSY,
+            busyMessage = "In Focus mode",
+            autoResponseMutedEnabled = true,
+            autoResponseMutedMessage = "Muted msg",
+            vipFriendsSkipAutoReply = true,
+        )
+
+        // VIP friend skips Busy auto-reply when configured
+        assertNull(
+            policy.evaluateReply(
+                config = cfg,
+                senderId = vipId,
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = true,
+                isMuted = false,
+                isVipFriend = true,
+            ),
+        )
+
+        // Non-VIP friend still receives Busy auto-reply
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.BUSY, "In Focus mode"),
+            policy.evaluateReply(
+                config = cfg,
+                senderId = nonVipId,
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 1_000L,
+                isFriend = true,
+                isMuted = false,
+                isVipFriend = false,
+            ),
+        )
+
+        // Muted VIP still follows muted precedence
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.MUTED, "Muted msg"),
+            policy.evaluateReply(
+                config = cfg,
+                senderId = vipId,
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 2_000L,
+                isFriend = true,
+                isMuted = true,
+                isVipFriend = true,
+            ),
+        )
+
+        // When vipFriendsSkipAutoReply is disabled, VIP receives Busy auto-reply normally
+        assertEquals(
+            PresenceAutoReplyDecision(PresenceAutoReplyMode.BUSY, "In Focus mode"),
+            policy.evaluateReply(
+                config = cfg.copy(vipFriendsSkipAutoReply = false),
+                senderId = UUID.randomUUID(),
+                selfId = selfId,
+                fromGroup = false,
+                isStandardAgentIm = true,
+                nowMs = 3_000L,
+                isFriend = true,
+                isMuted = false,
+                isVipFriend = true,
+            ),
+        )
+    }
+
+    @Test
     fun `PresenceInactivityTracker handles timeout expiry, activity recovery, background away, and manual preservation`() {
         val tracker = PresenceInactivityTracker(initialActivityMs = 1_000L)
         val disabledCfg = PresenceConfig(status = PresenceStatus.ONLINE, autoAwayTimeoutSeconds = 0)

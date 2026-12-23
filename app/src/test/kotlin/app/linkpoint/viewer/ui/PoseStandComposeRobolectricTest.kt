@@ -1,8 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -11,13 +22,17 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
@@ -30,6 +45,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class PoseStandComposeRobolectricTest {
@@ -235,5 +253,75 @@ class PoseStandComposeRobolectricTest {
         if (selfId != null) {
             assertNull(host.session.scene.localPreviewAnimation(selfId))
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun poseStandControlCardUsesThemedSurfaceShapeAndRaisedBevelInWin95() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPoseStandEnabled(false)
+        val outerBackdrop = Color(0xFFFF00FF)
+        var activePack by mutableStateOf(LayoutPacks.WIN95)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                LinkpointTheme(palette = Palettes.byKey("retro_os"), layout = activePack) {
+                    Box(modifier = Modifier.background(outerBackdrop).padding(8.dp)) {
+                        PoseStandControlCard(host = host, tagPrefix = "themed_check")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("themed_check_pose_stand_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("themed_check_pose_stand_toggle").assertIsDisplayed()
+
+        val win95Bitmap = captureNodeBitmap(rootView, "themed_check_pose_stand_card")
+        val topLeftCorner = Color(win95Bitmap.getPixel(0, 0))
+        assertTrue(
+            "WIN95 PoseStandControlCard must have 0dp sharp corners (top-left pixel must not be backdrop)",
+            abs(topLeftCorner.red - outerBackdrop.red) > 0.1f ||
+                abs(topLeftCorner.green - outerBackdrop.green) > 0.1f ||
+                abs(topLeftCorner.blue - outerBackdrop.blue) > 0.1f,
+        )
+        val midX = win95Bitmap.width / 2
+        val topLum = ColorContrast.relativeLuminance(Color(win95Bitmap.getPixel(midX, 0)))
+        val bottomLum = ColorContrast.relativeLuminance(Color(win95Bitmap.getPixel(midX, win95Bitmap.height - 1)))
+        assertTrue(
+            "WIN95 PoseStandControlCard must render raised 3D bevel (top=$topLum > bottom=$bottomLum)",
+            topLum > bottomLum,
+        )
+
+        // Switching to a rounded pack resolves rounded corners via ThemedSurface(role = CARD).
+        composeRule.runOnIdle { activePack = LayoutPacks.POLISHED }
+        val polishedBitmap = captureNodeBitmap(rootView, "themed_check_pose_stand_card")
+        val polishedCorner = Color(polishedBitmap.getPixel(0, 0))
+        assertTrue(
+            "POLISHED PoseStandControlCard must retain rounded corners (top-left pixel stays backdrop)",
+            abs(polishedCorner.red - outerBackdrop.red) <= 0.04f &&
+                abs(polishedCorner.green - outerBackdrop.green) <= 0.04f &&
+                abs(polishedCorner.blue - outerBackdrop.blue) <= 0.04f,
+        )
+    }
+
+    private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
     }
 }

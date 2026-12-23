@@ -368,6 +368,8 @@
     <string name="notif_channel_local_chat_name">Локальный чат</string>
     <string name="notif_channel_private_im_desc">Личные сообщения и сообщения от объектов со скриптами, когда Linkpoint в фоне</string>
     <string name="notif_channel_private_im_name">Личные сообщения</string>
+    <string name="notif_channel_vip_friend_im_desc">Личные сообщения от избранных VIP-друзей, которые могут обходить режим Не беспокоить</string>
+    <string name="notif_channel_vip_friend_im_name">ЛС от VIP-друзей</string>
     <string name="notif_channel_world_alerts_desc">Приглашения телепорта, запросы в друзья, приглашения в группы, диалоги скриптов и оповещения симулятора в фоне</string>
     <string name="notif_channel_world_alerts_name">Оповещения мира</string>
     <plurals name="notif_conversations_count">
@@ -1147,6 +1149,8 @@
     <string name="social_people_tap_radar_walk_to">Касание радара: Подойти</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
     <string name="social_people_unfriend">Удалить из друзей</string>
+    <string name="social_people_vip_friend">VIP-друг</string>
+    <string name="social_people_vip_friend_active">В списке VIP</string>
     <string name="social_people_walk_to">Подойти</string>
     <string name="social_presence_and_logs_auto_reply">Автоответ</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Статусы «Отошёл» и «Занят» запускают анимации присутствия и автоответ не чаще одного раза в 10 минут на жителя.</string>
@@ -1206,6 +1210,7 @@
     <string name="social_presence_non_friends_auto_response_title">Автоответ не друзьям</string>
     <string name="social_presence_notice_auto_away_background">Статус автоматически изменён на «Нет на месте» в фоновом режиме</string>
     <string name="social_presence_notice_auto_away_inactivity">Статус автоматически изменён на «Нет на месте» из-за бездействия</string>
+    <string name="social_presence_notice_auto_busy_os_dnd">Статус автоматически переключён на Занят на время работы режима Не беспокоить в Android</string>
     <string name="social_presence_notice_auto_restore_online">Статус автоматически возвращён в «В сети»</string>
     <string name="social_presence_notice_status_set">Статус изменён на «%1$s»</string>
     <string name="social_presence_standalone_auto_reply_label">Отдельный автоответ</string>
@@ -1215,6 +1220,10 @@
     <string name="social_presence_status_chip_action">Статус присутствия: %1$s. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_chip_action_auto_response">Статус присутствия %1$s, автоответчик активен. Нажмите, чтобы изменить.</string>
     <string name="social_presence_status_section">Статус присутствия</string>
+    <string name="social_presence_sync_android_dnd_summary">Переключать статус на Занят при включении Не беспокоить и возвращать В сети после выключения, если статус не задан вручную</string>
+    <string name="social_presence_sync_android_dnd_title">Синхронизировать Не беспокоить Android со статусом Занят</string>
+    <string name="social_presence_vip_skip_auto_reply_summary">Пропускать автоответ статуса Занят для избранных VIP-друзей</string>
+    <string name="social_presence_vip_skip_auto_reply_title">Не отправлять автоответ Занят VIP-друзьям</string>
     <string name="social_profile_action_im">ЛС</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
     <string name="social_profile_born_on">Дата регистрации: %1$s</string>

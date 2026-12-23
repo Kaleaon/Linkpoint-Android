@@ -3912,6 +3912,7 @@ object TeleportMessages {
     const val CODE_PARCEL_FULL = "parcel_full"
     const val CODE_REGION_RESTARTING = "region_restarting"
     const val CODE_ACCESS_DENIED = "access_denied"
+    const val CODE_BLOCKED = "blocked_tport"
     const val CODE_MATURITY_RESTRICTED = "maturity_restricted"
     const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
     const val CODE_IN_PROGRESS = "in_progress"
@@ -4030,6 +4031,15 @@ object TeleportMessages {
             -> ClassifiedFailure(
                 message = "The destination region is restarting. Please try again in a few minutes.",
                 reasonCode = CODE_REGION_RESTARTING,
+                expectedUserError = true,
+            )
+
+            "blocked_tport",
+            "teleport_blocked",
+            "blocked_teleport",
+            -> ClassifiedFailure(
+                message = "Teleporting into that region is blocked right now. Try again later or choose another destination.",
+                reasonCode = CODE_BLOCKED,
                 expectedUserError = true,
             )
 
@@ -4159,12 +4169,22 @@ object TeleportMessages {
 
             else -> {
                 val lower = trimmed.lowercase()
-                val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
-                ClassifiedFailure(
-                    message = trimmed,
-                    reasonCode = null,
-                    expectedUserError = isExpectedProse,
-                )
+                // Any other simulator *_tport token is still a known-shape server
+                // refusal: never surface the raw code or auto-file it as a bug.
+                if (normalized.endsWith("_tport")) {
+                    ClassifiedFailure(
+                        message = "The region refused the teleport. Please try again in a moment.",
+                        reasonCode = normalized,
+                        expectedUserError = true,
+                    )
+                } else {
+                    val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
+                    ClassifiedFailure(
+                        message = trimmed,
+                        reasonCode = null,
+                        expectedUserError = isExpectedProse,
+                    )
+                }
             }
         }
     }

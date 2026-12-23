@@ -6,6 +6,7 @@ import android.view.View
 import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -753,7 +754,7 @@ class ViewportTouchControllerTest {
         assertEquals(-baseYawDelta * 2.0f, invertedTouchRig.yaw, 1e-4f)
         assertEquals(-basePitchDelta * 2.0f, invertedTouchRig.pitch - 0.2f, 1e-4f)
 
-        // Desktop Alt+Primary orbit must apply identical sensitivity and X/Y inversion.
+        // Desktop Ctrl+Alt+Primary orbit must apply identical sensitivity and X/Y inversion.
         val baseMouseRig = CameraRig().apply {
             yaw = 0f
             pitch = 0.2f
@@ -775,7 +776,7 @@ class ViewportTouchControllerTest {
                     x = 200f,
                     y = 200f,
                     buttonState = MotionEvent.BUTTON_PRIMARY,
-                    metaState = KeyEvent.META_ALT_ON,
+                    metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
                 ),
             )
             controller.dispatchMouseMove(x = 240f, y = 230f)
@@ -785,5 +786,62 @@ class ViewportTouchControllerTest {
         assertEquals(CameraMode.FOCUS, invertedMouseRig.mode)
         assertEquals(-baseMouseRig.yaw * 2.0f, invertedMouseRig.yaw, 1e-4f)
         assertEquals(-(baseMouseRig.pitch - 0.2f) * 2.0f, invertedMouseRig.pitch - 0.2f, 1e-4f)
+    }
+
+    @Test
+    fun altPrimaryDollyOrbitCtrlAltShiftPanAndMidDragMetaStateTransitions() {
+        val rig = CameraRig().apply {
+            selectMode(CameraMode.ORBIT)
+            yaw = 0f
+            pitch = 0.2f
+            distance = 5.0f
+            freeOffset = Vec3.ZERO
+        }
+        val view = RecordingView()
+        val controller = ViewportTouchController(cameraRig = rig, touchSlopPx = 8f)
+
+        // Plain Alt+Primary: horizontal orbits yaw, vertical dollys distance, pitch unchanged.
+        assertTrue(
+            controller.dispatchMouseDown(
+                v = view,
+                pointerId = 0,
+                x = 200f,
+                y = 200f,
+                buttonState = MotionEvent.BUTTON_PRIMARY,
+                metaState = KeyEvent.META_ALT_ON,
+            ),
+        )
+        controller.dispatchMouseMove(x = 240f, y = 160f, metaState = KeyEvent.META_ALT_ON)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("Alt+Primary horizontal drag must orbit yaw", rig.yaw != 0f)
+        assertEquals("Alt+Primary vertical drag must not change pitch", 0.2f, rig.pitch, 1e-5f)
+        assertTrue("Alt+Primary upward drag must zoom in", rig.distance < 5.0f)
+
+        // Transition mid-drag to Ctrl+Alt+Shift: pans in FREE_PAN mode.
+        controller.dispatchMouseMove(
+            x = 290f,
+            y = 190f,
+            metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON,
+        )
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertTrue("Ctrl+Alt+Shift mid-drag must update freeOffset", rig.freeOffset != Vec3.ZERO)
+
+        // Transition mid-drag to Ctrl+Alt: returns to FOCUS and orbits pitch.
+        controller.dispatchMouseMove(
+            x = 290f,
+            y = 230f,
+            metaState = KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON,
+        )
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("Ctrl+Alt mid-drag must orbit pitch", rig.pitch != 0.2f)
+
+        // Omitting metaState preserves the current active gesture mode.
+        val pitchBeforeNullMeta = rig.pitch
+        controller.dispatchMouseMove(x = 290f, y = 260f)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertTrue("dispatchMouseMove without metaState must preserve active gesture", rig.pitch != pitchBeforeNullMeta)
+
+        controller.dispatchMouseUp(view, pointerId = 0, x = 290f, y = 260f)
+        assertFalse(controller.isPointerGestureActive)
     }
 }
