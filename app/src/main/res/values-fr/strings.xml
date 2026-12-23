@@ -790,6 +790,7 @@
     <string name="hop_itinerary_new_tour">Nouveau circuit</string>
     <string name="hop_itinerary_no_stops_hint">Ajoutez des étapes depuis les Favoris, Repères, Historique, saisie SLURL ou rappels du Calendrier.</string>
     <string name="hop_itinerary_progress_summary">Visitées : %1$d/%2$d · Reportées : %3$d</string>
+    <string name="hop_itinerary_queued_for_login_status">Circuit %1$s mis en attente pour la prochaine connexion (étapes : %2$d)</string>
     <string name="hop_itinerary_rename_dialog_title">Renommer le circuit</string>
     <string name="hop_itinerary_share_sheet_title">Partager %1$s</string>
     <string name="hop_itinerary_share_summary_preview">Aperçu des étapes</string>
@@ -891,6 +892,7 @@
     <string name="inventory_bulk_past_deleted">Supprimés définitivement</string>
     <string name="inventory_bulk_past_detached">Détachement</string>
     <string name="inventory_bulk_past_moved">Déplacé</string>
+    <string name="inventory_bulk_past_permissions">Mis à jour</string>
     <string name="inventory_bulk_past_restored">Restaurés</string>
     <string name="inventory_bulk_past_shared">Partage</string>
     <string name="inventory_bulk_past_trashed">Transféré à la corbeille</string>
@@ -902,6 +904,62 @@
     </plurals>
     <string name="inventory_bulk_permanent_delete_confirm">Supprimer définitivement</string>
     <string name="inventory_bulk_permanent_delete_title">Supprimer définitivement ?</string>
+    <string name="inventory_bulk_permissions">Autorisations</string>
+    <plurals name="inventory_bulk_permissions_apply">
+        <item quantity="one">Appliquer à %1$d élément</item>
+        <item quantity="many">Appliquer à %1$d éléments</item>
+        <item quantity="other">Appliquer à %1$d éléments</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_apply_none">Aucun élément correspondant</string>
+    <string name="inventory_bulk_permissions_asset_all">Tous</string>
+    <string name="inventory_bulk_permissions_asset_animations">Animations</string>
+    <string name="inventory_bulk_permissions_asset_body_parts">Parties du corps</string>
+    <string name="inventory_bulk_permissions_asset_clothing">Vêtements</string>
+    <string name="inventory_bulk_permissions_asset_gestures">Gestes</string>
+    <string name="inventory_bulk_permissions_asset_materials">Matériaux</string>
+    <string name="inventory_bulk_permissions_asset_notecards">Notes</string>
+    <string name="inventory_bulk_permissions_asset_objects">Objets</string>
+    <string name="inventory_bulk_permissions_asset_scripts">Scripts</string>
+    <string name="inventory_bulk_permissions_asset_settings">Paramètres</string>
+    <string name="inventory_bulk_permissions_asset_sounds">Sons</string>
+    <string name="inventory_bulk_permissions_asset_textures">Textures</string>
+    <string name="inventory_bulk_permissions_asset_types">Types de ressources</string>
+    <plurals name="inventory_bulk_permissions_cancelled">
+        <item quantity="one">Annulé après la mise à jour de %1$d sur %2$d élément</item>
+        <item quantity="many">Annulé après la mise à jour de %1$d sur %2$d éléments</item>
+        <item quantity="other">Annulé après la mise à jour de %1$d sur %2$d éléments</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_cancelled_zero">Annulé avant la mise à jour d\'un élément</string>
+    <string name="inventory_bulk_permissions_copy_or_transfer_hint">Copier ou Transférer doit rester activé</string>
+    <string name="inventory_bulk_permissions_everyone_copy">Copie pour tout le monde</string>
+    <string name="inventory_bulk_permissions_failed">Impossible de mettre à jour les autorisations. Veuillez réessayer.</string>
+    <plurals name="inventory_bulk_permissions_folders_count">
+        <item quantity="one">%1$d dossier</item>
+        <item quantity="many">%1$d dossiers</item>
+        <item quantity="other">%1$d dossiers</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_group_everyone">Groupe et tout le monde</string>
+    <plurals name="inventory_bulk_permissions_items_found">
+        <item quantity="one">%1$d élément trouvé</item>
+        <item quantity="many">%1$d éléments trouvés</item>
+        <item quantity="other">%1$d éléments trouvés</item>
+    </plurals>
+    <plurals name="inventory_bulk_permissions_items_matched">
+        <item quantity="one">%1$d élément correspondant</item>
+        <item quantity="many">%1$d éléments correspondants</item>
+        <item quantity="other">%1$d éléments correspondants</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_loading_subfolders">Chargement des sous-dossiers…</string>
+    <string name="inventory_bulk_permissions_next_owner">Propriétaire suivant</string>
+    <string name="inventory_bulk_permissions_progress">Mise à jour des autorisations (%1$d/%2$d)…</string>
+    <plurals name="inventory_bulk_permissions_readonly_skipped">
+        <item quantity="one">%1$d en lecture seule ignoré</item>
+        <item quantity="many">%1$d en lecture seule ignorés</item>
+        <item quantity="other">%1$d en lecture seule ignorés</item>
+    </plurals>
+    <string name="inventory_bulk_permissions_share_with_group">Partager avec le groupe</string>
+    <string name="inventory_bulk_permissions_subtree_load_failed">Impossible de charger les sous-dossiers pour inspecter les autorisations.</string>
+    <string name="inventory_bulk_permissions_title">Autorisations en lot</string>
     <string name="inventory_bulk_progress">%1$s (%2$d/%3$d)…</string>
     <string name="inventory_bulk_protected_hint">Les dossiers système ne peuvent pas être déplacés ou supprimés.</string>
     <string name="inventory_bulk_restore">Restaurer</string>
@@ -919,6 +977,7 @@
     <string name="inventory_bulk_verb_deleting">Passage à la corbeille</string>
     <string name="inventory_bulk_verb_detaching">Détachement</string>
     <string name="inventory_bulk_verb_moving">Déplacement</string>
+    <string name="inventory_bulk_verb_permissions">Mise à jour des autorisations</string>
     <string name="inventory_bulk_verb_purging">Suppression définitive</string>
     <string name="inventory_bulk_verb_restoring">Restauration</string>
     <string name="inventory_bulk_verb_sharing">Partage</string>

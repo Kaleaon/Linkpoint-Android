@@ -639,10 +639,14 @@
     <string name="render_fallback_vulkan_unsupported">Questo dispositivo segnala Vulkan %1$d.%2$d, mentre Linkpoint richiede Vulkan 1.1+. Filament è passato automaticamente a OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Dimensione: %1$d px</string>
     <string name="sketchpad_clear_cd">Cancella tela del blocco schizzi</string>
+    <string name="sketchpad_clear_undo_action">Annulla</string>
+    <string name="sketchpad_cleared_undo_banner">Tela svuotata</string>
     <string name="sketchpad_color_swatch_cd">Seleziona colore pennello %1$d</string>
     <string name="sketchpad_opacity_label">Opacità: %1$d%%</string>
     <string name="sketchpad_promote_action">Promuovi</string>
     <string name="sketchpad_redo_cd">Ripeti tratto</string>
+    <string name="sketchpad_reload_error">Impossibile aggiornare l\'anteprima live della texture. I tuoi tratti sono al sicuro — riprova.</string>
+    <string name="sketchpad_reload_retry_action">Riprova</string>
     <string name="sketchpad_reset_view_cd">Ripristina zoom e panoramica</string>
     <string name="sketchpad_resolution_status">Tela: %1$d×%2$d px (limite livello %3$d px) · Ricarica dal vivo L$0</string>
     <string name="sketchpad_status_finger_fallback">Tocco disegna · 2 dita spostano/zoomano · Ricariche dal vivo: %1$d</string>
@@ -690,7 +694,7 @@
     <string name="teleport_error_sitting">Non puoi teletrasportarti mentre sei seduto. Alzati e riprova.</string>
     <string name="teleport_error_too_many_requests">Troppe richieste di teletrasporto. Attendi un momento e riprova.</string>
     <string name="teleport_failed_with_reason">Teletrasporto non riuscito: %1$s</string>
-    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_backspace_cd">Cancella</string>
     <string name="teleport_keypad_bounds_error">La coordinata deve essere %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Cancella coordinata</string>
     <string name="teleport_keypad_confirm">Applica</string>

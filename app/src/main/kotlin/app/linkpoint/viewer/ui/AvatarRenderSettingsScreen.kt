@@ -59,7 +59,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -148,7 +147,7 @@ internal fun AvatarRenderSettingsScreen(
     }
 
     val filteredRows = remember(allRows, search, activeFilter) {
-        val query = search.trim().lowercase(Locale.ROOT)
+        val query = search.trim()
         allRows.filter { row ->
             val matchesFilter = when (activeFilter) {
                 AvatarRenderFilter.ALL -> true
@@ -156,8 +155,8 @@ internal fun AvatarRenderSettingsScreen(
                 AvatarRenderFilter.JELLYDOLL -> row.record.override == AvatarRenderOverride.ALWAYS_JELLYDOLL
             }
             val matchesQuery = query.isEmpty() ||
-                row.displayName.lowercase(Locale.ROOT).contains(query) ||
-                row.record.avatarId.toString().lowercase(Locale.ROOT).contains(query)
+                row.displayName.contains(query, ignoreCase = true) ||
+                row.record.avatarId.toString().contains(query, ignoreCase = true)
             matchesFilter && matchesQuery
         }
     }
@@ -569,7 +568,7 @@ private fun formatAvatarOverrideUpdatedLabel(
     if (updatedAtMs <= 0L) return null
     return runCatching {
         val updatedDate = Instant.ofEpochMilli(updatedAtMs).atZone(zoneId).toLocalDate()
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(nowMs), zoneId)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
         val days = ChronoUnit.DAYS.between(updatedDate, today)
         when {
             days <= 0L -> context.getString(R.string.avatar_render_settings_updated_today)

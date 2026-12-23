@@ -638,17 +638,15 @@ fun ThemedTextField(
         modifier = modifier
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
-            .then(
-                themedTextFieldChromeModifier(
-                    look = look,
-                    colorScheme = cs,
-                    stateTokens = stateTokens,
-                    resolvedShape = resolvedShape,
-                    useFrostedGlass = useFrostedGlass,
-                    enabled = enabled,
-                    isError = effectiveIsError,
-                    isFocused = isFocused,
-                ),
+            .themedTextFieldChromeModifier(
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                resolvedShape = resolvedShape,
+                useFrostedGlass = useFrostedGlass,
+                enabled = enabled,
+                isError = effectiveIsError,
+                isFocused = isFocused,
             ),
         enabled = enabled,
         readOnly = readOnly,
@@ -677,7 +675,7 @@ fun ThemedTextField(
 }
 
 @Composable
-private fun themedTextFieldChromeModifier(
+private fun Modifier.themedTextFieldChromeModifier(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
@@ -689,12 +687,12 @@ private fun themedTextFieldChromeModifier(
 ): Modifier {
     val retroBevel = look.retroControlBevel
     return when {
-        retroBevel.enabled -> Modifier.sunkenWellBevel(
+        retroBevel.enabled -> sunkenWellBevel(
             thickness = retroBevel.thickness,
             doubleBevel = retroBevel.doubleBevel,
         )
 
-        look.usesRetroBevelChrome() -> Modifier.retroBevelChrome(
+        look.usesRetroBevelChrome() -> retroBevelChrome(
             look = look,
             polarity = RetroBevelPolarity.SUNKEN,
             doubleBevel = false,
@@ -727,7 +725,7 @@ private fun themedTextFieldChromeModifier(
             } else {
                 layout.cornerSmall.coerceAtLeast(10.dp)
             }
-            Modifier.liquidGlassSurface(
+            liquidGlassSurface(
                 tint = baseContainer.copy(alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA),
                 accent = colorScheme.primary,
                 highlight = lp.specularHighlight,
@@ -743,7 +741,7 @@ private fun themedTextFieldChromeModifier(
             )
         }
 
-        else -> Modifier
+        else -> this
     }
 }
 
@@ -857,17 +855,15 @@ fun ThemedTextField(
         modifier = modifier
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
-            .then(
-                themedTextFieldChromeModifier(
-                    look = look,
-                    colorScheme = cs,
-                    stateTokens = stateTokens,
-                    resolvedShape = resolvedShape,
-                    useFrostedGlass = useFrostedGlass,
-                    enabled = enabled,
-                    isError = effectiveIsError,
-                    isFocused = isFocused,
-                ),
+            .themedTextFieldChromeModifier(
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                resolvedShape = resolvedShape,
+                useFrostedGlass = useFrostedGlass,
+                enabled = enabled,
+                isError = effectiveIsError,
+                isFocused = isFocused,
             ),
         enabled = enabled,
         readOnly = readOnly,
