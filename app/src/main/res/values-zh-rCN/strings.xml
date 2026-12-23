@@ -3033,8 +3033,6 @@
     <string name="more_outfits_subtitle">外观、附件形状( F)</string>
     <string name="more_parcel_label">地块管理员( P)</string>
     <string name="more_parcel_subtitle">Parcel 信息、媒体和访问工具</string>
-    <string name="more_places_label">地点</string>
-    <string name="more_places_subtitle">收藏、地标、历史记录、SLurl 与目的地</string>
     <string name="more_profile_label">我的资料</string>
     <string name="more_profile_subtitle">简介、精选地点、群组与居民详情</string>
     <string name="more_report_abuse_label">举报虐待</string>

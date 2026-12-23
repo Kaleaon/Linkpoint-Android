@@ -3033,8 +3033,6 @@
     <string name="more_outfits_subtitle">外観、添付ファイル、形状</string>
     <string name="more_parcel_label">土地及び小包のadmin</string>
     <string name="more_parcel_subtitle">パーセル情報、メディア、アクセスツール</string>
-    <string name="more_places_label">場所</string>
-    <string name="more_places_subtitle">お気に入り、ランドマーク、履歴、SLurl、行き先</string>
     <string name="more_profile_label">マイプロフィール</string>
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="more_report_abuse_label">レポート 虐待</string>

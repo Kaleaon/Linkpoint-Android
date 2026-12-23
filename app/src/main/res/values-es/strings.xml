@@ -3199,8 +3199,6 @@
     <string name="more_outfits_subtitle">Estilos, accesorios y forma</string>
     <string name="more_parcel_label">Administración de terrenos y parcelas</string>
     <string name="more_parcel_subtitle">Información de parcela, medios y herramientas de acceso</string>
-    <string name="more_places_label">Lugares</string>
-    <string name="more_places_subtitle">Favoritos, hitos, historial, SLurl y destinos</string>
     <string name="more_profile_label">Mi perfil</string>
     <string name="more_profile_subtitle">Biografía, favoritos, grupos y detalles de residente</string>
     <string name="more_report_abuse_label">Denuncia de abusos</string>

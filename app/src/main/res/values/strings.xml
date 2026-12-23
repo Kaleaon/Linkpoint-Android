@@ -3135,8 +3135,6 @@
     <string name="more_outfits_subtitle">Looks, attachments &amp; shape</string>
     <string name="more_parcel_label">Land &amp; parcel admin</string>
     <string name="more_parcel_subtitle">Parcel info, media &amp; access tools</string>
-    <string name="more_places_label">Places</string>
-    <string name="more_places_subtitle">Favorites, landmarks, history, SLurl &amp; destinations</string>
     <string name="more_profile_label">My Profile</string>
     <string name="more_profile_subtitle">Bio, picks, groups, and resident details</string>
     <string name="more_report_abuse_label">Report Abuse</string>

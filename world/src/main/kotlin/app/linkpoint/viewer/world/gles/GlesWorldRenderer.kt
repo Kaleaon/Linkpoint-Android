@@ -4230,6 +4230,7 @@ class GlesWorldRenderer(
 
         val es3Pipeline = useEs3Pipeline
         val primaryProjector = activeProjectors.firstOrNull()?.projector
+        val secondaryProjector = activeProjectors.getOrNull(1)?.projector
         val sunShadowPrograms = resolveGlesSunShadowPrograms(
             lib = lib,
             isEs3 = es3Pipeline,
@@ -4290,14 +4291,18 @@ class GlesWorldRenderer(
             riggedDepthProgram = projectorShadowPrograms.riggedDepth,
             maskedDepthProgram = projectorShadowPrograms.maskedDepth,
             maskedRiggedDepthProgram = projectorShadowPrograms.maskedRiggedDepth,
+            depthInstancedProgram = projectorShadowPrograms.depthInstanced,
+            maskedDepthInstancedProgram = projectorShadowPrograms.maskedDepthInstanced,
             whiteTextureId = tex.whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = animNowNanos,
             uniformBuffers = uniformBuffers,
             uboReady = es3Pipeline && uniformBuffers.isReady,
-            opaqueItems = buckets.opaque,
+            opaqueItems = mainShadowOpaqueItems,
             primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
             shadowDetail = activeShadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = shadowRenderTerrain,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
@@ -4315,6 +4320,7 @@ class GlesWorldRenderer(
             viewProj = env.projectorShadowViewProjMatrix,
             shadowMapTexId = env.projectorShadowMapTexId,
             shadowMapSize = env.projectorShadowMapSize,
+            activeSlotCount = env.projectorShadowActiveSlotCount,
         )
 
         val cubemap = activeFrameCubemapToken.pose
