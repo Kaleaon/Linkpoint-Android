@@ -670,6 +670,7 @@ sealed interface StudioPlanPreflightBlocker {
     data object ParcelUnavailable : StudioPlanPreflightBlocker
     data object ParcelCreateDenied : StudioPlanPreflightBlocker
     data class InsufficientPrimCapacity(val required: Int, val available: Int) : StudioPlanPreflightBlocker
+    data class LinksetLimitExceeded(val primCount: Int, val maxPrims: Int = 255) : StudioPlanPreflightBlocker
 }
 
 /** Result of evaluating parcel permissions, prim capacity, wire compatibility, and advisory Land Impact before rezzing. */

@@ -515,6 +515,121 @@ class GltfMaterialTest {
         )
     }
 
+    @Test fun resolvedPbrPreservesSplitSpecularModeTransformsAndWireOverride() {
+        val alphaId = UUID.fromString("10101010-2020-3030-4040-505050505050")
+        val colorId = UUID.fromString("60606060-7070-8080-9090-a0a0a0a0a0a0")
+        val wireId = UUID.fromString("b0b0b0b0-c0c0-d0d0-e0e0-f0f0f0f0f0f0")
+        val xfA = app.linkpoint.core.scene.TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 2f, rotation = 0.25f)
+        val xfB = app.linkpoint.core.scene.TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 1f, scaleV = 3f, rotation = -0.5f)
+
+        // NONE
+        val none = ResolvedPbr.resolve(GltfMaterial(), null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.NONE, none.specularChannelMode)
+        assertNull(none.specularTextureId)
+        assertNull(none.specularColorTextureId)
+
+        // ALPHA_ONLY
+        val alphaOnlyMat = GltfMaterial(
+            textures = mapOf(TextureSlot.SPECULAR to alphaId),
+            transforms = mapOf(TextureSlot.SPECULAR to xfA),
+            specularTextureId = alphaId,
+            specularTextureTransform = xfA,
+            specularColorTextureId = null,
+        )
+        val alphaOnly = ResolvedPbr.resolve(alphaOnlyMat, null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.ALPHA_ONLY, alphaOnly.specularChannelMode)
+        assertEquals(alphaId, alphaOnly.specularTextureId)
+        assertNull(alphaOnly.specularColorTextureId)
+        assertEquals(xfA, alphaOnly.specularTextureTransform)
+
+        // RGB_ONLY
+        val rgbOnlyMat = GltfMaterial(
+            textures = mapOf(TextureSlot.SPECULAR to colorId),
+            transforms = mapOf(TextureSlot.SPECULAR to xfB),
+            specularTextureId = null,
+            specularColorTextureId = colorId,
+            specularColorTextureTransform = xfB,
+        )
+        val rgbOnly = ResolvedPbr.resolve(rgbOnlyMat, null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.RGB_ONLY, rgbOnly.specularChannelMode)
+        assertNull(rgbOnly.specularTextureId)
+        assertEquals(colorId, rgbOnly.specularColorTextureId)
+        assertEquals(xfB, rgbOnly.specularColorTextureTransform)
+
+        // PACKED_RGBA (same UUID and same transform)
+        val packedMat = GltfMaterial(
+            textures = mapOf(TextureSlot.SPECULAR to colorId),
+            transforms = mapOf(TextureSlot.SPECULAR to xfA),
+            specularTextureId = colorId,
+            specularTextureTransform = xfA,
+            specularColorTextureId = colorId,
+            specularColorTextureTransform = xfA,
+        )
+        val packed = ResolvedPbr.resolve(packedMat, null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.PACKED_RGBA, packed.specularChannelMode)
+        assertEquals(colorId, packed.specularTextureId)
+        assertEquals(colorId, packed.specularColorTextureId)
+
+        // SPLIT (distinct UUIDs)
+        val splitMat = GltfMaterial(
+            textures = mapOf(TextureSlot.SPECULAR to colorId),
+            transforms = mapOf(TextureSlot.SPECULAR to xfB),
+            specularTextureId = alphaId,
+            specularTextureTransform = xfA,
+            specularColorTextureId = colorId,
+            specularColorTextureTransform = xfB,
+        )
+        val split = ResolvedPbr.resolve(splitMat, null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.SPLIT, split.specularChannelMode)
+        assertEquals(alphaId, split.specularTextureId)
+        assertEquals(colorId, split.specularColorTextureId)
+        assertEquals(xfA, split.specularTextureTransform)
+        assertEquals(xfB, split.specularColorTextureTransform)
+
+        // SPLIT (same UUID, distinct transforms)
+        val splitXfMat = GltfMaterial(
+            textures = mapOf(TextureSlot.SPECULAR to colorId),
+            transforms = mapOf(TextureSlot.SPECULAR to xfB),
+            specularTextureId = colorId,
+            specularTextureTransform = xfA,
+            specularColorTextureId = colorId,
+            specularColorTextureTransform = xfB,
+        )
+        val splitXf = ResolvedPbr.resolve(splitXfMat, null)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.SPLIT, splitXf.specularChannelMode)
+
+        // 0x4175 wire override on index 4 resolves to PACKED_RGBA over a SPLIT base
+        val wireOverride = app.linkpoint.core.scene.MaterialOverride.parse(
+            mapOf(
+                "tex" to listOf(null, null, null, null, wireId),
+                "ti" to listOf(
+                    emptyMap<String, Any>(),
+                    emptyMap<String, Any>(),
+                    emptyMap<String, Any>(),
+                    emptyMap<String, Any>(),
+                    mapOf(
+                        "o" to listOf(0.1, 0.2),
+                        "s" to listOf(2.0, 2.0),
+                        "r" to 0.25,
+                    ),
+                ),
+            ),
+        )
+        val overridden = ResolvedPbr.resolve(splitMat, wireOverride)
+        assertEquals(app.linkpoint.core.scene.SpecularChannelMode.PACKED_RGBA, overridden.specularChannelMode)
+        assertEquals(wireId, overridden.specularTextureId)
+        assertEquals(wireId, overridden.specularColorTextureId)
+        assertEquals(xfA, overridden.specularTextureTransform)
+        assertEquals(xfA, overridden.specularColorTextureTransform)
+
+        // Fingerprints distinguish all modes and split specular parameters
+        assertNotEquals(alphaOnly.fingerprint(), rgbOnly.fingerprint())
+        assertNotEquals(rgbOnly.fingerprint(), packed.fingerprint())
+        assertNotEquals(packed.fingerprint(), split.fingerprint())
+        assertNotEquals(packed.fingerprint(), splitXf.fingerprint())
+        assertNotEquals(split.fingerprint(), overridden.fingerprint())
+    }
+
     @Test fun clearcoatSheenAndUnlitParseClampResolveFingerprintAndRoundTrip() {
         // Default empty material has zero clearcoat/sheen and unlit = false, and emits no extensions block.
         val empty = GltfMaterial.parseGltf(gltf("{}"))

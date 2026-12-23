@@ -40,7 +40,7 @@ class MeshFetcher(
     private val scope: CoroutineScope,
     capability: () -> String?,
     maxConcurrent: Int = DEFAULT_MAX_CONCURRENT,
-    diskCache: DiskByteCache? = null,
+    private val diskCache: DiskByteCache? = null,
     maxRawCacheBytes: Long = DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
     maxDecodedEntries: Int = DEFAULT_MAX_DECODED_MESH_ENTRIES,
     maxDecodedCacheBytes: Long = DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
@@ -211,6 +211,7 @@ class MeshFetcher(
         if (decodeFailures.contains(key)) return null
         // No decode job yet: if the bytes already landed, decode them synchronously (one-off per LOD).
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val bytes = downloads.peek(id) ?: return null
         if (generation.get() != reqGen) return null
         val decodeStartNs = System.nanoTime()
@@ -226,7 +227,7 @@ class MeshFetcher(
         val decodedMesh = result.getOrNull()
         if (decodedMesh == null) {
             result.exceptionOrNull()?.let { err ->
-                recordDecodeFailure(key, err, reqGen)
+                recordDecodeFailure(key, err, reqGen, expectedDirGen)
             }
             return null
         }
@@ -256,6 +257,7 @@ class MeshFetcher(
         normalizedLod: String,
         key: Pair<UUID, String>,
         reqGen: Long,
+        expectedDirGen: Long?,
         highPriority: Boolean,
         loadBytes: suspend () -> Result<ByteArray>,
     ): DecodeJobRegistration {
@@ -288,7 +290,7 @@ class MeshFetcher(
                     recordDecodedMesh(id, mesh, reqGen)
                 } else {
                     result.exceptionOrNull()?.let { err ->
-                        recordDecodeFailure(key, err, reqGen)
+                        recordDecodeFailure(key, err, reqGen, expectedDirGen)
                     }
                     val _ = decoded.remove(key, job)
                 }
@@ -342,6 +344,7 @@ class MeshFetcher(
         }
         if (decodeFailures.contains(key)) return null
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val bytes = downloads.peek(id) ?: return null
         if (generation.get() != reqGen) return null
         val registration = launchLazyDecodeJob(
@@ -349,6 +352,7 @@ class MeshFetcher(
             normalizedLod = normalizedLod,
             key = key,
             reqGen = reqGen,
+            expectedDirGen = expectedDirGen,
             highPriority = highPriority,
             loadBytes = { Result.success(bytes) },
         )
@@ -367,6 +371,7 @@ class MeshFetcher(
         forceRetry: Boolean = false,
     ): Deferred<Result<LlMesh.Decoded>>? {
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val normalizedLod = normalizeLod(preferredLod)
         val key = id to normalizedLod
         decoded[key]?.let { existing ->
@@ -424,6 +429,7 @@ class MeshFetcher(
             normalizedLod = normalizedLod,
             key = key,
             reqGen = reqGen,
+            expectedDirGen = expectedDirGen,
             highPriority = highPriority,
             loadBytes = { download.await() },
         )
@@ -596,7 +602,12 @@ class MeshFetcher(
         return true
     }
 
-    private fun recordDecodeFailure(key: Pair<UUID, String>, err: Throwable, reqGen: Long) {
+    private fun recordDecodeFailure(
+        key: Pair<UUID, String>,
+        err: Throwable,
+        reqGen: Long,
+        expectedDirGeneration: Long? = null,
+    ) {
         if (!FailureTombstone.isCacheable(err)) return
         synchronized(decodedLruLock) {
             if (generation.get() == reqGen) {
@@ -607,7 +618,10 @@ class MeshFetcher(
         // to poison every later request; the tombstone cooldown above keeps
         // the refetch from looping. (Other LODs re-download on demand.)
         if (generation.get() == reqGen) {
-            downloads.evict(key.first)
+            downloads.evict(
+                key.first,
+                expectedDirGeneration = expectedDirGeneration ?: diskCache?.dirGeneration(),
+            )
         }
     }
 

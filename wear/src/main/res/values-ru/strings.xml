@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">Принять</string>
     <string name="wear_action_away">Отошёл</string>
     <string name="wear_action_back">Назад</string>
     <string name="wear_action_busy">Занят</string>
     <string name="wear_action_cancel">Отмена</string>
     <string name="wear_action_confirm_tp">Телепорт</string>
+    <string name="wear_action_decline">Отклонить</string>
     <string name="wear_action_mute">Выкл. микрофон</string>
     <string name="wear_action_online">В сети</string>
     <string name="wear_action_shutter">Снимок</string>
@@ -79,6 +81,20 @@
         <item quantity="many">Непрочитано: %1$d</item>
         <item quantity="other">Непрочитано: %1$d</item>
     </plurals>
+    <string name="wear_nav_offers">Предложения</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="one">%1$d ожидает</item>
+        <item quantity="few">%1$d ожидают</item>
+        <item quantity="many">%1$d ожидают</item>
+        <item quantity="other">%1$d ожидают</item>
+    </plurals>
+    <string name="wear_nav_outfits">Наряды</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="one">%1$d сохранён</item>
+        <item quantity="few">%1$d сохранены</item>
+        <item quantity="many">%1$d сохранено</item>
+        <item quantity="other">%1$d сохранено</item>
+    </plurals>
     <string name="wear_nav_radar">Радар</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="one">Рядом: %1$d</item>
@@ -93,6 +109,23 @@
         <item quantity="many">Доступно: %1$d</item>
         <item quantity="other">Доступно: %1$d</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
+    <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>
+    <string name="wear_offer_confirm_lure_body">Принять телепорт от %1$s?</string>
+    <string name="wear_offer_confirm_lure_title">Принять телепорт?</string>
+    <string name="wear_offer_kind_conference">Конференция</string>
+    <string name="wear_offer_kind_friend">Друг</string>
+    <string name="wear_offer_kind_group">Группа</string>
+    <string name="wear_offer_kind_inventory">Инвентарь</string>
+    <string name="wear_offer_kind_lure">Приглашение ТП</string>
+    <string name="wear_offer_kind_tp_request">Запрос ТП</string>
+    <string name="wear_offers_empty">Нет ожидающих предложений</string>
+    <string name="wear_offers_fee_linden">Взнос: L$%1$d</string>
+    <string name="wear_offers_title">Ожидающие предложения</string>
+    <string name="wear_outfits_active_badge">Активен</string>
+    <string name="wear_outfits_empty">Нет сохранённых нарядов</string>
+    <string name="wear_outfits_title">Сохранённые наряды</string>
+    <string name="wear_outfits_wearing_hint">Текущий наряд</string>
     <string name="wear_presence_away">Отошёл</string>
     <string name="wear_presence_busy">Занят</string>
     <string name="wear_presence_offline">Не в сети</string>
@@ -111,6 +144,12 @@
     <string name="wear_teleport_confirm_title">Телепорт домой?</string>
     <string name="wear_tile_description">Отслеживайте статус Second Life и переключайте микрофон или режим «Отошёл».</string>
     <string name="wear_tile_label">Статус Linkpoint</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="one">%1$d предл.</item>
+        <item quantity="few">%1$d предл.</item>
+        <item quantity="many">%1$d предл.</item>
+        <item quantity="other">%1$d предл.</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d ЛС</string>
     <string name="wear_voice_live">Микрофон вкл.</string>
     <string name="wear_voice_muted">Без звука</string>
