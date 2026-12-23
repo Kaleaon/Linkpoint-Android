@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -262,6 +263,7 @@ internal fun DesktopMenuBar(
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
+                isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS,
                 glossedContentColor = aeroColors?.headerTitleColor,
                 glossedExpandedContentColor = aeroColors?.activeTabForeground,
                 modifier = Modifier.weight(1f),
@@ -283,6 +285,7 @@ internal fun DesktopMenuBar(
 internal fun DesktopMenuButtonsRow(
     desktopChrome: DesktopChromeState,
     modifier: Modifier = Modifier,
+    isDesktopFloatersMode: Boolean = false,
     glossedContentColor: Color? = null,
     glossedExpandedContentColor: Color? = null,
 ) {
@@ -290,6 +293,7 @@ internal fun DesktopMenuButtonsRow(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val layout = LocalLinkpointLayout.current
+    val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val isBevel = isSharpBevel || isRoundedBevel
@@ -328,7 +332,17 @@ internal fun DesktopMenuButtonsRow(
                     if (navState.openMenu == null && navState.focusedMenuIndex != prevFocused) {
                         val _ = runCatching { headerFocusRequesters[navState.focusedMenuIndex].requestFocus() }
                     }
-                    result.invokedAction?.let(dispatchAction)
+                    val action = result.invokedAction
+                    if (action != null) {
+                        resolveDesktopMenuActionSound(
+                            action = action,
+                            floaters = desktopChrome.floaters,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )?.let(performUiAudio)
+                        dispatchAction(action)
+                    } else {
+                        result.sound?.let(performUiAudio)
+                    }
                     true
                 } else {
                     false
@@ -441,7 +455,17 @@ internal fun DesktopMenuButtonsRow(
                             )
                             if (result.consumed) {
                                 navState = result.state
-                                result.invokedAction?.let(dispatchAction)
+                                val action = result.invokedAction
+                                if (action != null) {
+                                    resolveDesktopMenuActionSound(
+                                        action = action,
+                                        floaters = desktopChrome.floaters,
+                                        isDesktopFloatersMode = isDesktopFloatersMode,
+                                    )?.let(performUiAudio)
+                                    dispatchAction(action)
+                                } else {
+                                    result.sound?.let(performUiAudio)
+                                }
                                 true
                             } else {
                                 false
@@ -1019,6 +1043,38 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     -> true
 
     else -> false
+}
+
+/**
+ * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
+ * staying aligned with pointer deduplication rules so destination-backed actions routed through
+ * `handleSelectDestination` (which already emits [UiInteractionSound.TAB_SWITCH]) do not double-fire.
+ */
+internal fun resolveDesktopMenuActionSound(
+    action: DesktopMenuAction,
+    floaters: List<DesktopFloaterEntry>,
+    isDesktopFloatersMode: Boolean,
+): UiInteractionSound? = when (action) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    -> null
+
+    is DesktopMenuAction.ToggleFloater -> {
+        val isCurrentlyOpen = floaters
+            .firstOrNull { it.id == action.floaterId }
+            ?.isVisibleInViewMenu
+            ?: false
+        if (isCurrentlyOpen) {
+            UiInteractionSound.TOGGLE_OFF
+        } else if (!isDesktopFloatersMode && isDestinationBackedDesktopFloater(action.floaterId)) {
+            null
+        } else {
+            UiInteractionSound.TOGGLE_ON
+        }
+    }
+
+    else -> UiInteractionSound.BUTTON_TAP
 }
 
 internal fun navigateForDesktopFloater(
