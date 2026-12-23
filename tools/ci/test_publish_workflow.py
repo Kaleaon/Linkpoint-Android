@@ -1307,35 +1307,66 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
             and s.get("uses") == "./.github/actions/setup-ccache"
         ]
         ccache_saves = [
-            s for s in steps
+            (idx, s) for idx, s in enumerate(steps)
             if isinstance(s, dict)
             and s.get("uses") == f"actions/cache/save@{expected_sha}"
             and s.get("with", {}).get("path") == "~/.cache/ccache"
         ]
         self.assertEqual(len(ccache_restores), 1, "Expected exactly one setup-ccache step")
         self.assertEqual(len(ccache_saves), 1, "Expected exactly one ccache save step")
+        ccache_save_idx, ccache_save = ccache_saves[0]
         expected_ccache_key = (
             "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
             "${{ hashFiles('app/src/main/cpp/**') }}"
         )
         self.assertEqual(ccache_restores[0].get("id"), "restore-ccache")
         self.assertEqual(ccache_restores[0]["with"]["key"], expected_ccache_key)
-        self.assertEqual(ccache_saves[0]["with"]["key"], expected_ccache_key)
+        self.assertEqual(ccache_save["with"]["key"], expected_ccache_key)
         self.assertIn(
             "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
             str(ccache_restores[0]["with"].get("restore_keys") or ""),
         )
-        ccache_save_if = str(ccache_saves[0].get("if") or "")
-        self.assertIn("success()", ccache_save_if)
-        self.assertNotIn("always()", ccache_save_if)
+        ccache_save_if = str(ccache_save.get("if") or "")
+        self.assertIn("always()", ccache_save_if)
+        self.assertIn("!cancelled()", ccache_save_if)
+        self.assertNotIn("success()", ccache_save_if)
         self.assertIn("github.event_name != 'pull_request'", ccache_save_if)
+        self.assertIn("steps.build-release-apk.outcome != 'skipped'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outcome == 'success'", ccache_save_if)
         self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", ccache_save_if)
+        self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", ccache_save_if)
 
-        gradle_runs = [str(s.get("run") or "") for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")]
-        self.assertEqual(len(gradle_runs), 1)
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_runs[0])
-        self.assertIn("--dependency-verification=strict", gradle_runs[0])
+        check_ccache_steps = [
+            (idx, s) for idx, s in enumerate(steps)
+            if isinstance(s, dict) and s.get("id") == "check-ccache"
+        ]
+        self.assertEqual(len(check_ccache_steps), 1, "Expected exactly one check-ccache step")
+        check_ccache_idx, check_ccache_step = check_ccache_steps[0]
+        self.assertLess(check_ccache_idx, ccache_save_idx)
+        check_ccache_if = str(check_ccache_step.get("if") or "")
+        self.assertIn("always()", check_ccache_if)
+        self.assertIn("!cancelled()", check_ccache_if)
+        self.assertNotIn("success()", check_ccache_if)
+        self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+        self.assertIn("steps.build-release-apk.outcome != 'skipped'", check_ccache_if)
+        self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
+        self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
+        check_ccache_run = str(check_ccache_step.get("run") or "")
+        self.assertIn(".cache/ccache", check_ccache_run)
+        self.assertIn("has_entries=true", check_ccache_run)
+        self.assertIn("has_entries=false", check_ccache_run)
+
+        gradle_steps = [
+            (idx, s) for idx, s in enumerate(steps)
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(gradle_steps), 1)
+        gradle_idx, gradle_step = gradle_steps[0]
+        self.assertEqual(gradle_step.get("id"), "build-release-apk")
+        self.assertLess(gradle_idx, check_ccache_idx)
+        gradle_run = str(gradle_step.get("run") or "")
+        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertIn("--dependency-verification=strict", gradle_run)
 
         stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]
         self.assertEqual(len(stats_steps), 1)

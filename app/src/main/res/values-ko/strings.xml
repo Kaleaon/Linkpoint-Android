@@ -559,6 +559,13 @@
     <string name="group_filter_role_all">모든 역할</string>
     <string name="group_filter_roles_cd">필터 멤버 by 역할</string>
     <string name="group_filter_roles_state_active">%1$s 필터 적용됨</string>
+    <string name="group_insignia_choose">선택</string>
+    <string name="group_insignia_clear">지우기</string>
+    <string name="group_insignia_manual_uuid_hide">수동 텍스처 UUID 숨기기</string>
+    <string name="group_insignia_manual_uuid_show">텍스처 UUID 직접 입력</string>
+    <string name="group_insignia_not_set">선택된 휘장 없음</string>
+    <string name="group_insignia_picker_title">그룹 휘장 선택</string>
+    <string name="group_insignia_title">그룹 휘장</string>
     <string name="group_invite_candidates_empty">친구를 선택, 가까운 아바타, 또는 이름으로 검색.</string>
     <string name="group_invite_failed">그룹 초대를 보내지 못했습니다.</string>
     <string name="group_invite_role_everyone">- 한국어</string>
@@ -601,6 +608,7 @@
     <string name="group_land_parcels_panel_title">그룹 구획</string>
     <string name="group_land_parcels_panel_title_count">그룹 구획 (%1$d)</string>
     <string name="group_land_refresh_button">새로고침</string>
+    <string name="group_land_request_timeout_error">요청 시간이 초과되었습니다.</string>
     <string name="group_land_teleport_button">텔레포트</string>
     <string name="group_land_teleport_failed">이 구획으로 텔레포트할 수 없습니다.</string>
     <string name="group_land_tier_panel_title">토지 및 티어 기여</string>
@@ -983,10 +991,15 @@
     <plurals name="inventory_folder_item_count">
         <item quantity="other">%1$d 항목</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">폴더 · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">라이브러리(읽기 전용) · %1$s</string>
+    <string name="inventory_folder_meta_system">시스템 폴더 · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 항목 인덱스</item>
     </plurals>
     <string name="inventory_indexing_progress">색인 폴더 (%1$d/%2$d) …</string>
+    <string name="inventory_item_subtitle_attached">부착됨 · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">착용 중 · %1$s 레이어</string>
     <string name="inventory_layout_switch_to_grid">그리드 보기로 전환</string>
     <string name="inventory_layout_switch_to_list">목록 보기로 전환</string>
     <string name="inventory_load_failed">이 폴더를로드 할 수 없습니다.</string>
@@ -1752,6 +1765,11 @@
     <string name="radar_alerts_section_delivery">전달 방식</string>
     <string name="radar_alerts_section_zones">알림 구역</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
+    <string name="relative_age_days_ago">%1$s일 전</string>
+    <string name="relative_age_hours_ago">%1$s시간 전</string>
+    <string name="relative_age_just_now">방금</string>
+    <string name="relative_age_minutes_ago">%1$s분 전</string>
+    <string name="relative_age_months_ago">%1$s개월 전</string>
     <string name="render_engine_status_gpu">검출된 GPU: %1$s · 능동태: %2$s</string>
     <string name="render_fallback_dismiss_cd">Dismiss 렌더링 fallback 공지</string>
     <string name="render_fallback_settings_action">그래픽 설정</string>

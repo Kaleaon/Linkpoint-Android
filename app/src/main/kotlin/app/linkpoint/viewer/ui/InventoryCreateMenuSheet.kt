@@ -9,13 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -98,7 +94,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             .testTag("inventory_create_menu_back"),
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = LinkpointIcons.Nav.Back,
                             contentDescription = stringResource(R.string.chat_action_back_cd),
                         )
                     }
@@ -125,7 +121,7 @@ internal fun InventoryCreateMenuBottomSheet(
                     InventoryCreateMenuPage.ROOT -> {
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.social_info_new_folder)) },
-                            leadingContent = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.FolderCreate, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) { onNewFolder(folderId) }
@@ -141,7 +137,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_script)) },
-                            leadingContent = { Icon(Icons.Filled.Code, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Inventory.LslScript, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .audioClickable(role = Role.Button) { onNewScript(folderId) }
@@ -149,9 +145,9 @@ internal fun InventoryCreateMenuBottomSheet(
                         )
                         SafeListItem(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_clothes)) },
-                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                             trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -162,7 +158,7 @@ internal fun InventoryCreateMenuBottomSheet(
                             headlineContent = { Text(stringResource(R.string.inventory_create_new_body_parts)) },
                             leadingContent = { Icon(Icons.Filled.Face, contentDescription = null) },
                             trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                Icon(LinkpointIcons.Nav.ChevronRight, contentDescription = null)
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -191,7 +187,7 @@ internal fun InventoryCreateMenuBottomSheet(
                         clothingTypes.forEach { wearableType ->
                             SafeListItem(
                                 headlineContent = { Text(stringResource(wearableType.labelRes())) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                leadingContent = { Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null) },
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .audioClickable(role = Role.Button) { onCreateWearable(folderId, wearableType) }

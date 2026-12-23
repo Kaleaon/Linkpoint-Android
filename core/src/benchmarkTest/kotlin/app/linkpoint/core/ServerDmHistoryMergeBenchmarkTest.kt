@@ -312,19 +312,19 @@ class ServerDmHistoryMergeBenchmarkTest {
         // before measuring. A single warmup pair left the first measured samples
         // carrying compilation cost (baseline median 16.9 ms, p95 27.8 ms, vs
         // 6.7-8.2 ms medians on quieter runners).
-        repeat(3) {
+        repeat(5) {
             val _ = runIncremental()
             val _ = runLegacyFullRehydration()
         }
 
         // Measure interleaved pairs, alternating which path runs first in each
         // round, so runner drift, GC state, and JIT state hit both paths
-        // equally. Compare medians of 9 samples per path: the previous design
+        // equally. Compare medians of 30 samples per path: the previous design
         // compared the unsorted third of 5 incremental samples against a single
         // legacy sample run last, so one noisy sample on either side (24.5 ms
         // vs 23.5 ms on 2026-12-20, both ~3x the typical median) inverted the
         // result. The strict incremental < legacy assertion is unchanged.
-        val sampleCount = 15
+        val sampleCount = 30
         val incrementalSamples = ArrayList<BenchResult>(sampleCount)
         val legacySamples = ArrayList<BenchResult>(sampleCount)
         repeat(sampleCount) { round ->

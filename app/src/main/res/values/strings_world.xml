@@ -520,6 +520,7 @@
     <string name="my_land_parcels_heading">Owned Parcels</string>
     <string name="my_land_parcels_loading">Loading your owned parcels…</string>
     <string name="my_land_parcels_search_placeholder">Search parcels by name or region…</string>
+    <string name="my_land_parcels_timeout_error">Timed out waiting for land holdings data from the simulator.</string>
     <string name="my_land_refresh_cd">Refresh My Land</string>
     <string name="my_land_sqm_format">%1$s m²</string>
     <string name="my_land_teleport_failed">Could not teleport to parcel</string>
@@ -1337,6 +1338,7 @@
     <string name="world_build_rez_studio_plan_blocker_create_denied">This parcel does not allow you to create objects here.</string>
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconnect to a region before rezzing a studio plan.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">This studio plan contains no prims to rez.</string>
+    <string name="world_build_rez_studio_plan_blocker_linkset_limit">Linkset prim count (%1$d) exceeds the maximum allowed (%2$d).</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
@@ -2503,6 +2505,8 @@
     </plurals>
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
+    <string name="world_hud_targets_chip">Targets</string>
+    <string name="world_hud_targets_chip_cd">Open target picker</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
     <string name="world_inline_cam_front">FRONT</string>
     <string name="world_inline_cam_front_cd">Snap camera to front view</string>
@@ -2618,6 +2622,7 @@
     <string name="world_live_face_camera_denied">Camera permission is required for live face puppeteering. Voice lip-sync remains active.</string>
     <string name="world_live_face_camera_error">Live face camera paused due to a camera error. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_battery">Live face camera paused while Battery Saver is active. Voice lip-sync remains active.</string>
+    <string name="world_live_face_paused_low_memory">Live face camera paused due to low device memory. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_privacy">Live face camera paused while Privacy Shield is active. Voice lip-sync remains active.</string>
     <string name="world_live_face_paused_thermal">Live face camera paused due to device heat. Voice lip-sync remains active.</string>
     <string name="world_lsl_preproc_button">Preprocessor</string>
@@ -2669,6 +2674,23 @@
         <item quantity="one">%1$d issue</item>
         <item quantity="other">%1$d issues</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Mismatched closing \'%1$s\' (expected \'%2$s\' for \'%3$s\' at line %4$d)</string>
+    <string name="world_lsl_script_editor_lint_missing_semicolon">Missing \';\' at end of statement</string>
+    <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
+    <string name="world_lsl_script_editor_lint_severity_warning">WARNING</string>
+    <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
+    <string name="world_lsl_script_editor_lint_slua_unclosed_block">Unclosed \'%1$s\' block (missing \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unexpected \'end\' without a matching block opener</string>
+    <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unexpected \'until\' without matching \'repeat\'</string>
+    <string name="world_lsl_script_editor_lint_unclosed_delimiter">Unclosed \'%1$s\' (missing \'%2$s\')</string>
+    <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unexpected closing \'%1$s\' without matching \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unknown LSL function \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unknown_slua_function">Unknown SLua function \'%1$s\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Unterminated block comment \'/*\'</string>
+    <string name="world_lsl_script_editor_lint_unterminated_multiline_string">Unterminated multi-line string literal</string>
+    <string name="world_lsl_script_editor_lint_unterminated_slua_comment">Unterminated SLua block comment</string>
+    <string name="world_lsl_script_editor_lint_unterminated_string">Unterminated string literal</string>
+    <string name="world_lsl_script_editor_lint_wrong_arg_count">\'%1$s\' expects %2$d argument(s), got %3$d: %4$s</string>
     <string name="world_lsl_script_editor_load_error_body">%1$s. Your live script on the server is unchanged.</string>
     <string name="world_lsl_script_editor_load_error_fallback">Simulator asset download failed</string>
     <string name="world_lsl_script_editor_load_error_title">Could not load script source</string>
@@ -3469,6 +3491,7 @@
     <string name="world_poser_capture_mode_face">Face</string>
     <string name="world_poser_capture_no_face">No facial expression detected. Try better lighting and face the camera directly.</string>
     <string name="world_poser_capture_no_pose">No clear body pose detected. Try better lighting or a fuller view of the subject.</string>
+    <string name="world_poser_capture_paused_low_memory">Live camera capture paused due to low device memory.</string>
     <string name="world_poser_capture_pick_photo">Pick Photo</string>
     <string name="world_poser_capture_pose_action">Capture Pose</string>
     <string name="world_poser_capture_processing">Detecting 3D pose landmarks…</string>
@@ -3915,6 +3938,17 @@
     <string name="world_sound_world_master_note">Mutes 3D sound, parcel music, and parcel media. UI chimes stay independent.</string>
     <string name="world_sound_world_master_percent">World master %1$d%%</string>
     <string name="world_sound_world_master_volume">World master volume</string>
+    <string name="world_target_picker_close_cd">Close target picker</string>
+    <string name="world_target_picker_empty_all">No nearby avatars or objects within %1$s.</string>
+    <string name="world_target_picker_empty_avatars">No nearby avatars within %1$s.</string>
+    <string name="world_target_picker_empty_objects">No nearby objects within %1$s.</string>
+    <string name="world_target_picker_meta_friend">Friend</string>
+    <string name="world_target_picker_meta_scripted">Scripted</string>
+    <string name="world_target_picker_open_area_search">Open full Area Search</string>
+    <string name="world_target_picker_subtitle">Touch, sit, or IM whatever you select</string>
+    <string name="world_target_picker_title">Pick a target</string>
+    <string name="world_target_picker_type_avatar">Avatar</string>
+    <string name="world_target_picker_type_object">Object</string>
     <string name="world_teleport_destination_fallback">Destination</string>
     <string name="world_teleport_failed_destination">Teleport failed · %1$s</string>
     <string name="world_teleport_history_collapse_cd">Collapse recent teleport locations dropdown</string>

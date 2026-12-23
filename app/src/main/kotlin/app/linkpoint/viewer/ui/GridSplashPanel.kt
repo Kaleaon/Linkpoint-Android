@@ -22,14 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,6 +64,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -263,7 +258,7 @@ fun GridSplashPanel(
                 onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.shell_grid_splash_refresh_info_cd), modifier = Modifier.size(18.dp))
             }
         },
     ) {
@@ -285,7 +280,7 @@ fun GridSplashPanel(
             )
             ThemedHudChip(
                 label = stringResource(GridSplashTab.DESTINATIONS.labelRes),
-                icon = Icons.Filled.Explore,
+                icon = LinkpointIcons.World.Compass,
                 active = activeTab == GridSplashTab.DESTINATIONS,
                 selected = activeTab == GridSplashTab.DESTINATIONS,
                 role = Role.Tab,
@@ -294,7 +289,7 @@ fun GridSplashPanel(
             )
             ThemedHudChip(
                 label = stringResource(GridSplashTab.INFO.labelRes),
-                icon = Icons.Filled.Info,
+                icon = LinkpointIcons.Status.Info,
                 active = activeTab == GridSplashTab.INFO,
                 selected = activeTab == GridSplashTab.INFO,
                 role = Role.Tab,
@@ -502,7 +497,7 @@ fun GridSplashPanel(
                                     .testTag("grid_splash_webview_back"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    imageVector = LinkpointIcons.Nav.Back,
                                     contentDescription = stringResource(R.string.shell_slurl_webview_back_cd),
                                 )
                             }
@@ -621,7 +616,7 @@ internal fun GridInfoDetails(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Warning,
+                            imageVector = LinkpointIcons.Status.Warning,
                             contentDescription = null,
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
@@ -640,7 +635,7 @@ internal fun GridInfoDetails(
                             .testTag("grid_info_retry"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.action_retry))
                     }
@@ -718,7 +713,7 @@ internal fun GridInfoDetails(
                 .testTag("grid_info_refresh_btn"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.shell_grid_splash_refresh_live_grid_info))
         }
@@ -967,7 +962,7 @@ internal fun SlurlWebViewErrorFallback(
                                 .testTag("slurl_webview_copy_link"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                         }
