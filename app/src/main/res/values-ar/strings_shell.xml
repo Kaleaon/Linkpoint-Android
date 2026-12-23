@@ -322,6 +322,7 @@
     <string name="mcp_bridge_relay_status_disconnected">غير متصل</string>
     <string name="mcp_bridge_relay_status_off">متوقف</string>
     <string name="mcp_bridge_relay_status_reconnecting_retry">إعادة الاتصال (%1$s)… · إعادة المحاولة خلال %2$d ث</string>
+    <string name="mcp_bridge_relay_status_waiting_for_network">غير متصل بالإنترنت · بانتظار الشبكة</string>
     <string name="mcp_bridge_relay_token_matches_bearer">يجب أن يكون رمز تسجيل المرحّل منفصلاً عن رمز Bearer المحلي لـ MCP.</string>
     <string name="mcp_bridge_relay_token_too_short">يجب أن يتكون رمز تسجيل المرحّل من 16 حرفًا على الأقل.</string>
     <string name="mcp_bridge_relay_validation_blocked_metadata_host">تم حظر مضيف الارتباط المحلي أو بيانات تعريف السحابة.</string>

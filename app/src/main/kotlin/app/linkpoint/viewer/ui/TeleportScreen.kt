@@ -377,7 +377,8 @@ internal fun TeleportScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("teleport_screen"),
-            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing),
+            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.listSpacing)
+                .withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (!isConnected) {
