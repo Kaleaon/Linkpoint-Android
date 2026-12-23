@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -2291,7 +2292,23 @@ internal fun shouldCollapseHeaderActions(
     largeTypeEnabled = largeTypeEnabled,
 ).collapseHeaderActions
 
-internal fun shouldFoldBalanceIntoOverflow(screenWidthDp: Int): Boolean = screenWidthDp < 360
+internal fun shouldFoldBalanceIntoOverflow(
+    windowClass: LinkpointWindowClass,
+): Boolean = windowClass.widthDp < 360f ||
+    (windowClass.isCompactPhone && windowClass.effectiveFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD)
+
+internal fun shouldFoldBalanceIntoOverflow(
+    screenWidthDp: Int,
+    fontScale: Float = 1.0f,
+    largeTypeEnabled: Boolean = false,
+): Boolean = shouldFoldBalanceIntoOverflow(
+    classifyLinkpointWindowClass(
+        widthDp = screenWidthDp.toFloat(),
+        heightDp = 0f,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    ),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2313,7 +2330,7 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
     val foldBalanceIntoOverflow =
-        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
+        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass)
     val collapseSecondary =
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
@@ -2465,7 +2482,7 @@ internal fun HeaderActionIcons(
         }
     }
 
-    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp)
+    // Anchor 1: Compact L$ Balance pill (folded into overflow below 360dp or on compact viewports at large font scales)
     if (!foldBalanceIntoOverflow) {
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
@@ -3187,6 +3204,7 @@ internal fun ShellHeaderRow(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .clipToBounds()
                 .testTag("shell_header_title_slot"),
         ) {
             ShellTitleHeading(
@@ -3206,6 +3224,7 @@ internal fun ShellHeaderRow(
                 )
             }
         }
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
         trailingActions()
     }
 }

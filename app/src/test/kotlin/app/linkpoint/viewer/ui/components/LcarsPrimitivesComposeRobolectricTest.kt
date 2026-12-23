@@ -10,9 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -22,6 +26,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -287,5 +292,42 @@ class LcarsPrimitivesComposeRobolectricTest {
             "Narrow PanelSpineContainer must clamp cleanly without negative content width",
             narrowContainerBounds.width <= 12.5.dp && narrowContentBounds.width >= 0.dp,
         )
+    }
+
+    @Test
+    fun compactLcarsElbowHeaderRendersLcars47WithoutOverflowOrEllipsis() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val lcars = LocalLinkpointLook.current.lcars
+                LcarsElbowHeader(
+                    spineWidth = lcars.compactSpineWidth,
+                    barHeight = lcars.compactSweepBarHeight,
+                    outerRadius = lcars.compactElbowOuterRadius,
+                    innerRadius = lcars.compactElbowInnerRadius,
+                    gap = lcars.dragHandleGap,
+                    elbowOverhang = lcars.compactElbowInnerRadius,
+                    minHeight = lcars.compactHeaderMinHeight,
+                    elbowLabel = "LCARS-47",
+                    modifier = Modifier
+                        .width(360.dp)
+                        .testTag("lcars_compact_elbow_47"),
+                ) {
+                    Text("CHAT")
+                }
+            }
+        }
+
+        val node = composeRule.onNodeWithText("LCARS-47").fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult semantics action on LCARS-47", action != null)
+        assertTrue("Expected TextLayoutResult to populate", action!!.invoke(results))
+        assertTrue("Expected at least one TextLayoutResult", results.isNotEmpty())
+        val layout = results.first()
+        assertFalse("LCARS-47 must not overflow width in compact LCARS spine", layout.didOverflowWidth)
+        assertFalse("LCARS-47 must not have visual overflow or ellipsis in compact LCARS spine", layout.hasVisualOverflow)
     }
 }

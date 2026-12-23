@@ -313,11 +313,12 @@ fun LcarsElbowHeader(
                         letterSpacing = 0.8.sp,
                         color = elbowLabelColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .width(spineWidth)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
                     )
                 }
             }
