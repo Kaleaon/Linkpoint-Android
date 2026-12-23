@@ -396,7 +396,19 @@ class FrameTimingBenchmark {
                 if (workload == BenchmarkWorkload.TELEPORT_CHURN && server != null) {
                     teleportStep += 1
                     val nextRegion = server.regions[teleportStep % server.regions.size]
-                    BenchmarkConfig.triggerBenchmarkTeleport(device, nextRegion.name)
+                    val prevSeedCount = server.seedRequestCount
+                    val prevCompletedTeleports = server.completedTeleportCount
+                    BenchmarkConfig.triggerBenchmarkTeleport(
+                        device = device,
+                        regionName = nextRegion.name,
+                        waitForTransition = {
+                            server.waitForRegionTransition(
+                                expectedRegionIndex = nextRegion.index,
+                                minSeedCount = prevSeedCount + 1,
+                                minCompletedTeleports = prevCompletedTeleports + 1,
+                            )
+                        },
+                    )
                 }
                 BenchmarkConfig.performViewportCameraPan(device)
             }
@@ -449,6 +461,13 @@ class FrameTimingBenchmark {
                         "$backendLabel/${workload.argValue} (${server.diagnosticSummary()})",
                     server.legacyMaterialFetchCount > 0,
                 )
+                if (workload == BenchmarkWorkload.TELEPORT_CHURN) {
+                    verifyTeleportChurnTelemetry(
+                        server = server,
+                        minExpectedRegions = minOf(server.regions.size, 2),
+                        context = "${backend.argValue}/${workload.argValue}",
+                    )
+                }
             }
         } finally {
             server?.close()
@@ -458,5 +477,34 @@ class FrameTimingBenchmark {
 
     companion object {
         private const val MIN_GLES_FRAME_ITERATIONS = 5
+
+        internal fun verifyTeleportChurnTelemetry(
+            server: BenchmarkWorkloadServer,
+            minExpectedRegions: Int = 2,
+            context: String = "teleport-churn",
+        ) {
+            val requiredRegions = minExpectedRegions.coerceAtLeast(2)
+            val summary = server.diagnosticSummary()
+            assertTrue(
+                "Expected seedRequestCount > 1 during $context to prove multi-region capability turnover " +
+                    "(seedRequestCount=${server.seedRequestCount}, completedTeleports=${server.completedTeleportCount}, $summary)",
+                server.seedRequestCount > 1,
+            )
+            assertTrue(
+                "Expected at least one completed teleport transition during $context " +
+                    "(completedTeleports=${server.completedTeleportCount}, $summary)",
+                server.completedTeleportCount >= 1,
+            )
+            assertTrue(
+                "Expected texture fetches from >= $requiredRegions distinct regions during $context " +
+                    "(distinctTextureRegions=${server.distinctRegionsWithTextureFetches}, $summary)",
+                server.distinctTextureRegionsCount >= requiredRegions,
+            )
+            assertTrue(
+                "Expected mesh fetches from >= $requiredRegions distinct regions during $context " +
+                    "(distinctMeshRegions=${server.distinctRegionsWithMeshFetches}, $summary)",
+                server.distinctMeshRegionsCount >= requiredRegions,
+            )
+        }
     }
 }
