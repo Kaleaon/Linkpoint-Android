@@ -317,4 +317,63 @@ class AndroidSoundBackendReclaimTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun purgeStagedOlderThanDeletesOnlyStaleIdleFilesAndSkipsBusyOrRecentSounds() {
+        val stageDir = File(tempRoot, "stage-age-purge").apply { val _ = mkdirs() }
+        val staleIdleId = UUID.randomUUID()
+        val recentIdleId = UUID.randomUUID()
+        val stalePlayingId = UUID.randomUUID()
+        val staleDecodingId = UUID.randomUUID()
+
+        val staleIdleFile = writeStagedOgg(stageDir, staleIdleId, 4096, 1_000L)
+        val recentIdleFile = writeStagedOgg(stageDir, recentIdleId, 3072, 10_000L)
+        val stalePlayingFile = writeStagedOgg(stageDir, stalePlayingId, 2048, 1_000L)
+        val staleDecodingFile = writeStagedOgg(stageDir, staleDecodingId, 5120, 1_000L)
+
+        val decodeStarted = CountDownLatch(1)
+        val allowDecodeFinish = CountDownLatch(1)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val io = Executors.newFixedThreadPool(2)
+        val fetcher = SoundFetcher(dummyHttp(), scope, { null })
+        val backend = AndroidSoundBackend(
+            dir = stageDir,
+            sounds = fetcher,
+            pcmDecoder = AndroidSoundBackend.PcmDecoder { _, stagedFile ->
+                if (stagedFile?.name == "$staleDecodingId.ogg") {
+                    decodeStarted.countDown()
+                    val _ = allowDecodeFinish.await(5, TimeUnit.SECONDS)
+                }
+                FloatArray(2048) { 0.1f }
+            },
+            audioSinkFactory = ::noopSink,
+            headTrackerFactory = { noopHeadTracker() },
+            callbackScheduler = immediateScheduler(),
+            ioExecutor = io,
+            shutdownIoExecutorOnRelease = true,
+        )
+        try {
+            backend.play(channel = 1, soundId = stalePlayingId, loop = true, left = 0.5f, right = 0.5f)
+            backend.play(channel = 2, soundId = staleDecodingId, loop = false, left = 0.5f, right = 0.5f)
+            assertTrue("Decoder should start for staleDecodingId", decodeStarted.await(3, TimeUnit.SECONDS))
+
+            val result = backend.purgeStagedOlderThan(5_000L)
+            assertEquals(1, result.filesRemoved)
+            assertEquals(4096L, result.bytesFreed)
+            assertFalse("Stale idle staged sound should be deleted", staleIdleFile.exists())
+            assertTrue("Recent idle staged sound must survive", recentIdleFile.exists())
+            assertTrue("Actively playing stale sound must survive", stalePlayingFile.exists())
+            assertTrue("Actively decoding stale sound must survive", staleDecodingFile.exists())
+            assertEquals(3072L + 2048L + 5120L, backend.stagedBytesUsed())
+
+            // Re-running with the same cutoff is a no-op since no stale idle files remain.
+            val second = backend.purgeStagedOlderThan(5_000L)
+            assertEquals(0, second.filesRemoved)
+            assertEquals(0L, second.bytesFreed)
+        } finally {
+            allowDecodeFinish.countDown()
+            backend.release()
+            scope.cancel()
+        }
+    }
 }
