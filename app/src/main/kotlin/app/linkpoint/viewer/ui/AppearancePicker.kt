@@ -1636,6 +1636,7 @@ private fun FeaturedDesignCombosStrip(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = chipColors.labelColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
