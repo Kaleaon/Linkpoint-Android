@@ -753,13 +753,23 @@ class AsyncMaterialPreloadAndStagedInitTest {
         }
 
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
+            val noShadows = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = unlitSkinnedName,
+                vsmEnabled = true,
+                allowShadows = false,
+                allowSkinning = true,
+            )
+            assertEquals("$unlitSkinnedName must strip VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
+            assertTrue("$unlitSkinnedName must preserve SKINNING when allowSkinning=true", (noShadows and skinningBit) != 0)
+
             val noSkinning = MaterialVariantWarmupCoordinator.variantMaskFor(
                 name = unlitSkinnedName,
+                vsmEnabled = true,
                 allowShadows = false,
                 allowSkinning = false,
             )
             assertEquals("$unlitSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
-            assertEquals("$unlitSkinnedName must keep FOG only when allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
+            assertEquals("$unlitSkinnedName must keep FOG only when allowShadows=false and allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
         }
     }
 

@@ -24,8 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -2022,7 +2020,7 @@ private fun CurrentlyWornWearableRow(
                         .testTag("worn_edit_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.MyLocation,
+                    icon = LinkpointIcons.World.TargetCrosshair,
                     actionLabel = findOriginalActionLabel,
                     entityName = label,
                     iconSize = 18.dp,
