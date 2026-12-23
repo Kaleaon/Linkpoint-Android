@@ -1609,8 +1609,10 @@
     <string name="outfits_collapse_contents_cd">アウトフィットの内容を非表示</string>
     <string name="outfits_detach_all">すべて取り外す</string>
     <string name="outfits_detach_all_confirm_body">装着中のボディアタッチメントをまとめて取り外します。HUD と RLVa でロックされたアタッチメントは残ります。</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">装着中のボディアタッチメントと HUD をまとめて取り外します。RLVa でロックされたアタッチメントは残ります。</string>
     <string name="outfits_detach_all_confirm_title">アタッチメントをすべて取り外しますか？</string>
     <string name="outfits_detach_all_fallback_success">アタッチメントを取り外しました</string>
+    <string name="outfits_detach_all_include_huds_label">装着中の HUD も取り外す</string>
     <string name="outfits_diagnostics_collapse_cd">外観診断を折りたたむ</string>
     <string name="outfits_diagnostics_expand_cd">外観診断を展開する</string>
     <string name="outfits_diagnostics_section_subtitle">BoMテクスチャ再ベイクとアバター状態ツール</string>

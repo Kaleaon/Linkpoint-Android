@@ -1731,8 +1731,10 @@
     <string name="outfits_collapse_contents_cd">Nascondi contenuti abbigliamento</string>
     <string name="outfits_detach_all">Stacca tutto</string>
     <string name="outfits_detach_all_confirm_body">Stacca tutti gli accessori indossati sul corpo in un solo passaggio. HUD e accessori bloccati da RLVa restano indossati.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Stacca tutti gli accessori indossati sul corpo e gli HUD in un solo passaggio. Gli accessori bloccati da RLVa restano indossati.</string>
     <string name="outfits_detach_all_confirm_title">Staccare tutti gli accessori?</string>
     <string name="outfits_detach_all_fallback_success">Accessori staccati</string>
+    <string name="outfits_detach_all_include_huds_label">Stacca anche gli HUD indossati</string>
     <string name="outfits_diagnostics_collapse_cd">Comprimi diagnostica aspetto</string>
     <string name="outfits_diagnostics_expand_cd">Espandi diagnostica aspetto</string>
     <string name="outfits_diagnostics_section_subtitle">Rigenerazione texture BoM e strumenti stato avatar</string>

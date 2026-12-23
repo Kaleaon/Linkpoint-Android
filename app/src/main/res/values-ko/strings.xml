@@ -1609,8 +1609,10 @@
     <string name="outfits_collapse_contents_cd">의상 구성 숨기기</string>
     <string name="outfits_detach_all">모두 분리</string>
     <string name="outfits_detach_all_confirm_body">착용 중인 모든 신체 부착물을 한 번에 분리합니다. HUD와 RLVa로 잠긴 부착물은 유지됩니다.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">착용 중인 모든 신체 부착물과 HUD를 한 번에 분리합니다. RLVa로 잠긴 부착물은 유지됩니다.</string>
     <string name="outfits_detach_all_confirm_title">모든 부착물을 분리하시겠습니까?</string>
     <string name="outfits_detach_all_fallback_success">부착물을 분리했습니다</string>
+    <string name="outfits_detach_all_include_huds_label">착용 중인 HUD도 분리</string>
     <string name="outfits_diagnostics_collapse_cd">외형 진단 접기</string>
     <string name="outfits_diagnostics_expand_cd">외형 진단 펼치기</string>
     <string name="outfits_diagnostics_section_subtitle">BoM 텍스처 리베이크 및 아바타 상태 도구</string>

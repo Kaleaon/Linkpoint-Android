@@ -1670,8 +1670,10 @@
     <string name="outfits_collapse_contents_cd">Outfit-Inhalt ausblenden</string>
     <string name="outfits_detach_all">Alle Anhänge abnehmen</string>
     <string name="outfits_detach_all_confirm_body">Nimmt alle getragenen Körperanhänge in einem Schritt ab. HUDs und RLVa-gesperrte Anhänge bleiben angelegt.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Nimmt alle getragenen Körperanhänge und HUDs in einem Schritt ab. RLVa-gesperrte Anhänge bleiben angelegt.</string>
     <string name="outfits_detach_all_confirm_title">Alle Anhänge abnehmen?</string>
     <string name="outfits_detach_all_fallback_success">Anhänge abgenommen</string>
+    <string name="outfits_detach_all_include_huds_label">Getragene HUDs ebenfalls abnehmen</string>
     <string name="outfits_diagnostics_collapse_cd">Aussehensdiagnose einklappen</string>
     <string name="outfits_diagnostics_expand_cd">Aussehensdiagnose ausklappen</string>
     <string name="outfits_diagnostics_section_subtitle">BoM-Textur-Rebake &amp; Avatar-Diagnosetools</string>

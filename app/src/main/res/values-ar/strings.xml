@@ -1914,8 +1914,10 @@
     <string name="outfits_collapse_contents_cd">إخفاء محتويات الزي</string>
     <string name="outfits_detach_all">فصل الكل</string>
     <string name="outfits_detach_all_confirm_body">يفصل جميع ملحقات الجسم المرتداة في خطوة واحدة. تبقى شاشات HUD والملحقات المقفلة بواسطة RLVa مرتداة.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">يفصل جميع ملحقات الجسم المرتداة وشاشات HUD في خطوة واحدة. تبقى الملحقات المقفلة بواسطة RLVa مرتداة.</string>
     <string name="outfits_detach_all_confirm_title">فصل جميع الملحقات؟</string>
     <string name="outfits_detach_all_fallback_success">تم فصل الملحقات</string>
+    <string name="outfits_detach_all_include_huds_label">فصل شاشات HUD المرتداة أيضًا</string>
     <string name="outfits_diagnostics_collapse_cd">طي تشخيصات المظهر</string>
     <string name="outfits_diagnostics_expand_cd">توسيع تشخيصات المظهر</string>
     <string name="outfits_diagnostics_section_subtitle">إعادة خبز نسيج BoM وأدوات سلامة الأفاتار</string>
