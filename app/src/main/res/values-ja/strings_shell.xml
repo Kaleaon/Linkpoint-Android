@@ -1869,6 +1869,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">空きストレージ容量が不足しています (必要: %1$s、利用可能: %2$s)</string>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>

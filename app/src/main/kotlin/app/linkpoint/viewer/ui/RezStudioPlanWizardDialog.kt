@@ -82,6 +82,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.zip.ZipInputStream
 
 /**
@@ -373,22 +378,16 @@ internal fun RezStudioPlanWizardDialog(
         val callback = onQueueOfflineBuild
         if (project != null && callback != null && !isRunning) {
             scope.launch {
-                val stagedPath = withContext(Dispatchers.IO) {
-                    val dir = File(context.filesDir, "offline_outbox_builds")
-                    val _ = dir.mkdirs()
-                    val safeId = project.manifest.projectId
-                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                        .ifBlank { "studio_build" }
-                    val target = File(dir, "$safeId.pfs")
-                    FileOutputStream(target).use { out ->
-                        val _ = PrimforgeProjectCodec.write(project, out)
-                        out.fd.sync()
-                    }
-                    target.absolutePath
+                val stagedFile = withContext(Dispatchers.IO) {
+                    stageOfflineOutboxBuild(
+                        filesDir = context.filesDir,
+                        accountScope = accountScope,
+                        project = project,
+                    )
                 }
                 val queued = callback(
                     project,
-                    stagedPath,
+                    stagedFile.absolutePath,
                     uploadLocalTextures,
                     quoteSummary?.totalUploadPrice,
                 )
@@ -399,6 +398,10 @@ internal fun RezStudioPlanWizardDialog(
                         false,
                     )
                     onDismiss()
+                } else {
+                    withContext(Dispatchers.IO) {
+                        val _ = stagedFile.delete()
+                    }
                 }
             }
         }
@@ -1125,6 +1128,61 @@ private fun RezStudioPlanOutcomeSection(
             }
         }
     }
+}
+
+private val SAFE_OUTBOX_SEGMENT_REGEX = Regex("[^A-Za-z0-9._-]")
+
+internal fun stageOfflineOutboxBuild(
+    filesDir: File,
+    accountScope: String,
+    project: PrimforgeProject,
+    enqueueId: String = UUID.randomUUID().toString(),
+): File {
+    val accountKey = accountScope.trim().ifEmpty { "default" }
+    val accountDirName = MessageDigest.getInstance("SHA-256")
+        .digest(accountKey.toByteArray(Charsets.UTF_8))
+        .toHexString()
+    val accountDir = File(File(filesDir, "offline_outbox_builds"), accountDirName)
+    if (!accountDir.exists() && !accountDir.mkdirs() && !accountDir.isDirectory) {
+        throw IllegalStateException("Unable to create offline outbox directory '${accountDir.absolutePath}'")
+    }
+    val safeProjectId = project.manifest.projectId
+        .trim()
+        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
+        .take(48)
+        .ifBlank { "studio_build" }
+    val safeEnqueueId = enqueueId
+        .trim()
+        .replace(SAFE_OUTBOX_SEGMENT_REGEX, "_")
+        .take(64)
+        .ifBlank { UUID.randomUUID().toString() }
+    val target = File(accountDir, "${safeProjectId}_$safeEnqueueId.pfs")
+    val temp = File(accountDir, "${target.name}.tmp")
+    try {
+        FileOutputStream(temp).use { out ->
+            val _ = PrimforgeProjectCodec.write(project, out)
+            out.flush()
+            out.fd.sync()
+        }
+        try {
+            val _ = Files.move(
+                temp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            val _ = Files.move(
+                temp.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    } catch (e: Exception) {
+        val _ = runCatching { temp.delete() }
+        throw e
+    }
+    return target
 }
 
 private fun looksLikePfsZipArchive(bytes: ByteArray): Boolean {

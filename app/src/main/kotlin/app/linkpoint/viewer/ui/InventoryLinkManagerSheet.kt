@@ -90,6 +90,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1160,17 +1161,23 @@ private fun ColumnScope.LinkManagerReplaceTab(
     // Sticky Primary Action Footer
     StickySheetFooter {
         val count = selectedReplaceLinks.size
-        val buttonColors = if (deleteLinksOnly) {
-            ButtonDefaults.buttonColors(
-                containerColor = cs.error,
-                contentColor = cs.onError,
-            )
-        } else {
-            ButtonDefaults.buttonColors(
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-            )
-        }
+        val look = LocalLinkpointLook.current
+        val buttonColors = calibrateThemedButtonColors(
+            colors = if (deleteLinksOnly) {
+                ButtonDefaults.buttonColors(
+                    containerColor = cs.error,
+                    contentColor = cs.onError,
+                )
+            } else {
+                ButtonDefaults.buttonColors(
+                    containerColor = cs.primaryContainer,
+                    contentColor = cs.onPrimaryContainer,
+                )
+            },
+            variant = ThemedButtonVariant.PRIMARY,
+            look = look,
+            colorScheme = cs,
+        )
         val label = if (deleteLinksOnly) {
             pluralStringResource(R.plurals.link_manager_delete_cta, count, count)
         } else {
