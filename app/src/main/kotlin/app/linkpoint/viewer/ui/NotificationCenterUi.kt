@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -1116,6 +1117,17 @@ internal fun NotificationHubSummaryBanner(
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isCompactScale = currentEffectiveFontScale() >= 1.5f
+    val sectionSpacing = if (isCompactScale) {
+        (densityTokens.listSpacing / 2).coerceAtLeast(4.dp)
+    } else {
+        densityTokens.listSpacing
+    }
+    val bannerVerticalPadding = if (isCompactScale) {
+        (densityTokens.cardPadding / 2).coerceAtLeast(6.dp)
+    } else {
+        densityTokens.cardPadding
+    }
     val unreadText = pluralStringResource(
         R.plurals.shell_notification_hub_unread_count,
         unreadCount,
@@ -1129,7 +1141,7 @@ internal fun NotificationHubSummaryBanner(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing),
     ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -1141,13 +1153,15 @@ internal fun NotificationHubSummaryBanner(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(densityTokens.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    .padding(horizontal = densityTokens.cardPadding, vertical = bannerVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showHubHeader) {
                         Text(
@@ -1158,9 +1172,11 @@ internal fun NotificationHubSummaryBanner(
                             modifier = Modifier.linkpointHeading(),
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    ThemedFlowActionRow(
+                        fillMaxWidth = false,
+                        horizontalSpacing = densityTokens.listSpacing,
+                        verticalSpacing = sectionSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
@@ -1190,7 +1206,7 @@ internal fun NotificationHubSummaryBanner(
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalSpacing = densityTokens.listSpacing,
-                    verticalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = sectionSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1255,7 +1271,7 @@ internal fun NotificationHubSummaryBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isCompactScale) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1323,7 +1339,11 @@ private fun NotificationHubContent(
     }
 
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val summaryExtraBottomSpace = (10.dp - listSpacing).coerceAtLeast(0.dp)
+    val summaryExtraBottomSpace = if (currentEffectiveFontScale() >= 1.5f) {
+        0.dp
+    } else {
+        (10.dp - listSpacing).coerceAtLeast(0.dp)
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()

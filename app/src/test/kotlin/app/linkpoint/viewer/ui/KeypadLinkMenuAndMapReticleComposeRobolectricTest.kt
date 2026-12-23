@@ -17,7 +17,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -262,15 +262,12 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
     }
 
     @Test
-    fun worldMapKeyHandlerDoesNotTrapArrowsWhenInactiveAndDispatchesAllModalActionsWhenActive() {
+    fun worldMapKeyHandlerDispatchesCapturedPanZoomAndSelectActions() {
         val events = mutableListOf<String>()
 
-        fun dispatch(key: Key, type: KeyEventType = KeyEventType.KeyDown, active: Boolean): Boolean = MapScreenAccessibility.handleWorldMapKeyEvent(
+        fun dispatch(key: Key, type: KeyEventType = KeyEventType.KeyDown): Boolean = MapScreenAccessibility.handleWorldMapKeyEvent(
             key = key,
             type = type,
-            isNavigationActive = active,
-            onActivateNavigation = { events += "activate" },
-            onDeactivateNavigation = { events += "deactivate" },
             onPanNorth = { events += "north" },
             onPanSouth = { events += "south" },
             onPanEast = { events += "east" },
@@ -280,38 +277,23 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
             onSelectCenter = { events += "select" },
         )
 
-        // Inactive: directional keys and Back/Escape must NOT be consumed (zero 4-way focus trap).
-        assertFalse(dispatch(Key.DirectionUp, active = false))
-        assertFalse(dispatch(Key.DirectionDown, active = false))
-        assertFalse(dispatch(Key.DirectionLeft, active = false))
-        assertFalse(dispatch(Key.DirectionRight, active = false))
-        assertFalse(dispatch(Key.Back, active = false))
-        assertFalse(dispatch(Key.Escape, active = false))
+        // KeyUp and exit keys are owned by linkpointDpadCapture, never consumed by the captured dispatcher.
+        assertFalse(dispatch(Key.DirectionUp, type = KeyEventType.KeyUp))
+        assertFalse(dispatch(Key.DirectionCenter, type = KeyEventType.KeyUp))
+        assertFalse(dispatch(Key.Back))
+        assertFalse(dispatch(Key.Escape))
         assertTrue(events.isEmpty())
 
-        // Inactive: Center / Enter activates modal navigation.
-        assertTrue(dispatch(Key.DirectionCenter, active = false))
-        assertTrue(dispatch(Key.Enter, active = false))
-        assertEquals(listOf("activate", "activate"), events)
-        events.clear()
-
-        // KeyUp is never consumed.
-        assertFalse(dispatch(Key.DirectionUp, type = KeyEventType.KeyUp, active = true))
-        assertFalse(dispatch(Key.DirectionCenter, type = KeyEventType.KeyUp, active = true))
-        assertTrue(events.isEmpty())
-
-        // Active: arrows pan, zoom keys scale, Center/Enter selects, Back/Escape exits.
-        assertTrue(dispatch(Key.DirectionUp, active = true))
-        assertTrue(dispatch(Key.DirectionDown, active = true))
-        assertTrue(dispatch(Key.DirectionRight, active = true))
-        assertTrue(dispatch(Key.DirectionLeft, active = true))
-        assertTrue(dispatch(Key.Plus, active = true))
-        assertTrue(dispatch(Key.Minus, active = true))
-        assertTrue(dispatch(Key.DirectionCenter, active = true))
-        assertTrue(dispatch(Key.Back, active = true))
-        assertTrue(dispatch(Key.Escape, active = true))
+        // Captured: arrows pan, zoom keys scale, Center/Enter selects.
+        assertTrue(dispatch(Key.DirectionUp))
+        assertTrue(dispatch(Key.DirectionDown))
+        assertTrue(dispatch(Key.DirectionRight))
+        assertTrue(dispatch(Key.DirectionLeft))
+        assertTrue(dispatch(Key.Plus))
+        assertTrue(dispatch(Key.Minus))
+        assertTrue(dispatch(Key.DirectionCenter))
         assertEquals(
-            listOf("north", "south", "east", "west", "zoom_in", "zoom_out", "select", "deactivate", "deactivate"),
+            listOf("north", "south", "east", "west", "zoom_in", "zoom_out", "select"),
             events,
         )
     }
@@ -378,61 +360,57 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
                             .size(width = 320.dp, height = 320.dp)
                             .onFocusChanged { focusState ->
                                 canvasDirectlyFocused = focusState.isFocused
-                                if (!focusState.isFocused) {
-                                    navActive = false
-                                }
                             }
-                            .linkpointFocusable()
-                            .onKeyEvent { event ->
-                                if (!canvasDirectlyFocused) return@onKeyEvent false
-                                MapScreenAccessibility.handleWorldMapKeyEvent(
-                                    key = event.key,
-                                    type = event.type,
-                                    isNavigationActive = navActive,
-                                    onActivateNavigation = { navActive = true },
-                                    onDeactivateNavigation = { navActive = false },
-                                    onPanNorth = {
-                                        viewport = viewport.panByRegions(0f, 1f)
-                                        latestViewport = viewport
-                                    },
-                                    onPanSouth = {
-                                        viewport = viewport.panByRegions(0f, -1f)
-                                        latestViewport = viewport
-                                    },
-                                    onPanEast = {
-                                        viewport = viewport.panByRegions(1f, 0f)
-                                        latestViewport = viewport
-                                    },
-                                    onPanWest = {
-                                        viewport = viewport.panByRegions(-1f, 0f)
-                                        latestViewport = viewport
-                                    },
-                                    onZoomIn = {
-                                        scale *= 1.25f
-                                        zoomFactor = scale
-                                    },
-                                    onZoomOut = {
-                                        scale *= 0.8f
-                                        zoomFactor = scale
-                                    },
-                                    onSelectCenter = {
-                                        selectWorldMapPoint(
-                                            xPx = 160f,
-                                            yPx = 160f,
-                                            widthPx = 320f,
-                                            heightPx = 320f,
-                                            showPhotoMemories = showPhotoMemories,
-                                            viewport = viewport,
-                                            photoMemoryPins = photoPins,
-                                            photoPinHitRadiusPx = 48f,
-                                            blocks = blocks,
-                                            currentRegion = currentRegion,
-                                            onSelectPhotoPin = { selectedPin = it },
-                                            onSelectTile = { selectedTile = it },
-                                        )
-                                    },
-                                )
-                            }
+                            .linkpointDpadCapture(
+                                captureEnabled = canvasDirectlyFocused,
+                                onCaptureChanged = { navActive = it },
+                                onCapturedKeyEvent = { event ->
+                                    MapScreenAccessibility.handleWorldMapKeyEvent(
+                                        key = event.key,
+                                        type = event.type,
+                                        onPanNorth = {
+                                            viewport = viewport.panByRegions(0f, 1f)
+                                            latestViewport = viewport
+                                        },
+                                        onPanSouth = {
+                                            viewport = viewport.panByRegions(0f, -1f)
+                                            latestViewport = viewport
+                                        },
+                                        onPanEast = {
+                                            viewport = viewport.panByRegions(1f, 0f)
+                                            latestViewport = viewport
+                                        },
+                                        onPanWest = {
+                                            viewport = viewport.panByRegions(-1f, 0f)
+                                            latestViewport = viewport
+                                        },
+                                        onZoomIn = {
+                                            scale *= 1.25f
+                                            zoomFactor = scale
+                                        },
+                                        onZoomOut = {
+                                            scale *= 0.8f
+                                            zoomFactor = scale
+                                        },
+                                        onSelectCenter = {
+                                            selectWorldMapPoint(
+                                                xPx = 160f,
+                                                yPx = 160f,
+                                                widthPx = 320f,
+                                                heightPx = 320f,
+                                                showPhotoMemories = showPhotoMemories,
+                                                viewport = viewport,
+                                                photoMemoryPins = photoPins,
+                                                photoPinHitRadiusPx = 48f,
+                                                blocks = blocks,
+                                                currentRegion = currentRegion,
+                                                onSelectPhotoPin = { selectedPin = it },
+                                                onSelectTile = { selectedTile = it },
+                                            )
+                                        },
+                                    )
+                                },
+                            )
                             .testTag("world_map_canvas"),
                     ) {
                         if (navActive) {
@@ -513,28 +491,24 @@ class KeypadLinkMenuAndMapReticleComposeRobolectricTest {
                             .size(width = 320.dp, height = 320.dp)
                             .onFocusChanged { focusState ->
                                 canvasDirectlyFocused = focusState.isFocused
-                                if (!focusState.isFocused) {
-                                    navActive = false
-                                }
                             }
-                            .linkpointFocusable()
-                            .onKeyEvent { event ->
-                                if (!canvasDirectlyFocused) return@onKeyEvent false
-                                MapScreenAccessibility.handleWorldMapKeyEvent(
-                                    key = event.key,
-                                    type = event.type,
-                                    isNavigationActive = navActive,
-                                    onActivateNavigation = { navActive = true },
-                                    onDeactivateNavigation = { navActive = false },
-                                    onPanNorth = { panCount++ },
-                                    onPanSouth = { panCount++ },
-                                    onPanEast = { panCount++ },
-                                    onPanWest = { panCount++ },
-                                    onZoomIn = {},
-                                    onZoomOut = {},
-                                    onSelectCenter = {},
-                                )
-                            }
+                            .linkpointDpadCapture(
+                                captureEnabled = canvasDirectlyFocused,
+                                onCaptureChanged = { navActive = it },
+                                onCapturedKeyEvent = { event ->
+                                    MapScreenAccessibility.handleWorldMapKeyEvent(
+                                        key = event.key,
+                                        type = event.type,
+                                        onPanNorth = { panCount++ },
+                                        onPanSouth = { panCount++ },
+                                        onPanEast = { panCount++ },
+                                        onPanWest = { panCount++ },
+                                        onZoomIn = {},
+                                        onZoomOut = {},
+                                        onSelectCenter = {},
+                                    )
+                                },
+                            )
                             .testTag("world_map_canvas"),
                     ) {
                         if (navActive) {

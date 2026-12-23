@@ -513,7 +513,7 @@ internal fun PhototoolsEepActionsSection(
                     R.string.phototools_action_full_eep_studio
                 },
             ),
-            icon = LinkpointIcons.System.SlidersHorizontal,
+            icon = LinkpointIcons.System.Sliders,
             enabled = !envLockedByRlva,
             onClick = { if (!envLockedByRlva) onOpenEepEditor() },
             modifier = Modifier
@@ -592,7 +592,7 @@ internal fun PhototoolsEepActionsSection(
     if (hasMatchedSky && !envLockedByRlva) {
         ThemedHudChip(
             label = stringResource(R.string.world_eep_match_finetune_eep_studio),
-            icon = LinkpointIcons.System.SlidersHorizontal,
+            icon = LinkpointIcons.System.Sliders,
             active = true,
             onClick = { if (!envLockedByRlva) onOpenEepEditor() },
             modifier = Modifier

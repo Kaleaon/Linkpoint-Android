@@ -188,7 +188,7 @@ internal fun BuildStudioGridFrameBar(
                         .testTag("build_grid_options_button"),
                 ) {
                     Icon(
-                        imageVector = LinkpointIcons.System.SlidersHorizontal,
+                        imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

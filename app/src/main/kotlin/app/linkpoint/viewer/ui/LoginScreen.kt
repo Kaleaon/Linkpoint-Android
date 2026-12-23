@@ -91,6 +91,7 @@ import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -200,7 +201,7 @@ fun LoginScreen(host: ViewerHost) {
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
     var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
-    var biometricUnlockToken by rememberSaveable { mutableStateOf(0L) }
+    var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
     val passwordFocusRequester = remember { FocusRequester() }
@@ -951,7 +952,10 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.EDITORIAL_RULES -> {
-            ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("login_header_editorial"),
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -1391,15 +1395,25 @@ private fun ColumnScope.LoginBrandHeader(
         Column(Modifier.weight(1f)) {
             val context = LocalContext.current
             val appVersion = remember(context) { AppVersion.read(context) }
+            val typography = MaterialTheme.typography
+            val isEditorialHeader = look.loginHeaderStyle == LoginHeaderStyle.EDITORIAL_RULES
             Text(
                 text = brandHeader,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadTitleStyle(layout, typography)
+                } else {
+                    typography.headlineMedium
+                },
                 color = cs.primary,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = "${ViewerIdentity.CHANNEL} ${appVersion.versionName}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (isEditorialHeader) {
+                    LayoutPacks.editorialMastheadSubtitleStyle(layout, typography)
+                } else {
+                    typography.labelMedium
+                },
                 color = cs.onSurfaceVariant,
             )
         }

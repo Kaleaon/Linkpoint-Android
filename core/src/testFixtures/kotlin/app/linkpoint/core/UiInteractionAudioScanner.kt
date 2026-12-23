@@ -4,13 +4,15 @@ import java.io.File
 
 /**
  * Static scanner enforcing zero raw Compose `.clickable`, `.combinedClickable`, `.selectable`,
- * and `.toggleable` modifiers across `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside the
- * core audio primitive files.
+ * and `.toggleable` modifiers, raw Material 3 `Switch(...)` calls, and clickable
+ * `Surface(onClick = ...)` calls across `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside
+ * the core audio primitive files.
  *
  * Interactive controls in screen and component code must route through `Modifier.audioClickable`,
  * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
- * or shared themed primitives (`ThemedSwitchRow`, `ThemedCheckboxRow`, `ThemedTab`, etc.) so
- * every tap, selection, and toggle emits consistent semantic UI interaction audio.
+ * or shared themed primitives (`ThemedSwitch`, `ThemedSwitchRow`, `ThemedCheckboxRow`,
+ * `ThemedTab`, etc.) so every tap, selection, and toggle emits consistent semantic UI
+ * interaction audio.
  */
 object UiInteractionAudioScanner {
 
@@ -26,12 +28,30 @@ object UiInteractionAudioScanner {
         val modifierName: String,
         val line: String,
     ) {
-        override fun toString(): String = "$filePath:$lineNumber: raw .$modifierName(...) bypasses Linkpoint UI interaction audio. " +
-            "Use Modifier.audio${modifierName.replaceFirstChar { it.uppercaseChar() }} " +
-            "or a shared Themed* control -> ${line.trim()}"
+        override fun toString(): String = when (modifierName) {
+            RAW_SWITCH_VIOLATION ->
+                "$filePath:$lineNumber: raw Material 3 Switch(...) bypasses Linkpoint UI interaction audio. " +
+                    "Use ThemedSwitch or ThemedSwitchRow -> ${line.trim()}"
+
+            CLICKABLE_SURFACE_VIOLATION ->
+                "$filePath:$lineNumber: clickable Material 3 Surface(onClick = ...) bypasses Linkpoint UI interaction audio. " +
+                    "Use a non-clickable Surface with Modifier.audioClickable/Modifier.audioSelectable " +
+                    "or ThemedClickableSurface -> ${line.trim()}"
+
+            else ->
+                "$filePath:$lineNumber: raw .$modifierName(...) bypasses Linkpoint UI interaction audio. " +
+                    "Use Modifier.audio${modifierName.replaceFirstChar { it.uppercaseChar() }} " +
+                    "or a shared Themed* control -> ${line.trim()}"
+        }
     }
 
+    const val RAW_SWITCH_VIOLATION = "Switch"
+    const val CLICKABLE_SURFACE_VIOLATION = "Surface(onClick)"
+
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
+    private val RAW_SWITCH_REGEX = Regex("""(?<![A-Za-z0-9_])Switch\s*\(""")
+    private val RAW_SURFACE_REGEX = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
+    private val TOP_LEVEL_ON_CLICK_REGEX = Regex("""(?<![A-Za-z0-9_])onClick\s*=""")
 
     fun resolveUiRoot(): File {
         val candidates = listOf(
@@ -64,19 +84,114 @@ object UiInteractionAudioScanner {
         }
         val sanitized = maskCommentsAndStrings(source)
         val rawLines = source.lines()
-        val violations = mutableListOf<Violation>()
+        val indexedViolations = mutableListOf<Pair<Int, Violation>>()
 
         for (match in RAW_MODIFIER_REGEX.findAll(sanitized)) {
             val modifierName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
-            violations += Violation(
+            indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
                 modifierName = modifierName,
                 line = rawLines.getOrElse(lineNumber - 1) { "" },
             )
         }
-        return violations
+
+        for (match in RAW_SWITCH_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = RAW_SWITCH_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
+        }
+
+        for (match in RAW_SURFACE_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val openParenIndex = match.range.last
+            val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
+            if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
+                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                indexedViolations += match.range.first to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = CLICKABLE_SURFACE_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                )
+            }
+        }
+
+        return indexedViolations.sortedBy { it.first }.map { it.second }
+    }
+
+    private fun isDeclarationKeywordBefore(
+        sanitized: String,
+        startIndex: Int,
+    ): Boolean {
+        var i = startIndex - 1
+        while (i >= 0 && sanitized[i].isWhitespace()) {
+            i--
+        }
+        if (i < 0 || (!sanitized[i].isLetterOrDigit() && sanitized[i] != '_')) {
+            return false
+        }
+        val end = i + 1
+        while (i >= 0 && (sanitized[i].isLetterOrDigit() || sanitized[i] == '_')) {
+            i--
+        }
+        val prevWord = sanitized.substring(i + 1, end)
+        return prevWord == "fun" || prevWord == "class"
+    }
+
+    private fun extractTopLevelArguments(
+        sanitized: String,
+        openParenIndex: Int,
+    ): String? {
+        if (openParenIndex !in sanitized.indices || sanitized[openParenIndex] != '(') {
+            return null
+        }
+        val out = StringBuilder()
+        var parenDepth = 0
+        var braceDepth = 0
+        var i = openParenIndex
+        while (i < sanitized.length) {
+            when (val ch = sanitized[i]) {
+                '(' -> {
+                    parenDepth++
+                    if (parenDepth > 1) out.append(' ')
+                }
+
+                ')' -> {
+                    parenDepth--
+                    if (parenDepth == 0) {
+                        return out.toString()
+                    }
+                    out.append(' ')
+                }
+
+                '{' -> {
+                    braceDepth++
+                    out.append(' ')
+                }
+
+                '}' -> {
+                    if (braceDepth > 0) braceDepth--
+                    out.append(' ')
+                }
+
+                else -> {
+                    if (parenDepth == 1 && braceDepth == 0) {
+                        out.append(ch)
+                    } else {
+                        out.append(' ')
+                    }
+                }
+            }
+            i++
+        }
+        return out.toString()
     }
 
     private fun countNewlinesBefore(
