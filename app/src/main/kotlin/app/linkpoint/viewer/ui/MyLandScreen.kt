@@ -480,7 +480,7 @@ private fun LandTierAllowanceCard(
                 verticalArrangement = Arrangement.spacedBy(density.rowVerticalPadding),
             ) {
                 val progress = if (tier.hasReceivedTier) tier.usageFraction else 0f
-                val progressTrackShape = LocalLinkpointLook.current.progressTrackShape
+                val progressTrackShape = look.progressTrackShape
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
