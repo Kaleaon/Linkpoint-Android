@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">Aceptar</string>
     <string name="wear_action_away">Ausente</string>
     <string name="wear_action_back">Atrás</string>
     <string name="wear_action_busy">Ocupado</string>
     <string name="wear_action_cancel">Cancelar</string>
     <string name="wear_action_confirm_tp">Teletransportar</string>
+    <string name="wear_action_decline">Rechazar</string>
     <string name="wear_action_mute">Silenciar mic.</string>
     <string name="wear_action_online">En línea</string>
     <string name="wear_action_shutter">Disparar</string>
@@ -73,6 +75,18 @@
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
     </plurals>
+    <string name="wear_nav_offers">Ofertas</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="many">%1$d pendientes</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <string name="wear_nav_outfits">Atuendos</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="one">%1$d guardado</item>
+        <item quantity="many">%1$d guardados</item>
+        <item quantity="other">%1$d guardados</item>
+    </plurals>
     <string name="wear_nav_radar">Radar</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="one">%1$d cerca</item>
@@ -85,6 +99,23 @@
         <item quantity="many">%1$d disponibles</item>
         <item quantity="other">%1$d disponibles</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">¿Unirse a %1$s por L$%2$d?</string>
+    <string name="wear_offer_confirm_group_fee_title">¿Unirse a grupo de pago?</string>
+    <string name="wear_offer_confirm_lure_body">¿Aceptar teletransporte de %1$s?</string>
+    <string name="wear_offer_confirm_lure_title">¿Aceptar teletransporte?</string>
+    <string name="wear_offer_kind_conference">Conferencia</string>
+    <string name="wear_offer_kind_friend">Amistad</string>
+    <string name="wear_offer_kind_group">Grupo</string>
+    <string name="wear_offer_kind_inventory">Inventario</string>
+    <string name="wear_offer_kind_lure">Invitación TP</string>
+    <string name="wear_offer_kind_tp_request">Solicitud TP</string>
+    <string name="wear_offers_empty">Sin ofertas pendientes</string>
+    <string name="wear_offers_fee_linden">Cuota: L$%1$d</string>
+    <string name="wear_offers_title">Ofertas pendientes</string>
+    <string name="wear_outfits_active_badge">Activo</string>
+    <string name="wear_outfits_empty">Sin atuendos guardados</string>
+    <string name="wear_outfits_title">Atuendos guardados</string>
+    <string name="wear_outfits_wearing_hint">Atuendo actual</string>
     <string name="wear_presence_away">Ausente</string>
     <string name="wear_presence_busy">Ocupado</string>
     <string name="wear_presence_offline">Sin conexión</string>
@@ -103,6 +134,11 @@
     <string name="wear_teleport_confirm_title">¿Teletransportar a casa?</string>
     <string name="wear_tile_description">Supervisa el estado de Second Life y cambia el silencio de voz o Ausente.</string>
     <string name="wear_tile_label">Presencia de Linkpoint</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="one">%1$d oferta</item>
+        <item quantity="many">%1$d ofertas</item>
+        <item quantity="other">%1$d ofertas</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d MI</string>
     <string name="wear_voice_live">Mic. activo</string>
     <string name="wear_voice_muted">Silenciado</string>
