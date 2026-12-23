@@ -1250,6 +1250,18 @@ internal fun LiquidGlassShell(
         )
     }
 
+    var coveredSafeAreaSides: WindowInsetsSides? = null
+    if (topOverlayInsetDp > 0.dp) {
+        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (bottomOverlayInsetDp > 0.dp) {
+        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    if (startOverlayInsetDp > 0.dp) {
+        coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1258,11 +1270,21 @@ internal fun LiquidGlassShell(
         // Full-bleed destination content layer underneath floating glass chrome.
         // WorldScreen renders edge-to-edge without any opaque shell background bands;
         // non-World screens keep cs.background behind scrollable content passing beneath glass.
+        // Consume only the safe-area chrome edges already included in LocalShellOverlayInsets so
+        // downstream consumers combining WindowInsets.safeDrawing or safeBottomBarPadding() with
+        // LocalShellOverlayInsets do not double-count system bar or cutout padding.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (!isWorldDestination) Modifier.background(cs.background) else Modifier)
-                .imePadding(),
+                .imePadding()
+                .then(
+                    if (coveredSafeAreaInsets != null) {
+                        Modifier.consumeWindowInsets(coveredSafeAreaInsets)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
                 content()

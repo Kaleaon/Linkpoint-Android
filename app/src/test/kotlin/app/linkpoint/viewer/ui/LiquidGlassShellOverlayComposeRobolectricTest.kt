@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -16,8 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -32,6 +39,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -64,6 +74,30 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun dispatchInsets(
+        view: View,
+        statusTop: Int = 0,
+        navBottom: Int = 0,
+        captionTop: Int = 0,
+        cutoutLeft: Int = 0,
+        cutoutTop: Int = 0,
+        cutoutRight: Int = 0,
+        cutoutBottom: Int = 0,
+        imeBottom: Int = 0,
+    ) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusTop, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBottom))
+            .setInsets(WindowInsetsCompat.Type.captionBar(), Insets.of(0, captionTop, 0, 0))
+            .setInsets(
+                WindowInsetsCompat.Type.displayCutout(),
+                Insets.of(cutoutLeft, cutoutTop, cutoutRight, cutoutBottom),
+            )
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottom))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
 
     private fun rectAreaDp2(rect: DpRect): Float = (rect.right.value - rect.left.value).coerceAtLeast(0f) *
         (rect.bottom.value - rect.top.value).coerceAtLeast(0f)
@@ -461,5 +495,465 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
                 worstContrast >= ColorContrast.WCAG_AA_TEXT - 0.01,
             )
         }
+    }
+
+    @Test
+    fun portraitWorldHudClearsCanopyAndDockWithoutDoubleCountingSafeArea() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern (128, 128, 24)",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(shellOverlayInsets)
+                            .testTag("world_hud_safe_container"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 32f
+        val captionTopDp = 24f
+        val cutoutTopDp = 36f
+        val navBottomDp = 48f
+        val cutoutBottomDp = 20f
+        val cutoutLeftDp = 18f
+        val cutoutRightDp = 22f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                captionTop = (captionTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutTop = (cutoutTopDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+                cutoutBottom = (cutoutBottomDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+        val hudBounds = composeRule.onNodeWithTag("world_hud_safe_container").getUnclippedBoundsInRoot()
+
+        val expectedTop = measuredInsets.calculateTopPadding().value
+        val expectedBottom = rootBounds.bottom.value - measuredInsets.calculateBottomPadding().value
+
+        assertTrue("Top overlay inset must include safe top inset ($cutoutTopDp)", expectedTop > cutoutTopDp)
+        assertTrue("Bottom overlay inset must include safe bottom inset ($navBottomDp)", measuredInsets.calculateBottomPadding().value > navBottomDp)
+        assertEquals(
+            "World HUD top must match top overlay inset without double-counting safe area (topBar.bottom=${topBarBounds.bottom})",
+            expectedTop,
+            hudBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "World HUD bottom must match dock top inset without double-counting safe area (dock.top=${dockBounds.top})",
+            expectedBottom,
+            hudBounds.bottom.value,
+            1f,
+        )
+        assertTrue("World HUD top must clear floating top canopy", hudBounds.top.value >= topBarBounds.bottom.value - 1f)
+        assertTrue("World HUD bottom must clear floating bottom dock", hudBounds.bottom.value <= dockBounds.top.value + 1f)
+        assertEquals(
+            "Uncovered start display cutout must remain applied in portrait mode",
+            cutoutLeftDp,
+            hudBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Uncovered end display cutout must remain applied in portrait mode",
+            rootBounds.right.value - cutoutRightDp,
+            hudBounds.right.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun portraitMapControlsClearDockWithoutDoubleCountingBottomSafeArea() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "Map",
+                        subtitle = "Ahern",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.MAP,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    measuredInsets = LocalShellOverlayInsets.current
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(PaddingValues(12.dp).withShellOverlayBottom())
+                                .safeBottomBarPadding()
+                                .height(48.dp)
+                                .fillMaxWidth()
+                                .testTag("map_quick_actions_probe"),
+                        )
+                        MapPortraitActionFooter(
+                            isConnected = true,
+                            canTeleport = true,
+                            onTeleport = {},
+                            onBookmark = {},
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 48f
+        val cutoutRightDp = 16f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+        val quickActionsBounds = composeRule.onNodeWithTag("map_quick_actions_probe").getUnclippedBoundsInRoot()
+        val teleportButtonBounds = composeRule.onNodeWithTag("map_teleport_button").getUnclippedBoundsInRoot()
+
+        val bottomOverlayDp = measuredInsets.calculateBottomPadding().value
+        assertTrue("Bottom overlay inset must include nav bar ($navBottomDp)", bottomOverlayDp > navBottomDp)
+        assertEquals(
+            "Map quick-action bar must sit directly above bottom dock + 12dp gap without double-counting nav bar",
+            rootBounds.bottom.value - bottomOverlayDp - 12f,
+            quickActionsBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "MapPortraitActionFooter button must sit directly above bottom dock + 6dp row padding without double-counting nav bar",
+            rootBounds.bottom.value - bottomOverlayDp - 6f,
+            teleportButtonBounds.bottom.value,
+            1f,
+        )
+        assertTrue("Map teleport button must clear floating bottom dock", teleportButtonBounds.bottom.value <= dockBounds.top.value + 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideModeConsumesStartAndTopWhileKeepingBottomAndEndSafeAreaUnconsumed() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .padding(shellOverlayInsets)
+                                .testTag("wide_world_hud_probe"),
+                        )
+                        MapPortraitActionFooter(
+                            isConnected = true,
+                            canTeleport = true,
+                            onTeleport = {},
+                            onBookmark = {},
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val captionTopDp = 34f
+        val navBottomDp = 44f
+        val cutoutLeftDp = 26f
+        val cutoutRightDp = 20f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                captionTop = (captionTopDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val hudBounds = composeRule.onNodeWithTag("wide_world_hud_probe").getUnclippedBoundsInRoot()
+        val teleportButtonBounds = composeRule.onNodeWithTag("map_teleport_button").getUnclippedBoundsInRoot()
+
+        assertEquals("Wide mode has no bottom dock", 0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "Wide mode start inset must be applied once",
+            measuredInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            hudBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Wide mode top inset must be applied once",
+            measuredInsets.calculateTopPadding().value,
+            hudBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "Wide mode bottom safe-area inset must remain unconsumed for HUD",
+            rootBounds.bottom.value - navBottomDp,
+            hudBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "Wide mode end cutout inset must remain unconsumed for HUD",
+            rootBounds.right.value - cutoutRightDp,
+            hudBounds.right.value,
+            1f,
+        )
+        assertEquals(
+            "Wide mode Map footer must still clear unconsumed bottom navigation bar once",
+            rootBounds.bottom.value - navBottomDp - 6f,
+            teleportButtonBounds.bottom.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun compactHeightMergedHeaderLeavesTopAndBottomSafeAreaUnconsumed() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern",
+                        balance = "L$ 4,250",
+                        isWide = true,
+                        isCompactHeight = true,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(shellOverlayInsets)
+                            .testTag("compact_merged_hud_probe"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 28f
+        val navBottomDp = 40f
+        val cutoutLeftDp = 24f
+        val cutoutRightDp = 18f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val hudBounds = composeRule.onNodeWithTag("compact_merged_hud_probe").getUnclippedBoundsInRoot()
+
+        assertEquals("Merged header reports 0.dp top overlay inset", 0.dp, measuredInsets.calculateTopPadding())
+        assertEquals("Wide mode reports 0.dp bottom overlay inset", 0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "Uncovered top safe-area inset must remain unconsumed when header is merged into rail",
+            statusTopDp,
+            hudBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "Uncovered bottom safe-area inset must remain unconsumed when bottom dock is hidden",
+            rootBounds.bottom.value - navBottomDp,
+            hudBounds.bottom.value,
+            1f,
+        )
+        assertEquals(
+            "Covered start rail inset must be applied once",
+            measuredInsets.calculateStartPadding(LayoutDirection.Ltr).value,
+            hudBounds.left.value,
+            1f,
+        )
+        assertEquals(
+            "Uncovered end cutout inset must remain unconsumed",
+            rootBounds.right.value - cutoutRightDp,
+            hudBounds.right.value,
+            1f,
+        )
+    }
+
+    @Test
+    fun portraitImeHidesDockAndPreservesImeClearanceWithoutDoubleCountingTop() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var measuredInsets = PaddingValues(0.dp)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                LiquidGlassShell(
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern",
+                        balance = "L$ 4,250",
+                        isWide = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ),
+                ) {
+                    val shellOverlayInsets = LocalShellOverlayInsets.current
+                    measuredInsets = shellOverlayInsets
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(shellOverlayInsets)
+                            .testTag("ime_hud_probe"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        val statusTopDp = 30f
+        val navBottomDp = 44f
+        val imeBottomDp = 240f
+
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (statusTopDp * density).toInt(),
+                navBottom = (navBottomDp * density).toInt(),
+                imeBottom = (imeBottomDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("shell_liquid_glass_root").getUnclippedBoundsInRoot()
+        val hudBounds = composeRule.onNodeWithTag("ime_hud_probe").getUnclippedBoundsInRoot()
+
+        assertEquals("IME hides bottom dock so bottom overlay inset must be 0.dp", 0.dp, measuredInsets.calculateBottomPadding())
+        assertEquals(
+            "Top safe-area inset must be applied once when IME is visible",
+            measuredInsets.calculateTopPadding().value,
+            hudBounds.top.value,
+            1f,
+        )
+        assertEquals(
+            "Content must clear IME without double-counting bottom insets",
+            rootBounds.bottom.value - imeBottomDp,
+            hudBounds.bottom.value,
+            1f,
+        )
     }
 }

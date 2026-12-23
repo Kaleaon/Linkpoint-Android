@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.mock.FaceSpec
 import app.linkpoint.core.mock.ObjectPackets
@@ -140,6 +141,8 @@ class UdpProtocolBenchmarkTest {
 
         val codecSamplesNs = LongArray(sampleCount)
         val decodeSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0L
 
         for (s in 0 until sampleCount) {
@@ -150,7 +153,9 @@ class UdpProtocolBenchmarkTest {
                 val dz = PacketCodec.decode(zc)
                 val pl = PacketCodec.encode(i + 1, 0, msgId, body)
                 val dp = PacketCodec.decode(pl)
-                checksum += dz.body.size + dp.body.size
+                val bytes = dz.body.size + dp.body.size
+                blackhole.consume(bytes)
+                checksum += bytes
             }
             codecSamplesNs[s] = System.nanoTime() - tCodec0
 
@@ -159,12 +164,16 @@ class UdpProtocolBenchmarkTest {
                 val raw = if (i % 2 == 0) encodedZeroCoded[i] else encodedPlain[i]
                 val p = PacketCodec.decode(raw)
                 val changes = ObjectDecoder.decode(p.messageId, p.body)
+                blackhole.consume(changes.size)
                 checksum += changes.size
             }
             decodeSamplesNs[s] = System.nanoTime() - tDec0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "UdpProtocolBenchmarkTest",
@@ -239,6 +248,8 @@ class UdpProtocolBenchmarkTest {
         circuit.start()
 
         val samplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0L
 
         val received = AtomicInteger(0)
@@ -264,6 +275,7 @@ class UdpProtocolBenchmarkTest {
                 val t0 = System.nanoTime()
                 circuit.send(Outgoing(Msg.AgentUpdate, ByteArray(16), reliable = true))
                 val changes = withTimeout(5_000L) { done.await() }
+                blackhole.consume(changes)
                 val elapsed = System.nanoTime() - t0
                 burstDone.set(null)
                 assertEquals(packetsPerRound.toLong(), changes)
@@ -286,7 +298,10 @@ class UdpProtocolBenchmarkTest {
             serverThread.join(1_000)
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "UdpProtocolBenchmarkTest",

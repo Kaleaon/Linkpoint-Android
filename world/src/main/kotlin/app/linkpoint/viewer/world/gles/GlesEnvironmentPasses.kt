@@ -554,12 +554,15 @@ class GlesEnvironmentPasses(
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
-    // ---- Primary Spot Projector Shadow Map (ES 3.0, 512x512) ----
+    // ---- Dual-Slot Spot Projector Shadow Atlas (ES 3.0, 2 * slotSize x slotSize) ----
     private val projectorShadowPass = GlesProjectorShadowPass(isEs3 = isEs3)
     val projectorShadowActiveThisFrame: Boolean get() = projectorShadowPass.activeThisFrame
     val projectorShadowRedrawnThisFrame: Boolean get() = projectorShadowPass.redrawnThisFrame
     val projectorShadowMapTexId: Int get() = projectorShadowPass.mapTexId
     val projectorShadowMapSize: Int get() = projectorShadowPass.mapSize
+    val projectorShadowAtlasWidth: Int get() = projectorShadowPass.atlasWidth
+    val projectorShadowAtlasHeight: Int get() = projectorShadowPass.atlasHeight
+    val projectorShadowActiveSlotCount: Int get() = projectorShadowPass.activeSlotCount
     val projectorShadowViewProjMatrix: FloatArray get() = projectorShadowPass.viewProjMatrix
 
     val isTerrainReady: Boolean get() = terrainChunkUpdater.isReady
@@ -1539,6 +1542,8 @@ class GlesEnvironmentPasses(
         riggedDepthProgram: GlesProgram?,
         maskedDepthProgram: GlesProgram? = null,
         maskedRiggedDepthProgram: GlesProgram? = null,
+        depthInstancedProgram: GlesProgram? = null,
+        maskedDepthInstancedProgram: GlesProgram? = null,
         whiteTextureId: Int = 0,
         elapsedSeconds: Float = 0f,
         nowNanos: Long = 0L,
@@ -1546,7 +1551,9 @@ class GlesEnvironmentPasses(
         uboReady: Boolean,
         opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
         primaryProjector: SpotProjector?,
+        secondaryProjector: SpotProjector? = null,
         shadowDetail: Int,
+        shadowResolutionScale: Float = 1f,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
         sunCascadeReduction: Int = 0,
@@ -1561,6 +1568,8 @@ class GlesEnvironmentPasses(
             riggedDepthProgram = riggedDepthProgram,
             maskedDepthProgram = maskedDepthProgram,
             maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            depthInstancedProgram = depthInstancedProgram,
+            maskedDepthInstancedProgram = maskedDepthInstancedProgram,
             whiteTextureId = whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = nowNanos,
@@ -1568,7 +1577,9 @@ class GlesEnvironmentPasses(
             uboReady = uboReady,
             opaqueItems = opaqueItems,
             primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
             shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = batterySaverEnabled,
             renderTerrain = renderTerrain,
             isTerrainReady = isTerrainReady,
@@ -1578,6 +1589,7 @@ class GlesEnvironmentPasses(
             sunShadowDrawState = sunShadowDrawState,
             shadowUvScratch = shadowUvScratch,
             shadowCastersScratch = shadowCastersScratch,
+            shadowBatchScratch = shadowBatchScratch,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
             deviceTier = deviceTier,
@@ -4898,12 +4910,24 @@ internal const val MAX_GL_ERROR_DRAIN_ITERATIONS: Int = 8
 
 internal fun computeGlesShadowTargetBytes(
     hasShadowDepthTexture: Boolean,
-    shadowSize: Int,
+    width: Int,
+    height: Int,
     depthBytesPerPixel: Int,
 ): Long {
-    if (!hasShadowDepthTexture || shadowSize <= 0 || depthBytesPerPixel <= 0) return 0L
-    return shadowSize.toLong() * shadowSize.toLong() * depthBytesPerPixel.toLong()
+    if (!hasShadowDepthTexture || width <= 0 || height <= 0 || depthBytesPerPixel <= 0) return 0L
+    return width.toLong() * height.toLong() * depthBytesPerPixel.toLong()
 }
+
+internal fun computeGlesShadowTargetBytes(
+    hasShadowDepthTexture: Boolean,
+    shadowSize: Int,
+    depthBytesPerPixel: Int,
+): Long = computeGlesShadowTargetBytes(
+    hasShadowDepthTexture = hasShadowDepthTexture,
+    width = shadowSize,
+    height = shadowSize,
+    depthBytesPerPixel = depthBytesPerPixel,
+)
 
 internal fun computeGlesEnvironmentGeometryBytes(
     skyBytes: Long,
