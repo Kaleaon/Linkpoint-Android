@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -30,11 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +49,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.shouldRouteOverlayEscapeToDismissHandler
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -80,9 +87,10 @@ internal fun WorldCameraPassthroughOverlay(
     val colorScheme = MaterialTheme.colorScheme
     val densityTokens = look.densityTokens
     val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
-    val barSurfaceColor = colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+    val barSurfaceColor = colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(0.85f))
     val barBorderColor = colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha)
-    val containerSurfaceColor = colorScheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha)
+    val containerSurfaceColor = colorScheme.surfaceContainerHigh.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(0.85f))
+    val paneTitle = stringResource(R.string.enum_studio_backdrop_mode_camera_passthrough)
 
     val statusTitle = formatArHudLabel(resolveArPassthroughStatusTitle(state), look)
     val lensLabel = if (state.lens == CameraPassthroughLens.FRONT) {
@@ -108,11 +116,7 @@ internal fun WorldCameraPassthroughOverlay(
                 shape = look.cardShape,
             )
     } else {
-        Modifier.background(
-            Brush.verticalGradient(
-                colors = listOf(barSurfaceColor, Color.Transparent),
-            ),
-        )
+        Modifier.background(barSurfaceColor)
     }
 
     val bottomBarChromeModifier = if (isBrutalist) {
@@ -134,6 +138,22 @@ internal fun WorldCameraPassthroughOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .accessibleOverlayPane(paneTitle)
+            .onPreviewKeyEvent { keyEvent ->
+                if (
+                    shouldRouteOverlayEscapeToDismissHandler(
+                        key = keyEvent.key,
+                        type = keyEvent.type,
+                        dismissOnBackPress = true,
+                        canDismiss = true,
+                    )
+                ) {
+                    onExitPassthrough()
+                    true
+                } else {
+                    false
+                }
+            }
             .testTag("world_ar_passthrough_overlay"),
     ) {
         // Top bar: navigation / tracking status / reset anchor
@@ -182,6 +202,7 @@ internal fun WorldCameraPassthroughOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = densityTokens.listSpacing)
+                        .linkpointPoliteStatus()
                         .testTag("ar_passthrough_status_title"),
                 )
 
@@ -226,7 +247,9 @@ internal fun WorldCameraPassthroughOverlay(
                     shape = look.chipShape,
                     color = containerSurfaceColor,
                     border = BorderStroke(look.hudOverlayBorderWidth, barBorderColor),
-                    modifier = Modifier.testTag("ar_passthrough_notice"),
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("ar_passthrough_notice"),
                 ) {
                     Text(
                         text = notice,
@@ -270,6 +293,7 @@ internal fun WorldCameraPassthroughOverlay(
                     ArViewfinderPillButton(
                         label = stringResource(R.string.world_phototools_arcore_live_light_match),
                         active = state.liveLightMatchEnabled,
+                        toggleable = true,
                         showActiveDot = true,
                         icon = null,
                         look = look,
@@ -354,18 +378,31 @@ private fun ArViewfinderPillButton(
     colorScheme: ColorScheme,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    toggleable: Boolean = false,
 ) {
     val densityTokens = look.densityTokens
     val containerColor = if (active) {
-        colorScheme.primary.copy(alpha = look.hudOverlaySurfaceAlpha)
+        colorScheme.primary
     } else {
-        colorScheme.surfaceContainerHigh.copy(alpha = look.hudChipInactiveAlpha)
+        colorScheme.surfaceContainerHigh.copy(alpha = look.hudChipInactiveAlpha.coerceAtLeast(0.85f))
     }
     val contentColor = if (active) colorScheme.onPrimary else colorScheme.onSurface
     val borderColor = if (active) {
         colorScheme.primary.copy(alpha = look.hudOverlayBorderAlpha)
     } else {
         colorScheme.outline.copy(alpha = look.hudOverlayBorderAlpha)
+    }
+    val interactionModifier = if (toggleable) {
+        Modifier.audioToggleable(
+            value = active,
+            role = Role.Switch,
+            onValueChange = { onClick() },
+        )
+    } else {
+        Modifier.audioClickable(
+            role = Role.Button,
+            onClick = onClick,
+        )
     }
 
     Surface(
@@ -378,8 +415,7 @@ private fun ArViewfinderPillButton(
                 minHeight = densityTokens.minTouchTarget,
             )
             .clip(look.chipShape)
-            .semantics { selected = active }
-            .audioClickable(role = Role.Button, onClick = onClick),
+            .then(interactionModifier),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -437,7 +473,9 @@ private fun ArCaptureModeToggle(
         modifier = Modifier.testTag("ar_passthrough_mode_switch"),
     ) {
         Row(
-            modifier = Modifier.padding(segmentGap),
+            modifier = Modifier
+                .selectableGroup()
+                .padding(segmentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ArCaptureModeSegment(
@@ -472,11 +510,11 @@ private fun ArCaptureModeSegment(
 ) {
     val densityTokens = look.densityTokens
     val containerColor = if (selected) {
-        colorScheme.primary.copy(alpha = look.hudOverlaySurfaceAlpha)
+        colorScheme.primary
     } else {
         Color.Transparent
     }
-    val contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
+    val contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurface
 
     Box(
         contentAlignment = Alignment.Center,
