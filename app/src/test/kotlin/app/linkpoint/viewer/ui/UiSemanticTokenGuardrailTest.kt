@@ -489,7 +489,7 @@ class UiSemanticTokenGuardrailTest {
         "ProfileSocialSheets.kt" to 5,
         "QuickPrefsDrawer.kt" to 5,
         "QuickRoutinesSection.kt" to 16,
-        "RecentPeopleScreen.kt" to 10,
+        "RecentPeopleScreen.kt" to 9,
         "RegionRestartEvacuationUi.kt" to 1,
         "ReportAbuseDialog.kt" to 4,
         "ResourceInfoComponents.kt" to 2,
