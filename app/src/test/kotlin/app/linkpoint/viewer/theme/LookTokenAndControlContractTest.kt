@@ -3283,7 +3283,7 @@ class LookTokenAndControlContractTest {
         assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
         assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
         assertEquals(1.dp, resolved.hudOverlayBorderWidth)
-        assertEquals(RoundedCornerShape(4.dp), resolved.hudStatusIndicatorShape)
+        assertEquals(RoundedCornerShape(2.dp), resolved.hudStatusIndicatorShape)
         assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
         assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
         assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
@@ -3303,7 +3303,7 @@ class LookTokenAndControlContractTest {
         assertEquals(2.dp, pipBoyResolved.hudChipActiveBorderWidth)
         assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(LayoutPacks.PIP_BOY.navChrome))
         assertEquals(1.5.dp, pipBoyResolved.hudOverlayBorderWidth)
-        assertEquals(CircleShape, pipBoyResolved.hudStatusIndicatorShape)
+        assertEquals(RoundedCornerShape(2.dp), pipBoyResolved.hudStatusIndicatorShape)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -4944,6 +4944,107 @@ class LookTokenAndControlContractTest {
                 assertTrue("${pack.key} active floater must preserve enabled shadow", activeFloater.shadow.enabled)
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
             }
+        }
+    }
+
+    @Test
+    fun allElevenSharpPacksResolveNonCircularStatusIndicatorAndSwatchShapesWhileRoundedPacksKeepCircleShape() {
+        val palette = Palettes.ALL.first()
+        val sharpPacks = LayoutPacks.ALL.filter { it.cornerProfile == CornerProfile.SHARP }
+        val nonSharpPacks = LayoutPacks.ALL.filter { it.cornerProfile != CornerProfile.SHARP }
+
+        assertEquals(
+            "Expected 11 CornerProfile.SHARP canonical layout packs",
+            11,
+            sharpPacks.size,
+        )
+        assertEquals(
+            "Expected 10 non-SHARP canonical layout packs",
+            10,
+            nonSharpPacks.size,
+        )
+
+        for (pack in sharpPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve hudStatusIndicatorShape to CircleShape",
+                CircleShape,
+                resolved.hudStatusIndicatorShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve hudStatusIndicatorShape to pill RoundedCornerShape(999.dp)",
+                RoundedCornerShape(999.dp),
+                resolved.hudStatusIndicatorShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve swatchShape to CircleShape",
+                CircleShape,
+                resolved.swatchShape,
+            )
+            assertNotEquals(
+                "Sharp pack ${pack.key} must not resolve swatchShape to pill RoundedCornerShape(999.dp)",
+                RoundedCornerShape(999.dp),
+                resolved.swatchShape,
+            )
+
+            when {
+                pack.look.card == CardStyle.CHAMFER -> {
+                    assertTrue(
+                        "Chamfer sharp pack ${pack.key} hudStatusIndicatorShape must be CutCornerShape, was ${resolved.hudStatusIndicatorShape}",
+                        resolved.hudStatusIndicatorShape is CutCornerShape,
+                    )
+                    assertTrue(
+                        "Chamfer sharp pack ${pack.key} swatchShape must be CutCornerShape, was ${resolved.swatchShape}",
+                        resolved.swatchShape is CutCornerShape,
+                    )
+                }
+
+                pack.cornerSmall == 0.dp -> {
+                    assertEquals(
+                        "Zero-corner sharp pack ${pack.key} hudStatusIndicatorShape must be RectangleShape",
+                        RectangleShape,
+                        resolved.hudStatusIndicatorShape,
+                    )
+                    assertEquals(
+                        "Zero-corner sharp pack ${pack.key} swatchShape must be RectangleShape",
+                        RectangleShape,
+                        resolved.swatchShape,
+                    )
+                }
+
+                else -> {
+                    assertEquals(
+                        "Small-radius sharp pack ${pack.key} hudStatusIndicatorShape must cap at 2.dp",
+                        RoundedCornerShape(pack.cornerSmall.coerceAtMost(2.dp)),
+                        resolved.hudStatusIndicatorShape,
+                    )
+                    assertEquals(
+                        "Small-radius sharp pack ${pack.key} swatchShape must match badgeShape",
+                        resolved.badgeShape,
+                        resolved.swatchShape,
+                    )
+                }
+            }
+        }
+
+        for (pack in nonSharpPacks) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+
+            assertEquals(
+                "Non-sharp pack ${pack.key} must preserve CircleShape for hudStatusIndicatorShape",
+                CircleShape,
+                resolved.hudStatusIndicatorShape,
+            )
+            assertEquals(
+                "Non-sharp pack ${pack.key} must preserve CircleShape for swatchShape",
+                CircleShape,
+                resolved.swatchShape,
+            )
         }
     }
 

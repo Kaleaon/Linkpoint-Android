@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -370,12 +369,13 @@ private fun TokenSwatchTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val swatchShape = LocalLinkpointLook.current.swatchShape
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(CircleShape)
+                    .clip(swatchShape)
                     .background(swatchColor)
-                    .border(1.dp, cs.outlineVariant, CircleShape),
+                    .border(1.dp, cs.outlineVariant, swatchShape),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -597,12 +597,13 @@ internal fun TokenColorPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val swatchShape = LocalLinkpointLook.current.swatchShape
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         .background(currentColor)
-                        .border(1.dp, cs.outlineVariant, CircleShape),
+                        .border(1.dp, cs.outlineVariant, swatchShape),
                 )
                 Column {
                     Text(

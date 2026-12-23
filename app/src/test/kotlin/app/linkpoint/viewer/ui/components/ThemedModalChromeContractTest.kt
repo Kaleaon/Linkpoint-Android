@@ -361,9 +361,7 @@ class ThemedModalChromeContractTest {
         // and out-of-scope legacy surfaces. Avatars, swatches, and pack-gated decorators in
         // VoiceUi.kt, components/ThemedToolChrome.kt, and SettingsThemeStyle.kt use clip/border
         // modifiers rather than structural control shape overrides.
-        val circularClickableSurfaceAllowlist = setOf(
-            "MapScreen.kt",
-        )
+        val circularClickableSurfaceAllowlist = emptySet<String>()
         val circularSurfaceAllowlist = emptySet<String>()
 
         val matchedCircularClickableSurfaceFiles = mutableSetOf<String>()
