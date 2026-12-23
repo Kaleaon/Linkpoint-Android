@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -202,7 +203,23 @@ internal fun RenderFallbackModeBanner(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val compactBanner = LocalDensity.current.fontScale >= 1.5f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+    val dismissButton: @Composable () -> Unit = {
+        ThemedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("render_fallback_dismiss_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
+                tint = bannerColors.content,
+            )
+        }
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
@@ -214,12 +231,17 @@ internal fun RenderFallbackModeBanner(
             .testTag("render_fallback_banner"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.padding(
+                horizontal = 12.dp,
+                vertical = if (compactBanner) 4.dp else 8.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (compactBanner) 2.dp else LocalLinkpointLook.current.densityTokens.listSpacing,
+            ),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = if (compactBanner) Alignment.CenterVertically else Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
@@ -236,44 +258,40 @@ internal fun RenderFallbackModeBanner(
                         text = stringResource(R.string.render_fallback_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = fallbackMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (!compactBanner) {
+                        Text(
+                            text = fallbackMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (compactBanner) {
+                    dismissButton()
                 }
             }
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-            ) {
-                ThemedButton(
-                    onClick = onOpenSettings,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("render_fallback_settings_button"),
+            if (!compactBanner) {
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 ) {
-                    Text(
-                        text = stringResource(R.string.render_fallback_settings_action),
-                        color = bannerColors.content,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("render_fallback_dismiss_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
-                        tint = bannerColors.content,
-                    )
+                    ThemedButton(
+                        onClick = onOpenSettings,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("render_fallback_settings_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.render_fallback_settings_action),
+                            color = bannerColors.content,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    dismissButton()
                 }
             }
         }

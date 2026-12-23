@@ -257,17 +257,24 @@ fun LcarsElbowHeader(
                     drawPath(elbowPath, color = elbowColor)
                 }
                 if (!elbowLabel.isNullOrEmpty()) {
+                    val compactSpine = spineWidth < 68.dp
+                    val baseLabelStyle = MaterialTheme.typography.labelSmall
                     Text(
                         text = elbowLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = if (compactSpine) {
+                            baseLabelStyle.copy(fontSize = 8.5.sp)
+                        } else {
+                            baseLabelStyle
+                        },
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = if (compactSpine) 0.2.sp else 0.8.sp,
                         color = elbowLabelColor,
                         maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .width(spineWidth)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = if (compactSpine) 3.dp else 6.dp, vertical = 4.dp),
                     )
                 }
             }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CameraAlt
@@ -136,9 +138,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
-        ThemedFlowActionRow(
-            horizontalSpacing = topEssentialsSpacing,
-        ) {
+        val singleRowTopEssentials = maxWidth < 340.dp && maxHeight < 420.dp
+        val chipsContent: @Composable () -> Unit = {
             if (isTabletViewport || audioSettings.masterMuted) {
                 AudioMuteHudChip(
                     muted = audioSettings.masterMuted,
@@ -426,6 +427,21 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         .semantics { contentDescription = clearOverlaysCd }
                         .testTag("world_clear_overlays_chip"),
                 )
+            }
+        }
+        if (singleRowTopEssentials) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                chipsContent()
+            }
+        } else {
+            ThemedFlowActionRow(
+                horizontalSpacing = topEssentialsSpacing,
+            ) {
+                chipsContent()
             }
         }
     }

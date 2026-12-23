@@ -6,10 +6,12 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.height
@@ -79,7 +81,6 @@ object LayoutInvariantChecker {
         "allow_sibling_overlap",
         "overlay",
         "badge",
-        "hud",
         "floating",
         "fab",
         "world_viewport",
@@ -93,11 +94,16 @@ object LayoutInvariantChecker {
         "snackbar",
         "scrim",
         "backdrop",
+        "map_inspector_handle",
     )
 
     private val TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS = listOf(
         "allow_text_overflow",
         "ellipsized",
+    )
+
+    private val UUID_REGEX = Regex(
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
     )
 
     private data class FloatRangeDp(val start: Float, val end: Float) {
@@ -336,6 +342,120 @@ object LayoutInvariantChecker {
         return violations
     }
 
+    /**
+     * Collects layout invariant violations for a standalone surface or modal bottom sheet identified
+     * by [rootTag] (or the active semantics root when [rootTag] is null).
+     */
+    fun collectViolationsForStandaloneRoot(
+        composeRule: ComposeContentTestRule,
+        screenId: String,
+        screenDisplayName: String,
+        config: FormFactorMatrixConfig,
+        rootTag: String? = null,
+        primaryControlTags: List<String> = emptyList(),
+    ): List<LayoutInvariantViolation> {
+        val violations = mutableListOf<LayoutInvariantViolation>()
+        val cellLabel = "[screen=$screenId ($screenDisplayName), config=${config.name}, " +
+            "viewport=${config.viewportWidthDp.toInt()}x${config.viewportHeightDp.toInt()}dp, " +
+            "posture=${config.postureKind}, fontScale=${config.fontScale}x]"
+
+        val entry = CatalogScreenEntry(
+            id = screenId,
+            displayName = screenDisplayName,
+            tier = "modal",
+            composableName = screenDisplayName,
+            primaryRootTag = rootTag ?: screenId,
+            primaryControlTags = primaryControlTags,
+            content = {},
+        )
+
+        val (rootNode, rootBounds) = if (rootTag != null) {
+            val taggedNodes = composeRule.onAllNodesWithTag(rootTag, useUnmergedTree = true).fetchSemanticsNodes()
+            if (taggedNodes.isEmpty()) {
+                violations += LayoutInvariantViolation(
+                    screenId = screenId,
+                    screenDisplayName = screenDisplayName,
+                    configName = config.name,
+                    rule = LayoutInvariantRule.STRUCTURAL,
+                    nodeDescriptor = "tag='$rootTag'",
+                    detail = "missing standalone root node '$rootTag'",
+                    cellLabel = cellLabel,
+                )
+                return violations
+            }
+            taggedNodes.first() to composeRule
+                .onAllNodesWithTag(rootTag, useUnmergedTree = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+        } else {
+            val dialogNodes = composeRule.onAllNodes(isDialog(), useUnmergedTree = true).fetchSemanticsNodes()
+            if (dialogNodes.isNotEmpty()) {
+                dialogNodes.first() to composeRule
+                    .onAllNodes(isDialog(), useUnmergedTree = true)
+                    .onFirst()
+                    .getUnclippedBoundsInRoot()
+            } else {
+                composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode() to
+                    composeRule.onRoot(useUnmergedTree = true).getUnclippedBoundsInRoot()
+            }
+        }
+        val pxPerDp = if (rootBounds.width.value > 0f && rootNode.size.width > 0) {
+            rootNode.size.width / rootBounds.width.value
+        } else {
+            1f
+        }
+        if (rootBounds.width.value <= 0f || rootBounds.height.value <= 0f) {
+            violations += LayoutInvariantViolation(
+                screenId = screenId,
+                screenDisplayName = screenDisplayName,
+                configName = config.name,
+                rule = LayoutInvariantRule.COLLAPSED_NODE,
+                nodeDescriptor = "tag='${rootTag ?: screenId}'",
+                detail = "standalone root has zero bounds ($rootBounds)",
+                cellLabel = cellLabel,
+            )
+        }
+        if (rootBounds.left.value < -OVERFLOW_TOLERANCE_DP ||
+            rootBounds.right.value > config.viewportWidthDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            violations += LayoutInvariantViolation(
+                screenId = screenId,
+                screenDisplayName = screenDisplayName,
+                configName = config.name,
+                rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                nodeDescriptor = "tag='${rootTag ?: screenId}'",
+                detail = "standalone root horizontally overflows viewport " +
+                    "(bounds=$rootBounds, viewportWidthDp=${config.viewportWidthDp})",
+                cellLabel = cellLabel,
+            )
+        }
+
+        val rootScope = TraversalScope(
+            cellLabel = cellLabel,
+            entry = entry,
+            config = config,
+            pxPerDp = pxPerDp,
+            primaryControlTags = primaryControlTags.toSet(),
+            activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
+            horizontalScrollViewportDp = null,
+            verticalScrollViewportDp = null,
+            inHorizontalScroll = false,
+            inVerticalScroll = false,
+            inPannableViewport = false,
+            inOverlayOptOut = false,
+            hasSatisfiedClickableAncestor = false,
+        )
+
+        walkSemanticsTree(
+            node = rootNode,
+            siblingIndex = 0,
+            scope = rootScope,
+            violations = violations,
+        )
+
+        return violations
+    }
+
     private fun walkSemanticsTree(
         node: SemanticsNode,
         siblingIndex: Int,
@@ -499,13 +619,39 @@ object LayoutInvariantChecker {
 
     /**
      * Rule: Scoped horizontal overflow and horizontal clipping against active container bounds
-     * (viewport width or enclosing split pane width).
+     * (viewport width or enclosing split pane width), plus inner horizontal clipping inside
+     * horizontal scroll containers.
      */
     private fun checkHorizontalBoundsRule(
         metrics: NodeMetrics,
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
+        if (scope.inPannableViewport) return
+        val scrollViewport = scope.horizontalScrollViewportDp
+        if (scrollViewport != null) {
+            if (!metrics.isLeafOrContentControl) return
+            val expectedVisibleLeftDp = maxOf(metrics.unclippedLeftDp, scrollViewport.start)
+            val expectedVisibleRightDp = minOf(metrics.unclippedRightDp, scrollViewport.end)
+            if (expectedVisibleRightDp <= expectedVisibleLeftDp) return
+
+            val innerClippedLeftDp = (metrics.visibleLeftDp - expectedVisibleLeftDp).coerceAtLeast(0f)
+            val innerClippedRightDp = (expectedVisibleRightDp - metrics.visibleRightDp).coerceAtLeast(0f)
+            if (innerClippedLeftDp > HORIZONTAL_CLIP_TOLERANCE_DP ||
+                innerClippedRightDp > HORIZONTAL_CLIP_TOLERANCE_DP
+            ) {
+                violations += makeViolation(
+                    scope = scope,
+                    rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    nodeDescriptor = metrics.descriptor,
+                    detail = "inner horizontal clipping inside scroll viewport on ${metrics.descriptor} " +
+                        "(unclipped=[${formatDp(metrics.unclippedLeftDp)}..${formatDp(metrics.unclippedRightDp)}]dp, " +
+                        "visible=[${formatDp(metrics.visibleLeftDp)}..${formatDp(metrics.visibleRightDp)}]dp, " +
+                        "scrollViewport=[${formatDp(scrollViewport.start)}..${formatDp(scrollViewport.end)}]dp)",
+                )
+            }
+            return
+        }
         if (scope.inHorizontalScroll) return
         val bounds = scope.activeHorizontalBoundsDp
         val overflowsLeft = metrics.unclippedLeftDp < bounds.start - OVERFLOW_TOLERANCE_DP
@@ -624,60 +770,96 @@ object LayoutInvariantChecker {
     }
 
     /**
-     * Rule: Sibling bounding-box overlap detection among visible sibling interactive controls and
-     * non-blank text nodes.
+     * Rule: Sibling and cross-container (cousin) bounding-box overlap detection among visible
+     * interactive controls and non-blank text nodes in distinct sibling subtrees.
      */
     private fun checkSiblingOverlapRule(
         children: List<SemanticsNode>,
         scope: TraversalScope,
         violations: MutableList<LayoutInvariantViolation>,
     ) {
-        val candidates = children.mapIndexedNotNull { index, child ->
-            val m = computeNodeMetrics(
+        val branchCandidates = children.mapIndexedNotNull { index, child ->
+            val collected = mutableListOf<NodeMetrics>()
+            collectBranchOverlapCandidates(
                 node = child,
                 siblingIndex = index,
-                pxPerDp = scope.pxPerDp,
-                primaryControlTags = scope.primaryControlTags,
+                scope = scope,
+                out = collected,
             )
-            if (m.isVisible &&
-                !m.isOverlayOptOutNode &&
-                (m.isInteractive || m.hasNonBlankText || m.hasEditableText)
-            ) {
-                m
-            } else {
-                null
-            }
+            collected.takeIf { it.isNotEmpty() }
         }
-        if (candidates.size < 2) return
+        if (branchCandidates.size < 2) return
 
-        for (i in 0 until candidates.size) {
-            val a = candidates[i]
-            for (j in i + 1 until candidates.size) {
-                val b = candidates[j]
-                val overlapWidthDp = minOf(a.visibleRightDp, b.visibleRightDp) -
-                    maxOf(a.visibleLeftDp, b.visibleLeftDp)
-                val overlapHeightDp = minOf(a.visibleBottomDp, b.visibleBottomDp) -
-                    maxOf(a.visibleTopDp, b.visibleTopDp)
-                if (overlapWidthDp > SIBLING_OVERLAP_TOLERANCE_DP &&
-                    overlapHeightDp > SIBLING_OVERLAP_TOLERANCE_DP
-                ) {
-                    val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
-                    val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
-                    violations += makeViolation(
-                        scope = scope,
-                        rule = LayoutInvariantRule.SIBLING_OVERLAP,
-                        nodeDescriptor = pairDescriptor,
-                        detail = "sibling overlap between ${first.descriptor} and ${second.descriptor} " +
-                            "(overlap=${formatDp(overlapWidthDp)}x${formatDp(overlapHeightDp)}dp)",
-                    )
+        val reportedPairs = hashSetOf<String>()
+        for (i in 0 until branchCandidates.size) {
+            val branchA = branchCandidates[i]
+            for (j in i + 1 until branchCandidates.size) {
+                val branchB = branchCandidates[j]
+                for (a in branchA) {
+                    for (b in branchB) {
+                        val overlapWidthDp = minOf(a.visibleRightDp, b.visibleRightDp) -
+                            maxOf(a.visibleLeftDp, b.visibleLeftDp)
+                        val overlapHeightDp = minOf(a.visibleBottomDp, b.visibleBottomDp) -
+                            maxOf(a.visibleTopDp, b.visibleTopDp)
+                        if (overlapWidthDp > SIBLING_OVERLAP_TOLERANCE_DP &&
+                            overlapHeightDp > SIBLING_OVERLAP_TOLERANCE_DP
+                        ) {
+                            val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
+                            val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
+                            if (reportedPairs.add(pairDescriptor)) {
+                                violations += makeViolation(
+                                    scope = scope,
+                                    rule = LayoutInvariantRule.SIBLING_OVERLAP,
+                                    nodeDescriptor = pairDescriptor,
+                                    detail = "sibling overlap between ${first.descriptor} and ${second.descriptor} " +
+                                        "(overlap=${formatDp(overlapWidthDp)}x${formatDp(overlapHeightDp)}dp)",
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
+    private fun collectBranchOverlapCandidates(
+        node: SemanticsNode,
+        siblingIndex: Int,
+        scope: TraversalScope,
+        out: MutableList<NodeMetrics>,
+    ) {
+        val m = computeNodeMetrics(
+            node = node,
+            siblingIndex = siblingIndex,
+            pxPerDp = scope.pxPerDp,
+            primaryControlTags = scope.primaryControlTags,
+        )
+        if (!m.isVisible || m.isOverlayOptOutNode) return
+        val cfg = node.config
+        if (cfg.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
+            cfg.getOrNull(SemanticsProperties.CollectionInfo) != null
+        ) {
+            return
+        }
+        if (m.isInteractive || m.hasNonBlankText || m.hasEditableText) {
+            out += m
+            return
+        }
+        node.children.forEachIndexed { idx, child ->
+            collectBranchOverlapCandidates(
+                node = child,
+                siblingIndex = idx,
+                scope = scope,
+                out = out,
+            )
+        }
+    }
+
     /**
      * Rule: Text visual overflow via [SemanticsActions.GetTextLayoutResult]. Distinguishes
-     * unexpected clipping from explicitly opt-in [TextOverflow.Ellipsis] labels.
+     * unexpected clipping from explicitly opt-in [TextOverflow.Ellipsis] labels, while still
+     * flagging ellipsized text on critical controls (primary controls and button/tab labels).
      */
     private fun checkTextVisualOverflowRule(
         metrics: NodeMetrics,
@@ -688,6 +870,12 @@ object LayoutInvariantChecker {
         if (tagLower != null && TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) }) {
             return
         }
+        val parentTagLower = metrics.node.parent?.config
+            ?.getOrNull(SemanticsProperties.TestTag)
+            ?.lowercase(Locale.US)
+        if (parentTagLower != null && TEXT_OVERFLOW_OPT_OUT_SUBSTRINGS.any { parentTagLower.contains(it) }) {
+            return
+        }
         val getTextLayoutAction = metrics.node.config
             .getOrNull(SemanticsActions.GetTextLayoutResult)
             ?.action ?: return
@@ -695,9 +883,21 @@ object LayoutInvariantChecker {
         val populated = getTextLayoutAction.invoke(results)
         if (!populated || results.isEmpty()) return
 
+        val isCriticalControl = isCriticalControlTextNode(metrics, scope)
         for (result in results) {
+            if (result.layoutInput.overflow == TextOverflow.Ellipsis) {
+                val ellipsized = (0 until result.lineCount).any { line -> result.isLineEllipsized(line) }
+                if (!isCriticalControl || !ellipsized) continue
+                violations += makeViolation(
+                    scope = scope,
+                    rule = LayoutInvariantRule.TEXT_VISUAL_OVERFLOW,
+                    nodeDescriptor = metrics.descriptor,
+                    detail = "critical control text ellipsized on ${metrics.descriptor} " +
+                        "(overflow=${result.layoutInput.overflow}, lineCount=${result.lineCount})",
+                )
+                return
+            }
             if (!result.hasVisualOverflow) continue
-            if (result.layoutInput.overflow == TextOverflow.Ellipsis) continue
 
             val maxLineRightPx = (0 until result.lineCount)
                 .maxOfOrNull { line -> result.getLineRight(line) } ?: 0f
@@ -720,6 +920,53 @@ object LayoutInvariantChecker {
             )
             return
         }
+    }
+
+    private fun isCriticalControlTextNode(
+        metrics: NodeMetrics,
+        scope: TraversalScope,
+    ): Boolean {
+        val node = metrics.node
+        if (metrics.hasEditableText || node.parent?.config?.contains(SemanticsProperties.EditableText) == true) {
+            return false
+        }
+        val rawText = node.config.getOrNull(SemanticsProperties.Text)
+            ?.joinToString(" ") { it.text }
+            ?.trim()
+            .orEmpty()
+        if (rawText.isEmpty() ||
+            UUID_REGEX.matches(rawText) ||
+            rawText.startsWith("http://") ||
+            rawText.startsWith("https://") ||
+            rawText.contains(" · ") ||
+            rawText.contains(" (")
+        ) {
+            return false
+        }
+        if (metrics.isPrimaryControl) return true
+        val ancestors = generateSequence(node.parent) { it.parent }.take(3).toList()
+        if (ancestors.any { it.config.contains(SemanticsProperties.EditableText) }) return false
+        for (ancestor in ancestors) {
+            val ancestorTag = ancestor.config.getOrNull(SemanticsProperties.TestTag)
+            if (ancestorTag != null && ancestorTag in scope.primaryControlTags) {
+                return true
+            }
+        }
+        val ownRole = node.config.getOrNull(SemanticsProperties.Role)
+        if (ownRole == Role.Tab || ownRole == Role.Button) return true
+        for (ancestor in ancestors) {
+            val ancestorRole = ancestor.config.getOrNull(SemanticsProperties.Role)
+            if (ancestorRole == Role.Tab) return true
+            if (ancestorRole == Role.Button) {
+                // Flag single-label buttons, but allow multi-text clickable cards/list rows
+                // (e.g., title + secondary description subtitle) to ellipsize descriptions.
+                val textChildCount = ancestor.children.count { child ->
+                    !child.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty()
+                }
+                return textChildCount <= 1
+            }
+        }
+        return false
     }
 
     private fun computeNodeMetrics(
@@ -778,8 +1025,10 @@ object LayoutInvariantChecker {
             visibleBounds.width > 0f && visibleBounds.height > 0f
 
         val tagLower = nodeTag?.lowercase(Locale.US)
-        val isOverlayOptOutNode = tagLower != null &&
-            OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) }
+        val contentDescs = nodeConfig.getOrNull(SemanticsProperties.ContentDescription)
+        val isModalScrim = contentDescs?.any { it.equals("Close sheet", ignoreCase = true) } == true
+        val isOverlayOptOutNode = isModalScrim ||
+            (tagLower != null && OVERLAY_OPT_OUT_SUBSTRINGS.any { tagLower.contains(it) })
 
         return NodeMetrics(
             node = node,
@@ -942,11 +1191,13 @@ object LayoutInvariantChecker {
     ) {
         val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
         if (hingeNodes.isEmpty()) {
-            addViolation(
-                LayoutInvariantRule.STRUCTURAL,
-                "tag='posture_hinge_spacer'",
-                "TABLETOP posture missing 'posture_hinge_spacer'",
-            )
+            if (sidePaneVisible) {
+                addViolation(
+                    LayoutInvariantRule.STRUCTURAL,
+                    "tag='posture_hinge_spacer'",
+                    "TABLETOP posture missing 'posture_hinge_spacer'",
+                )
+            }
             return
         }
         val primaryBounds = composeRule

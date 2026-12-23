@@ -75,13 +75,21 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     onOpenGriefGuardTray: () -> Unit,
 ) {
     val performHaptic = rememberHapticPerformer()
+    val bannerStartPadding = if (
+        androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340
+    ) {
+        64.dp
+    } else {
+        12.dp
+    }
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .padding(
                 top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                start = 12.dp,
+                start = bannerStartPadding,
                 end = topBannerEndPadding,
             ),
         contentAlignment = Alignment.TopCenter,

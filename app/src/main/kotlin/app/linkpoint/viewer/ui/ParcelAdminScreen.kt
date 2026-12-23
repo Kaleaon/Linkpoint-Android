@@ -21,11 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -734,6 +732,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         )
                     }
                 },
+                scrollableBody = true,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -811,11 +810,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     )
                 }
 
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    modifier = Modifier.testTag("parcel_hero_actions_row"),
-                ) {
+                val parcelHeroActions: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = {
                             val target = p.userLocation.takeIf { it.x != 0f || it.y != 0f || it.z != 0f }
@@ -874,6 +869,24 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             .testTag("parcel_action_about_region"),
                     ) {
                         Text(stringResource(R.string.parcel_action_about_region))
+                    }
+                }
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("parcel_hero_actions_row"),
+                    ) {
+                        parcelHeroActions()
+                    }
+                } else {
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        modifier = Modifier.testTag("parcel_hero_actions_row"),
+                    ) {
+                        parcelHeroActions()
                     }
                 }
 
@@ -1025,7 +1038,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 )
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     when (activeTab) {

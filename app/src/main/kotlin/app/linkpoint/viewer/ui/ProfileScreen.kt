@@ -923,7 +923,7 @@ private fun ProfileActionBar(
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.profile_open_editor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.profile_open_editor), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         } else {
             ThemedButton(

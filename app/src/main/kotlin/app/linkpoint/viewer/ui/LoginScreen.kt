@@ -3637,30 +3637,64 @@ private fun LoginResponsiveLayout(
                     movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                 } else {
                     // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .widthIn(max = compactContentMaxWidth)
                             .fillMaxWidth()
                             .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.shell_login_tab_sign_in),
-                            icon = Icons.AutoMirrored.Filled.Login,
-                            selected = compactPane == CompactLoginPane.SIGN_IN,
-                            role = Role.Tab,
-                            onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                            modifier = Modifier.weight(1f).testTag("login_pane_signin"),
-                        )
-                        ThemedHudChip(
-                            label = stringResource(R.string.shell_login_tab_splash_destinations),
-                            icon = Icons.Filled.Explore,
-                            selected = compactPane == CompactLoginPane.SPLASH,
-                            role = Role.Tab,
-                            accent = cs.secondary,
-                            onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                            modifier = Modifier.weight(1f).testTag("login_pane_splash"),
-                        )
+                        val wrapLoginTabs =
+                            maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+                        val signInIcon = Icons.AutoMirrored.Filled.Login
+                        val splashIcon = Icons.Filled.Explore
+                        if (wrapLoginTabs) {
+                            ThemedFlowActionRow(
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.shell_login_tab_sign_in),
+                                    icon = signInIcon,
+                                    selected = compactPane == CompactLoginPane.SIGN_IN,
+                                    role = Role.Tab,
+                                    onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                    modifier = Modifier.testTag("login_pane_signin"),
+                                )
+                                ThemedHudChip(
+                                    label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                    icon = splashIcon,
+                                    selected = compactPane == CompactLoginPane.SPLASH,
+                                    role = Role.Tab,
+                                    accent = cs.secondary,
+                                    onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                    modifier = Modifier.testTag("login_pane_splash"),
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            ) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.shell_login_tab_sign_in),
+                                    icon = signInIcon,
+                                    selected = compactPane == CompactLoginPane.SIGN_IN,
+                                    role = Role.Tab,
+                                    onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                    modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
+                                )
+                                ThemedHudChip(
+                                    label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                    icon = splashIcon,
+                                    selected = compactPane == CompactLoginPane.SPLASH,
+                                    role = Role.Tab,
+                                    accent = cs.secondary,
+                                    onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                    modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
 

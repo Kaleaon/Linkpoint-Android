@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -106,6 +108,7 @@ data class FormFactorMatrixConfig(
     val sidePaneVisible: Boolean = true,
     val densityProfile: DensityProfile? = null,
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
+    val palette: PaletteDef = Palettes.ALL.first(),
 )
 
 /**
@@ -1097,7 +1100,7 @@ object CatalogScreenRegistry {
             LocalWindowLayoutClass provides windowLayoutClass,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = effectiveLayout) {
+            LinkpointTheme(palette = config.palette, layout = effectiveLayout) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1200,6 +1203,8 @@ object CatalogScreenRegistry {
                                 balance = "L$1,250",
                                 isWide = config.viewportWidthDp >= 600f,
                                 isCompactHeight = config.viewportHeightDp < 480f,
+                                isUltraCompactWidth = config.viewportWidthDp.dp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
+                                viewportWidthDp = config.viewportWidthDp.dp,
                                 snack = remember { SnackbarHostState() },
                                 host = host,
                                 onOpenBalance = {},
@@ -1212,7 +1217,19 @@ object CatalogScreenRegistry {
                                 look = look,
                             ),
                         ) {
-                            screenBody()
+                            val overlayInsets = LocalShellOverlayInsets.current
+                            val isWorld = selectedDestination == NavDestination.WORLD
+                            if (isWorld) {
+                                screenBody()
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(overlayInsets),
+                                ) {
+                                    screenBody()
+                                }
+                            }
                         }
                     } else {
                         screenBody()

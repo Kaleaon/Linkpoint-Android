@@ -443,6 +443,8 @@ fun AppearanceBottomSheet(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
+                        val compactTabLayout = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f ||
+                            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -461,19 +463,28 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                modifier = Modifier.padding(
+                                    vertical = 12.dp,
+                                    horizontal = if (compactTabLayout) 2.dp else 4.dp,
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (compactTabLayout) 2.dp else 6.dp),
                             ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = tabColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (!compactTabLayout) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = tabColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
                                     text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = if (compactTabLayout) {
+                                        MaterialTheme.typography.labelSmall
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = tabColor,
                                     maxLines = 1,

@@ -198,6 +198,7 @@ fun LinkpointStateBlock(
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -206,11 +207,13 @@ fun LinkpointStateBlock(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = if (kind == StateBlockKind.ERROR) {
-                        Modifier.linkpointAssertiveAlert()
-                    } else {
-                        Modifier.linkpointPoliteStatus()
-                    },
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (kind == StateBlockKind.ERROR) {
+                            Modifier.linkpointAssertiveAlert()
+                        } else {
+                            Modifier.linkpointPoliteStatus()
+                        },
+                    ),
                 )
 
                 if (clampedProgress != null) {

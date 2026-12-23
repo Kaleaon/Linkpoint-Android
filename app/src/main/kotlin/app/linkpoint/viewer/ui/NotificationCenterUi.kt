@@ -1151,10 +1151,12 @@ private fun NotificationHubSummaryBanner(
                     .padding(densityTokens.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showHubHeader) {
                         Text(
@@ -1194,10 +1196,12 @@ private fun NotificationHubSummaryBanner(
                 }
 
                 // Utility action row: Mark All Read & Clear Read
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onMarkAllRead,
@@ -1327,7 +1331,13 @@ private fun NotificationHubContent(
         }
     }
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = if (filtered.isEmpty()) {
+            modifier.verticalScroll(rememberScrollState())
+        } else {
+            modifier
+        },
+    ) {
         NotificationHubSummaryBanner(
             unreadCount = unreadCount,
             totalCount = notifications.size,
@@ -1431,7 +1441,6 @@ private fun NotificationHubContent(
             }
             Box(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1439,8 +1448,9 @@ private fun NotificationHubContent(
                     message = emptyMessage,
                     actionLabel = emptyActionLabel,
                     onAction = emptyAction,
+                    scrollable = false,
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .testTag("notification_empty_state"),
                 )
             }
