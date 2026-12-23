@@ -370,6 +370,8 @@
     <string name="offline_build_shape_sphere">Sphere</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Blank</string>
+    <string name="offline_build_studio_clear_texture">Clear</string>
     <string name="offline_build_studio_create_prim">Create Prim</string>
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
@@ -380,6 +382,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
+    <string name="offline_build_studio_texture_label">Texture: %1$s</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>

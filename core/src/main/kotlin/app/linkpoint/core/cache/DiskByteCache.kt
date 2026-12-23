@@ -2292,6 +2292,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"
         const val CONTRIBUTOR_BUILD_STUDIO_PROJECTS: String = "build_studio_projects"
+        const val CONTRIBUTOR_OFFLINE_STUDIO_PROJECT: String = "offline_studio_project"
         private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

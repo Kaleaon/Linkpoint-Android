@@ -261,6 +261,8 @@ open class LocalGridService : Service() {
 
     @Volatile private var idleWatchdogFuture: ScheduledFuture<*>? = null
 
+    @Volatile private var periodicAutosaveFuture: ScheduledFuture<*>? = null
+
     private val nsdAdvertiser by lazy { LocalGridNsdAdvertiser(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -392,6 +394,7 @@ open class LocalGridService : Service() {
         }
         isDestroyed = true
         cancelIdleWatchdog()
+        val _ = autosaveActiveProjectNow()
         cancelStartupAndStopServer()
         serviceJob.cancel()
         stopForegroundNotification()
@@ -428,6 +431,7 @@ open class LocalGridService : Service() {
         startId: Int? = null,
     ) {
         cancelIdleWatchdog()
+        val _ = autosaveActiveProjectNow()
         cancelStartupAndStopServer()
         if (clearEnabledPref) {
             setLocalGridEnabledPref(false)
@@ -464,14 +468,47 @@ open class LocalGridService : Service() {
             IDLE_WATCHDOG_CHECK_INTERVAL_MS,
             TimeUnit.MILLISECONDS,
         )
+        periodicAutosaveFuture = executor.scheduleWithFixedDelay(
+            { val _ = runCatching { autosaveActiveProjectNow() } },
+            PERIODIC_AUTOSAVE_INTERVAL_MS,
+            PERIODIC_AUTOSAVE_INTERVAL_MS,
+            TimeUnit.MILLISECONDS,
+        )
     }
 
     private fun cancelIdleWatchdog() {
         val _ = runCatching { idleWatchdogFuture?.cancel(false) }
         idleWatchdogFuture = null
+        val _ = runCatching { periodicAutosaveFuture?.cancel(false) }
+        periodicAutosaveFuture = null
         val _ = runCatching { idleWatchdogExecutor?.shutdown() }
         idleWatchdogExecutor = null
     }
+
+    /**
+     * Persists the active [LocalGridServer] scene atomically via [LocalGridRuntime.autosaveProject].
+     * No-ops when no server is currently hosted so stopping an unstarted service never overwrites
+     * a prior project with an empty scene.
+     */
+    internal open fun autosaveActiveProjectNow(): PfsExportResult? {
+        if (server == null) return null
+        val rootDir = resolveStudioFilesDir() ?: return null
+        return runCatching {
+            LocalGridRuntime.autosaveProject(
+                filesDir = rootDir,
+                tierDefaults = resolveDeviceTierDefaults(),
+            )
+        }.onFailure { err ->
+            val _ = runCatching { Log.w(TAG, "LocalGrid autosave failed: ${err.message}") }
+        }.getOrNull()
+    }
+
+    internal open fun resolveStudioFilesDir(): File? = runCatching { filesDir }.getOrNull()
+        ?: resolveStorageFile().parentFile
+
+    internal open fun resolveDeviceTierDefaults(): DeviceTierDefaults = runCatching {
+        LocalGridRuntime.resolveDeviceTierDefaults(this)
+    }.getOrDefault(DeviceTierDefaults.STANDARD)
 
     /**
      * Checks whether the local grid has been idle beyond its allowed foreground window and stops
@@ -638,6 +675,7 @@ open class LocalGridService : Service() {
         const val EXTRA_SHAREABLE = "local_grid_shareable"
         internal const val IDLE_DISCONNECTED_TIMEOUT_MS = 15L * 60L * 1_000L
         internal const val IDLE_CONNECTED_TIMEOUT_MS = 60L * 60L * 1_000L
+        internal const val PERIODIC_AUTOSAVE_INTERVAL_MS = 2L * 60L * 1_000L
         private const val IDLE_WATCHDOG_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val CHANNEL_ID = "local_grid"
         private const val NOTIFICATION_ID = 2

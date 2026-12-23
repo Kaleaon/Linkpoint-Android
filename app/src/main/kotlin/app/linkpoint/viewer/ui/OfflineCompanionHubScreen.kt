@@ -310,7 +310,11 @@ internal fun OfflineCompanionHubScreen(
                     .weight(1f),
             ) {
                 if (selectedTab == OfflineHubTab.BUILD_STUDIO) {
-                    OfflineBuildStudioScreen()
+                    OfflineBuildStudioScreen(
+                        controller = host.offlineBuildStudio,
+                        textureStore = host.studioLocalAssetStore,
+                        host = host,
+                    )
                 } else if (accountOptions.isEmpty() || selectedAccount == null) {
                     Box(
                         modifier = Modifier

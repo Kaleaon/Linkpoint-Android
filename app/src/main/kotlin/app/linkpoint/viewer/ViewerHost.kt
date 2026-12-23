@@ -1802,6 +1802,7 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             LocalGridRuntime.studioProjectStorageContributor(app.filesDir) { prefs.deviceTierDefaults },
+            OfflineBuildStudioController.storageContributor(app.filesDir) { prefs.deviceTierDefaults },
         ),
         onStreamingDirDeleted = { dir -> streamingCacheRef?.deleteStreamingDirectory(dir) },
         initialExternalLocation = effectiveInitialExternal,
@@ -2037,6 +2038,14 @@ class ViewerHost(
         filesDir = app.filesDir,
         deviceTier = deviceTier,
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
+    )
+
+    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
+    internal val offlineBuildStudio: OfflineBuildStudioController = OfflineBuildStudioController(
+        filesDir = app.filesDir,
+        studioLocalAssetStore = studioLocalAssetStore,
+        tierDefaultsProvider = { prefs.deviceTierDefaults },
+        scope = scope,
     )
 
     private val localTextureController = ViewerHostLocalTextureController(this)
@@ -5104,6 +5113,7 @@ class ViewerHost(
         } else {
             syncSystemAudioPolicyObservation(uiAudioSurfaceActive = false)
             uiSounds.onAppBackgrounded()
+            offlineBuildStudio.flushPendingAutosave()
         }
     }
 

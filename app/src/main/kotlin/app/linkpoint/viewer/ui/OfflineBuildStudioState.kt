@@ -147,6 +147,11 @@ internal class OfflineSceneHistory(
         return entries[cursor]
     }
 
+    fun clear() {
+        entries.clear()
+        cursor = -1
+    }
+
     companion object {
         const val DEFAULT_CAPACITY = 50
     }
@@ -164,6 +169,46 @@ internal class OfflineBuildStudioState(
 ) {
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
+    private var onSceneMutatedListener: (() -> Unit)? = null
+
+    fun setOnSceneMutatedListener(listener: (() -> Unit)?) {
+        onSceneMutatedListener = listener
+    }
+
+    private fun markSceneMutated() {
+        revision++
+        onSceneMutatedListener?.invoke()
+    }
+
+    /**
+     * Replaces all scene objects with [prims] (for example when restoring an autosaved or imported
+     * `.pfs` project), advancing [nextLocalId] past any restored IDs and resetting selection.
+     */
+    fun replaceSceneObjects(
+        prims: List<SimObject>,
+        clearHistory: Boolean = true,
+        notifyMutation: Boolean = false,
+    ) {
+        scene.clear()
+        for (prim in prims) {
+            scene.putObject(prim)
+        }
+        val maxId = prims.maxOfOrNull { it.localId } ?: (FIRST_LOCAL_ID - 1L)
+        nextLocalId = (maxId + 1L).coerceAtLeast(FIRST_LOCAL_ID)
+        val sorted = scene.snapshot().sortedBy { it.localId }
+        selectedLocalIds = sorted.firstOrNull()?.let { listOf(it.localId) } ?: emptyList()
+        referenceLocalId = sorted.firstOrNull()?.localId
+        selectedFaceIndex = ALL_FACES_INDEX
+        if (clearHistory) {
+            sceneHistory.clear()
+            historyRevision++
+        }
+        if (notifyMutation) {
+            markSceneMutated()
+        } else {
+            revision++
+        }
+    }
 
     var revision: Long by mutableLongStateOf(0L)
         private set
@@ -291,7 +336,7 @@ internal class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
         )
-        revision++
+        markSceneMutated()
         return storedPrim
     }
 
@@ -360,7 +405,7 @@ internal class OfflineBuildStudioState(
                 beforeSelectedFaceIndex = beforeFaceIndex,
                 afterSelectedFaceIndex = selectedFaceIndex,
             )
-            revision++
+            markSceneMutated()
         }
         return removed
     }
@@ -430,7 +475,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.POSITION, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -455,7 +500,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.NUDGE, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -468,7 +513,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.ROTATION, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -506,7 +551,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.SCALE, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -525,7 +570,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.SHAPE_PRESET, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -550,7 +595,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.PRIM_PARAMS, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -588,7 +633,7 @@ internal class OfflineBuildStudioState(
         if (updated != null && updated != current) {
             recordSingleObjectEdit(OfflineSceneEditKind.TEXTURE, current, updated)
         }
-        revision++
+        markSceneMutated()
         return updated
     }
 
@@ -634,7 +679,7 @@ internal class OfflineBuildStudioState(
                 afterSelectedFaceIndex = selectedFaceIndex,
                 label = label,
             )
-            revision++
+            markSceneMutated()
         }
         return result
     }
@@ -745,7 +790,7 @@ internal class OfflineBuildStudioState(
             ?: scene.snapshot().minByOrNull { it.localId }?.localId
         selectedFaceIndex = targetSelectedFaceIndex
         historyRevision++
-        revision++
+        markSceneMutated()
     }
 
     companion object {
