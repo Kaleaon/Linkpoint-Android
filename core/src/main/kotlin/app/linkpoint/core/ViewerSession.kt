@@ -63,6 +63,7 @@ import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.BvhToAnimCompiler
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
@@ -84,8 +85,10 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
+import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -29949,6 +29952,46 @@ class ViewerSession(
                 flexible = params,
             )
         }
+    }
+
+    /**
+     * Enable, update, or clear an object's PBR reflection probe (`ObjectExtraParams`, Low 99,
+     * `PARAMS_REFLECTION_PROBE = 0x90`) and optimistically update [SceneStore].
+     */
+    fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) {
+        requireConnected()
+        val payload = params?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = PARAMS_REFLECTION_PROBE,
+                paramInUse = params != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(reflectionProbe = params) }
+    }
+
+    /**
+     * Enable or disable Animated Mesh on an object (`ObjectExtraParams`, Low 99,
+     * `PARAMS_EXTENDED_MESH = 0x70`) and optimistically update [SceneStore].
+     */
+    fun updateObjectAnimesh(localId: Long, enabled: Boolean) {
+        requireConnected()
+        val payload = if (enabled) ExtendedMeshFlags.encode(true) else ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH,
+                paramInUse = enabled,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(isAnimesh = enabled) }
     }
 
     /**
