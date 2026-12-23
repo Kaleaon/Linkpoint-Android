@@ -219,6 +219,77 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun migratedFloatingHudOverlaysMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(0.95f, HUD_OVERLAY_SURFACE_ALPHA, 0.0001f)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val hudFill = cs.hudOverlaySurface()
+                val lensScrim = cs.scrim.copy(alpha = 0.58f)
+                val tag = "${palette.key}+$modeName"
+
+                val migratedOverlayPairs = listOf(
+                    Triple("HudPrecisionLoupeOverlay.zoomBadge", "primary", cs.primary),
+                    Triple("HudPrecisionLoupeOverlay.actionPill", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerTitle", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerHint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VisualLensCropOverlay.bottomBar.onSurface", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.bottomBar.primary", "primary", cs.primary),
+                    Triple("WorldQuickTouchBanner.message", "onSurface", cs.onSurface),
+                    Triple("WorldQuickTouchBanner.actionText", "primary", cs.primary),
+                    Triple("MapScreen.map_grid_hud", "onSurface", cs.onSurface),
+                    Triple("MapScreen.WorldMapDirectionalPanBar", "onSurface", cs.onSurface),
+                    Triple("MapScreen.MiniMapNearbyCountBadge", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
+                    Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
+                    Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                )
+
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedHudBg = compositeOver(hudFill, backdrop)
+                    for ((overlayName, fgName, fgColor) in migratedOverlayPairs) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, compositedHudBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($overlayName/$fgName over $backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    // VisualLensCropOverlay header/bar may also sit over the 0.58f outside-crop scrim band.
+                    val scrimOverBackdrop = compositeOver(lensScrim, backdrop)
+                    val lensOverScrimBg = compositeOver(hudFill, scrimOverBackdrop)
+                    for ((fgName, fgColor) in listOf(
+                        "onSurface" to cs.onSurface,
+                        "onSurfaceVariant" to cs.onSurfaceVariant,
+                        "primary" to cs.primary,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, lensOverScrimBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag (VisualLensCropOverlay/$fgName over 0.58f scrim+$backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Migrated floating HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun lookResolverPanelAndViewportOverlaySurfacesMeetWcagAaAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
@@ -790,5 +861,147 @@ class HudOverlayContrastAndSafeAreaTest {
         )
         assertEquals(width - safeRight - margin, botRightX, 0.01f)
         assertEquals(height - safeBottom - margin, botRightY, 0.01f)
+    }
+
+    @Test
+    fun hudOverlayCornerGeometryPreservesSharpMicroRadiiAcrossPressTerminalPipBoyAndStrictSharpPacks() {
+        val palette = Palettes.ALL.first()
+
+        // Press preserves 2dp/3dp micro-radii without collapsing to 0dp or expanding into capsule pills.
+        run {
+            val pack = LayoutPacks.PRESS
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val tooltip = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, tooltip.cornerStyle)
+            assertEquals(2.dp, tooltip.cornerSizeDp)
+
+            val safeRect = resolveSafeRectGuideGeometry(pack)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, safeRect.cornerStyle)
+            assertEquals(3.dp, safeRect.cornerSizeDp)
+
+            val preview = resolveHudOverlayLayoutPreviewStyle(pack, look, cs)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, preview.cornerStyle)
+            assertEquals(2.dp, preview.frameCornerDp)
+            assertEquals(2.dp, preview.safeAreaCornerDp)
+            assertEquals(2.dp, preview.blockCornerDp)
+
+            val snapGrid = resolveHud2dSnapGridStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, snapGrid.cornerStyle)
+            assertEquals(3.dp, snapGrid.outerCornerDp)
+            assertEquals(2.dp, snapGrid.activeCellCornerDp)
+
+            val clusterOutline = resolveHud2dClusterOutlineStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, clusterOutline.cornerStyle)
+            assertEquals(3.dp, clusterOutline.outlineCornerDp)
+
+            val lookAt = resolveProjectedLookAtFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, lookAt.cornerStyle)
+            assertEquals(2.dp, lookAt.cornerRadiusDp)
+            assertEquals(0.dp, lookAt.chamferCutDp)
+
+            val worldLabel = resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, worldLabel.cornerStyle)
+            assertEquals(3.dp, worldLabel.bubbleCornerDp)
+            assertEquals(2.dp, worldLabel.nameplateCornerDp)
+            assertEquals(2.dp, worldLabel.hoverCornerDp)
+            assertEquals(0.dp, worldLabel.chamferCutDp)
+        }
+
+        // Terminal (4dp/4dp) and Pip-Boy (2dp/2dp) also preserve bounded sharp micro-radii.
+        for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val tooltip = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
+            assertEquals("${pack.key} tooltip cornerStyle", HudOverlayCornerStyle.ROUNDED, tooltip.cornerStyle)
+            assertEquals("${pack.key} tooltip cornerSizeDp", pack.cornerSmall, tooltip.cornerSizeDp)
+
+            val safeRect = resolveSafeRectGuideGeometry(pack)
+            assertEquals("${pack.key} safeRect cornerStyle", HudOverlayCornerStyle.ROUNDED, safeRect.cornerStyle)
+            assertEquals("${pack.key} safeRect cornerSizeDp", pack.cornerMedium, safeRect.cornerSizeDp)
+
+            val preview = resolveHudOverlayLayoutPreviewStyle(pack, look, cs)
+            assertEquals("${pack.key} preview cornerStyle", HudOverlayCornerStyle.ROUNDED, preview.cornerStyle)
+            assertEquals(pack.cornerSmall, preview.frameCornerDp)
+
+            val snapGrid = resolveHud2dSnapGridStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, snapGrid.cornerStyle)
+            assertEquals(pack.cornerMedium, snapGrid.outerCornerDp)
+            assertEquals(pack.cornerSmall, snapGrid.activeCellCornerDp)
+
+            val clusterOutline = resolveHud2dClusterOutlineStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, clusterOutline.cornerStyle)
+            assertEquals(pack.cornerMedium, clusterOutline.outlineCornerDp)
+
+            val lookAt = resolveProjectedLookAtFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, lookAt.cornerStyle)
+            assertEquals(pack.cornerSmall, lookAt.cornerRadiusDp)
+
+            val worldLabel = resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.ROUNDED, worldLabel.cornerStyle)
+            assertEquals(pack.cornerMedium, worldLabel.bubbleCornerDp)
+            assertEquals(pack.cornerSmall, worldLabel.nameplateCornerDp)
+            assertEquals(pack.cornerSmall, worldLabel.hoverCornerDp)
+        }
+
+        // Strict zero-radius sharp packs (Metro, Winamp) continue to collapse to 0dp everywhere.
+        for (pack in listOf(LayoutPacks.METRO, LayoutPacks.WINAMP)) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            val tooltip = resolveViewportHoverTooltipFrameStyle(pack, look, cs)
+            assertEquals("${pack.key} tooltip", HudOverlayCornerStyle.SHARP, tooltip.cornerStyle)
+            assertEquals(0.dp, tooltip.cornerSizeDp)
+
+            val safeRect = resolveSafeRectGuideGeometry(pack)
+            assertEquals("${pack.key} safeRect", HudOverlayCornerStyle.SHARP, safeRect.cornerStyle)
+            assertEquals(0.dp, safeRect.cornerSizeDp)
+
+            val preview = resolveHudOverlayLayoutPreviewStyle(pack, look, cs)
+            assertEquals("${pack.key} preview", HudOverlayCornerStyle.SHARP, preview.cornerStyle)
+            assertEquals(0.dp, preview.frameCornerDp)
+            assertEquals(0.dp, preview.safeAreaCornerDp)
+            assertEquals(0.dp, preview.blockCornerDp)
+
+            val snapGrid = resolveHud2dSnapGridStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.SHARP, snapGrid.cornerStyle)
+            assertEquals(0.dp, snapGrid.outerCornerDp)
+            assertEquals(0.dp, snapGrid.activeCellCornerDp)
+
+            val clusterOutline = resolveHud2dClusterOutlineStyle(pack, look)
+            assertEquals(HudOverlayCornerStyle.SHARP, clusterOutline.cornerStyle)
+            assertEquals(0.dp, clusterOutline.outlineCornerDp)
+
+            val lookAt = resolveProjectedLookAtFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.SHARP, lookAt.cornerStyle)
+            assertEquals(0.dp, lookAt.cornerRadiusDp)
+
+            val worldLabel = resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra)
+            assertEquals(HudOverlayCornerStyle.SHARP, worldLabel.cornerStyle)
+            assertEquals(0.dp, worldLabel.bubbleCornerDp)
+            assertEquals(0.dp, worldLabel.nameplateCornerDp)
+            assertEquals(0.dp, worldLabel.hoverCornerDp)
+        }
+
+        // Chamfer packs (Cyberpunk) retain CardStyle.CHAMFER precedence across all overlays.
+        run {
+            val pack = LayoutPacks.CYBERPUNK
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveViewportHoverTooltipFrameStyle(pack, look, cs).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveSafeRectGuideGeometry(pack).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveHudOverlayLayoutPreviewStyle(pack, look, cs).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveHud2dSnapGridStyle(pack, look).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveHud2dClusterOutlineStyle(pack, look).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedLookAtFrameStyle(pack, look, cs, extra).cornerStyle)
+            assertEquals(HudOverlayCornerStyle.CHAMFER, resolveProjectedWorldLabelFrameStyle(pack, look, cs, extra).cornerStyle)
+        }
     }
 }

@@ -450,6 +450,10 @@
         <item quantity="many">%1$d notificaciones sin leer</item>
         <item quantity="other">%1$d notificaciones sin leer</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">La omisión de No molestar está activada en los ajustes del canal de Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">Abrir ajustes del canal</string>
+    <string name="notif_vip_dnd_override_required_body">Los MI de amigos VIP omiten el modo Ocupado en el mundo, pero Android requiere activar Omitir No molestar en los ajustes del canal del sistema.</string>
+    <string name="notif_vip_dnd_override_required_title">La omisión de No molestar en Android está desactivada</string>
     <string name="notif_world_alert_fallback">Alerta del mundo</string>
     <string name="outfits_attachment_actions_cd">Opciones del accesorio</string>
     <string name="outfits_worn_attachment_attach_to">Anexar a…</string>

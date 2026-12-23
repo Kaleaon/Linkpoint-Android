@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +54,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopDockAlignment
@@ -82,9 +82,11 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -405,6 +407,7 @@ internal fun DesktopMenuButtonsRow(
                         }
                     },
                     modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
@@ -672,6 +675,7 @@ internal fun DesktopTaskbar(
     }
     val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
+    val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val aeroColors = if (isGloss) {
         resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     } else {
@@ -693,7 +697,7 @@ internal fun DesktopTaskbar(
         ThemedSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isSharpBevel) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
+                .heightIn(min = if (isWin95Classic) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
                 .then(
                     when {
                         isSharpBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
@@ -742,7 +746,7 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when sharp retro bevel chrome is active
+                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
                 if (leadingContent != null) {
                     leadingContent()
                 } else if (isFrutigerAero) {
@@ -752,7 +756,7 @@ internal fun DesktopTaskbar(
                         rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                     )
-                } else if (isSharpBevel) {
+                } else if (isWin95Classic) {
                     val startSelected = if (state.isWide) {
                         state.isDestinationActive(NavDestination.MORE)
                     } else {
@@ -766,10 +770,11 @@ internal fun DesktopTaskbar(
                             .background(cs.surface)
                             .bevel3DFrame(sunken = startSelected)
                             .shellTabFocusRing(startInteractionSource, RectangleShape)
-                            .clickable(
+                            .audioClickable(
                                 interactionSource = startInteractionSource,
                                 indication = ripple(),
                                 role = Role.Button,
+                                sound = null,
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                             )
                             .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -886,7 +891,9 @@ internal fun DesktopTaskbar(
                                 else -> null
                             },
                             sound = pillSound,
-                            modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                            modifier = Modifier
+                                .linkpointBringIntoViewOnFocus()
+                                .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                         )
                     }
                 }
@@ -980,7 +987,9 @@ internal fun DesktopTaskbar(
                                 else -> null
                             },
                             sound = dockSound,
-                            modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
+                            modifier = Modifier
+                                .linkpointBringIntoViewOnFocus()
+                                .testTag("desktop_dock_btn_${btn.id.id}"),
                         ) { contentColor ->
                             Text(
                                 text = stringResource(btn.id.labelRes),
@@ -1081,6 +1090,94 @@ internal fun navigateForDesktopFloater(
     }
 }
 
+internal fun openDesktopFloaterInWorkspace(
+    floaterId: String,
+    host: ViewerHost,
+    onPinWorldDestination: () -> Unit,
+) {
+    onPinWorldDestination()
+    val panel = host.layoutState.value.panels[floaterId]
+    when {
+        panel == null || !panel.open -> host.floatLayoutPanel(floaterId)
+        panel.minimised -> host.unminimiseLayoutPanel(floaterId)
+        else -> host.focusLayoutPanel(floaterId)
+    }
+}
+
+internal fun toggleDesktopFloaterInWorkspace(
+    floaterId: String,
+    host: ViewerHost,
+    isDesktopFloatersMode: Boolean,
+    onPinWorldDestination: () -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
+) {
+    if (isDesktopFloatersMode) {
+        onPinWorldDestination()
+        val panel = host.layoutState.value.panels[floaterId]
+        when {
+            panel == null || !panel.open || panel.minimised -> host.floatLayoutPanel(floaterId)
+            else -> host.closeLayoutPanel(floaterId)
+        }
+        return
+    }
+    val updated = host.layoutPackController.updateState { current ->
+        val panel = current.panels[floaterId]
+        when {
+            panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
+            panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+            else -> LpLayoutModel.closePanel(current, floaterId)
+        }
+    }
+    val nextPanel = updated.panels[floaterId]
+    if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
+        host.focusLayoutPanel(floaterId)
+        navigateForDesktopFloater(
+            floaterId = floaterId,
+            host = host,
+            onSelectDestination = onSelectDestination,
+        )
+    }
+}
+
+internal fun clickDesktopFloaterPillInWorkspace(
+    floaterId: String,
+    host: ViewerHost,
+    isDesktopFloatersMode: Boolean,
+    onPinWorldDestination: () -> Unit,
+    onSelectDestination: (NavDestination) -> Unit,
+) {
+    val topFocusedId = resolveFocusedDesktopFloaterId(host.layoutState.value)
+    if (isDesktopFloatersMode) {
+        onPinWorldDestination()
+        val panel = host.layoutState.value.panels[floaterId]
+        when {
+            panel == null || !panel.open -> host.floatLayoutPanel(floaterId)
+            panel.minimised -> host.unminimiseLayoutPanel(floaterId)
+            topFocusedId == floaterId -> host.minimiseLayoutPanel(floaterId)
+            else -> host.focusLayoutPanel(floaterId)
+        }
+        return
+    }
+    val updated = host.layoutPackController.updateState { current ->
+        val panel = current.panels[floaterId]
+        when {
+            panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
+            panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+            topFocusedId == floaterId -> LpLayoutModel.minimisePanel(current, floaterId)
+            else -> current
+        }
+    }
+    val nextPanel = updated.panels[floaterId]
+    if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
+        host.focusLayoutPanel(floaterId)
+        navigateForDesktopFloater(
+            floaterId = floaterId,
+            host = host,
+            onSelectDestination = onSelectDestination,
+        )
+    }
+}
+
 internal fun executeDesktopMenuAction(
     action: DesktopMenuAction,
     host: ViewerHost,
@@ -1088,6 +1185,14 @@ internal fun executeDesktopMenuAction(
     onOpenAppearance: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onToggleFloater: (String) -> Unit,
+    isDesktopFloatersMode: Boolean = false,
+    onOpenFloater: (String) -> Unit = { floaterId ->
+        openDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            onPinWorldDestination = {},
+        )
+    },
 ) {
     val isConnected = session.state.value == ConnectionState.CONNECTED
     when (action) {
@@ -1102,7 +1207,11 @@ internal fun executeDesktopMenuAction(
         DesktopMenuAction.OpenPreferences,
         DesktopMenuAction.OpenAbout,
         -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("settings")
+            } else {
+                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
+            }
         }
 
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
@@ -1120,7 +1229,13 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "BUILD_STUDIO")
         }
 
-        DesktopMenuAction.OpenMyProfile -> host.openOwnProfile()
+        DesktopMenuAction.OpenMyProfile -> {
+            if (isDesktopFloatersMode) {
+                onOpenFloater("profile")
+            } else {
+                host.openOwnProfile()
+            }
+        }
 
         DesktopMenuAction.OpenOutfits -> onSelectDestination(NavDestination.OUTFITS)
 
@@ -1147,7 +1262,11 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenPlaces -> {
-            val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("teleport")
+            } else {
+                val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PLACES")
+            }
         }
 
         DesktopMenuAction.ToggleFly -> {
@@ -1185,7 +1304,11 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenDiagnostics -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "DIAGNOSTICS")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("diagnostics")
+            } else {
+                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "DIAGNOSTICS")
+            }
         }
 
         DesktopMenuAction.OpenAvatarHealth -> {
@@ -1193,7 +1316,11 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenCache -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("cache")
+            } else {
+                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
+            }
         }
     }
 }

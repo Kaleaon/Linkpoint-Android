@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.view.accessibility.AccessibilityManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,7 +55,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -119,6 +117,7 @@ import app.linkpoint.viewer.theme.MAP_LABEL_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -144,8 +143,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
@@ -464,7 +463,7 @@ fun MapScreen(host: ViewerHost) {
             initialOverlayLayers = WorldMapOverlayLayers.fromPrefs(host.prefs),
         )
     }
-    var worldZoomLevel by rememberSaveable { mutableStateOf(1) }
+    var worldZoomLevel by rememberSaveable { mutableIntStateOf(1) }
     var activeInspectorTab by rememberSaveable { mutableStateOf("sim_info") }
     var isInspectorExpanded by rememberSaveable { mutableStateOf(false) }
     var jumpGridXInput by rememberSaveable { mutableStateOf("") }
@@ -845,10 +844,11 @@ fun MapScreen(host: ViewerHost) {
             }
 
         val windowLayoutClass = LocalWindowLayoutClass.current
+        val splitSelection = LocalNonWorldSplitSelection.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
-            val useTwoPaneMap = windowLayoutClass.supportsTwoPaneForContainer(availW)
+            val useTwoPaneMap = windowLayoutClass.canUseInternalTwoPaneSplit(availW, splitSelection)
             if (isMiniMap) {
                 Box(Modifier.fillMaxSize()) {
                     worldMapCanvas(Modifier.fillMaxSize(), !useTwoPaneMap, false, 0f)
@@ -1580,7 +1580,6 @@ private fun WorldMapCanvasPanel(
         var canvasHasKeyboardFocus by remember { mutableStateOf(false) }
         var canvasDirectlyFocused by remember { mutableStateOf(false) }
         var mapNavigationActive by remember { mutableStateOf(false) }
-        BackHandler(enabled = mapNavigationActive) { mapNavigationActive = false }
         val showDirectionalPanBar = MapScreenAccessibility.shouldShowDirectionalPanBar(
             accessibilityEnabled = accessibilityEnabled,
             keyboardNavigationActive = inputModeManager.inputMode == InputMode.Keyboard || canvasHasKeyboardFocus,
@@ -1656,50 +1655,47 @@ private fun WorldMapCanvasPanel(
                 .onFocusChanged { focusState ->
                     canvasHasKeyboardFocus = focusState.hasFocus
                     canvasDirectlyFocused = focusState.isFocused
-                    if (!focusState.isFocused) {
-                        mapNavigationActive = false
-                    }
                 }
-                .linkpointFocusable()
-                .onKeyEvent { event ->
-                    if (!canvasDirectlyFocused) return@onKeyEvent false
-                    MapScreenAccessibility.handleWorldMapKeyEvent(
-                        key = event.key,
-                        type = event.type,
-                        isNavigationActive = mapNavigationActive,
-                        onActivateNavigation = { mapNavigationActive = true },
-                        onDeactivateNavigation = { mapNavigationActive = false },
-                        onPanNorth = { viewport = viewport.panByRegions(0f, latestTileSpan.toFloat()) },
-                        onPanSouth = { viewport = viewport.panByRegions(0f, -latestTileSpan.toFloat()) },
-                        onPanEast = { viewport = viewport.panByRegions(latestTileSpan.toFloat(), 0f) },
-                        onPanWest = { viewport = viewport.panByRegions(-latestTileSpan.toFloat(), 0f) },
-                        onZoomIn = { latestApplyWorldZoom(1.25f) },
-                        onZoomOut = { latestApplyWorldZoom(0.8f) },
-                        onSelectCenter = {
-                            val w = canvasSize.width.toFloat().coerceAtLeast(1f)
-                            val h = canvasSize.height.toFloat().coerceAtLeast(1f)
-                            val currentEffectiveViewport = if (latestTileSpan == 1) {
-                                viewport
-                            } else {
-                                viewport.copy(tileSizePx = viewport.tileSizePx / latestTileSpan.toFloat())
-                            }
-                            selectWorldMapPoint(
-                                xPx = w / 2f,
-                                yPx = h / 2f,
-                                widthPx = w,
-                                heightPx = h,
-                                showPhotoMemories = latestShowPhotoMemories,
-                                viewport = currentEffectiveViewport,
-                                photoMemoryPins = latestPhotoMemoryPins,
-                                photoPinHitRadiusPx = photoPinHitRadiusPx,
-                                blocks = latestMapBlocks,
-                                currentRegion = latestRegion,
-                                onSelectPhotoPin = { selectedPhotoMemoryPin = it },
-                                onSelectTile = onSelectTile,
-                            )
-                        },
-                    )
-                }
+                .linkpointDpadCapture(
+                    baseStateDescription = worldMapCanvasState,
+                    captureEnabled = canvasDirectlyFocused,
+                    onCaptureChanged = { mapNavigationActive = it },
+                    onCapturedKeyEvent = { event ->
+                        MapScreenAccessibility.handleWorldMapKeyEvent(
+                            key = event.key,
+                            type = event.type,
+                            onPanNorth = { viewport = viewport.panByRegions(0f, latestTileSpan.toFloat()) },
+                            onPanSouth = { viewport = viewport.panByRegions(0f, -latestTileSpan.toFloat()) },
+                            onPanEast = { viewport = viewport.panByRegions(latestTileSpan.toFloat(), 0f) },
+                            onPanWest = { viewport = viewport.panByRegions(-latestTileSpan.toFloat(), 0f) },
+                            onZoomIn = { latestApplyWorldZoom(1.25f) },
+                            onZoomOut = { latestApplyWorldZoom(0.8f) },
+                            onSelectCenter = {
+                                val w = canvasSize.width.toFloat().coerceAtLeast(1f)
+                                val h = canvasSize.height.toFloat().coerceAtLeast(1f)
+                                val currentEffectiveViewport = if (latestTileSpan == 1) {
+                                    viewport
+                                } else {
+                                    viewport.copy(tileSizePx = viewport.tileSizePx / latestTileSpan.toFloat())
+                                }
+                                selectWorldMapPoint(
+                                    xPx = w / 2f,
+                                    yPx = h / 2f,
+                                    widthPx = w,
+                                    heightPx = h,
+                                    showPhotoMemories = latestShowPhotoMemories,
+                                    viewport = currentEffectiveViewport,
+                                    photoMemoryPins = latestPhotoMemoryPins,
+                                    photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                    blocks = latestMapBlocks,
+                                    currentRegion = latestRegion,
+                                    onSelectPhotoPin = { selectedPhotoMemoryPin = it },
+                                    onSelectTile = onSelectTile,
+                                )
+                            },
+                        )
+                    },
+                )
                 .semantics(properties = mapCanvasSemantics)
                 .testTag("world_map_canvas")
                 .onSizeChanged { canvasSize = it }
@@ -1946,7 +1942,7 @@ private fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     role = ThemedSurfaceRole.CARD,
                     shape = mapLook.cardShape,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                    containerColor = cs.hudOverlaySurface(),
                     borderColor = cs.outlineVariant,
                 ) {
                     FlowRow(
@@ -2657,7 +2653,7 @@ internal fun WorldMapDirectionalPanBar(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier.testTag("map_pan_bar"),
         shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.90f),
+        containerColor = cs.hudOverlaySurface(),
         borderColor = cs.outlineVariant,
     ) {
         FlowRow(
@@ -3823,7 +3819,7 @@ internal fun MiniMapNearbyCountBadge(
             role = ThemedSurfaceRole.BADGE,
             modifier = modifier,
             shape = LocalLinkpointLook.current.chipShape,
-            containerColor = cs.surface.copy(alpha = 0.90f),
+            containerColor = cs.hudOverlaySurface(),
             borderColor = cs.outlineVariant,
         ) {
             Text(

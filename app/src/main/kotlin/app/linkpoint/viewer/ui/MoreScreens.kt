@@ -120,6 +120,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -1588,11 +1590,35 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.CYBERPUNK_CHAMFER -> {
+                val tactical = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                )
+                Modifier.cyberpunkTacticalFrame(
+                    borderColor = tactical.border,
+                    tickColor = tactical.tick,
+                    cutSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                )
+            }
+
+            PreviewCardChrome.PSP_XMB_FROSTED -> {
+                if (look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                    Modifier.themedLiquidGlass(
+                        cornerRadius = layout.cornerMedium,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        tintOverride = look.cardSurface,
+                    )
+                } else {
+                    Modifier
+                }
+            }
+
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.PSP_XMB_FROSTED,
             PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.CYBERPUNK_CHAMFER,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
             PreviewCardChrome.METRO_FLAT,
@@ -1613,34 +1639,12 @@ private fun MoreProfileCard(
         when (look.previewCardChrome) {
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.STARGATE_COMMAND,
+            PreviewCardChrome.CYBERPUNK_CHAMFER,
             -> look.cardElevation
 
             else -> 0.dp
         }
-    val avatarBorder =
-        when (look.previewCardChrome) {
-            PreviewCardChrome.BRUTALIST_FRAME,
-            PreviewCardChrome.SWISS_HAIRLINE,
-            PreviewCardChrome.ART_DECO_STEPPED,
-            PreviewCardChrome.CYBERPUNK_CHAMFER,
-            PreviewCardChrome.STARGATE_COMMAND,
-            PreviewCardChrome.CRT_TERMINAL,
-            -> BorderStroke(look.controlBorderWidth, look.controlBorder)
-
-            PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
-
-            PreviewCardChrome.SKEUOMORPH_TACTILE,
-            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.PSP_XMB_FROSTED,
-            -> BorderStroke(1.dp, cs.outlineVariant)
-
-            PreviewCardChrome.LIQUID_GLASS,
-            PreviewCardChrome.BEVEL_3D,
-            PreviewCardChrome.FRUTIGER_AERO_GLOSS,
-            PreviewCardChrome.METRO_FLAT,
-            PreviewCardChrome.STANDARD,
-            -> null
-        }
+    val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     Surface(
@@ -1730,7 +1734,8 @@ private fun MoreProfileCard(
                     contentDescription = null,
                     tint =
                     if (navChrome == NavChrome.PIP_BOY ||
-                        navChrome == NavChrome.STARGATE_COMMAND
+                        navChrome == NavChrome.STARGATE_COMMAND ||
+                        navChrome == NavChrome.CYBERPUNK
                     ) {
                         cs.primary
                     } else {
@@ -1796,11 +1801,39 @@ internal fun resolveMoreHubChromeConfig(
     )
 }
 
+internal fun resolveMoreProfileAvatarBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke? = when (look.previewCardChrome) {
+    PreviewCardChrome.BRUTALIST_FRAME,
+    PreviewCardChrome.SWISS_HAIRLINE,
+    PreviewCardChrome.ART_DECO_STEPPED,
+    PreviewCardChrome.CYBERPUNK_CHAMFER,
+    PreviewCardChrome.STARGATE_COMMAND,
+    PreviewCardChrome.CRT_TERMINAL,
+    -> BorderStroke(look.controlBorderWidth, look.controlBorder)
+
+    PreviewCardChrome.LCARS_CAP -> BorderStroke(look.lcars.hudSurfaceBorderWidth, look.cardAccentBarColor)
+
+    PreviewCardChrome.SKEUOMORPH_TACTILE,
+    PreviewCardChrome.MAC_AQUA_PINSTRIPE,
+    -> BorderStroke(1.dp, colorScheme.outlineVariant)
+
+    PreviewCardChrome.PSP_XMB_FROSTED -> look.cardBorder ?: BorderStroke(1.dp, look.liquidGlassRimBorder)
+
+    PreviewCardChrome.LIQUID_GLASS,
+    PreviewCardChrome.BEVEL_3D,
+    PreviewCardChrome.FRUTIGER_AERO_GLOSS,
+    PreviewCardChrome.METRO_FLAT,
+    PreviewCardChrome.STANDARD,
+    -> null
+}
+
 internal fun resolveMoreQuickTileIconBadgeShape(
     navChrome: NavChrome,
     shapes: Shapes,
 ): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO -> shapes.medium
+    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.ORBITAL_HUD -> shapes.medium
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
     else -> shapes.small
 }
