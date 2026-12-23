@@ -779,4 +779,61 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         assertEquals(LayoutPacks.MAC_AQUA.key, app.host.layout.value)
         val _ = composeRule.onNodeWithTag("layout_pack_mac_aqua").assertIsSelected()
     }
+
+    @Test
+    fun brutalistSelectionKeeps1dpBorderWidthWhileNonBrutalistPacksKeep2dp() {
+        assertEquals(1.dp, layoutPackTileBorderWidth(LayoutPacks.BRUTALIST, selected = true))
+        assertEquals(1.dp, layoutPackTileBorderWidth(LayoutPacks.BRUTALIST, selected = false))
+        assertEquals(1.dp, paletteRowSelectedBorderWidth(LayoutPacks.BRUTALIST))
+
+        assertEquals(2.dp, layoutPackTileBorderWidth(LayoutPacks.DEFAULT, selected = true))
+        assertEquals(2.dp, paletteRowSelectedBorderWidth(LayoutPacks.DEFAULT))
+        val topPivotPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+        assertEquals(0.5.dp, layoutPackTileBorderWidth(topPivotPack, selected = false))
+        assertEquals(2.dp, layoutPackTileBorderWidth(topPivotPack, selected = true))
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.BRUTALIST.key)
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("layout_pack_brutalist")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_list")
+            .performScrollToNode(hasTestTag("colour_presets_expand_all_toggle"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("colour_presets_expand_all_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_palettes_list")
+            .performScrollToNode(hasTestTag("palette_ink"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("palette_ink").assertIsDisplayed()
+    }
 }

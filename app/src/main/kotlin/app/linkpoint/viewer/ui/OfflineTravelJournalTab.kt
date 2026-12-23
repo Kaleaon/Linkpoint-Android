@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -55,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
@@ -99,7 +99,7 @@ internal fun OfflineTravelJournalTab(
     var statusIsError by remember(account.canonicalScope) { mutableStateOf(false) }
     var pendingRemoveEntry by remember(account.canonicalScope) { mutableStateOf<SnapshotJournalEntry?>(null) }
 
-    val journalRevision by host.snapshotJournalStore.revision.collectAsState()
+    val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
     val entries by produceState<List<SnapshotJournalEntry>?>(
         initialValue = null,
         key1 = account.canonicalScope,

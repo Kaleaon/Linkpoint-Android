@@ -55,6 +55,7 @@ class ViewportTouchController(
     private val onPassthroughDrag: (panDx: Float, panDy: Float, viewHeight: Int) -> Unit = { _, _, _ -> },
     private val onPassthroughPinch: (pinchRatio: Float) -> Unit = {},
     private val onPassthroughRecenterTap: () -> Unit = {},
+    private val onPassthroughTap: (x: Float, y: Float) -> Unit = { _, _ -> onPassthroughRecenterTap() },
     private val shouldConsumePrimaryMouseClickForRecapture: (view: View) -> Boolean = { view ->
         (view as? WorldSurfaceView)?.shouldConsumePrimaryMouseClickForRecapture?.invoke() == true
     },
@@ -872,7 +873,7 @@ class ViewportTouchController(
             }
             if (passthroughActive) {
                 WorldHostBridge.performHaptic(v, WorldHapticCue.CHIP_TAP, isHapticsEnabled())
-                onPassthroughRecenterTap()
+                onPassthroughTap(x, y)
                 return true
             }
             worldSv?.recordTapPosition(x, y)

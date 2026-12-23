@@ -108,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -1556,6 +1557,7 @@ internal fun PipBoyInventoryThumbTabs(
                         .audioSelectable(
                             selected = selected,
                             role = Role.Tab,
+                            sound = UiInteractionSound.TAB_SWITCH,
                             onClick = { onSelect(entry.id) },
                         )
                         .testTag("inventory_tab_${entry.id}"),

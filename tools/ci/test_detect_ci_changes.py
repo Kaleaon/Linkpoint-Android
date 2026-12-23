@@ -3771,7 +3771,12 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
 
         kotlin_roots = [
             root
-            for root in (cls.MAIN_KOTLIN_ROOT, cls.REPO_ROOT / "world/src/main/kotlin")
+            for root in (
+                cls.MAIN_KOTLIN_ROOT,
+                cls.REPO_ROOT / "world/src/main/kotlin",
+                cls.REPO_ROOT / "viewer-data/src/main/kotlin",
+                cls.REPO_ROOT / "media-audio/src/main/kotlin",
+            )
             if root.is_dir()
         ]
         for kotlin_root in kotlin_roots:

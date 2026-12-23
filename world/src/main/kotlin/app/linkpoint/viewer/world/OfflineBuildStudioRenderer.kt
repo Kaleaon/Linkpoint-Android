@@ -214,9 +214,9 @@ data class BuildStudioCameraState(
         const val MAX_PITCH_DEG: Float = 85f
         const val MIN_DISTANCE_METERS: Float = 0.4f
         const val MAX_DISTANCE_METERS: Float = 64f
-        const val MAX_PAN_EXTENT_METERS: Float = 128f
+        const val MAX_PAN_EXTENT_METERS: Float = 256f
         const val MIN_TARGET_Z_METERS: Float = -16f
-        const val MAX_TARGET_Z_METERS: Float = 128f
+        const val MAX_TARGET_Z_METERS: Float = 4096f
         const val ORBIT_SENSITIVITY_DEG_PER_PX: Float = 0.35f
         const val PAN_SENSITIVITY_PER_PX: Float = 0.0022f
         const val DEFAULT_FOCUS_RADIUS_METERS: Float = 0.75f

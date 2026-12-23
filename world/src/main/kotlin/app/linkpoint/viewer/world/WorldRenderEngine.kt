@@ -481,8 +481,27 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val supportsCameraPassthrough: Boolean
         get() = false
 
-    /** Callback invoked on viewport tap-to-recenter while Camera Passthrough mode is active. */
+    /** Callback invoked on viewport tap-to-recenter while 2D CameraX Passthrough mode is active. */
     var onCameraPassthroughRecenter: (() -> Unit)?
+        get() = null
+        set(_) {}
+
+    /** Enable or disable ARCore 6DoF passthrough rendering, surface anchoring, and HDR light estimation. */
+    fun setArCorePassthroughConfig(
+        enabled: Boolean,
+        liveLightMatchEnabled: Boolean,
+    ) = Unit
+
+    /** Reset the current ARCore surface anchor, scale, and yaw offset. */
+    fun resetArCoreAnchor() = Unit
+
+    /** Callback invoked when ARCore tracking / anchoring state changes. */
+    var onArCoreTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)?
+        get() = null
+        set(_) {}
+
+    /** Callback invoked when ARCore session creation or resume fails so UI can fall back to CameraX 2D. */
+    var onArCoreSessionError: ((String) -> Unit)?
         get() = null
         set(_) {}
 
