@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Sky
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -190,6 +191,9 @@ enum class LiveSplitWipeFallbackReason {
     THERMAL_THROTTLING,
     STEREO_PREVIEW,
     GLES_BACKEND,
+    POST_PROCESSING_UNSUPPORTED,
+    CONSTRAINED_DEVICE,
+    GPU_OVERLOADED,
 }
 
 /** Availability decision for live dual-viewport split-wipe in the 3D viewport. */
@@ -323,7 +327,8 @@ object CinematicLook {
     /**
      * Determine whether live split-wipe comparison is permitted, or must automatically fall back
      * to single-pass press-and-hold bypass under battery saver, thermal throttling, stereo
-     * preview, OpenGL ES 2.0 direct fallback, or 360-degree panorama capture.
+     * preview, OpenGL ES 2.0 direct fallback, unsupported post-processing, constrained hardware
+     * tier, GPU overload/conserve budget, or 360-degree panorama capture.
      */
     fun resolveLiveSplitWipeAvailability(
         batterySaverEnabled: Boolean,
@@ -332,6 +337,9 @@ object CinematicLook {
         isFilamentBackend: Boolean,
         capturingPanorama: Boolean = false,
         isGles3PostProcessSupported: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        gpuOverloadedOrConserve: Boolean = false,
+        postProcessingSupported: Boolean = true,
     ): LiveSplitWipeAvailability = when {
         capturingPanorama -> LiveSplitWipeAvailability(
             available = false,
@@ -356,6 +364,21 @@ object CinematicLook {
         !isFilamentBackend && !isGles3PostProcessSupported -> LiveSplitWipeAvailability(
             available = false,
             fallbackReason = LiveSplitWipeFallbackReason.GLES_BACKEND,
+        )
+
+        !postProcessingSupported -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED,
+        )
+
+        deviceTier == DeviceTier.CONSTRAINED -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE,
+        )
+
+        gpuOverloadedOrConserve -> LiveSplitWipeAvailability(
+            available = false,
+            fallbackReason = LiveSplitWipeFallbackReason.GPU_OVERLOADED,
         )
 
         else -> LiveSplitWipeAvailability(available = true, fallbackReason = null)

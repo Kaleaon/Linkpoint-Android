@@ -686,28 +686,28 @@ fun VirtualTouchJoystick(
                 return@Canvas
             }
 
-            // High-opacity themed base fill for strong separation over bright/dark 3D scenes;
-            // when frosted glass backdrop is active, keep base fill subtle so refraction shows through.
+            // High-opacity themed base fill and dual-ring outer halo + border for strong separation
+            // over bright/dark 3D scenes; when frosted glass backdrop is active, liquidGlassSurface
+            // owns the translucent fill and single outer rim.
             if (!useFrostedGlass) {
                 drawCircle(
                     color = colors.baseFill,
                     radius = outerRadius,
                     center = center,
                 )
+                drawCircle(
+                    color = colors.outerHalo,
+                    radius = outerRadius,
+                    center = center,
+                    style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
+                )
+                drawCircle(
+                    color = colors.outerBorder,
+                    radius = outerRadius,
+                    center = center,
+                    style = Stroke(width = outerStrokeWidth),
+                )
             }
-            // Dual-ring outer halo + border (matching WorldCenterReticle) for >= 3.0:1 over black & white scenes
-            drawCircle(
-                color = colors.outerHalo,
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = outerStrokeWidth + strokePx * 2.0f),
-            )
-            drawCircle(
-                color = colors.outerBorder,
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = outerStrokeWidth),
-            )
             // Contrasting inner run-threshold guide ring with subtle halo
             drawCircle(
                 color = colors.guideHalo,

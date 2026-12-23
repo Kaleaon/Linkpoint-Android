@@ -23,6 +23,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class SpatialAudioPcmBudgetAndTrimTest {
 
@@ -198,6 +200,176 @@ class SpatialAudioPcmBudgetAndTrimTest {
                 engine.release()
             }
         } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine discards stale decoded PCM and skips voice activation when clearCache runs during decode`() {
+        val tempDir = Files.createTempDirectory("spatial-pcm-clear-race-test").toFile()
+        val decodeEntered = CountDownLatch(1)
+        val allowDecodeFinish = CountDownLatch(1)
+        try {
+            val soundId = UUID.randomUUID()
+            val staleOgg = File(tempDir, "$soundId-old.ogg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val newOgg = File(tempDir, "$soundId-new.ogg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+            val stalePcm = ShortArray(1_000) { 11 } // 2,000 bytes
+            val newPcm = ShortArray(1_500) { 22 } // 3,000 bytes
+            val decodeCount = AtomicInteger(0)
+
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file ->
+                    val call = decodeCount.incrementAndGet()
+                    if (call == 1) {
+                        decodeEntered.countDown()
+                        val _ = allowDecodeFinish.await(5, TimeUnit.SECONDS)
+                        stalePcm
+                    } else if (file == newOgg) {
+                        newPcm
+                    } else {
+                        null
+                    }
+                },
+                enableRenderThread = false,
+            )
+            try {
+                val startResult = AtomicReference<Boolean?>(null)
+                val worker = Thread {
+                    startResult.set(
+                        engine.startVoice(
+                            channel = 1,
+                            soundId = soundId,
+                            oggFile = staleOgg,
+                            loop = false,
+                            initialSpatial = DEFAULT_SPATIAL,
+                        ),
+                    )
+                }
+                worker.start()
+
+                assertTrue("Expected decodeOgg to be entered off-lock", decodeEntered.await(3, TimeUnit.SECONDS))
+
+                // Simulate grid switch / sound cache clear while decodeOgg is still in flight.
+                engine.clearCache()
+                allowDecodeFinish.countDown()
+                worker.join(3_000L)
+                assertFalse("Decode worker thread should have completed", worker.isAlive)
+
+                assertEquals("Stale startVoice must return false after concurrent clearCache", false, startResult.get())
+                assertEquals("Stale decoded PCM must not populate pcmCache", 0, engine.cachedPcmCount)
+                assertEquals("pcmCacheBytes must remain 0 after discarding stale PCM", 0L, engine.cachedPcmBytes)
+                assertFalse("Stale soundId must not be cached", engine.isPcmCached(soundId))
+                assertEquals("No voice may be activated for stale decode", 0, engine.activeVoiceCount)
+
+                // A subsequent decode for the same UUID must succeed and cache the new PCM.
+                assertTrue(
+                    "Subsequent startVoice for the same UUID must succeed",
+                    engine.startVoice(
+                        channel = 2,
+                        soundId = soundId,
+                        oggFile = newOgg,
+                        loop = false,
+                        initialSpatial = DEFAULT_SPATIAL,
+                    ),
+                )
+                assertEquals(2, decodeCount.get())
+                assertTrue("New PCM for the same UUID must be cached", engine.isPcmCached(soundId))
+                assertEquals(1, engine.cachedPcmCount)
+                assertEquals(newPcm.size.toLong() * 2L, engine.cachedPcmBytes)
+                assertEquals(1, engine.activeVoiceCount)
+            } finally {
+                allowDecodeFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowDecodeFinish.countDown()
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidSpatialAudioEngine stale decode finishing after clearCache and new decode for same UUID does not clobber new cache entry or voice`() {
+        val tempDir = Files.createTempDirectory("spatial-pcm-overlap-race-test").toFile()
+        val staleDecodeEntered = CountDownLatch(1)
+        val allowStaleDecodeFinish = CountDownLatch(1)
+        try {
+            val soundId = UUID.randomUUID()
+            val staleOgg = File(tempDir, "$soundId-old.ogg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val newOgg = File(tempDir, "$soundId-new.ogg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+            val stalePcm = ShortArray(1_000) { 11 } // 2,000 bytes
+            val newPcm = ShortArray(1_500) { 22 } // 3,000 bytes
+
+            val engine = AndroidSpatialAudioEngine(
+                maxVoices = 4,
+                maxPcmCacheBytes = 64L * 1024L,
+                decodeOgg = { file ->
+                    when (file) {
+                        staleOgg -> {
+                            staleDecodeEntered.countDown()
+                            val _ = allowStaleDecodeFinish.await(5, TimeUnit.SECONDS)
+                            stalePcm
+                        }
+
+                        newOgg -> newPcm
+
+                        else -> null
+                    }
+                },
+                enableRenderThread = false,
+            )
+            try {
+                val staleResult = AtomicReference<Boolean?>(null)
+                val staleWorker = Thread {
+                    staleResult.set(
+                        engine.startVoice(
+                            channel = 1,
+                            soundId = soundId,
+                            oggFile = staleOgg,
+                            loop = false,
+                            initialSpatial = DEFAULT_SPATIAL,
+                        ),
+                    )
+                }
+                staleWorker.start()
+                assertTrue("Expected stale decodeOgg to start", staleDecodeEntered.await(3, TimeUnit.SECONDS))
+
+                // Clear cache and start a new-grid voice for the same UUID before the stale decode completes.
+                engine.clearCache()
+                assertTrue(
+                    "New-grid startVoice must succeed after clearCache",
+                    engine.startVoice(
+                        channel = 1,
+                        soundId = soundId,
+                        oggFile = newOgg,
+                        loop = false,
+                        initialSpatial = DEFAULT_SPATIAL,
+                    ),
+                )
+                assertEquals(newPcm.size.toLong() * 2L, engine.cachedPcmBytes)
+                assertEquals(1, engine.activeVoiceCount)
+
+                // Now let the stale decode finish: it must return false without clobbering the new cache entry or voice.
+                allowStaleDecodeFinish.countDown()
+                staleWorker.join(3_000L)
+                assertFalse("Stale worker thread should have completed", staleWorker.isAlive)
+
+                assertEquals("Stale startVoice must return false", false, staleResult.get())
+                assertTrue("New PCM must remain cached", engine.isPcmCached(soundId))
+                assertEquals(1, engine.cachedPcmCount)
+                assertEquals(
+                    "Cached PCM byte count must remain the new-grid clip size",
+                    newPcm.size.toLong() * 2L,
+                    engine.cachedPcmBytes,
+                )
+                assertEquals("New-grid active voice must remain active", 1, engine.activeVoiceCount)
+            } finally {
+                allowStaleDecodeFinish.countDown()
+                engine.release()
+            }
+        } finally {
+            allowStaleDecodeFinish.countDown()
             val _ = tempDir.deleteRecursively()
         }
     }

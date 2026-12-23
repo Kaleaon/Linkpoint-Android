@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -792,6 +793,75 @@ class CameraMicLocalTextureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_capture_cancel_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineLocalTexturePickerCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var runtimeLaunchCount = 0
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    runtimeLaunchCount++
+                    dispatchResult(requestCode, false)
+                }
+            }
+        }
+        val offlineStore = LocalTextureRegistry()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        textureStore = offlineStore,
+                        onApplyLocalTexture = { true },
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                        host = null,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, runtimeLaunchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title))
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -1626,6 +1696,71 @@ class CameraMicLocalTextureComposeRobolectricTest {
             composeRule.onNodeWithTag("camera_capture_tile_grid").assertIsDisplayed()
         } finally {
             if (!sampleBitmap.isRecycled) sampleBitmap.recycle()
+        }
+    }
+
+    @Test
+    fun assetUploadCaptureDialogsForwardsSessionMaxDimensionAndFallsBackWhenHostNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val constrainedBudget = LocalTextureRegistry.budgetForTier(DeviceTier.CONSTRAINED)
+        val standardBudget = LocalTextureRegistry.budgetForTier(DeviceTier.STANDARD)
+        val observedCaps = mutableListOf<Int>()
+        var activeHost by mutableStateOf<ViewerHost?>(host)
+        var showCamera by mutableStateOf(true)
+
+        val noopBinder: CameraSessionBinder = { _, _, _, _, _, _, _ ->
+            val unbind: () -> Unit = {}
+            unbind
+        }
+
+        val _ = host.session.localTextures.updateBudget(
+            maxDimension = constrainedBudget.maxDimension,
+            maxEntries = constrainedBudget.maxEntries,
+            maxTotalBytes = constrainedBudget.maxTotalBytes,
+        )
+        try {
+            assertEquals(256, host.session.localTextures.maxDimension)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    AssetUploadCaptureDialogs(
+                        showCameraCaptureDialog = showCamera,
+                        showMicRecordDialog = false,
+                        host = activeHost,
+                        onCameraCaptured = { _, _ -> },
+                        onDismissCamera = { showCamera = false },
+                        onMicRecorded = { _, _ -> },
+                        onDismissMic = {},
+                        cameraSessionBinderFactory = { maxDim ->
+                            observedCaps.add(maxDim)
+                            noopBinder
+                        },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Expected constrained session maxDimension to be forwarded", observedCaps.contains(256))
+
+            // Switch to null host and reopen dialog -> falls back to LocalTextureRegistry.MAX_DIMENSION (1024).
+            composeRule.runOnIdle {
+                showCamera = false
+                activeHost = null
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                showCamera = true
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(LocalTextureRegistry.MAX_DIMENSION, observedCaps.last())
+        } finally {
+            val _ = host.session.localTextures.updateBudget(
+                maxDimension = standardBudget.maxDimension,
+                maxEntries = standardBudget.maxEntries,
+                maxTotalBytes = standardBudget.maxTotalBytes,
+            )
         }
     }
 }

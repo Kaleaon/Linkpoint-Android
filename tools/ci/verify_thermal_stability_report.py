@@ -1018,16 +1018,21 @@ def build_baseline_document(
             if final_ema is None or max_ema is None:
                 continue
             prev_phase = existing_phases.get(phase_name, {})
-            max_ratio = (
-                phase_data.get("maxAllowedPacingRatio")
-                or prev_phase.get("maxPacingRatio")
-                or DEFAULT_PHASE_MAX_PACING_RATIO[phase_name]
-            )
+            prev_max_ratio = prev_phase.get("maxPacingRatio")
+            report_max_ratio = phase_data.get("maxAllowedPacingRatio")
+            if _is_finite_number(prev_max_ratio) and float(prev_max_ratio) > 0.0:
+                configured_ceiling = float(prev_max_ratio)
+                if _is_finite_number(report_max_ratio) and float(report_max_ratio) > 0.0:
+                    configured_ceiling = min(configured_ceiling, float(report_max_ratio))
+            elif _is_finite_number(report_max_ratio) and float(report_max_ratio) > 0.0:
+                configured_ceiling = float(report_max_ratio)
+            else:
+                configured_ceiling = float(DEFAULT_PHASE_MAX_PACING_RATIO[phase_name])
+            max_ratio_val = round(max(configured_ceiling, 0.01), 2)
             pacing_ratio_raw = phase_data.get("pacingRatio")
             if pacing_ratio_raw is None:
-                pacing_ratio_raw = prev_phase.get("pacingRatio", min(float(max_ratio), 1.0))
-            pacing_ratio_val = round(max(float(pacing_ratio_raw), 0.01), 2)
-            max_ratio_val = round(max(float(max_ratio), pacing_ratio_val), 2)
+                pacing_ratio_raw = prev_phase.get("pacingRatio", min(max_ratio_val, 1.0))
+            pacing_ratio_val = round(min(max(float(pacing_ratio_raw), 0.01), max_ratio_val), 2)
 
             jank_raw = phase_data.get("jankPercent")
             if jank_raw is None:
@@ -1212,17 +1217,37 @@ def render_markdown_summary(
     warnings: list[str] | None = None,
     comparison: dict[str, Any] | None = None,
     baseline_path: str = "",
+    step_outcome: str = "",
 ) -> str:
     warnings = warnings or []
+    normalized_outcome = (step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_outcome) and normalized_outcome != "success"
+
     lines = [
         f"## {title}",
         "",
         f"- Summary reports validated: **{len(summaries)}**",
         f"- SceneDiagnostics JSON snapshots validated: **{diagnostics_count}**",
     ]
+    if normalized_outcome:
+        lines.append(f"- Upstream instrumentation step outcome: `{normalized_outcome}`")
     if baseline_path:
         lines.append(f"- Baseline: `{baseline_path}`")
     lines.append("")
+
+    if upstream_failed:
+        if not summaries:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}` and produced no thermal stability JSON reports."
+            )
+        else:
+            lines.append(
+                f"Upstream instrumentation step ended with outcome `{normalized_outcome}`. "
+                f"Partial thermal stability results collected before failure are listed below "
+                f"(missing baseline backends/metrics omitted):"
+            )
+        lines.append("")
 
     if summaries:
         lines.extend([
@@ -1239,14 +1264,19 @@ def render_markdown_summary(
         lines.append("")
 
     rows = comparison.get("rows", []) if isinstance(comparison, dict) else []
-    if rows:
+    display_rows = (
+        [row for row in rows if row.get("status") != STATUS_MISSING]
+        if upstream_failed
+        else rows
+    )
+    if display_rows:
         lines.extend([
             "### Phase Pacing & Baseline Comparison",
             "",
             "| Backend | Phase | Tier | Metric | Baseline | Actual | Delta | Status |",
             "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | :--- |",
         ])
-        for row in rows:
+        for row in display_rows:
             base_str = (
                 _format_metric_value(row["metric"], row["baseline"], spaced=True)
                 if row["baseline"] is not None
@@ -1363,6 +1393,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--step-outcome",
+        default="",
+        help="Optional GitHub Actions step outcome label (e.g. success, failure, skipped).",
+    )
+    parser.add_argument(
         "--summary-file",
         default=os.environ.get("GITHUB_STEP_SUMMARY", ""),
         help="Path to append Markdown summary (defaults to $GITHUB_STEP_SUMMARY).",
@@ -1422,7 +1457,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     errors = baseline_errors + errors
 
-    if args.write_baseline and summaries:
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
+    if args.write_baseline and summaries and not upstream_failed:
         out_doc = build_baseline_document(
             summaries,
             existing_baseline=baseline_data,
@@ -1446,10 +1484,11 @@ def main(argv: list[str] | None = None) -> int:
         args.title,
         summaries,
         diag_count,
-        errors,
-        warnings=warnings,
+        [] if upstream_failed else errors,
+        warnings=[] if upstream_failed else warnings,
         comparison=comparison,
         baseline_path=args.baseline,
+        step_outcome=normalized_step_outcome,
     )
     if args.summary_file:
         summary_parent = os.path.dirname(os.path.abspath(args.summary_file))
@@ -1457,6 +1496,9 @@ def main(argv: list[str] | None = None) -> int:
             os.makedirs(summary_parent, exist_ok=True)
         with open(args.summary_file, "a", encoding="utf-8") as fh:
             fh.write(markdown + "\n")
+
+    if upstream_failed:
+        return 0
 
     for warn in warnings:
         print(f"::warning::{warn}", file=sys.stderr)

@@ -4841,6 +4841,9 @@ class WorldRenderer(
                     fovDegrees = fovDegrees.toDouble(),
                     near = CAMERA_NEAR.toDouble(),
                     far = CAMERA_FAR.toDouble(),
+                    deviceTier = deviceTier,
+                    gpuOverloadedOrConserve = lowBudgetOrOverloaded,
+                    postProcessingSupported = postProcessingSupported,
                 )
             },
         )
