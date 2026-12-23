@@ -1668,6 +1668,7 @@ internal fun TeleportRallyDetailSheet(
                 onCloseSheet()
             },
             onCloseSheet = onCloseSheet,
+            modifier = Modifier.weight(1f, fill = false),
         )
     }
 }
@@ -1779,6 +1780,7 @@ internal fun TeleportRallyDetailContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(max = 360.dp)
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
