@@ -378,7 +378,7 @@ fun VisualLensCropOverlay(
         val density = look.densityTokens
         ThemedSurface(
             shape = look.cardShape,
-            containerColor = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(look),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .viewportOverlayTopSafeAreaPadding()
@@ -408,7 +408,7 @@ fun VisualLensCropOverlay(
         // Bottom single-pointer adjustment and action bar.
         ThemedSurface(
             shape = look.cardShape,
-            containerColor = cs.hudOverlaySurface(),
+            containerColor = cs.hudOverlaySurface(look),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .viewportOverlayBottomSafeAreaPadding()

@@ -111,6 +111,8 @@ class BinauralHrtfMixer(
      * thread. Any active slots above [limit] are relocated into free slots below [limit] or cleared.
      */
     fun setActiveSourceLimit(limit: Int) {
+        var evictedIds: IntArray? = null
+        var evictedCount = 0
         synchronized(lock) {
             val clamped = limit.coerceIn(1, slots.size)
             activeSourceLimit = clamped
@@ -129,8 +131,17 @@ class BinauralHrtfMixer(
                     slots[freeIdx] = slot
                     slots[i] = tmp
                 } else {
+                    val ids = evictedIds ?: IntArray(slots.size - clamped).also { evictedIds = it }
+                    ids[evictedCount++] = slot.channel
                     slot.clear()
                 }
+            }
+        }
+        if (evictedCount > 0) {
+            val ids = evictedIds ?: return
+            val callback = onChannelFinished
+            for (i in 0 until evictedCount) {
+                callback(ids[i])
             }
         }
     }
