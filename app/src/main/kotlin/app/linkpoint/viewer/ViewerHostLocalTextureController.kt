@@ -24,20 +24,37 @@ internal class ViewerHostLocalTextureController(
             maxDimension = localBudget.maxDimension,
             maxEntries = localBudget.maxEntries,
             maxTotalBytes = minOf(localBudget.maxTotalBytes, host.memoryBudgetProfile.localTextureCacheBytes),
+            maxDiskEntries = localBudget.maxDiskEntries,
+            maxDiskBytes = localBudget.maxDiskBytes,
         )
     }
 
     /** Resolve decoded RGBA8 mip-chain [TextureData] for a synthetic local texture UUID. */
-    fun resolveLocalTextureData(localTextureId: UUID): TextureData? = host.studioLocalAssetStore.resolveTextureData(localTextureId)
-        ?: host.session.localTextures.resolveTextureData(localTextureId)
+    fun resolveLocalTextureData(localTextureId: UUID): TextureData? {
+        if (LocalTextureRegistry.isLocalTextureId(localTextureId)) {
+            host.studioLocalAssetStore.ensureLoaded()
+        }
+        return host.studioLocalAssetStore.resolveTextureData(localTextureId)
+            ?: host.session.localTextures.resolveTextureData(localTextureId)
+    }
 
     /** Look up local texture metadata from the active studio store or session registry. */
-    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? = host.studioLocalAssetStore.get(localTextureId)
-        ?: host.session.localTextures.get(localTextureId)
+    fun resolveLocalTextureEntry(localTextureId: UUID): LocalTextureEntry? {
+        if (LocalTextureRegistry.isLocalTextureId(localTextureId)) {
+            host.studioLocalAssetStore.ensureLoaded()
+        }
+        return host.studioLocalAssetStore.get(localTextureId)
+            ?: host.session.localTextures.get(localTextureId)
+    }
 
     /** Read persisted PNG bytes directly from disk without re-encoding, falling back to session RAM. */
-    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? = host.studioLocalAssetStore.readPngBytes(localTextureId)
-        ?: host.session.localTextures.readPngBytes(localTextureId)
+    fun readLocalTexturePngBytes(localTextureId: UUID): ByteArray? {
+        if (LocalTextureRegistry.isLocalTextureId(localTextureId)) {
+            host.studioLocalAssetStore.ensureLoaded()
+        }
+        return host.studioLocalAssetStore.readPngBytes(localTextureId)
+            ?: host.session.localTextures.readPngBytes(localTextureId)
+    }
 
     /**
      * Route an active studio or session Local Texture into Upload Studio (`AssetUploadScreen`)
@@ -206,6 +223,8 @@ internal class ViewerHostLocalTextureController(
                 maxEntries = tierBudget.maxEntries,
                 maxTotalBytes = minOf(tierBudget.maxTotalBytes, localTextureCacheBytes),
                 maxDimension = tierBudget.maxDimension,
+                maxDiskEntries = tierBudget.maxDiskEntries,
+                maxDiskBytes = tierBudget.maxDiskBytes,
                 pngCodec = AndroidLocalTexturePngCodec,
                 autoLoad = false,
             )
