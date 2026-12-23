@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -15,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -23,6 +26,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.CameraRig
@@ -34,20 +38,33 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedAssistChipColors
+import app.linkpoint.viewer.ui.components.resolveThemedFilterChipColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedTextFieldColors
 import app.linkpoint.viewer.world.ExternalPresentationDisplay
 import app.linkpoint.viewer.world.ExternalPresentationState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -327,5 +344,238 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsDisplayed()
         assertTrue(true)
+    }
+
+    @Test
+    fun worldZenToggleOmitsDuplicateBorderOnActiveFrostedAndRestoresOnFallback() {
+        assertFalse(shouldDrawWorldZenToggleExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = true))
+        assertTrue(shouldDrawWorldZenToggleExplicitBorder(SurfaceTreatment.FROSTED, glassEnabled = false))
+        assertTrue(shouldDrawWorldZenToggleExplicitBorder(SurfaceTreatment.STANDARD, glassEnabled = true))
+        assertTrue(shouldDrawWorldZenToggleExplicitBorder(SurfaceTreatment.BEVEL, glassEnabled = true))
+
+        val palette = Palettes.ALL.first()
+        var glassEnabled by mutableStateOf(true)
+        var zenMode by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    WorldZenToggleButton(
+                        zenMode = zenMode,
+                        onToggleZen = { zenMode = !zenMode },
+                        modifier = Modifier.testTag("zen_toggle_parity"),
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("zen_toggle_parity")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(zenMode)
+
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("zen_toggle_parity").assertIsDisplayed().performClick()
+        assertFalse(zenMode)
+    }
+
+    @Test
+    fun moreHubSectionCardsAdoptFrostedTransparentSurfaceAndOpaqueDisabledFallback() {
+        val palette = Palettes.ALL.first()
+        val liquidPack = LayoutPacks.LIQUID_GLASS
+        val liquidLook = LookResolver.resolve(
+            liquidPack,
+            buildLinkpointColorScheme(palette, liquidPack),
+            buildLinkpointExtraColors(palette, liquidPack),
+        )
+
+        val frostedConfig = resolveMoreHubChromeConfig(
+            layout = liquidPack,
+            look = liquidLook,
+            glassEnabled = true,
+        )
+        assertEquals(Color.Transparent, frostedConfig.sectionSurfaceColor)
+        assertNull(frostedConfig.sectionCardBorder)
+
+        val fallbackConfig = resolveMoreHubChromeConfig(
+            layout = liquidPack,
+            look = liquidLook,
+            glassEnabled = false,
+        )
+        assertEquals(liquidLook.sectionSurface.copy(alpha = 1f), fallbackConfig.sectionSurfaceColor)
+        assertEquals(1f, fallbackConfig.sectionSurfaceColor.alpha, 0.0001f)
+        assertNotNull(fallbackConfig.sectionCardBorder)
+        assertEquals(liquidLook.cardBorder, fallbackConfig.sectionCardBorder)
+    }
+
+    @Test
+    fun themedTextFieldChipAndTabRowAdoptFrostedTreatmentAndOpaqueDisabledFallback() {
+        val palette = Palettes.ALL.first()
+        var glassEnabled by mutableStateOf(true)
+        var stringInput by mutableStateOf("Hello")
+        var valueInput by mutableStateOf(TextFieldValue("World"))
+        var filterSelected by mutableStateOf(false)
+        var assistClicks by mutableStateOf(0)
+        var selectedTab by mutableStateOf(0)
+        var frostedTextFieldContainer = Color.Unspecified
+        var frostedTextFieldUnfocusedBorder = Color.Unspecified
+        var opaqueTextFieldContainer = Color.Unspecified
+        var frostedFilterColors: SelectableChipColors? = null
+        var expectedFrostedFilterColors: SelectableChipColors? = null
+        var opaqueFilterColors: SelectableChipColors? = null
+        var expectedOpaqueFilterColors: SelectableChipColors? = null
+        var frostedAssistContainer = Color.Unspecified
+        var opaqueAssistContainer = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.LIQUID_GLASS) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val stateTokens = app.linkpoint.viewer.ui.components.ThemedControlStateTokens.resolve(look, cs)
+                val frostedTf = resolveThemedTextFieldColors(
+                    look = look,
+                    colorScheme = cs,
+                    useFrostedGlass = true,
+                    forceOpaqueContainer = false,
+                )
+                val opaqueTf = resolveThemedTextFieldColors(
+                    look = look,
+                    colorScheme = cs,
+                    useFrostedGlass = false,
+                    forceOpaqueContainer = true,
+                )
+                frostedTextFieldContainer = frostedTf.unfocusedContainerColor
+                frostedTextFieldUnfocusedBorder = frostedTf.unfocusedIndicatorColor
+                opaqueTextFieldContainer = opaqueTf.unfocusedContainerColor
+
+                frostedFilterColors = resolveThemedFilterChipColors(
+                    selected = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                    useFrostedGlass = true,
+                )
+                expectedFrostedFilterColors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    labelColor = look.chipInactiveContent,
+                    iconColor = look.chipInactiveContent,
+                    disabledContainerColor = Color.Transparent,
+                    disabledLabelColor = stateTokens.chipDisabledContentColor,
+                    disabledLeadingIconColor = stateTokens.chipDisabledContentColor,
+                    disabledTrailingIconColor = stateTokens.chipDisabledContentColor,
+                    selectedContainerColor = Color.Transparent,
+                    disabledSelectedContainerColor = Color.Transparent,
+                    selectedLabelColor = look.chipActiveContent,
+                    selectedLeadingIconColor = look.chipActiveContent,
+                )
+                opaqueFilterColors = resolveThemedFilterChipColors(
+                    selected = false,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                    forceOpaqueContainer = true,
+                )
+                expectedOpaqueFilterColors = FilterChipDefaults.filterChipColors(
+                    containerColor = look.chipInactiveContainer.copy(alpha = 1f),
+                    labelColor = look.chipInactiveContent,
+                    iconColor = look.chipInactiveContent,
+                    disabledContainerColor = stateTokens.chipDisabledContainerColor.copy(alpha = 1f),
+                    disabledLabelColor = stateTokens.chipDisabledContentColor,
+                    disabledLeadingIconColor = stateTokens.chipDisabledContentColor,
+                    disabledTrailingIconColor = stateTokens.chipDisabledContentColor,
+                    selectedContainerColor = look.chipActiveContainer.copy(alpha = 1f),
+                    disabledSelectedContainerColor = stateTokens.chipDisabledSelectedContainerColor.copy(alpha = 1f),
+                    selectedLabelColor = look.chipActiveContent,
+                    selectedLeadingIconColor = look.chipActiveContent,
+                )
+                frostedAssistContainer = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    useFrostedGlass = true,
+                ).containerColor
+                opaqueAssistContainer = resolveThemedAssistChipColors(
+                    look = look,
+                    colorScheme = cs,
+                    forceOpaqueContainer = true,
+                ).containerColor
+
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Column {
+                        ThemedTextField(
+                            value = stringInput,
+                            onValueChange = { stringInput = it },
+                            label = { Text("Name") },
+                            errorMessage = "Required",
+                            modifier = Modifier.testTag("frosted_string_field"),
+                        )
+                        ThemedTextField(
+                            value = valueInput,
+                            onValueChange = { valueInput = it },
+                            label = { Text("Note") },
+                            modifier = Modifier.testTag("frosted_value_field"),
+                        )
+                        ThemedChip(
+                            onClick = { filterSelected = !filterSelected },
+                            selected = filterSelected,
+                            label = { Text("Filter") },
+                            modifier = Modifier.testTag("frosted_filter_chip"),
+                        )
+                        ThemedChip(
+                            onClick = { assistClicks++ },
+                            label = { Text("Assist") },
+                            modifier = Modifier.testTag("frosted_assist_chip"),
+                        )
+                        ThemedTabRow(
+                            selectedTabIndex = selectedTab,
+                            modifier = Modifier.testTag("frosted_tab_row"),
+                        ) {
+                            ThemedTab(
+                                selected = selectedTab == 0,
+                                onClick = { selectedTab = 0 },
+                                text = { Text("Tab A") },
+                                modifier = Modifier.testTag("frosted_tab_a"),
+                            )
+                            ThemedTab(
+                                selected = selectedTab == 1,
+                                onClick = { selectedTab = 1 },
+                                text = { Text("Tab B") },
+                                modifier = Modifier.testTag("frosted_tab_b"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        assertEquals(Color.Transparent, frostedTextFieldContainer)
+        assertEquals(Color.Transparent, frostedTextFieldUnfocusedBorder)
+        assertEquals(1f, opaqueTextFieldContainer.alpha, 0.0001f)
+        assertEquals(expectedFrostedFilterColors, frostedFilterColors)
+        assertEquals(expectedOpaqueFilterColors, opaqueFilterColors)
+        assertEquals(Color.Transparent, frostedAssistContainer)
+        assertEquals(1f, opaqueAssistContainer.alpha, 0.0001f)
+
+        val _ = composeRule.onNodeWithTag("frosted_string_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("frosted_value_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("frosted_filter_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("frosted_assist_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("frosted_tab_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("frosted_tab_b").performClick()
+        assertTrue(filterSelected)
+        assertEquals(1, assistClicks)
+        assertEquals(1, selectedTab)
+
+        // Toggle glass off at runtime: controls remain displayed and interactive with opaque fallbacks
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("frosted_string_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("frosted_value_field").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("frosted_filter_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("frosted_tab_a").performClick()
+        assertFalse(filterSelected)
+        assertEquals(0, selectedTab)
     }
 }

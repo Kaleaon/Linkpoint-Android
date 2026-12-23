@@ -10,6 +10,7 @@ import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyState
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
@@ -1107,6 +1108,66 @@ class GlesSkyIblManager internal constructor(
         activateTextureUnit(0)
     }
 
+    /**
+     * Binds `uLocalProbeMap` on [localProbeUnit] (default [LIT_LOCAL_PROBE_TEXTURE_UNIT] = 13)
+     * and uploads oriented box-projection uniforms (`uLocalProbeCenter`, `uLocalProbeAxisX/Y/Z`,
+     * `uLocalProbeHalfExtents`, `uLocalProbeParams`, `uLocalProbeWeight`) matching
+     * [LocalBoxProbeBindingLogic.BoxProbeUniforms]. Always binds a valid cubemap fallback when
+     * inactive and restores `GL_TEXTURE0` via [activateTextureUnit].
+     */
+    internal fun bindLocalBoxProbeForProgram(
+        program: GlesProgram,
+        localProbeTexId: Int,
+        uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+        localProbeUnit: Int = LIT_LOCAL_PROBE_TEXTURE_UNIT,
+        activateTextureUnit: (Int) -> Unit = { unit -> GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit) },
+    ) {
+        val weightLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_WEIGHT)
+        val mapLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_MAP)
+        if (weightLoc < 0 && mapLoc < 0) return
+
+        val useDynamic = dynamicModeEnabled && dynamicCubemapReady && dynamicCubemapTexId != 0
+        val fallbackCubemap = if (useDynamic) dynamicCubemapTexId else neutralCubemapTexId
+        val active = localProbeTexId != 0 && uniforms != null && uniforms.weight > 1e-4f
+        val boundCubemap = if (active) localProbeTexId else fallbackCubemap
+
+        if (mapLoc >= 0 && boundCubemap != 0) {
+            activateTextureUnit(localProbeUnit)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, boundCubemap)
+            GLES20.glUniform1i(mapLoc, localProbeUnit)
+        }
+        if (active) {
+            if (weightLoc >= 0) GLES20.glUniform1f(weightLoc, uniforms.weight)
+            val centerLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_CENTER)
+            if (centerLoc >= 0) {
+                GLES20.glUniform3f(centerLoc, uniforms.center.x, uniforms.center.y, uniforms.center.z)
+            }
+            val axisXLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_AXIS_X)
+            if (axisXLoc >= 0) {
+                GLES20.glUniform3f(axisXLoc, uniforms.axisX.x, uniforms.axisX.y, uniforms.axisX.z)
+            }
+            val axisYLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_AXIS_Y)
+            if (axisYLoc >= 0) {
+                GLES20.glUniform3f(axisYLoc, uniforms.axisY.x, uniforms.axisY.y, uniforms.axisY.z)
+            }
+            val axisZLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_AXIS_Z)
+            if (axisZLoc >= 0) {
+                GLES20.glUniform3f(axisZLoc, uniforms.axisZ.x, uniforms.axisZ.y, uniforms.axisZ.z)
+            }
+            val halfExtLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_HALF_EXTENTS)
+            if (halfExtLoc >= 0) {
+                GLES20.glUniform3f(halfExtLoc, uniforms.halfExtents.x, uniforms.halfExtents.y, uniforms.halfExtents.z)
+            }
+            val paramsLoc = program.uniform(LocalBoxProbeBindingLogic.PARAM_PARAMS)
+            if (paramsLoc >= 0) {
+                GLES20.glUniform4f(paramsLoc, uniforms.maxMipLevel, uniforms.iblIntensity, 0f, 0f)
+            }
+        } else if (weightLoc >= 0) {
+            GLES20.glUniform1f(weightLoc, 0f)
+        }
+        activateTextureUnit(0)
+    }
+
     /** Drops GL handles without calling `glDeleteTextures` and stops the background worker. */
     fun handleContextLost() {
         brdfLutTexId = 0
@@ -1420,10 +1481,13 @@ class GlesSkyIblManager internal constructor(
         // Lit units 0-4: diffuse/normal/MR/emissive/shadow; 5-7: spot projectors;
         // 8: occlusion sampler2D; 12: glTF specular sampler2D. IBL env is a samplerCube,
         // so it must not share unit 8 (GLSL ES forbids two active sampler types on one
-        // unit; strict ES 3.0 drivers may fail the draw). IBL takes 10/11, within the
-        // ES 3.0 minimum of 16 fragment texture units (12 units total).
+        // unit; strict ES 3.0 drivers may fail the draw). Sky IBL takes 10/11, local box
+        // probe cubemap takes 13, and planar mirror 2D reflection takes 14, all within
+        // the ES 3.0 minimum of 16 fragment texture units.
         const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 10
         const val LIT_BRDF_LUT_TEXTURE_UNIT: Int = 11
+        const val LIT_LOCAL_PROBE_TEXTURE_UNIT: Int = 13
+        const val LIT_PLANAR_MIRROR_TEXTURE_UNIT: Int = 14
         const val TERRAIN_IBL_ENV_TEXTURE_UNIT: Int = 9
         const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 10
 
@@ -1561,6 +1625,90 @@ internal object GlesSkyIblShaderSnippets {
             vec3 envSpec = (uIblParams.x > 0.5)
                 ? (prefiltered * (F0 * brdf.x + brdf.y) * iblScale * ao)
                 : vec3(0.0);
+            """,
+        indent,
+    )
+
+    fun localProbeUniformsDeclsSnippet(indent: String): String = indentBlock(
+        """
+            uniform samplerCube uLocalProbeMap;
+            uniform highp vec3 uLocalProbeCenter;
+            uniform vec3 uLocalProbeAxisX;
+            uniform vec3 uLocalProbeAxisY;
+            uniform vec3 uLocalProbeAxisZ;
+            uniform vec3 uLocalProbeHalfExtents;
+            uniform vec4 uLocalProbeParams;
+            uniform float uLocalProbeWeight;
+            """,
+        indent,
+    )
+
+    fun localProbeBoxProjectionSnippet(indent: String): String = indentBlock(
+        """
+            if (uLocalProbeWeight > 0.001) {
+                highp vec3 probeRelPos = vWorldPos - uLocalProbeCenter;
+                vec3 probeLocalPos = vec3(
+                    dot(probeRelPos, uLocalProbeAxisX),
+                    dot(probeRelPos, uLocalProbeAxisY),
+                    dot(probeRelPos, uLocalProbeAxisZ)
+                );
+                vec3 probeHalfExt = max(uLocalProbeHalfExtents, vec3(0.01));
+                vec3 probeNormPos = abs(probeLocalPos) / probeHalfExt;
+                float probeMaxNorm = max(probeNormPos.x, max(probeNormPos.y, probeNormPos.z));
+                float probeBoxFade = 1.0 - smoothstep(0.85, 1.0, probeMaxNorm);
+                float probeBlend = clamp(uLocalProbeWeight * probeBoxFade, 0.0, 1.0);
+                if (probeBlend > 0.001) {
+                    vec3 probeLocalR = vec3(
+                        dot(reflDir, uLocalProbeAxisX),
+                        dot(reflDir, uLocalProbeAxisY),
+                        dot(reflDir, uLocalProbeAxisZ)
+                    );
+                    vec3 probeSafeR = vec3(
+                        abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
+                        abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
+                        abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
+                    );
+                    vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
+                    vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
+                    vec3 probeTLargest = max(probeTMax, probeTMin);
+                    float probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
+                    highp vec3 probeHitWorld = vWorldPos + reflDir * probeTHit;
+                    vec3 probeBoxDir = normalize(probeHitWorld - uLocalProbeCenter);
+                    float probeLod = roughness * max(uLocalProbeParams.x, 0.0);
+                    vec3 probeRadiance = textureLod(uLocalProbeMap, probeBoxDir, probeLod).rgb;
+                    float probeIntensity = max(uLocalProbeParams.y, 0.0);
+                    vec3 localSpec = probeRadiance * (F0 * brdf.x + brdf.y) * probeIntensity * ao;
+                    envSpec = mix(envSpec, localSpec, probeBlend);
+                }
+            }
+            """,
+        indent,
+    )
+
+    fun planarMirrorUniformsDeclsSnippet(indent: String): String = indentBlock(
+        """
+            uniform sampler2D uMirrorMap;
+            uniform highp mat4 uMirrorViewProj;
+            uniform vec4 uMirrorParams;
+            """,
+        indent,
+    )
+
+    fun planarMirrorCompositeSnippet(indent: String): String = indentBlock(
+        """
+            if (uMirrorParams.x > 0.5) {
+                highp vec4 mirrorClip = uMirrorViewProj * vec4(vWorldPos, 1.0);
+                if (mirrorClip.w > 0.0) {
+                    vec2 mirrorNdc = clamp(mirrorClip.xy / mirrorClip.w, vec2(-1.0), vec2(1.0));
+                    vec2 mirrorUv = clamp(mirrorNdc * 0.5 + vec2(0.5), vec2(0.0), vec2(1.0));
+                    float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
+                    vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
+                    float mirrorStrength = clamp(uMirrorParams.y, 0.0, 2.0);
+                    float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
+                    vec3 mirrorSpec = mirrorRefl * Fenv * mirrorStrength * ao;
+                    envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
+                }
+            }
             """,
         indent,
     )

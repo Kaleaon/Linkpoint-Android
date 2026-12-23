@@ -708,7 +708,7 @@ internal fun PanelSpineContainer(
             // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
             val lcars = LocalLinkpointLook.current.lcars
             val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.wideSpineWidth
+                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
                 PanelSpineStyle.ART_DECO_RULE -> 3.dp
                 PanelSpineStyle.NONE -> 0.dp
             }
@@ -2525,7 +2525,21 @@ fun ThemedSectionTitle(
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
-    val text = if (pack.uppercaseHeaders) title.uppercase() else title
+    val text = when {
+        pack.navChrome == NavChrome.TOP_PIVOT -> title.lowercase()
+        pack.uppercaseHeaders -> title.uppercase()
+        else -> title
+    }
+    val textStyle = when (pack.navChrome) {
+        NavChrome.TOP_PIVOT -> MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = pack.headerLetterSpacing.sp,
+        )
+
+        else -> MaterialTheme.typography.labelLarge.copy(
+            letterSpacing = pack.headerLetterSpacing.sp,
+        )
+    }
     val dividerStyle = sectionTitleDividerStyle(pack.navChrome)
     val hasDivider = dividerStyle != null
     Column(
@@ -2607,13 +2621,20 @@ fun ThemedSectionTitle(
                         .clearAndSetSemantics {},
                 )
 
+                NavChrome.TOP_PIVOT -> Box(
+                    Modifier
+                        .size(width = 3.dp, height = 20.dp)
+                        .clip(RectangleShape)
+                        .background(cs.primary)
+                        .testTag("section_title_metro_bar")
+                        .clearAndSetSemantics {},
+                )
+
                 else -> Unit
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    letterSpacing = pack.headerLetterSpacing.sp,
-                ),
+                style = textStyle,
                 color = when (pack.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> cs.secondary
                     else -> cs.primary

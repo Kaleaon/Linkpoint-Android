@@ -983,6 +983,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
         assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
+        assertNull(sectionTitleDividerStyle(NavChrome.TOP_PIVOT))
     }
 
     @Test

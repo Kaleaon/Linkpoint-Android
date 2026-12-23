@@ -1390,6 +1390,9 @@ class ViewerHost(
         internal const val SHARED_HTTP_POOL_MAX_IDLE_CONSTRAINED: Int = 8
         internal const val SHARED_HTTP_POOL_KEEP_ALIVE_MINUTES: Long = 5L
 
+        internal const val MESH_SCAN_MAX_PRIMS_CONSTRAINED: Int = 64
+        internal const val MESH_SCAN_MAX_REPORTS_CONSTRAINED: Int = 100
+
         private const val CHANNEL_REGISTRATION_QUEUE_KEY = "__channel_registration__"
     }
 
@@ -2108,6 +2111,11 @@ class ViewerHost(
     /** Monotonic signal incremented on `trimMemory` and cache clears so active [MapScreen] instances clear their tile bitmap cache. */
     internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
+    private val _meshScanTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
+    internal val meshScanTrimSignal: StateFlow<Long> = _meshScanTrimSignal.asStateFlow()
+
     internal data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
@@ -2399,6 +2407,7 @@ class ViewerHost(
         isAppInForeground = { appInForeground.value },
         isVoiceOrRingingActive = ::isVoiceOrRingingActive,
         weatherSettings = { weatherSettings.value },
+        maxBinauralSources = prefs.deviceTierDefaults.maxBinauralAudioSources,
     ).also { soundControllerRef = it }
 
     /** Non-blocking in-process 44.1 kHz stereo PCM tap provider for Phototools video recording. */
@@ -2481,6 +2490,7 @@ class ViewerHost(
                 effect = effect,
                 channel = channel,
                 cooldownBucket = cooldownBucket,
+                bypassDnd = !respectDoNotDisturb,
             )
             if (played) {
                 uiSoundPolicy.recordPlayed(cooldownBucket)
@@ -2591,6 +2601,7 @@ class ViewerHost(
         },
         isAppInForeground = { appInForeground.value },
         isConversationOpenInBubble = { backgroundNotifications.isConversationOpenInBubble(it) },
+        isVipFriend = { it in vipFriendIds.value },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -2768,10 +2779,13 @@ class ViewerHost(
     @Volatile
     private var activeWorldGrid: Grid? = null
 
+    private val worldTransitionEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
-        abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)
+        val transitionEpoch = worldTransitionEpoch.incrementAndGet()
         retainedGrid = null
         outboundChatQueue.clear()
         clearSessionNotifications()
@@ -2786,12 +2800,18 @@ class ViewerHost(
                 localizedHostString(R.string.world_traveller_fallback_name)
             },
         )
-        scope.launch {
-            switchActiveGridCache(grid, updateLindenSession = false)
-        }
+        trackGridCacheJob(
+            scope.launch(Dispatchers.IO) {
+                disconnectJob?.join()
+                switchActiveGridCache(grid, updateLindenSession = false) {
+                    worldTransitionEpoch.get() == transitionEpoch && activeWorldGrid == grid
+                }
+            },
+        )
     }
 
     fun leaveWorld() {
+        val _ = worldTransitionEpoch.incrementAndGet()
         worldSession.value?.leave()
         worldSession.value = null
         activeWorldGrid = null
@@ -5633,6 +5653,22 @@ class ViewerHost(
                 }
                 btState to effectiveTransport
             }
+            val localClockFlow = kotlinx.coroutines.flow.flow {
+                while (true) {
+                    val now = java.time.ZonedDateTime.now()
+                    emit((now.hour * 60 + now.minute) to now.dayOfWeek.value)
+                    val delayMs = ((60 - now.second) * 1_000L - (now.nano / 1_000_000L)).coerceAtLeast(1_000L)
+                    kotlinx.coroutines.delay(delayMs)
+                }
+            }.distinctUntilChanged()
+            val socialContextFlow = kotlinx.coroutines.flow.combine(
+                session.nearby,
+                session.friends,
+                contactSetState,
+                localClockFlow,
+            ) { nearbyAvatars, friendsList, contactSets, (minuteOfDay, dayOfWeek) ->
+                Triple(nearbyAvatars to friendsList, contactSets, minuteOfDay to dayOfWeek)
+            }
             val sessionContextFlow = kotlinx.coroutines.flow.combine(
                 session.region,
                 session.parcel,
@@ -5643,6 +5679,7 @@ class ViewerHost(
                 buildAutomationContextSnapshot(
                     regionName = region?.name,
                     regionHandle = region?.handle,
+                    regionAccess = region?.access,
                     parcelLocalId = parcel?.localId,
                     parcelName = parcel?.name,
                     powerState = telemetry.powerState,
@@ -5650,11 +5687,40 @@ class ViewerHost(
                     gridScope = gridScope,
                 )
             }
-            kotlinx.coroutines.flow.combine(sessionContextFlow, deviceContextFlow) { base, (btState, transport) ->
+            kotlinx.coroutines.flow.combine(
+                sessionContextFlow,
+                socialContextFlow,
+                deviceContextFlow,
+            ) { base, (socialPair, contactSets, clockPair), (btState, transport) ->
+                val (nearbyAvatars, friendsList) = socialPair
+                val (minuteOfDay, dayOfWeek) = clockPair
+                val enriched = buildAutomationContextSnapshot(
+                    regionName = base.regionName,
+                    regionHandle = base.regionHandle,
+                    regionAccess = null,
+                    parcelLocalId = base.parcelLocalId,
+                    parcelName = base.parcelName,
+                    appInForeground = base.appInForeground,
+                    gridScope = base.gridScope,
+                    nearbyAvatars = nearbyAvatars,
+                    friends = friendsList,
+                    contactSetState = contactSets,
+                    localMinuteOfDay = minuteOfDay,
+                    localDayOfWeek = dayOfWeek,
+                )
                 base.copy(
                     bluetoothAudioConnected = btState.connected,
                     bluetoothAudioDeviceLabel = btState.deviceLabel,
                     networkTransport = transport,
+                    nearbyAvatarCount = enriched.nearbyAvatarCount,
+                    nearbyFriendIds = enriched.nearbyFriendIds,
+                    nearbyFriendNames = enriched.nearbyFriendNames,
+                    onlineFriendIds = enriched.onlineFriendIds,
+                    onlineFriendNames = enriched.onlineFriendNames,
+                    nearbyContactSetIds = enriched.nearbyContactSetIds,
+                    onlineContactSetIds = enriched.onlineContactSetIds,
+                    localMinuteOfDay = enriched.localMinuteOfDay,
+                    localDayOfWeek = enriched.localDayOfWeek,
                 )
             }.collect { snapshot ->
                 automationRuleEngine.onContextChanged(snapshot)
@@ -7699,7 +7765,7 @@ class ViewerHost(
         }
     }
 
-    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false) {
+    private fun abortInFlightLindenLoginAndConnection(markUserInitiatedLogout: Boolean = false): Job? {
         userWantsConnected = false
         autoReconnectController.cancel()
         loginJob?.cancel()
@@ -7708,7 +7774,7 @@ class ViewerHost(
         session.clearReconnectSnapshot()
         session.clearVoiceContinuity()
         parcelAudio.clearReconnectMediaContinuity()
-        if (session.state.value != ConnectionState.DISCONNECTED) {
+        return if (session.state.value != ConnectionState.DISCONNECTED) {
             if (markUserInitiatedLogout) {
                 userInitiatedLogout = true
             }
@@ -7718,6 +7784,7 @@ class ViewerHost(
             }
         } else {
             stopViewerService()
+            null
         }
     }
 
@@ -7965,8 +8032,10 @@ class ViewerHost(
         grid: Grid,
         updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
         clearUntilRelogGroupSnoozes: Boolean = true,
+        shouldProceedLocked: () -> Boolean = { true },
     ) {
         gridCacheMutex.withLock {
+            if (!shouldProceedLocked()) return
             switchActiveGridCacheLocked(
                 grid = grid,
                 updateLindenSession = updateLindenSession,
@@ -12902,6 +12971,7 @@ class ViewerHost(
         legacyMaterials.updateTierLimits(streamingTier)
         animations.updateTierLimits(streamingTier)
         sounds.updateTierLimits(streamingTier)
+        soundController.updateMaxBinauralSources(nextDefaults.maxBinauralAudioSources)
         val prevTextureMaxDim = textures.maxDimension
         textures.updateTierLimits(TextureMemoryTier.fromDeviceTier(newTier))
         if (!prefs.hasPersistedKey("max_texture_dimension")) {
@@ -12960,6 +13030,16 @@ class ViewerHost(
         }
         if (!prefs.hasPersistedKey("glass_effects_enabled")) {
             glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        }
+        if (!prefs.hasPersistedKey("environment_acoustics_enabled")) {
+            val nextEnvAcoustics = prefs.environmentAcousticsEnabled
+            audioSettings.update { current ->
+                if (current.environmentAcousticsEnabled == nextEnvAcoustics) {
+                    current
+                } else {
+                    current.copy(environmentAcousticsEnabled = nextEnvAcoustics)
+                }
+            }
         }
         val previousSystemSearchEnabled = systemSearchIndexingEnabled.value
         if (!prefs.hasPersistedKey(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED)) {
@@ -13593,18 +13673,30 @@ class ViewerHost(
      */
     fun scanLoaded3DMeshes(
         includePrimsAndAvatar: Boolean = true,
+        isCancelled: () -> Boolean = { false },
     ): SceneMeshScanSummary {
+        if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
         val propsByUuid = session.objectProperties.value
-        val namesByLocalId = session.scene.snapshot().mapNotNull { obj ->
+        val sceneObjects = session.scene.snapshot()
+        val namesByLocalId = HashMap<Long, String>()
+        for (obj in sceneObjects) {
+            if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
             val name = obj.fullId?.let { propsByUuid[it]?.name }?.takeIf { it.isNotBlank() }
-            if (name != null) obj.localId to name else null
-        }.toMap()
+            if (name != null) {
+                namesByLocalId[obj.localId] = name
+            }
+        }
+        val constrained = deviceTier == DeviceTier.CONSTRAINED
         val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
             scene = session.scene,
             meshFetcher = meshes,
             sculptFetcher = sculpts,
             objectNames = namesByLocalId,
             includePrimsAndAvatar = includePrimsAndAvatar,
+            sceneObjects = sceneObjects,
+            maxPrimScans = if (constrained) MESH_SCAN_MAX_PRIMS_CONSTRAINED else Int.MAX_VALUE,
+            maxReports = if (constrained) MESH_SCAN_MAX_REPORTS_CONSTRAINED else Int.MAX_VALUE,
+            isCancelled = isCancelled,
         )
         bugReporter.recordBreadcrumb(
             "mesh_scan",
@@ -13948,6 +14040,7 @@ class ViewerHost(
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
+        _meshScanTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
         val evictedLocalTextures = session.trimLocalTextures(aggressive = aggressive)
@@ -16057,6 +16150,7 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        val _ = worldTransitionEpoch.incrementAndGet()
         if (worldSession.value != null) {
             worldSession.value?.leave()
             worldSession.value = null
