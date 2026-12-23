@@ -1083,6 +1083,36 @@ class ViewerSession(
     val autoPilot: StateFlow<AutoPilotState> = _autoPilot
 
     @Volatile private var autoPilotStopDistance: Float = 2.5f
+
+    @Volatile private var activeRegionSizeX: Float = RegionInfo.DEFAULT_SIZE_METERS
+
+    @Volatile private var activeRegionSizeY: Float = RegionInfo.DEFAULT_SIZE_METERS
+    private var autoPilotBestProgressDist: Float = Float.POSITIVE_INFINITY
+    private var autoPilotLastProgressAtMs: Long = 0L
+    private var autoPilotBestVerticalDist: Float = Float.POSITIVE_INFINITY
+    private var autoPilotLastVerticalProgressAtMs: Long = 0L
+    private var autoPilotFlightSuppressed: Boolean = false
+    private var autoPilotTrackedTargetX: Float = Float.NaN
+    private var autoPilotTrackedTargetY: Float = Float.NaN
+    private var autoPilotTrackedTargetZ: Float = Float.NaN
+
+    private fun resetAutoPilotTrackingLocked() {
+        autoPilotBestProgressDist = Float.POSITIVE_INFINITY
+        autoPilotLastProgressAtMs = 0L
+        autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
+        autoPilotLastVerticalProgressAtMs = 0L
+        autoPilotFlightSuppressed = false
+        autoPilotTrackedTargetX = Float.NaN
+        autoPilotTrackedTargetY = Float.NaN
+        autoPilotTrackedTargetZ = Float.NaN
+    }
+
+    private fun activeRegionBounds(): Pair<Float, Float> {
+        val reg = _region.value
+        val sx = RegionInfo.sanitizeSizeMeters(reg?.regionSizeX) ?: activeRegionSizeX
+        val sy = RegionInfo.sanitizeSizeMeters(reg?.regionSizeY) ?: activeRegionSizeY
+        return sx to sy
+    }
     internal val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
 
@@ -1658,6 +1688,8 @@ class ViewerSession(
     internal fun activeSubtreePrefetchPinCountForTest(): Int = synchronized(inventoryLock) {
         activeSubtreePrefetchPinCounts.size
     }
+
+    internal fun inventoryCrawlQueueRebuildCountForTest(): Int = inventoryFetchHandler.inventoryCrawlQueueRebuildCountForTest()
 
     internal fun pinSubtreeFoldersForPrefetchLocked(
         scopePins: MutableSet<UUID>,
@@ -3071,6 +3103,8 @@ class ViewerSession(
     internal fun hasRequestedObjectPropsForTest(localId: Long): Boolean = requestedObjectProps.contains(localId)
 
     internal fun setRegionForTest(region: RegionInfo) {
+        activeRegionSizeX = RegionInfo.sanitizeSizeMeters(region.regionSizeX) ?: RegionInfo.DEFAULT_SIZE_METERS
+        activeRegionSizeY = RegionInfo.sanitizeSizeMeters(region.regionSizeY) ?: RegionInfo.DEFAULT_SIZE_METERS
         _region.value = region
         seedCurrentRegionMapBlock()
     }
@@ -5496,6 +5530,8 @@ class ViewerSession(
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
+        activeRegionSizeX = RegionInfo.DEFAULT_SIZE_METERS
+        activeRegionSizeY = RegionInfo.DEFAULT_SIZE_METERS
         _balance.value = null
         scene.clear()
         heightmap.clear()
@@ -5648,7 +5684,14 @@ class ViewerSession(
             _friends.value = result.buddies.mapNotNull { b ->
                 runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
             }
-            enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
+            enterSimulator(
+                result.simIp,
+                result.simPort,
+                result.seedCapability,
+                startCapabilities = false,
+                regionSizeX = result.regionSizeX,
+                regionSizeY = result.regionSizeY,
+            )
             regionHandoffCoordinator.recordActiveDestination(
                 RegionHandoffTarget(result.simIp, result.simPort, result.seedCapability),
             )
@@ -5725,11 +5768,18 @@ class ViewerSession(
         val circuitCode: Int,
         @Volatile var handshake: Received?,
         @Volatile var handle: Long? = null,
+        @Volatile var regionSizeX: Float? = null,
+        @Volatile var regionSizeY: Float? = null,
     ) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
-    private data class PendingChild(val circuitCode: Int, val handle: Long? = null)
+    private data class PendingChild(
+        val circuitCode: Int,
+        val handle: Long? = null,
+        val regionSizeX: Float? = null,
+        val regionSizeY: Float? = null,
+    )
     private val children = java.util.concurrent.ConcurrentHashMap<String, Child>()
     private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, PendingChild>()
     internal val childCircuitCount: Int get() = children.size
@@ -6301,14 +6351,29 @@ class ViewerSession(
     @Volatile private var teleportAskedAt = 0L
     private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
-    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode, handle: Long? = null) {
+    internal fun enableChild(
+        ip: String,
+        port: Int,
+        circuitCode: Int = login!!.circuitCode,
+        handle: Long? = null,
+        regionSizeX: Float? = null,
+        regionSizeY: Float? = null,
+    ) {
         if (_state.value == ConnectionState.DISCONNECTED) return
         endpointPolicy.resolveAndValidate(ip)
+        val sanitizedSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
+        val sanitizedSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
             val key = "$ip:$port"
-            pendingChildren[key] = PendingChild(circuitCode, handle ?: pendingChildren[key]?.handle)
+            val prevPending = pendingChildren[key]
+            pendingChildren[key] = PendingChild(
+                circuitCode = circuitCode,
+                handle = handle ?: prevPending?.handle,
+                regionSizeX = sanitizedSizeX ?: prevPending?.regionSizeX,
+                regionSizeY = sanitizedSizeY ?: prevPending?.regionSizeY,
+            )
             return
         }
         val key = "$ip:$port"
@@ -6318,17 +6383,30 @@ class ViewerSession(
             if (existing.handle == null && handle != null) {
                 existing.handle = handle
             }
+            if (sanitizedSizeX != null) existing.regionSizeX = sanitizedSizeX
+            if (sanitizedSizeY != null) existing.regionSizeY = sanitizedSizeY
             return
         }
         val root = circuit?.remote
         if (root != null && root.address.hostAddress == ip && root.port == port) return
         val c = createCircuit(scope, ip, port)
-        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null, handle = handle)
+        val child = Child(
+            circuit = c,
+            job = null,
+            openedAt = monotonicClock(),
+            circuitCode = circuitCode,
+            handshake = null,
+            handle = handle,
+            regionSizeX = sanitizedSizeX,
+            regionSizeY = sanitizedSizeY,
+        )
         val raced = children.putIfAbsent(key, child)
         if (raced != null) {
             if (raced.handle == null && handle != null) {
                 raced.handle = handle
             }
+            if (sanitizedSizeX != null) raced.regionSizeX = sanitizedSizeX
+            if (sanitizedSizeY != null) raced.regionSizeY = sanitizedSizeY
             c.close()
             return
         }
@@ -6407,6 +6485,15 @@ class ViewerSession(
         else -> null
     }
 
+    private fun parseRegionSize(raw: Any?): Float? {
+        val value = when (raw) {
+            is Number -> raw.toFloat()
+            is String -> raw.trim().toFloatOrNull()
+            else -> null
+        }
+        return RegionInfo.sanitizeSizeMeters(value)
+    }
+
     private fun processPendingChildren() {
         if (teleportInFlight) return
         val pending = pendingChildren.toMap()
@@ -6414,7 +6501,7 @@ class ViewerSession(
             val ip = key.substringBeforeLast(":")
             val portStr = key.substringAfterLast(":")
             val port = portStr.toIntOrNull() ?: continue
-            enableChild(ip, port, entry.circuitCode, entry.handle)
+            enableChild(ip, port, entry.circuitCode, entry.handle, entry.regionSizeX, entry.regionSizeY)
         }
     }
 
@@ -6459,6 +6546,8 @@ class ViewerSession(
         isRegionCrossing: Boolean = !clearFlight,
         startCapabilities: Boolean = true,
         restorePreviousOnCancel: Boolean = false,
+        regionSizeX: Float? = null,
+        regionSizeY: Float? = null,
     ) = switchLock.withLock {
         val code = circuitCode
         endpointPolicy.resolveAndValidate(ip)
@@ -6553,6 +6642,14 @@ class ViewerSession(
         val previousLastSentAlwaysRun = lastSentAlwaysRun
         val previousCircuitCode = currentCircuitCode
         val previousSeedCapabilityConsumed = seedCapabilityConsumed
+        val previousRegionSizeX = activeRegionSizeX
+        val previousRegionSizeY = activeRegionSizeY
+        activeRegionSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
+            ?: promoted?.regionSizeX
+            ?: RegionInfo.DEFAULT_SIZE_METERS
+        activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
+            ?: promoted?.regionSizeY
+            ?: RegionInfo.DEFAULT_SIZE_METERS
         circuit = fresh
         currentCircuitCode = code
         lastRebindStartedAt = 0L
@@ -6676,6 +6773,8 @@ class ViewerSession(
             drainCircuitJobs().forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
+            activeRegionSizeX = previousRegionSizeX
+            activeRegionSizeY = previousRegionSizeY
             restorePreviousCircuit(
                 previous = previous,
                 previousLastSentAlwaysRun = previousLastSentAlwaysRun,
@@ -6694,6 +6793,8 @@ class ViewerSession(
                     _state.value != ConnectionState.DISCONNECTED &&
                     _state.value != ConnectionState.LOGGING_OUT
                 if (shouldRestorePrevious) {
+                    activeRegionSizeX = previousRegionSizeX
+                    activeRegionSizeY = previousRegionSizeY
                     restorePreviousCircuit(
                         previous = previous,
                         previousLastSentAlwaysRun = previousLastSentAlwaysRun,
@@ -8009,6 +8110,8 @@ class ViewerSession(
         seed: String,
         code: Int,
         transport: RegionHandoffTransport,
+        regionSizeX: Float? = null,
+        regionSizeY: Float? = null,
     ) {
         val attempt = _teleportSession.value?.attemptId
         val retry = lastTeleportRequest?.takeIf { teleportRetriesLeft > 0 }
@@ -8033,6 +8136,8 @@ class ViewerSession(
                     if (retry != null) minOf(handshakeTimeoutMs, TELEPORT_ARRIVAL_TIMEOUT_MS) else handshakeTimeoutMs,
                     circuitCode = code,
                     restorePreviousOnCancel = true,
+                    regionSizeX = regionSizeX,
+                    regionSizeY = regionSizeY,
                 )
                 lastTeleportRequest = null
                 teleportProtocolStage = TeleportProtocolStage.IDLE
@@ -8125,7 +8230,17 @@ class ViewerSession(
                 }
                 val seed = info["SeedCapability"]?.toString() ?: ""
                 val code = parseCircuitCode(info["CircuitCode"]) ?: login?.circuitCode ?: currentCircuitCode
-                handleTeleportFinish(ip, port, seed, code, RegionHandoffTransport.EVENT_QUEUE)
+                val regionSizeX = parseRegionSize(info["RegionSizeX"] ?: e.body["RegionSizeX"])
+                val regionSizeY = parseRegionSize(info["RegionSizeY"] ?: e.body["RegionSizeY"])
+                handleTeleportFinish(
+                    ip = ip,
+                    port = port,
+                    seed = seed,
+                    code = code,
+                    transport = RegionHandoffTransport.EVENT_QUEUE,
+                    regionSizeX = regionSizeX,
+                    regionSizeY = regionSizeY,
+                )
             }
 
             "TeleportFailed" -> {
@@ -8436,7 +8551,11 @@ class ViewerSession(
                     val port = (m["Port"] as? Number)?.toInt() ?: continue
                     val code = (m["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
                     val handle = parseRegionHandle(m["Handle"])
-                    if (_state.value != ConnectionState.DISCONNECTED) enableChild(ip, port, code, handle)
+                    val regionSizeX = parseRegionSize(m["RegionSizeX"])
+                    val regionSizeY = parseRegionSize(m["RegionSizeY"])
+                    if (_state.value != ConnectionState.DISCONNECTED) {
+                        enableChild(ip, port, code, handle, regionSizeX, regionSizeY)
+                    }
                 }
             }
 
@@ -8473,6 +8592,8 @@ class ViewerSession(
                 val port = (rd["SimPort"] as? Number)?.toInt() ?: return
                 val pos = parseLlsdVec3(info?.get("Position")) ?: parseLlsdVec3(rd["Position"])
                 val lookAt = parseLlsdVec3(info?.get("LookAt")) ?: parseLlsdVec3(rd["LookAt"])
+                val regionSizeX = parseRegionSize(rd["RegionSizeX"] ?: info?.get("RegionSizeX") ?: e.body["RegionSizeX"])
+                val regionSizeY = parseRegionSize(rd["RegionSizeY"] ?: info?.get("RegionSizeY") ?: e.body["RegionSizeY"])
                 handleCrossedRegion(
                     ip = ip,
                     port = port,
@@ -8480,6 +8601,8 @@ class ViewerSession(
                     initialPosition = pos,
                     initialLookAt = lookAt,
                     transport = RegionHandoffTransport.EVENT_QUEUE,
+                    regionSizeX = regionSizeX,
+                    regionSizeY = regionSizeY,
                 )
             }
 
@@ -9000,8 +9123,8 @@ class ViewerSession(
                         productName = it?.productName.orEmpty(),
                         hardMaxAgents = it?.hardMaxAgents ?: 0,
                         hardMaxObjects = it?.hardMaxObjects ?: 0,
-                        regionSizeX = it?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
-                        regionSizeY = it?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
+                        regionSizeX = activeRegionSizeX,
+                        regionSizeY = activeRegionSizeY,
                     )
                 }
                 maybeClearRegionRestartOnHandshake(
@@ -9019,13 +9142,14 @@ class ViewerSession(
 
             is Incoming.AgentMovementComplete -> {
                 _region.update {
-                    it?.copy(handle = m.regionHandle) ?: RegionInfo(
-                        name = null,
-                        access = null,
-                        handle = m.regionHandle,
-                        regionSizeX = loginRegionSizeMeters("region_size_x"),
-                        regionSizeY = loginRegionSizeMeters("region_size_y"),
-                    )
+                    it?.copy(handle = m.regionHandle, regionSizeX = activeRegionSizeX, regionSizeY = activeRegionSizeY)
+                        ?: RegionInfo(
+                            name = null,
+                            access = null,
+                            handle = m.regionHandle,
+                            regionSizeX = activeRegionSizeX,
+                            regionSizeY = activeRegionSizeY,
+                        )
                 }
                 if (m.position.size >= 3) {
                     _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
@@ -9717,8 +9841,8 @@ class ViewerSession(
                         productName = m.productName,
                         hardMaxAgents = m.hardMaxAgents,
                         hardMaxObjects = m.hardMaxObjects,
-                        regionSizeX = existing?.regionSizeX ?: loginRegionSizeMeters("region_size_x"),
-                        regionSizeY = existing?.regionSizeY ?: loginRegionSizeMeters("region_size_y"),
+                        regionSizeX = existing?.regionSizeX ?: activeRegionSizeX,
+                        regionSizeY = existing?.regionSizeY ?: activeRegionSizeY,
                     )
                 }
             }
@@ -21633,12 +21757,22 @@ class ViewerSession(
                             val staleLinkIds = buildList {
                                 for (cofEntry in freshInv.items[cofId].orEmpty()) {
                                     val cofTargetId = freshInv.linkTargetId(cofEntry)
+                                    val validatedTargetId = freshInv.validatedLinkTargetId(cofEntry)
                                     val cofEffType = freshInv.effectiveAssetType(cofEntry)
                                     val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
                                     val cofSlot = resolveWearableSlot(cofEntry, freshInv)
                                     val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                                    val confirmedMissingTargetId =
+                                        validatedTargetId?.takeIf {
+                                            cofEntry.assetType == AT_LINK &&
+                                                it in confirmedMissingInventoryItemIds &&
+                                                freshInv.findItem(it) == null
+                                        }
                                     when {
                                         cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                        // Purge broken AT_LINK entries (null/zero target or cyclic chain).
+                                        cofEntry.assetType == AT_LINK && validatedTargetId == null -> add(cofEntry.id)
 
                                         // Never remove mandatory base body parts without explicit replacement.
                                         cofIsBodyPart -> Unit
@@ -21647,8 +21781,11 @@ class ViewerSession(
                                         cofTargetId in incomingTargetIds -> Unit
 
                                         // Protect unresolved zero-flag wearable links unless server wearables
-                                        // are synced and live worn state confirms the entry is not a body part.
-                                        isUnresolvedAmbiguousWearable && (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
+                                        // are synced and live worn state confirms the entry is not a body part,
+                                        // or the target is already confirmed missing from inventory.
+                                        confirmedMissingTargetId == null &&
+                                            isUnresolvedAmbiguousWearable &&
+                                            (!wornWearablesStore.isSyncedFromServer || cofIsBodyPart) -> Unit
 
                                         cofSlot != null || cofEffType == 5 -> {
                                             val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
@@ -21659,12 +21796,25 @@ class ViewerSession(
                                         }
 
                                         cofEffType == 6 || cofEffType == 49 -> {
-                                            if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                            val isDetached =
+                                                cofTargetId != Messages.NULL_UUID &&
+                                                    cofTargetId in detachedAttachmentTargetIds
+                                            val canPurgeConfirmedMissing =
+                                                confirmedMissingTargetId != null &&
+                                                    attachmentRlvaGate.canDetachInventoryItem(
+                                                        itemId = cofEntry.id,
+                                                        targetId = confirmedMissingTargetId,
+                                                        rawPointName = resolveAttachmentPointName(confirmedMissingTargetId).orEmpty(),
+                                                    ).isAllowed
+                                            if (isDetached || canPurgeConfirmedMissing) {
                                                 add(cofEntry.id)
                                             }
                                         }
 
                                         cofEffType == AT_GESTURE -> add(cofEntry.id)
+
+                                        // Purge remaining unclassified (raw AT_LINK) and non-outfit AT_LINK entries.
+                                        cofEntry.assetType == AT_LINK -> add(cofEntry.id)
                                     }
                                 }
                             }
@@ -25033,7 +25183,22 @@ class ViewerSession(
      * reconciler-tracked attachments fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
      * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
      */
-    fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult {
+    fun detachAllAttachmentsResult(includeHuds: Boolean = false): OutfitActionResult = detachAttachmentsBatchResult(includeBody = true, includeHuds = includeHuds)
+
+    /**
+     * Detach all currently worn HUD attachments while keeping body attachments worn.
+     *
+     * Scene-resolved HUD roots are batched via [Messages.objectDetach] in chunks of up to
+     * [MAX_OBJECT_DETACH_BATCH] (255) local IDs per packet. Unresolved COF HUD links and
+     * reconciler-tracked HUDs fall back to [Messages.detachAttachmentIntoInv]. Respects RLVa
+     * `@detach=n` restrictions and performs a single [CofSyncCoordinator] sync.
+     */
+    fun detachAllHudsResult(): OutfitActionResult = detachAttachmentsBatchResult(includeBody = false, includeHuds = true)
+
+    private fun detachAttachmentsBatchResult(
+        includeBody: Boolean,
+        includeHuds: Boolean,
+    ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
             return OutfitActionResult.NotConnected
@@ -25045,6 +25210,7 @@ class ViewerSession(
             return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
+        val hudOnly = !includeBody && includeHuds
         val inv = _inventory.value
         val cofId = currentOutfitFolderId()
         val wornWearableIds = allWornWearables().map { it.itemId }.toSet()
@@ -25056,6 +25222,7 @@ class ViewerSession(
         val tempSceneItemIds = HashSet<UUID>()
         val lockedItemIds = HashSet<UUID>()
         val skippedHudItemIds = HashSet<UUID>()
+        val skippedBodyItemIds = HashSet<UUID>()
         val detachedTargetIds = LinkedHashSet<UUID>()
         val rlvaReleaseIds = LinkedHashSet<UUID>()
         var skippedRlvaCount = 0
@@ -25100,6 +25267,11 @@ class ViewerSession(
             val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
             for (obj in bodyAttachments) {
                 if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
+                if (!includeBody) {
+                    obj.attachItemId?.let { skippedBodyItemIds.add(it) }
+                    obj.fullId?.let { skippedBodyItemIds.add(it) }
+                    continue
+                }
                 if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
                     skippedRlvaCount++
                     obj.attachItemId?.let { lockedItemIds.add(it) }
@@ -25154,12 +25326,19 @@ class ViewerSession(
                 }
                 if (item.id in lockedItemIds || targetId in lockedItemIds) continue
                 if (item.id in skippedHudItemIds || targetId in skippedHudItemIds) continue
+                if (item.id in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
 
                 val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(item.id)
-                if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+                val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
+                if (!includeHuds && isHudPoint) {
                     skippedHudCount++
                     skippedHudItemIds.add(item.id)
                     skippedHudItemIds.add(targetId)
+                    continue
+                }
+                if (!includeBody && !isHudPoint) {
+                    skippedBodyItemIds.add(item.id)
+                    skippedBodyItemIds.add(targetId)
                     continue
                 }
                 if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
@@ -25202,14 +25381,21 @@ class ViewerSession(
             }
             if (attachedId in lockedItemIds || targetId in lockedItemIds) continue
             if (attachedId in skippedHudItemIds || targetId in skippedHudItemIds) continue
+            if (attachedId in skippedBodyItemIds || targetId in skippedBodyItemIds) continue
             if (targetId in fallbackSeenTargets) continue
 
             val resolvedPointId = resolveAttachmentPointId(targetId)
                 ?: if (attachedId != targetId) resolveAttachmentPointId(attachedId) else null
-            if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
+            val isHudPoint = resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)
+            if (!includeHuds && isHudPoint) {
                 skippedHudCount++
                 skippedHudItemIds.add(attachedId)
                 skippedHudItemIds.add(targetId)
+                continue
+            }
+            if (!includeBody && !isHudPoint) {
+                skippedBodyItemIds.add(attachedId)
+                skippedBodyItemIds.add(targetId)
                 continue
             }
             if (!attachmentRlvaGate.canDetachInventoryItem(attachedId, targetId).isAllowed) {
@@ -25229,14 +25415,20 @@ class ViewerSession(
         val detachedCount = sceneLocalIdsToDetach.size + fallbackItemIdsToDetach.size
         if (detachedCount == 0) {
             if (skippedRlvaCount > 0) {
-                val msg = "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
+                val msg = if (hudOnly) {
+                    "All worn HUDs are restricted by RLVa ($skippedRlvaCount locked)"
+                } else {
+                    "All worn attachments are restricted by RLVa ($skippedRlvaCount locked)"
+                }
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaAllAttachmentsRestricted(skippedRlvaCount)))
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             if (skippedHudCount > 0) {
                 return OutfitActionResult.NotWorn("Only HUD attachments are currently worn.")
             }
-            return OutfitActionResult.NotWorn("No attachments are currently worn.")
+            return OutfitActionResult.NotWorn(
+                if (hudOnly) "No HUDs are currently worn." else "No attachments are currently worn.",
+            )
         }
 
         val c = circuit!!
@@ -25271,7 +25463,11 @@ class ViewerSession(
             }
         }
 
-        val itemWord = if (detachedCount == 1) "attachment" else "attachments"
+        val itemWord = if (hudOnly) {
+            if (detachedCount == 1) "HUD" else "HUDs"
+        } else {
+            if (detachedCount == 1) "attachment" else "attachments"
+        }
         val detail =
             if (skippedRlvaCount > 0) {
                 "Detached $detachedCount $itemWord ($skippedRlvaCount locked by RLVa)"
@@ -37626,8 +37822,9 @@ class ViewerSession(
         val myX = curPos?.x ?: 128f
         val myY = curPos?.y ?: 128f
         val myZ = curPos?.z ?: 30f
-        val tx = x.coerceIn(0f, 256f)
-        val ty = y.coerceIn(0f, 256f)
+        val (regionSizeX, regionSizeY) = activeRegionBounds()
+        val tx = x.coerceIn(0f, regionSizeX)
+        val ty = y.coerceIn(0f, regionSizeY)
         val tz = z?.coerceIn(0f, 4096f)
         val dx = tx - myX
         val dy = ty - myY
@@ -37662,7 +37859,11 @@ class ViewerSession(
             if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
                 pendingSitRequest = null
             }
-            if (_autoPilot.value is AutoPilotState.Idle) return@synchronized false
+            if (_autoPilot.value is AutoPilotState.Idle) {
+                resetAutoPilotTrackingLocked()
+                return@synchronized false
+            }
+            resetAutoPilotTrackingLocked()
             lastAutoPilotEmittedYaw = Float.NaN
             applySessionBodyYaw(bodyYaw)
             _autoPilot.value = AutoPilotState.Idle
@@ -37718,13 +37919,18 @@ class ViewerSession(
             if (initialStopDistance != null) {
                 autoPilotStopDistance = initialStopDistance
             }
+            if (initialState != null) {
+                resetAutoPilotTrackingLocked()
+            }
             val ap = initialState ?: _autoPilot.value
             if (ap is AutoPilotState.Idle) {
                 if (initialState != null) _autoPilot.value = AutoPilotState.Idle
+                resetAutoPilotTrackingLocked()
                 return@synchronized
             }
             if (_state.value != ConnectionState.CONNECTED) {
                 pendingSitRequest = null
+                resetAutoPilotTrackingLocked()
                 lastAutoPilotEmittedYaw = Float.NaN
                 _autoPilot.value = AutoPilotState.Idle
                 return@synchronized
@@ -37734,8 +37940,9 @@ class ViewerSession(
                 stopAutoPilot()
                 return@synchronized
             }
+            val now = monotonicClock()
             val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
-            if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
+            if (activeSitWalk != null && now >= activeSitWalk.deadlineMs) {
                 pendingSitRequest = null
                 if (initialState != null) _autoPilot.value = initialState
                 stopAutoPilot()
@@ -37763,8 +37970,9 @@ class ViewerSession(
                             systemMessage = "${ap.label} is no longer nearby"
                             return@synchronized
                         }
-                        tx = liveTargetPos.x.coerceIn(0f, 256f)
-                        ty = liveTargetPos.y.coerceIn(0f, 256f)
+                        val (regionSizeX, regionSizeY) = activeRegionBounds()
+                        tx = liveTargetPos.x.coerceIn(0f, regionSizeX)
+                        ty = liveTargetPos.y.coerceIn(0f, regionSizeY)
                         tz = liveTargetPos.z.coerceIn(0f, 4096f)
                     } else {
                         tx = ap.targetX
@@ -37791,6 +37999,7 @@ class ViewerSession(
             val dy = ty - my
             val hasTargetZ = tz != null
             val dz = if (tz != null) tz - mz else 0f
+            val absDz = kotlin.math.abs(dz)
             val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
             val totalDist = if (hasTargetZ) {
                 kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
@@ -37800,8 +38009,40 @@ class ViewerSession(
             val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
             val rlvaCanFly = rlva.canFly()
             val wasFlying = rlvaCanFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
-            val canFly = rlvaCanFly && (_parcelAllowsFly.value || wasFlying)
-            val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+            val baseCanFly = !autoPilotFlightSuppressed && rlvaCanFly && (_parcelAllowsFly.value || wasFlying)
+
+            val trackedZ = tz ?: Float.NaN
+            val targetShifted = !autoPilotTrackedTargetX.isFinite() ||
+                kotlin.math.abs(tx - autoPilotTrackedTargetX) > 0.5f ||
+                kotlin.math.abs(ty - autoPilotTrackedTargetY) > 0.5f ||
+                (trackedZ.isFinite() != autoPilotTrackedTargetZ.isFinite()) ||
+                (trackedZ.isFinite() && kotlin.math.abs(trackedZ - autoPilotTrackedTargetZ) > 0.5f)
+            if (targetShifted) {
+                autoPilotTrackedTargetX = tx
+                autoPilotTrackedTargetY = ty
+                autoPilotTrackedTargetZ = trackedZ
+                autoPilotBestProgressDist = Float.POSITIVE_INFINITY
+                autoPilotLastProgressAtMs = now
+                autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
+                autoPilotLastVerticalProgressAtMs = 0L
+            }
+
+            if (hasTargetZ && baseCanFly && absDz > AUTOPILOT_ARRIVAL_Z_TOLERANCE) {
+                if (autoPilotLastVerticalProgressAtMs == 0L ||
+                    absDz <= autoPilotBestVerticalDist - AUTOPILOT_STALL_MIN_PROGRESS_METERS
+                ) {
+                    autoPilotBestVerticalDist = absDz
+                    autoPilotLastVerticalProgressAtMs = now
+                } else if (now - autoPilotLastVerticalProgressAtMs >= AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS) {
+                    autoPilotFlightSuppressed = true
+                }
+            } else {
+                autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
+                autoPilotLastVerticalProgressAtMs = 0L
+            }
+
+            val canFly = !autoPilotFlightSuppressed && rlvaCanFly && (_parcelAllowsFly.value || wasFlying)
+            val verticalArrived = !canFly || !hasTargetZ || absDz <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
             val nextAp: AutoPilotState =
                 when (ap) {
@@ -37819,6 +38060,19 @@ class ViewerSession(
                             }
                             return@synchronized
                         }
+                        val progressDist = if (canFly && hasTargetZ) totalDist else horizDist
+                        if (autoPilotLastProgressAtMs == 0L ||
+                            progressDist <= autoPilotBestProgressDist - AUTOPILOT_STALL_MIN_PROGRESS_METERS
+                        ) {
+                            autoPilotBestProgressDist = progressDist
+                            autoPilotLastProgressAtMs = now
+                        } else if (now - autoPilotLastProgressAtMs >= AUTOPILOT_STALL_TIMEOUT_MS) {
+                            if (initialState != null) _autoPilot.value = initialState
+                            pendingSitRequest = null
+                            stopAutoPilot()
+                            systemMessage = "Auto-Pilot stopped: unable to reach ${ap.label}"
+                            return@synchronized
+                        }
                         ap.copy(
                             targetX = tx,
                             targetY = ty,
@@ -37834,7 +38088,14 @@ class ViewerSession(
                             // Within follow distance: face the target and pause walking until they move again.
                             // Apply movement before publishing AutoPilot state so StateFlow
                             // observers never read pre-step locomotion.
-                            setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
+                            setMovement(
+                                forward = 0,
+                                strafe = 0,
+                                up = 0,
+                                yaw = yaw,
+                                fly = canFly && wasFlying,
+                                fromAutoPilot = true,
+                            )
                             emitAutoPilotYawIfChanged(yaw)
                             _autoPilot.value = updated
                             return@synchronized
@@ -37843,7 +38104,7 @@ class ViewerSession(
                     }
                 }
 
-            val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
+            val shouldFly = canFly && (wasFlying || (hasTargetZ && absDz > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
             val up = when {
                 shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
                 shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -38069,10 +38330,13 @@ class ViewerSession(
             _teleportSession.value = null
             _teleportHistory.value = TeleportHistoryState()
             synchronized(autoPilotLock) {
+                resetAutoPilotTrackingLocked()
                 _autoPilot.value = AutoPilotState.Idle
                 controlFlags = 0L
                 transientRunActive = false
             }
+            activeRegionSizeX = RegionInfo.DEFAULT_SIZE_METERS
+            activeRegionSizeY = RegionInfo.DEFAULT_SIZE_METERS
             lastSentAlwaysRun = false
             lastTeleportRequest = null
             agentUpdateCoordinator.clearCameraPose()
@@ -38565,17 +38829,38 @@ class ViewerSession(
             return
         }
         synchronized(autoPilotLock) {
+            val cancelledAutoPilot = if (!enabled) {
+                if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+                    pendingSitRequest = null
+                }
+                if (_autoPilot.value !is AutoPilotState.Idle) {
+                    resetAutoPilotTrackingLocked()
+                    lastAutoPilotEmittedYaw = Float.NaN
+                    applySessionBodyYaw(bodyYaw)
+                    _autoPilot.value = AutoPilotState.Idle
+                    transientRunActive = false
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
             pendingFlyState = enabled
             pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
-            controlFlags = if (enabled) {
-                controlFlags or AgentControl.FLY
-            } else {
-                controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
+            controlFlags = when {
+                enabled -> controlFlags or AgentControl.FLY
+                cancelledAutoPilot -> controlFlags and (FLIGHT_EXIT_CONTROL_FLAGS_MASK or AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK).inv()
+                else -> controlFlags and FLIGHT_EXIT_CONTROL_FLAGS_MASK.inv()
             }
             _locomotion.update { cur ->
                 cur.copy(
-                    isFlying = enabled,
+                    forward = if (cancelledAutoPilot) 0 else cur.forward,
+                    strafe = if (cancelledAutoPilot) 0 else cur.strafe,
                     up = if (enabled) cur.up else 0,
+                    turn = if (cancelledAutoPilot) 0 else cur.turn,
+                    isRunning = if (cancelledAutoPilot) false else cur.isRunning,
+                    isFlying = enabled,
                     isFlyingSlow = if (enabled) cur.isFlyingSlow else false,
                     isFalling = if (enabled) false else cur.isFalling,
                     isPreJumping = if (enabled) false else cur.isPreJumping,
@@ -38656,6 +38941,8 @@ class ViewerSession(
         initialPosition: FloatArray?,
         initialLookAt: FloatArray?,
         transport: RegionHandoffTransport,
+        regionSizeX: Float? = null,
+        regionSizeY: Float? = null,
     ) {
         // Launch region crossing handoff on session scope rather than capsJob so cancelling the
         // source region's EventQueue (e.g. during a handover rebind) cannot abort enterSimulator().
@@ -38673,6 +38960,8 @@ class ViewerSession(
                     clearFlight = false,
                     isRegionCrossing = true,
                     restorePreviousOnCancel = true,
+                    regionSizeX = regionSizeX,
+                    regionSizeY = regionSizeY,
                 )
                 true
             } catch (ce: CancellationException) {
@@ -38703,6 +38992,7 @@ class ViewerSession(
         clearSeatedState: Boolean,
     ) {
         synchronized(autoPilotLock) {
+            resetAutoPilotTrackingLocked()
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
@@ -38864,6 +39154,9 @@ class ViewerSession(
     private fun applyReconciledFlightStateLocked(flying: Boolean) {
         val flagSet = (controlFlags and AgentControl.FLY) != 0L
         if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return
+        if (!flying && _autoPilot.value !is AutoPilotState.Idle) {
+            autoPilotFlightSuppressed = true
+        }
         controlFlags = if (flying) {
             controlFlags or AgentControl.FLY
         } else {
@@ -39053,6 +39346,7 @@ class ViewerSession(
         if (!fromAutoPilot && hasDirectionalInput) {
             synchronized(autoPilotLock) {
                 if (_autoPilot.value !is AutoPilotState.Idle) {
+                    resetAutoPilotTrackingLocked()
                     lastAutoPilotEmittedYaw = Float.NaN
                     _autoPilot.value = AutoPilotState.Idle
                 }
@@ -39267,16 +39561,6 @@ class ViewerSession(
 
     private fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
 
-    private fun loginRegionSizeMeters(key: String): Float {
-        val rawValue = login?.raw?.get(key)
-        val parsed = when (rawValue) {
-            is Number -> rawValue.toFloat()
-            is String -> rawValue.trim().toFloatOrNull()
-            else -> null
-        }
-        return parsed?.takeIf { it.isFinite() && it > 0f } ?: RegionInfo.DEFAULT_REGION_SIZE_METERS
-    }
-
     private fun buildChildAgentUpdate(
         identity: SessionIdentity,
         snapshot: AgentCameraSnapshot,
@@ -39292,21 +39576,28 @@ class ViewerSession(
         flags = 0L,
     )
 
+    // Leaf lock (order: sitStateLock -> autoPilotLock -> agentUpdateSendLock -> Circuit.sendLock)
+    // serializing AgentUpdate snapshot/flag reads with root/child circuit transmission so an
+    // earlier agentUpdateLoop() snapshot cannot overtake a newer state transition on the wire.
+    private val agentUpdateSendLock = Any()
+
     /** Transmit the active camera pose, draw distance, and movement flags to root and (when foreground) active child circuits. */
     private fun sendAgentUpdate(includeChildrenWhenPaused: Boolean = false) {
-        if (tearingDown) return
-        val identity = snapshotSessionIdentity() ?: return
-        val root = circuit ?: return
-        val snapshot = currentAgentCameraSnapshot()
-        root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
-        buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
-        if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
-            val rootHandle = currentRootRegionHandle()
-            for (child in children.values) {
-                child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+        synchronized(agentUpdateSendLock) {
+            if (tearingDown) return
+            val identity = snapshotSessionIdentity() ?: return
+            val root = circuit ?: return
+            val snapshot = currentAgentCameraSnapshot()
+            root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
+            buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
+            if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
+                val rootHandle = currentRootRegionHandle()
+                for (child in children.values) {
+                    child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
+                }
             }
+            agentUpdateCoordinator.recordSent(snapshot)
         }
-        agentUpdateCoordinator.recordSent(snapshot)
     }
 
     /** The simulator tells us where our avatar is through ordinary object updates; compose parent transforms when seated. */
@@ -39697,6 +39988,17 @@ class ViewerSession(
             AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val FLIGHT_EXIT_CONTROL_FLAGS_MASK =
             AgentControl.FLY or AgentControl.FAST_UP or AgentControl.UP_POS or AgentControl.UP_NEG
+        private const val AUTOPILOT_DIRECTIONAL_CONTROL_FLAGS_MASK =
+            AgentControl.AT_POS or
+                AgentControl.AT_NEG or
+                AgentControl.LEFT_POS or
+                AgentControl.LEFT_NEG or
+                AgentControl.TURN_LEFT or
+                AgentControl.TURN_RIGHT or
+                AgentControl.YAW_POS or
+                AgentControl.YAW_NEG or
+                AgentControl.FAST_AT or
+                AgentControl.FAST_LEFT
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
@@ -39738,6 +40040,9 @@ class ViewerSession(
         internal const val AUTOPILOT_ARRIVAL_Z_TOLERANCE = 3.5f
         internal const val AUTOPILOT_VERTICAL_THRUST_Z = 1.5f
         internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
+        internal const val AUTOPILOT_STALL_TIMEOUT_MS = 5_000L
+        internal const val AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS = 2_500L
+        internal const val AUTOPILOT_STALL_MIN_PROGRESS_METERS = 0.25f
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
         private const val LEGACY_CACHE_WAIT_MS = 1_200L

@@ -2835,6 +2835,23 @@
     <string name="world_lsl_script_editor_discard_keep">Продолжить редактирование</string>
     <string name="world_lsl_script_editor_discard_title">Отменить несохранённые изменения?</string>
     <string name="world_lsl_script_editor_download_failed">Ошибка загрузки: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">Загрузить из файла…</string>
+    <string name="world_lsl_script_editor_file_load_binary">Файл содержит двоичные данные и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_failed">Не удалось загрузить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">Файл не является корректным текстом UTF-8 и не может быть загружен как скрипт.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">Не удалось открыть выбранный файл.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">Файл слишком велик для загрузки (максимум %1$d КиБ).</string>
+    <string name="world_lsl_script_editor_file_loaded">Загружен %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">Действия с файлом</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">Изменения в \"%1$s\" еще не сохранены. Загрузка файла заменит текущее содержимое редактора (отмена останется доступной).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">Отмена</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">Заменить</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">Заменить несохраненный скрипт?</string>
+    <string name="world_lsl_script_editor_file_save">Сохранить в файл…</string>
+    <string name="world_lsl_script_editor_file_save_failed">Не удалось сохранить файл: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">Не удалось открыть целевой файл для записи.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">Сохранить предобработанный LSL…</string>
+    <string name="world_lsl_script_editor_file_saved">Сохранен %1$s</string>
     <string name="world_lsl_script_editor_find_next">Следующее совпадение</string>
     <string name="world_lsl_script_editor_find_placeholder">Найти…</string>
     <string name="world_lsl_script_editor_find_prev">Предыдущее совпадение</string>
@@ -3399,6 +3416,9 @@
         <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_legacy_coords_banner">Обнаружен устаревший архив Linkpoint: дочерние примы, похоже, используют локальные координаты родителя. Включите восстановление, чтобы пересчитать их относительно корневого прима.</string>
+    <string name="world_oxp_import_legacy_coords_summary">Пересчитывает позиции и повороты дочерних примов относительно корневого прима перед резом.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">Восстановить устаревшие локальные координаты</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">Участок: %1$s</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
@@ -3434,9 +3454,9 @@
     <string name="world_parcel_section_allowed_banned">Разрешённые и заблокированные жители</string>
     <string name="world_parcel_section_rights_flags">Права и флаги участка</string>
     <string name="world_parcel_section_terraform_brush">Кисть терраформинга (вокруг аватара)</string>
-    <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Ош %4$s (%5$s акт)</string>
+    <string name="world_perf_overlay_asset_cache">Кэш: RAM %1$s · Диск %2$s · Мимо %3$s · Объед %4$s · Ош %5$s (%6$s акт)</string>
     <string name="world_perf_overlay_asset_decode">Декод.: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: текс %1$s · меш %2$s · мат %3$s · скульпт %4$s</string>
     <string name="world_perf_overlay_asset_streamer">Поток: %1$s оч · %2$s акт · %3$s GPU (%4$sMB) · %5$s сбой</string>
     <string name="world_perf_overlay_hide_cd">Скрыть оверлей монитора производительности</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (ср %3$s, макс %4$s)</string>
@@ -4428,7 +4448,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">Нажать: Идти · Удерживать: ТП</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s об.%4$s · %5$s fps%6$s · %7$sМБ</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">Аватары: %1$s · Акс.: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">Отрисовка: %1$s вызовов · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · Jank: %4$s</string>

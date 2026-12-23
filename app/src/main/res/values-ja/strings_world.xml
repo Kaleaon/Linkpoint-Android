@@ -2532,6 +2532,23 @@
     <string name="world_lsl_script_editor_discard_keep">編集を続けます</string>
     <string name="world_lsl_script_editor_discard_title">未保存の変更を捨てる?</string>
     <string name="world_lsl_script_editor_download_failed">ダウンロードが失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">ファイルから読み込み…</string>
+    <string name="world_lsl_script_editor_file_load_binary">ファイルにバイナリデータが含まれているため、スクリプトとして読み込めません。</string>
+    <string name="world_lsl_script_editor_file_load_failed">ファイルの読み込みに失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">ファイルは有効な UTF-8 テキストではないため、スクリプトとして読み込めません。</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">選択したファイルを開けませんでした。</string>
+    <string name="world_lsl_script_editor_file_load_too_large">ファイルが大きすぎて読み込めません（最大 %1$d KiB）。</string>
+    <string name="world_lsl_script_editor_file_loaded">%1$s を読み込みました</string>
+    <string name="world_lsl_script_editor_file_menu">ファイル操作</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">「%1$s」への編集はまだ保存されていません。ファイルを読み込むと現在のエディタ内容が置き換えられます（元に戻すことはできます）。</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">キャンセル</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">置き換え</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">未保存のスクリプトを置き換えますか？</string>
+    <string name="world_lsl_script_editor_file_save">ファイルに保存…</string>
+    <string name="world_lsl_script_editor_file_save_failed">ファイルの保存に失敗しました: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">保存先ファイルを書き込み用に開けませんでした。</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">プリプロセス済み LSL を保存…</string>
+    <string name="world_lsl_script_editor_file_saved">%1$s を保存しました</string>
     <string name="world_lsl_script_editor_find_next">次の候補</string>
     <string name="world_lsl_script_editor_find_placeholder">検索…</string>
     <string name="world_lsl_script_editor_find_prev">前の候補</string>
@@ -3039,6 +3056,9 @@
         <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
+    <string name="world_oxp_import_legacy_coords_banner">旧バージョンのLinkpointアーカイブを検出しました。子プリムが親ローカル座標を使用しているようです。ルートプリム基準で変換を合成するには復元を有効にしてください。</string>
+    <string name="world_oxp_import_legacy_coords_summary">レズ前に子プリムの位置と回転をルートプリム基準で合成します。</string>
+    <string name="world_oxp_import_legacy_coords_toggle">旧親ローカル座標を復元</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_parcel_label">区画: %1$s</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
@@ -3074,9 +3094,9 @@
     <string name="world_parcel_section_allowed_banned">許可・禁止された住人</string>
     <string name="world_parcel_section_rights_flags">区画の権限とフラグ</string>
     <string name="world_parcel_section_terraform_brush">地形編集ブラシ (アバター周辺)</string>
-    <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · Err %4$s (%5$s 実行中)</string>
+    <string name="world_perf_overlay_asset_cache">キャッシュ: RAM %1$s · Disk %2$s · Miss %3$s · 統合 %4$s · Err %5$s (%6$s 実行中)</string>
     <string name="world_perf_overlay_asset_decode">デコード: tex %1$s · mesh %2$s · mat %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: テクスチャ %1$s · メッシュ %2$s · マテリアル %3$s · スカルプト %4$s</string>
     <string name="world_perf_overlay_asset_streamer">ストリーム: %1$s 待機 · %2$s 実行 · %3$s GPU (%4$sMB) · %5$s 失敗</string>
     <string name="world_perf_overlay_hide_cd">パフォーマンスモニターオーバーレイを非表示</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (平均 %3$s, 最大 %4$s)</string>
@@ -4017,7 +4037,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">タップ:ウォーク・ホールド:TP</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s objs%4$s・%5$sPS%6$s・%7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">アバター:%1$s・アット:%2$s・GPU-Skin:%3$s・ゼリー:%4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s・HUD UI→Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s・GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">描画: %1$s コール・%2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s)・PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s・Jank: %4$s</string>
