@@ -1922,6 +1922,7 @@ class WorldRenderer(
     private var frameSwapPhaseNs: Long = 0L
     private var cachedDrawnDrawCalls: Int = 0
     private var cachedDrawnTriangleCount: Int = 0
+    private val frameDrawLoad = FilamentDrawLoadAccumulator()
     private val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
     private val performanceHintController = RenderPerformanceHintController.create(context)
     private val bgPrepWorker = BackgroundFramePrepWorker(
@@ -2701,6 +2702,24 @@ class WorldRenderer(
             projectedLabels.chatBubbleFadeDurationMs = value
         }
 
+    override var showVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.showVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.showVoiceCaptionBubbles = value
+        }
+
+    override var allowVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.allowVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.allowVoiceCaptionBubbles = value
+        }
+
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = projectedLabels.voiceCaptionInputs
+        set(value) {
+            projectedLabels.voiceCaptionInputs = value
+        }
+
     @Volatile override var showPropertyLines: Boolean = false
 
     @Volatile override var showLandOwners: Boolean = false
@@ -2769,6 +2788,8 @@ class WorldRenderer(
 
     @Volatile private var griefPanicShieldActive: Boolean = false
 
+    @Volatile private var safeArrivalOverrideActive: Boolean = false
+
     override fun setGriefGuard(coordinator: GriefGuardCoordinator?) {
         griefGuard = coordinator
         avatarRenderer.griefGuard = coordinator
@@ -2777,7 +2798,14 @@ class WorldRenderer(
     override fun setGriefPanicShieldActive(active: Boolean) {
         if (griefPanicShieldActive == active) return
         griefPanicShieldActive = active
-        avatarRenderer.forceJellyDollNonSelf = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
+        forceSync = true
+    }
+
+    override fun setSafeArrivalOverrideActive(active: Boolean) {
+        if (safeArrivalOverrideActive == active) return
+        safeArrivalOverrideActive = active
+        avatarRenderer.forceJellyDollNonSelf = griefPanicShieldActive || safeArrivalOverrideActive
         forceSync = true
     }
 
@@ -5344,6 +5372,28 @@ class WorldRenderer(
         cachedDrawnTriangleCount = tris
     }
 
+    private fun computeTotalFrameDrawLoad(out: FilamentDrawLoadAccumulator = frameDrawLoad): FilamentDrawLoadAccumulator {
+        var particleCalls = weatherRenderer.activeDrawCalls
+        var particleTris = weatherRenderer.activeTriangleCount
+        for (i in 0 until particleBatches.size) {
+            val batch = particleBatches[i].batch
+            particleCalls += batch.activeDrawCalls
+            particleTris += batch.activeTriangleCount
+        }
+        return out.populate(
+            primAndAvatarDrawCalls = cachedDrawnDrawCalls,
+            primAndAvatarTriangles = cachedDrawnTriangleCount,
+            terrainDrawCalls = terrain.activeDrawCalls,
+            terrainTriangles = terrain.activeTriangleCount,
+            skyAndWaterDrawCalls = environmentRenderer.activeDrawCalls + waterPrimRenderer.activeDrawCalls,
+            skyAndWaterTriangles = environmentRenderer.activeTriangleCount + waterPrimRenderer.activeTriangleCount,
+            particleDrawCalls = particleCalls,
+            particleTriangles = particleTris,
+            hudDrawCalls = hudRenderer.activeDrawCalls,
+            hudTriangles = hudRenderer.activeTriangleCount,
+        )
+    }
+
     private fun estimateShadowAndPassBufferBytes(): Long {
         var bytes = 0L
         if (stats.sunShadowsActive) {
@@ -6226,6 +6276,7 @@ class WorldRenderer(
                 meshCache.totalEstimatedBytes +
                 riggedMeshCache.totalEstimatedBytes +
                 sculptCache.totalEstimatedBytes
+        val drawLoad = computeTotalFrameDrawLoad()
         PostFrameGovernorReconciliation.recordRenderedTelemetry(
             frameTelemetry = frameTelemetry,
             frameResult = frameResult,
@@ -6233,8 +6284,8 @@ class WorldRenderer(
             avatarSkinNanos = frameAvatarSkinPhaseNs,
             uiNanos = frameUiPhaseNs,
             swapNanos = frameSwapPhaseNs,
-            drawCalls = cachedDrawnDrawCalls,
-            triangleCount = cachedDrawnTriangleCount,
+            drawCalls = drawLoad.drawCalls,
+            triangleCount = drawLoad.triangleCount,
             textureBytes = gpuTextures.textureBytesUsed + gpuTextures.mediaTextureBytesUsed,
             geometryBytes = geometryBytes,
             shadowBufferBytes = estimateShadowAndPassBufferBytes(),
@@ -7171,6 +7222,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         val keep = HashSet<Long>()
@@ -8350,6 +8402,7 @@ class WorldRenderer(
                 faceCountLookup = attachmentFaceCountLookup,
                 maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                 maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
+                exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
             )
         }
         ownerTransformCache.beginFrame()
@@ -14842,7 +14895,7 @@ class WorldRenderer(
 
     private fun stepParticles(dt: Float) {
         val effectsBudget = resolveEffectsBudget()
-        val effectiveMaxParticles = if (griefPanicShieldActive) 0 else effectsBudget.maxParticles
+        val effectiveMaxParticles = if (griefPanicShieldActive || safeArrivalOverrideActive) 0 else effectsBudget.maxParticles
         val activeCubemap = activeFrameCubemapToken.pose
         val eyeX = activeCubemap?.eye?.x ?: camPos[0]
         val eyeY = activeCubemap?.eye?.y ?: camPos[1]
