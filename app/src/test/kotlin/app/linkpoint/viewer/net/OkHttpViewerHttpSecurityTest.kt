@@ -263,12 +263,11 @@ class OkHttpViewerHttpSecurityTest {
             "secondlife.com",
             "secondlife.io",
             "secondlifegrid.net",
-            "osgrid.org",
-            "kitely.com",
             "github.com",
             "api.github.com",
             "githubusercontent.com",
         )
+        val openSimCleartextCapDomains = setOf("osgrid.org", "kitely.com")
 
         val mainNsc = parseNetworkSecurityConfig("app/src/main/res/xml/network_security_config.xml")
         assertEquals(true, mainNsc.baseCleartextPermitted)
@@ -276,12 +275,18 @@ class OkHttpViewerHttpSecurityTest {
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in main network_security_config.xml deny list", domain in mainDeniedDomains)
         }
+        for (domain in openSimCleartextCapDomains) {
+            assertFalse("Expected $domain to be absent from main network_security_config.xml deny list", domain in mainDeniedDomains)
+        }
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
         assertEquals(true, debugNsc.baseCleartextPermitted)
         val debugDeniedDomains = debugNsc.domainsByCleartext[false].orEmpty()
         for (domain in expectedDeniedDomains) {
             assertTrue("Expected $domain in debug network_security_config.xml deny list", domain in debugDeniedDomains)
+        }
+        for (domain in openSimCleartextCapDomains) {
+            assertFalse("Expected $domain to be absent from debug network_security_config.xml deny list", domain in debugDeniedDomains)
         }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
         assertTrue("127.0.0.1" in debugPermittedDomains)
