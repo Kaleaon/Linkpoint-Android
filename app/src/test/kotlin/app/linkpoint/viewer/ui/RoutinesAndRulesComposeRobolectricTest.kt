@@ -19,6 +19,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.mcp.AutomationCondition
+import app.linkpoint.core.mcp.AutomationConditionMatchMode
+import app.linkpoint.core.mcp.AutomationConditionType
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationStepBuilders
 import app.linkpoint.core.mcp.AutomationStorageCodec.stringArg
@@ -740,5 +743,155 @@ class RoutinesAndRulesComposeRobolectricTest {
         composeRule.waitForIdle()
 
         assertTrue("Expected Reset button click to invoke onResetKillSwitch", resetClicked)
+    }
+
+    @Test
+    fun ruleEditorCreatesContextualCrowdRuleWithGuardConditionAndDisplaysSummary() {
+        var savedRule: AutomationRule? = null
+        var rulesState by mutableStateOf<List<AutomationRule>>(emptyList())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = rulesState,
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = { rule ->
+                        savedRule = rule
+                        rulesState = rulesState + rule
+                    },
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        // Open New Auto Rule bottom sheet
+        val _ = composeRule.onNodeWithTag("routines_rules_new_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_editor_sheet").assertIsDisplayed()
+
+        // Enter rule name
+        val nameInput = composeRule.onNodeWithTag("rule_editor_name_input")
+        val _ = nameInput.performScrollTo()
+        nameInput.performTextInput("Night Club Crowd Guard")
+        composeRule.waitForIdle()
+
+        // Select Social & Crowd category (auto-selects CROWD_COUNT_HIGH) and pick preset 35
+        val socialCat = composeRule.onNodeWithTag("rule_trigger_cat_social_crowd")
+        val _ = socialCat.performScrollTo()
+        val _ = socialCat.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val preset35 = composeRule.onNodeWithTag("rule_crowd_preset_35")
+        val _ = preset35.performScrollTo()
+        val _ = preset35.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Toggle guard match mode to Match any and add default Local schedule guard
+        val matchModeToggle = composeRule.onNodeWithTag("rule_guard_match_mode_toggle")
+        val _ = matchModeToggle.performScrollTo()
+        val _ = matchModeToggle.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val addGuardBtn = composeRule.onNodeWithTag("rule_guard_add_button")
+        val _ = addGuardBtn.performScrollTo()
+        val _ = addGuardBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val confirmGuardBtn = composeRule.onNodeWithTag("rule_guard_confirm_add")
+        val _ = confirmGuardBtn.performScrollTo()
+        val _ = confirmGuardBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rule_guard_row_0").performScrollTo().assertIsDisplayed()
+
+        // Save rule
+        val saveBtn = composeRule.onNodeWithTag("rule_editor_save_button")
+        val _ = saveBtn.performScrollTo()
+        val _ = saveBtn.assertIsEnabled()
+        val _ = saveBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val rule = savedRule
+        assertNotNull("Expected contextual rule to be saved", rule)
+        assertEquals("Night Club Crowd Guard", rule!!.name)
+        assertEquals(AutomationTriggerType.CROWD_COUNT_HIGH, rule.triggerType)
+        assertEquals("35", rule.matchValue)
+        assertEquals(AutomationConditionMatchMode.ANY, rule.conditionMatchMode)
+        assertEquals(
+            listOf(AutomationCondition(AutomationConditionType.LOCAL_SCHEDULE, "20:00-02:00")),
+            rule.conditions,
+        )
+
+        // Verify saved rule card renders primary trigger + guard summary in Auto Rules list
+        val _ = composeRule.onNodeWithTag("automation_rule_card_${rule.id}").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("35+", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("20:00–02:00", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun ruleEditorWarnsWhenRegionMaturityTriggerTargetsTeleportRoutine() {
+        val teleportRoutine = QuickRoutine(
+            id = "custom_tp_maturity",
+            name = "Escape Adult",
+            summary = "Teleport home",
+            icon = QuickRoutineIcon.PLACE,
+            steps = listOf(AutomationStepBuilders.teleportHomeStep()),
+            isBuiltIn = false,
+        )
+        val maturityRule = AutomationRule(
+            id = "rule_maturity_loop_ui",
+            name = "Adult Teleport Check",
+            triggerType = AutomationTriggerType.REGION_MATURITY_ENTER,
+            matchValue = "ADULT",
+            routineId = teleportRoutine.id,
+            enabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL + teleportRoutine,
+                    customRoutines = listOf(teleportRoutine),
+                    rules = listOf(maturityRule),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("automation_rule_edit_${maturityRule.id}").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_teleport_loop_warning").performScrollTo()
+        val _ = composeRule.onNodeWithTag("rule_teleport_loop_warning").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rule_editor_save_button").performScrollTo()
+        val _ = composeRule.onNodeWithTag("rule_editor_save_button").assertIsNotEnabled()
     }
 }

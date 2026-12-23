@@ -810,4 +810,54 @@ class BoundedRenderCachesTest {
         )
         assertFalse(loggedOnSuccess)
     }
+
+    @Test
+    fun `region-change texture eviction keeps resident GPU bytes flat across repeated teleports`() {
+        val tracker = app.linkpoint.core.image.TextureLruTracker()
+        val selfAvatarTex = java.util.UUID(1L, 1L)
+        val hudTex = java.util.UUID(1L, 2L)
+        val terrainTex = java.util.UUID(1L, 3L)
+        val persistentActive = setOf(selfAvatarTex, hudTex, terrainTex)
+        val textureBytes = 256L * 1024L // 256 KiB per texture
+
+        // Initial region login: upload persistent avatar/HUD/terrain textures plus region 0 textures.
+        tracker.beginFrame()
+        for (id in persistentActive) {
+            tracker.recordInsert(id, textureBytes)
+        }
+        var currentRegionTextures = List(8) { idx -> java.util.UUID(100L, idx.toLong()) }
+        for (id in currentRegionTextures) {
+            tracker.recordInsert(id, textureBytes)
+        }
+        val expectedSteadyBytes = (persistentActive.size + currentRegionTextures.size) * textureBytes
+        assertEquals(expectedSteadyBytes, tracker.bytesUsed)
+
+        // Simulate 10 consecutive teleports where each region introduces 8 distinct textures
+        // (well below the 64 MiB minimum VRAM budget, and previous-region textures are in usedLastFrame).
+        val bytesAfterTeleport = ArrayList<Long>()
+        for (regionIdx in 1..10) {
+            tracker.beginFrame()
+            val nextRegionTextures = List(8) { idx -> java.util.UUID(100L + regionIdx, idx.toLong()) }
+            for (id in nextRegionTextures) {
+                tracker.recordInsert(id, textureBytes)
+            }
+            val activeIds = persistentActive + nextRegionTextures
+            val evicted = ArrayList<java.util.UUID>()
+            tracker.evictInactiveForRegionChange(
+                isProtected = { it in activeIds },
+            ) { evicted += it }
+
+            assertEquals("All 8 departed-region textures must be evicted", currentRegionTextures.toSet(), evicted.toSet())
+            for (id in persistentActive) {
+                assertTrue("Persistent texture $id must remain resident", id in tracker)
+            }
+            for (id in nextRegionTextures) {
+                assertTrue("New region texture $id must remain resident", id in tracker)
+            }
+            bytesAfterTeleport += tracker.bytesUsed
+            currentRegionTextures = nextRegionTextures
+        }
+
+        assertEquals(List(10) { expectedSteadyBytes }, bytesAfterTeleport)
+    }
 }

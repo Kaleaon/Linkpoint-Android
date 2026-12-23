@@ -1,16 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -458,5 +461,374 @@ class InventoryClipboardBarUiTest {
             app.resources.getQuantityString(R.plurals.inventory_clipboard_copied_link_only_many, 2, 2),
             formatInventoryClipboardCopiedNotice(app, listOf(noCopyEntry, linkEntry)),
         )
+    }
+
+    @Test
+    fun staleClipboardHidesBarWhenNoLiveEntriesRemain() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val deletedItem = copyableNotecard.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            name = "Deleted Item",
+        )
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                deletedItem,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_clipboard_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun globalSearchAndRecentViewsNeverShowReadOnlyFolderWarning() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "recent")
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Recent view: no read-only warning, prompts to open a folder, hides paste actions, keeps Clear.
+        composeRule.onNodeWithTag("inventory_clipboard_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_clipboard_readonly_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_no_target_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_clipboard_paste").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_paste_link").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_clear").assertIsDisplayed().assertIsEnabled()
+
+        // Global Search: switch to All and enter a query.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.waitForIdle()
+        composeRule.onNode(hasSetTextAction()).performTextInput("Event")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_clipboard_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_clipboard_readonly_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_no_target_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_clipboard_paste").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_paste_link").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_clipboard_clear").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun mixedClipboardBarDisplaysAndAnnouncesPerActionCounts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                noCopyWearable,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                linkToNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Projects").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_clipboard_bar_label")
+            .assertIsDisplayed()
+            .assertTextContains("3 items", substring = true)
+        composeRule.onNodeWithTag("inventory_clipboard_paste")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("Event Checklist", substring = true)
+            .assertContentDescriptionContains("Projects", substring = true)
+        composeRule.onNodeWithTag("inventory_clipboard_paste_link")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("2 items", substring = true)
+            .assertContentDescriptionContains("Projects", substring = true)
+
+        // Update clipboard to 2 copyable + 1 no-copy -> Paste announces 2 items, Paste as Link announces 3 items.
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                copyableObject,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                noCopyWearable,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_clipboard_paste")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("2 items", substring = true)
+            .assertContentDescriptionContains("Projects", substring = true)
+        composeRule.onNodeWithTag("inventory_clipboard_paste_link")
+            .assertIsDisplayed()
+            .assertContentDescriptionContains("3 items", substring = true)
+            .assertContentDescriptionContains("Projects", substring = true)
+    }
+
+    @Test
+    fun folderActionSheetGatesPasteRowsOnConnectionAndMutationBusy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = sampleState()
+        val projectsFolder = state.folders.getValue(writableFolderId)
+        setSessionInventory(host.session, state)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                noCopyWearable,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                linkToNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+
+        var pasteClicks = 0
+        var pasteLinkClicks = 0
+        val busyState = androidx.compose.runtime.mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Folder(projectsFolder),
+                    inv = state,
+                    host = host,
+                    mutationBusy = busyState.value,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onPasteIntoFolder = { pasteClicks++ },
+                    onPasteLinkIntoFolder = { pasteLinkClicks++ },
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Connected and idle: rows enabled, report per-action counts & CDs, and fire callbacks.
+        composeRule.onNodeWithTag("inventory_sheet_paste")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextContains("Event Checklist", substring = true)
+            .assertContentDescriptionContains("Event Checklist", substring = true)
+            .performClick()
+        composeRule.onNodeWithTag("inventory_sheet_paste_as_link")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertTextContains("2 items", substring = true)
+            .assertContentDescriptionContains("2 items", substring = true)
+            .performClick()
+        assertEquals(1, pasteClicks)
+        assertEquals(1, pasteLinkClicks)
+
+        // Busy: rows disabled and ignore clicks.
+        busyState.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_paste")
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .performClick()
+        composeRule.onNodeWithTag("inventory_sheet_paste_as_link")
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(1, pasteClicks)
+        assertEquals(1, pasteLinkClicks)
+    }
+
+    @Test
+    fun folderActionSheetDisablesPasteRowsWhenDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = sampleState()
+        val projectsFolder = state.folders.getValue(writableFolderId)
+        setSessionInventory(host.session, state)
+        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        host.inventoryClipboard.value = listOf(
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                noCopyWearable,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+
+        var pasteClicks = 0
+        var pasteLinkClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Folder(projectsFolder),
+                    inv = state,
+                    host = host,
+                    mutationBusy = false,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onPasteIntoFolder = { pasteClicks++ },
+                    onPasteLinkIntoFolder = { pasteLinkClicks++ },
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_sheet_paste")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+        composeRule.onNodeWithTag("inventory_sheet_paste_as_link")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .performClick()
+        assertEquals(0, pasteClicks)
+        assertEquals(0, pasteLinkClicks)
+    }
+
+    @Test
+    fun failedMoveToTrashWhileDisconnectedPreservesClipboard() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        val initialClipboard = listOf(
+            InventoryClipboardItem.from(
+                noCopyWearable,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+            InventoryClipboardItem.from(
+                copyableNotecard,
+                gridCacheKey = host.activeGridCacheKey.value,
+                agentId = host.session.selfId,
+            ),
+        )
+        host.inventoryClipboard.value = initialClipboard
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Projects").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Limited Jacket").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(app.getString(R.string.social_info_move_to_trash))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Disconnected trash request fails -> clipboard entries remain intact.
+        assertEquals(initialClipboard, host.inventoryClipboard.value)
     }
 }

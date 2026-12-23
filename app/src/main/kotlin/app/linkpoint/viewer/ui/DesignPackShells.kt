@@ -11,14 +11,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -78,6 +77,8 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -784,6 +785,7 @@ internal fun StargateCommandShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
     val activeSector = StargateChevronSector.forDestination(state.selectedDestination)
     val sectorLabel = stringResource(activeSector.labelRes)
     val sectorLabelUpper = sectorLabel.uppercase(Locale.getDefault())
@@ -830,16 +832,16 @@ internal fun StargateCommandShell(
                 val isCompressed = fitMetrics.compressionPass > 0
                 if (compactPolicy.mergeHeaderIntoRail) {
                     ShellCompactRailHeaderSection(state = state)
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 }
                 Text(
                     text = stringResource(R.string.shell_design_pack_sgc),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
-                    color = cs.primary,
+                    color = stargateColors.labelColor,
                 )
-                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f))
+                ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
@@ -928,7 +930,7 @@ internal fun StargateCommandShell(
                     }
                 }
             }
-            ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.45f))
+            ThemedVerticalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
         }
 
         ShellScaffoldFrame(
@@ -942,34 +944,43 @@ internal fun StargateCommandShell(
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
                     if (!compactPolicy.collapseHeaderToSingleLine) {
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StargateChevronStrip(
-                                activeSector = activeSector,
-                                destinationLabel = destinationLabel,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(10.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.shell_design_pack_chv_0_locked,
-                                    activeSector.chevronNumber,
-                                    sectorLabelUpper,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = cs.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("stargate_chevron_readout"),
-                            )
+                            val rowSpacing = 8.dp
+                            val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
+                            val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                            ) {
+                                StargateChevronStrip(
+                                    activeSector = activeSector,
+                                    destinationLabel = destinationLabel,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(10.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.shell_design_pack_chv_0_locked,
+                                        activeSector.chevronNumber,
+                                        sectorLabelUpper,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                    color = stargateColors.labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = readoutMaxWidth)
+                                        .testTag("stargate_chevron_readout"),
+                                )
+                            }
                         }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
@@ -979,7 +990,7 @@ internal fun StargateCommandShell(
                     }
                     ShellHeaderWithBottomRule(
                         overlayRule = compactPolicy.collapseHeaderToSingleLine,
-                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.55f)) },
+                        rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider) },
                     ) {
                         ShellHeaderRow(
                             state = state,
@@ -989,7 +1000,7 @@ internal fun StargateCommandShell(
                                 chevronSectorSubtitle,
                             ),
                             titleStyle = MaterialTheme.typography.titleMedium,
-                            titleColor = cs.primary,
+                            titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
                             modifier = Modifier.padding(
@@ -1010,7 +1021,7 @@ internal fun StargateCommandShell(
                     shadowElevation = chromeElevation,
                     modifier = Modifier.testTag("shell_stargate_dock"),
                 ) {
-                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.5f))
+                    ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
@@ -1093,6 +1104,31 @@ private fun StargateChevronLockBar(
     )
 }
 
+@Immutable
+internal data class StargateChevronStripColors(
+    val active: Color,
+    val engaged: Color,
+    val idle: Color,
+)
+
+internal fun resolveStargateChevronStripColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): StargateChevronStripColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
+    val idle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return StargateChevronStripColors(
+        active = tactical.chevronActive,
+        engaged = tactical.chevronIdle,
+        idle = idle,
+    )
+}
+
 @Composable
 internal fun StargateChevronStrip(
     activeSector: StargateChevronSector,
@@ -1101,6 +1137,7 @@ internal fun StargateChevronStrip(
     onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = cs.surfaceContainerLow)
     val motion = LocalLinkpointMotion.current
     val sectorLabel = stringResource(activeSector.labelRes)
     val stripStateDescription = stringResource(
@@ -1119,9 +1156,9 @@ internal fun StargateChevronStrip(
     }
     val chevronColors = List(StargateChevronSector.CHEVRON_COUNT) { index ->
         val targetColor = when {
-            index == activeChevron -> cs.primary
-            index < activeChevron -> cs.secondary.copy(alpha = 0.7f)
-            else -> cs.outlineVariant.copy(alpha = 0.45f)
+            index == activeChevron -> stripColors.active
+            index < activeChevron -> stripColors.engaged
+            else -> stripColors.idle
         }
         val animatedColor by animateColorAsState(
             targetValue = targetColor,
@@ -1148,38 +1185,50 @@ internal fun StargateChevronStrip(
             onEngagementSnapshot(chevronProgress)
         }
     }
+    val chevronPath = remember { Path() }
     Canvas(
         modifier = modifier
+            .clipToBounds()
             .testTag("stargate_chevron_strip")
             .semantics {
                 stateDescription = stripStateDescription
             },
     ) {
         val count = StargateChevronSector.CHEVRON_COUNT
-        val gap = 6.dp.toPx()
-        val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
-        for (i in 0 until count) {
-            val left = i * (segWidth + gap)
+        if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val segments = resolveStargateChevronSegments(
+            totalWidth = size.width,
+            count = count,
+            preferredGapPx = 6.dp.toPx(),
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val left = segment.left
+            val segWidth = segment.width
             val color = chevronColors[i]
             val progress = chevronProgress[i].coerceIn(0f, 1f)
             val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
-            val path = Path().apply {
-                moveTo(left + tip, 0f)
-                lineTo(left + segWidth - tip, 0f)
-                lineTo(left + segWidth, size.height)
-                lineTo(left, size.height)
-                close()
-            }
-            drawPath(path = path, color = color)
+            chevronPath.rewind()
+            chevronPath.moveTo(left + tip, 0f)
+            chevronPath.lineTo(left + segWidth - tip, 0f)
+            chevronPath.lineTo(left + segWidth, size.height)
+            chevronPath.lineTo(left, size.height)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = color)
             if (progress > 0.01f) {
-                val insetSpan = (segWidth - tip * 2f).coerceAtLeast(2f) * progress
-                val highlightLeft = left + tip + ((segWidth - tip * 2f).coerceAtLeast(2f) - insetSpan) * 0.5f
-                val highlightHeight = (size.height * 0.28f).coerceAtLeast(1.5f)
-                drawRect(
-                    color = cs.onPrimary.copy(alpha = 0.35f * progress),
-                    topLeft = Offset(highlightLeft, 0f),
-                    size = Size(insetSpan, highlightHeight),
-                )
+                val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
+                val insetSpan = availableSpan * progress
+                val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
+                val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
+                if (insetSpan > 0f && highlightHeight > 0f) {
+                    drawRect(
+                        color = cs.onPrimary.copy(alpha = 0.35f * progress),
+                        topLeft = Offset(highlightLeft, 0f),
+                        size = Size(insetSpan, highlightHeight),
+                    )
+                }
             }
         }
     }
@@ -1607,6 +1656,10 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onPrimaryContainer,
+        cs.primaryContainer,
+    )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
 
@@ -1666,6 +1719,8 @@ internal fun M3ExpressiveShell(
                             unselectedTextColor = cs.onSurfaceVariant,
                         ),
                         indicatorColor = cs.primaryContainer,
+                        selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                        indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
                         interactionSource = interactionSource,

@@ -3,12 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,8 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -114,7 +105,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
@@ -136,6 +126,7 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
+import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
@@ -1937,7 +1928,12 @@ fun WorldChatBar(
         }
         val chatBarModifier = when (pack.navChrome) {
             NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD -> if (glassEnabled) {
-                Modifier.fillMaxWidth().themedLiquidGlass(cornerRadius = 999.dp, alpha = 0.80f, refractionStrength = 0.9f)
+                Modifier.fillMaxWidth().themedLiquidGlass(
+                    cornerRadius = 999.dp,
+                    alpha = 0.80f,
+                    refractionStrength = 0.9f,
+                    borderColor = chatBarSurfaceConfig.liquidGlassBorderColor,
+                )
             } else {
                 Modifier.fillMaxWidth()
             }
@@ -1985,6 +1981,17 @@ fun WorldChatBar(
                     )
             }
 
+            NavChrome.CYBERPUNK ->
+                Modifier
+                    .fillMaxWidth()
+                    .cyberpunkCornerTicks(
+                        color = resolveWorldChatBarCyberpunkTickColor(
+                            colorScheme = cs,
+                            surfaceBackground = chatBarSurfaceConfig.containerColor,
+                            inputFocused = inputFocused,
+                        ),
+                    )
+
             else -> Modifier.fillMaxWidth()
         }
 
@@ -1995,7 +2002,7 @@ fun WorldChatBar(
             role = ThemedSurfaceRole.PANEL,
             shape = chatBarSurfaceConfig.shape,
             containerColor = chatBarSurfaceConfig.containerColor,
-            contentColor = cs.onSurface,
+            contentColor = chatBarSurfaceConfig.contentColor,
             border = chatBarSurfaceConfig.border,
             useDefaultBorder = false,
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
@@ -2004,7 +2011,7 @@ fun WorldChatBar(
                 NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
-            applySurfaceTreatment = pack.navChrome != NavChrome.SKEUOMORPH && pack.navChrome != NavChrome.MAC_AQUA,
+            applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
             modifier = surfaceModifier,
         ) {
             Row(
@@ -2637,6 +2644,18 @@ private fun NearbyChatOverlayStrip(
 
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
+
+                NavChrome.CYBERPUNK ->
+                    Modifier.cyberpunkCornerTicks(
+                        color = resolveWorldChatBarCyberpunkTickColor(
+                            colorScheme = cs,
+                            surfaceBackground = look.panelSurface,
+                            inputFocused = false,
+                        ),
+                        cutSize = 5.dp,
+                        armLength = 6.dp,
+                        strokeWidth = 1.5.dp,
+                    )
 
                 else -> Modifier
             }

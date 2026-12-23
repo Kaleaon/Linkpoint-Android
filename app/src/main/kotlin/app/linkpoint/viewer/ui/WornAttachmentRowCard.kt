@@ -1,0 +1,194 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+
+@Composable
+internal fun WornAttachmentRowCard(
+    entry: MergedWornAttachment,
+    resolvedSlotLabel: String,
+    matchedComplexity: AttachmentComplexity?,
+    maxAvatarComplexity: Int,
+    isHud: Boolean = false,
+    liveLocalId: Long? = null,
+    canTouch: Boolean = false,
+    onTouch: (Long) -> Unit = {},
+    canDetach: Boolean,
+    onDetach: () -> Unit,
+    onOpenActions: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val attachmentActionsLabel = stringResource(R.string.outfits_attachment_actions_cd)
+    val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
+    val showInlineTouch = isHud && liveLocalId != null
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant.copy(alpha = 0.4f),
+        modifier = Modifier
+            .audioClickable(
+                role = Role.Button,
+                onClickLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                    attachmentActionsLabel,
+                    entry.name,
+                ),
+                onClick = onOpenActions,
+            )
+            .testTag("cof_attachment_row_${entry.testTagId}"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isHud) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = MaterialTheme.shapes.extraSmall,
+                                containerColor = cs.secondaryContainer,
+                                modifier = Modifier.testTag("cof_attachment_hud_badge_${entry.testTagId}"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_outfits_hud_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = resolvedSlotLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("cof_attachment_slot_${entry.testTagId}"),
+                    )
+                }
+                if (matchedComplexity != null) {
+                    val isHeavy = isHeavyAttachmentComplexity(
+                        score = matchedComplexity.score,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.outfits_arc_item_badge,
+                            formatArcInteger(matchedComplexity.score),
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = if (isHeavy) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isHeavy) cs.secondary else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("cof_attachment_arc_${entry.testTagId}"),
+                    )
+                }
+                if (!showInlineTouch) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_info_detach),
+                        icon = LinkpointIcons.Action.Decrease,
+                        enabled = canDetach,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            stringResource(R.string.social_info_detach),
+                            entry.name,
+                        ),
+                        onClick = onDetach,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("cof_detach_${entry.testTagId}"),
+                    )
+                }
+                ThemedEntityIconButton(
+                    icon = LinkpointIcons.Action.MoreVertical,
+                    actionLabel = attachmentActionsLabel,
+                    entityName = entry.name,
+                    iconSize = 20.dp,
+                    onClick = onOpenActions,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("cof_attachment_more_${entry.testTagId}"),
+                )
+            }
+            if (showInlineTouch) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    ThemedHudChip(
+                        label = touchLabel,
+                        icon = LinkpointIcons.Avatar.GestureHand,
+                        active = true,
+                        enabled = canTouch,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            touchLabel,
+                            entry.name,
+                        ),
+                        onClick = { onTouch(liveLocalId) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("cof_attachment_touch_${entry.testTagId}"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_info_detach),
+                        icon = LinkpointIcons.Action.Decrease,
+                        enabled = canDetach,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            stringResource(R.string.social_info_detach),
+                            entry.name,
+                        ),
+                        onClick = onDetach,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("cof_detach_${entry.testTagId}"),
+                    )
+                }
+            }
+        }
+    }
+}

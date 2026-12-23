@@ -304,14 +304,16 @@ class UpdateController(
     /** Localized detail for a typed download failure; English stays byte-identical. */
     private fun downloadDetail(kind: UpdateDownloadException.Kind): UiText = when (kind) {
         is UpdateDownloadException.Kind.ExceedsMaxSize ->
-            UiText.StringResource(
-                R.string.shell_update_download_detail_exceeds,
+            UiText.PluralResource(
+                R.plurals.shell_update_download_detail_exceeds,
+                kind.maxBytes.toPluralQuantity(),
                 kind.maxBytes,
             )
 
         is UpdateDownloadException.Kind.ExceededMaxSize ->
-            UiText.StringResource(
-                R.string.shell_update_download_detail_exceeded,
+            UiText.PluralResource(
+                R.plurals.shell_update_download_detail_exceeded,
+                kind.maxBytes.toPluralQuantity(),
                 kind.maxBytes,
             )
 
@@ -322,8 +324,9 @@ class UpdateController(
             )
 
         is UpdateDownloadException.Kind.Incomplete ->
-            UiText.StringResource(
-                R.string.shell_update_download_detail_incomplete,
+            UiText.PluralResource(
+                R.plurals.shell_update_download_detail_incomplete,
+                kind.expectedBytes.toPluralQuantity(),
                 kind.writtenBytes,
                 kind.expectedBytes,
             )
@@ -331,6 +334,8 @@ class UpdateController(
         UpdateDownloadException.Kind.ChecksumMismatch ->
             UiText.StringResource(R.string.shell_update_download_detail_checksum)
     }
+
+    private fun Long.toPluralQuantity(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     private fun installOrAskPermission(
         release: ReleaseInfo,

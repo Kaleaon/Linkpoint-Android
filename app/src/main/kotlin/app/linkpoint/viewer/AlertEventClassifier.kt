@@ -40,6 +40,7 @@ enum class AlertPriority {
  */
 enum class AlertBackgroundChannel {
     PRIVATE_IM,
+    VIP_FRIEND_IM,
     GROUP_CHAT,
     LOCAL_CHAT,
     INVENTORY_OFFERS,
@@ -95,6 +96,7 @@ object AlertEventClassifier {
     fun classifyChat(
         entry: ChatEntry,
         keywordMatcher: KeywordAlertMatcher? = null,
+        isVipFriend: (UUID) -> Boolean = { false },
     ): AlertClassification? {
         if (entry.outgoing || entry.isHistorical) return null
         val scope = when (entry.kind) {
@@ -102,16 +104,29 @@ object AlertEventClassifier {
             ChatKind.IM, ChatKind.OBJECT_IM -> KeywordAlertScope.PRIVATE_IM
             ChatKind.SYSTEM -> return null
         }
+        val senderId = entry.fromId
+        val isVipIm = entry.kind == ChatKind.IM && senderId != null && isVipFriend(senderId)
         if (keywordMatcher != null && keywordMatcher.matches(entry.text, scope)) {
             return AlertClassification(
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,
                 backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
-                senderId = entry.fromId,
+                senderId = senderId,
+                respectDoNotDisturb = !isVipIm,
                 priority = AlertPriority.CRITICAL,
                 cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
             )
         }
-        return classifyChatKind(entry.kind)?.copy(senderId = entry.fromId)
+        if (isVipIm) {
+            return AlertClassification(
+                soundEffect = UiSoundEffect.IM_RECEIVED,
+                backgroundChannel = AlertBackgroundChannel.VIP_FRIEND_IM,
+                senderId = senderId,
+                respectDoNotDisturb = false,
+                priority = AlertPriority.HIGH,
+                cooldownBucket = UiSoundCooldownBucket.VIP_FRIEND_IM,
+            )
+        }
+        return classifyChatKind(entry.kind)?.copy(senderId = senderId)
     }
 
     fun classifyGroupChat(

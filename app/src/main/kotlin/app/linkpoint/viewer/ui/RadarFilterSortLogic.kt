@@ -1,14 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
@@ -282,6 +286,34 @@ internal object RadarFilterSortLogic {
     ): Int = nameComparator.compare(a, b)
 }
 
+@Immutable
+internal data class StargateRadarTickColors(
+    val primaryTick: Color,
+    val secondaryTick: Color,
+    val halo: Color,
+)
+
+internal fun resolveStargateRadarTickColors(
+    primary: Color,
+    secondary: Color,
+    reticleHalo: Color,
+): StargateRadarTickColors {
+    val opaqueHalo = reticleHalo.copy(alpha = 1f)
+    return StargateRadarTickColors(
+        primaryTick = ColorContrast.ensureMinContrast(
+            fg = primary,
+            bg = opaqueHalo,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        secondaryTick = ColorContrast.ensureMinContrast(
+            fg = secondary,
+            bg = opaqueHalo,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        halo = opaqueHalo,
+    )
+}
+
 internal fun DrawScope.drawRadarTacticalPerimeter(
     navChrome: NavChrome,
     scopeCenter: Offset,
@@ -304,17 +336,34 @@ internal fun DrawScope.drawRadarTacticalPerimeter(
         }
 
         NavChrome.STARGATE_COMMAND -> {
+            val tickColors = resolveStargateRadarTickColors(
+                primary = primary,
+                secondary = secondary,
+                reticleHalo = reticleHalo,
+            )
+            val tickHaloPadPx = 2.dp.toPx()
             for (i in 0 until 7) {
                 val angleRad = (-90.0 + i * (360.0 / 7.0)) * PI / 180.0
                 val cosA = cos(angleRad).toFloat()
                 val sinA = sin(angleRad).toFloat()
                 val outer = shoutRadius + 4f
                 val inner = shoutRadius - 8f
+                val tickStart = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner)
+                val tickEnd = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer)
+                val tickStrokeWidth = if (i == 0) 3.2f else 2.2f
                 drawLine(
-                    color = if (i == 0) primary else secondary,
-                    start = Offset(scopeCenter.x + cosA * inner, scopeCenter.y + sinA * inner),
-                    end = Offset(scopeCenter.x + cosA * outer, scopeCenter.y + sinA * outer),
-                    strokeWidth = if (i == 0) 3.2f else 2.2f,
+                    color = tickColors.halo,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokeWidth + tickHaloPadPx,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = if (i == 0) tickColors.primaryTick else tickColors.secondaryTick,
+                    start = tickStart,
+                    end = tickEnd,
+                    strokeWidth = tickStrokeWidth,
+                    cap = StrokeCap.Round,
                 )
             }
         }
