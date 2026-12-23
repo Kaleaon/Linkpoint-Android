@@ -292,6 +292,7 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -357,6 +358,7 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.BuildStudioTab
+import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
@@ -1739,28 +1741,28 @@ class ViewerHost(
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
             ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
                 purgePriority = 5,
+                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
+                reclaimer = { bytesToFree ->
+                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
+                purgePriority = 6,
                 bytesUsedProvider = { bugReporter.totalReportsDirBytes() },
                 reclaimer = bugReporter::reclaimBytes,
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
             ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
-                purgePriority = 6,
+                purgePriority = 7,
                 bytesUsedProvider = { chatLogStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
                 perGridBytesProvider = { chatLogStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
                     chatLogStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
-                },
-                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
-            ),
-            ExternalStorageContributor(
-                id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
-                purgePriority = 7,
-                bytesUsedProvider = { AppSearchIndexManager.legacyLocalStorageBytes(app) },
-                reclaimer = { bytesToFree ->
-                    AppSearchIndexManager.reclaimLegacyLocalStorageBytes(app, bytesToFree)
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
@@ -2109,6 +2111,18 @@ class ViewerHost(
      * [activeRenderEngineRegistry].
      */
     internal val dressingRoomTrimEvent: StateFlow<MemoryTrimEvent> = _dressingRoomTrimEvent.asStateFlow()
+
+    private val _bulkUploadTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active bulk upload queues can
+     * recycle thumbnails while preserving spooled payload files on disk.
+     */
+    internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    /** Active session spool directory protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeBulkUploadSpoolDirPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -3923,6 +3937,7 @@ class ViewerHost(
         currentStatus = { session.presenceConfig.value.status },
         isAutoAwayActive = { session.autoAwayActive.value },
         onApplyOsDndPresence = { status -> session.setPresenceFromOsDnd(status) },
+        isSessionConnected = session.state.map { it == ConnectionState.CONNECTED },
     )
 
     /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
@@ -5320,6 +5335,10 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
         }
@@ -13911,6 +13930,10 @@ class ViewerHost(
             sequence = _dressingRoomTrimEvent.value.sequence + 1L,
             tier = tier,
         )
+        _bulkUploadTrimEvent.value = MemoryTrimEvent(
+            sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
         _mapTileCacheTrimSignal.value += 1L
         session.trimNavigationCaches(tier)
         val _ = session.trimInventoryMemory(aggressive = aggressive)
@@ -13929,6 +13952,10 @@ class ViewerHost(
                 cacheDir = app.cacheDir,
                 keepFilePath = activeStagedPath,
                 keepDirPath = activeBatchDir,
+            )
+            val _ = BulkUploadSpooler.cleanupStaleDirs(
+                cacheDir = app.cacheDir,
+                keepDirPath = activeBulkUploadSpoolDirPath,
             )
         }
         if (aggressive) {
@@ -14170,6 +14197,14 @@ class ViewerHost(
 
     fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
         updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun setHudOneHandedMode(mode: OneHandedHudMode) {
+        updateHudOverlayLayoutSettings { it.withOneHandedMode(mode) }
+    }
+
+    fun swapHudOneHandedSide() {
+        updateHudOverlayLayoutSettings { it.withSwappedOneHandedHand() }
     }
 
     fun setHud2dClusterPosition(
