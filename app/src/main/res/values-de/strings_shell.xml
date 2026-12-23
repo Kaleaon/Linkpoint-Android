@@ -316,6 +316,8 @@
     <string name="more_inventory_subtitle">Ordner, Wearables und Artikel</string>
     <string name="more_mcp_agent_label">MCP-Agent-Server</string>
     <string name="more_mcp_agent_subtitle">Local AI Bridge, Berechtigungen &amp; Kill Switch</string>
+    <string name="more_my_land_label">Mein Land</string>
+    <string name="more_my_land_subtitle">Eigene Parzellen, Kontingent &amp; Gruppenbeiträge</string>
     <string name="more_offline_grid_label">Offline-Netz</string>
     <string name="more_offline_grid_subtitle">Hosten Sie lokale Single-Region-Sandbox</string>
     <string name="more_outfits_label">Bekleidung, Abnutzung und Form</string>

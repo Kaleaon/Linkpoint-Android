@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material.icons.filled.Person
@@ -360,6 +361,12 @@ internal enum class MoreScreen(
         labelRes = R.string.more_parcel_label,
         subtitleRes = R.string.more_parcel_subtitle,
         icon = Icons.Filled.Landscape,
+        section = MoreSection.WORLD_AND_ASSETS,
+    ),
+    MY_LAND(
+        labelRes = R.string.more_my_land_label,
+        subtitleRes = R.string.more_my_land_subtitle,
+        icon = Icons.Filled.Map,
         section = MoreSection.WORLD_AND_ASSETS,
     ),
     GESTURES(
@@ -1166,6 +1173,8 @@ private fun MoreSubscreenContent(
         MoreScreen.NOTICES -> NoticesScreen(host)
 
         MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
+        MoreScreen.MY_LAND -> MyLandScreen(host)
 
         MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
