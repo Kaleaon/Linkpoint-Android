@@ -16,17 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -62,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -335,7 +330,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             .testTag("world_movement_hide_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.world_movement_hide_cd),
                             modifier = Modifier.size(20.dp),
                         )
@@ -410,7 +405,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         DirectionalPadButton(
-                            icon = Icons.Filled.KeyboardArrowUp,
+                            icon = LinkpointIcons.Nav.ChevronUp,
                             label = stringResource(R.string.world_touch_joystick_action_forward),
                             interactionSource = fwdInteraction,
                             onStepClick = { onPulseForwardStep(1) },
@@ -427,7 +422,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                                     icon = if (isDpadStrafeMode) {
                                         Icons.Filled.KeyboardDoubleArrowLeft
                                     } else {
-                                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                                        LinkpointIcons.Nav.ChevronLeft
                                     },
                                     label = stringResource(
                                         if (isDpadStrafeMode) {
@@ -465,7 +460,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                                     icon = if (isDpadStrafeMode) {
                                         Icons.Filled.KeyboardDoubleArrowRight
                                     } else {
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                                        LinkpointIcons.Nav.ChevronRight
                                     },
                                     label = stringResource(
                                         if (isDpadStrafeMode) {
@@ -489,7 +484,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
                             }
                         }
                         DirectionalPadButton(
-                            icon = Icons.Filled.KeyboardArrowDown,
+                            icon = LinkpointIcons.Nav.ChevronDown,
                             label = stringResource(R.string.world_touch_joystick_action_backward),
                             interactionSource = backInteraction,
                             onStepClick = { onPulseForwardStep(-1) },
@@ -585,7 +580,7 @@ internal fun AlwaysRunToggleButton(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Lock,
+                        imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
                         tint = cs.tertiary,
                         modifier = Modifier.size(10.dp),
