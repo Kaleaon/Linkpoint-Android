@@ -387,14 +387,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
                 config_save_if = str(config_saves[0].get("if") or "")
                 self.assertIn(
-                    "success()",
-                    config_save_if,
-                    f"{job_id}: config cache save must be gated on success()",
-                )
-                self.assertNotIn(
                     "always()",
                     config_save_if,
-                    f"{job_id}: config cache save must not use always()",
+                    f"{job_id}: config cache save must use always()",
+                )
+                self.assertIn(
+                    "!cancelled()",
+                    config_save_if,
+                    f"{job_id}: config cache save must guard on !cancelled()",
+                )
+                self.assertNotIn(
+                    "success()",
+                    config_save_if,
+                    f"{job_id}: config cache save must not gate on success()",
                 )
                 self.assertIn(
                     "github.event_name != 'pull_request'",
@@ -409,19 +414,44 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         str(config_restores[0]["with"].get("restore-keys") or ""),
                     )
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
+                else:
+                    check_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-config-cache"
+                    ]
+                    self.assertEqual(
+                        len(check_steps),
+                        1,
+                        f"{job_id}: expected 1 check-config-cache step before config cache save",
+                    )
+                    check_idx, check_step = check_steps[0]
+                    save_config_idx = steps.index(config_saves[0])
+                    self.assertLess(
+                        check_idx,
+                        save_config_idx,
+                        f"{job_id}: check-config-cache must precede config cache save",
+                    )
+                    check_if = str(check_step.get("if") or "")
+                    self.assertIn("always()", check_if)
+                    self.assertIn("!cancelled()", check_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_if)
+                    self.assertIn("steps.restore-config-cache.outcome == 'success'", check_if)
+                    self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_if)
+                    self.assertIn("steps.check-config-cache.outputs.non_empty == 'true'", config_save_if)
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
                 if job_id == "app-instrumentation":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-instrumentation-tests.outcome == 'success'",
                         config_save_if,
-                        "app-instrumentation: config cache save must require test step success",
+                        "app-instrumentation: config cache save must not require test step success",
                     )
                 if job_id == "app-macrobenchmark":
-                    self.assertIn(
+                    self.assertNotIn(
                         "steps.app-macrobenchmark-tests.outcome == 'success'",
                         config_save_if,
-                        "app-macrobenchmark: config cache save must require test step success",
+                        "app-macrobenchmark: config cache save must not require test step success",
                     )
 
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_only(self) -> None:
@@ -1157,8 +1187,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         benchmarks_job = self._jobs["benchmarks"]
         self.assertEqual(
+            benchmarks_job.get("needs"),
+            ["preflight", "core-and-mockgrid", "app-test-and-lint"],
+        )
+        self.assertEqual(
             benchmarks_job.get("if"),
-            "needs.preflight.outputs.benchmarks == 'true'",
+            "${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}",
         )
 
         bench_steps = benchmarks_job["steps"]
@@ -1222,7 +1256,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         self.assertIn("app-macrobenchmark", self._jobs)
         macro_job = self._jobs["app-macrobenchmark"]
-        self.assertEqual(macro_job.get("needs"), ["preflight"])
+        self.assertEqual(macro_job.get("needs"), ["preflight", "app-test-and-lint"])
         self.assertEqual(macro_job.get("if"), self._jobs["app-instrumentation"].get("if"))
         self.assertGreaterEqual(int(macro_job.get("timeout-minutes", 0)), 60)
 
@@ -1407,10 +1441,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertEqual(restore_step["with"].get("base_dir"), expected_base_dir)
 
                 save_if = str(save_step.get("if") or "")
-                self.assertIn("success()", save_if)
-                self.assertNotIn("always()", save_if)
+                self.assertIn("always()", save_if)
+                self.assertIn("!cancelled()", save_if)
+                self.assertNotIn("success()", save_if)
                 if required_test_step_id is not None:
-                    self.assertIn(
+                    self.assertNotIn(
                         f"steps.{required_test_step_id}.outcome == 'success'",
                         save_if,
                     )

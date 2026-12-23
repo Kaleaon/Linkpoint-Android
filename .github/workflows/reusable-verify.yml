@@ -30,7 +30,7 @@ jobs:
   preflight:
     name: Preflight & Repo Guardrails
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.changes.outputs.code }}
       ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
@@ -321,8 +321,18 @@ jobs:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
 
+      - name: Check Gradle configuration cache contents (core-and-mockgrid)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (core-and-mockgrid)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -450,8 +460,18 @@ jobs:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
 
+      - name: Check Gradle configuration cache contents (app-test-and-lint)
+        id: check-config-cache
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (app-test-and-lint)
-        if: success() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -529,8 +549,18 @@ jobs:
             world/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
+      - name: Check Gradle configuration cache contents (app-lint-debug)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (app-lint-debug)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -538,8 +568,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [preflight]
-    if: github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -608,8 +638,18 @@ jobs:
             world/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
+      - name: Check Gradle configuration cache contents (app-lint-release)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (app-lint-release)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -617,8 +657,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [preflight]
-    if: inputs.assemble_apks && needs.preflight.outputs.app_build == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && inputs.assemble_apks && needs.preflight.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -686,6 +726,7 @@ jobs:
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:checkReleaseAarMetadata \
@@ -696,13 +737,14 @@ jobs:
             --continue \
             --build-cache \
             --no-daemon \
-            --stacktrace
+            --stacktrace || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
+          exit "$GRADLE_RC"
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -745,14 +787,14 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-build)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v3-${{ runner.os }}-app-build-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save ccache (app-build)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -760,8 +802,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -922,15 +964,25 @@ jobs:
         if: ${{ inputs.instrumentation_non_blocking && (steps.app-instrumentation-tests.outcome == 'failure' || steps.pss-soak-report.outcome == 'failure' || steps.thermal-stability-report.outcome == 'failure') }}
         run: echo "::warning::Instrumentation tests or report verifiers failed and were explicitly overridden for this manual Publish only; see the JUnit/soak/thermal reports and uploaded artifacts. Scheduled Publish runs keep the full gate."
 
+      - name: Check Gradle configuration cache contents (app-instrumentation)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (app-instrumentation)
-        if: success() && steps.app-instrumentation-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-instrumentation-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
       - name: Save ccache (app-instrumentation)
-        if: success() && steps.app-instrumentation-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -938,8 +990,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && (needs.preflight.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -1087,15 +1139,25 @@ jobs:
             macrobenchmark/build/reports/androidTests/managedDevice/benchmark/pixel6Api34Atd/**
           if-no-files-found: ignore
 
+      - name: Check Gradle configuration cache contents (app-macrobenchmark)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (app-macrobenchmark)
-        if: success() && steps.app-macrobenchmark-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-app-macrobenchmark-${{ github.event_name == 'pull_request' && 'pr' || 'full' }}-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
       - name: Save ccache (app-macrobenchmark)
-        if: success() && steps.app-macrobenchmark-tests.outcome == 'success' && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -1207,8 +1269,18 @@ jobs:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
 
+      - name: Check Gradle configuration cache contents (wear-test-and-lint)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (wear-test-and-lint)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache
@@ -1216,8 +1288,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [preflight]
-    if: needs.preflight.outputs.import_build == 'true'
+    needs: [preflight, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.import_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1337,15 +1409,26 @@ jobs:
           print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
 
+      - name: Check Gradle configuration cache contents (import-build-compile)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          CONFIG_CACHE_DIR="${RUNNER_TEMP}/import-build-verify/import-build/.gradle/configuration-cache"
+          if [ -d "${CONFIG_CACHE_DIR}" ] && [ -n "$(find "${CONFIG_CACHE_DIR}" -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (import-build-compile)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-import-build-compile-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts', 'tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py') }}
 
       - name: Save ccache (import-build-compile)
-        if: success() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -1353,8 +1436,8 @@ jobs:
 
   benchmarks:
     name: JVM Benchmarks
-    needs: [preflight]
-    if: needs.preflight.outputs.benchmarks == 'true'
+    needs: [preflight, core-and-mockgrid, app-test-and-lint]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.app-test-and-lint.result == 'success' || needs.app-test-and-lint.result == 'skipped') && needs.preflight.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -1531,8 +1614,18 @@ jobs:
             build/reports/benchmarks-confirm/**/*.json
           if-no-files-found: ignore
 
+      - name: Check Gradle configuration cache contents (benchmarks)
+        id: check-config-cache
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
+            echo "non_empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "non_empty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save Gradle configuration cache (benchmarks)
-        if: success() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.non_empty == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .gradle/configuration-cache

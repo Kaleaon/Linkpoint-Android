@@ -409,13 +409,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
             ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [preflight]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight]\n"),
-            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight]\n"),
-            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [preflight]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [preflight, app-test-and-lint]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight, app-test-and-lint]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight, app-test-and-lint]\n"),
+            ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [preflight, app-test-and-lint]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [preflight]\n"),
-            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [preflight]\n"),
-            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [preflight]\n"),
+            ("import-build-compile", "    name: Slim Import-Build Compile Check\n", "    needs: [preflight, app-test-and-lint]\n"),
+            ("benchmarks", "    name: JVM Benchmarks\n", "    needs: [preflight, core-and-mockgrid, app-test-and-lint]\n"),
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
@@ -1926,7 +1926,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
 
     def test_fails_when_merge_queue_timeout_is_below_workflow_critical_path(self) -> None:
-        for bad_timeout in (60, 109):
+        for bad_timeout in (60, 149):
             with self.subTest(timeout=bad_timeout):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 ruleset_path = fixture / ".github/rulesets/main-protection.json"
@@ -1939,7 +1939,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(
-                    f"main-protection.json: merge_queue.check_response_timeout_minutes ({bad_timeout}) must be >= required merge_group critical-path timeout (110m",
+                    f"main-protection.json: merge_queue.check_response_timeout_minutes ({bad_timeout}) must be >= required merge_group critical-path timeout (150m",
                     result.stderr,
                 )
 
@@ -1967,7 +1967,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
-                rule["parameters"]["check_response_timeout_minutes"] = 110
+                rule["parameters"]["check_response_timeout_minutes"] = 150
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
@@ -1977,7 +1977,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
-        target = "    name: Android App Macrobenchmarks\n    needs: [preflight]\n"
+        target = "    name: Android App Macrobenchmarks\n    needs: [preflight, app-test-and-lint]\n"
         self.assertIn(target, content)
         marker = content.index(target)
         timeout_snippet = "    timeout-minutes: 90\n"
@@ -1992,7 +1992,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (160m",
+            "main-protection.json: merge_queue.check_response_timeout_minutes (150) must be >= required merge_group critical-path timeout (200m",
             result.stderr,
         )
 
