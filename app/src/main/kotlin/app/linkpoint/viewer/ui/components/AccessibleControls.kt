@@ -46,15 +46,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -147,6 +140,7 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -155,6 +149,12 @@ import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
+import app.linkpoint.viewer.ui.ModalSoftKeyBar
+import app.linkpoint.viewer.ui.RegisterSoftKeys
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.rememberImeVisible
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
@@ -1894,6 +1894,9 @@ fun AccessibleModalOverlayHost(
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
     playTransitionSound: Boolean = true,
+    softKeyLeft: SoftKeyAction? = null,
+    softKeyCenter: SoftKeyAction? = null,
+    softKeyRight: SoftKeyAction? = null,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -1907,6 +1910,16 @@ fun AccessibleModalOverlayHost(
             transitionAudio.emitCloseOnce()
             currentOnDismiss()
         }
+    }
+    val softKeyRegistry = LocalSoftKeyRegistry.current
+    val defaultOverlayCloseLabel = stringResource(R.string.shell_soft_key_close)
+    val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
+        SoftKeyAction(
+            label = defaultOverlayCloseLabel,
+            onInvoke = handleDismiss,
+        )
+    } else {
+        null
     }
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
@@ -1924,6 +1937,11 @@ fun AccessibleModalOverlayHost(
             decorFitsSystemWindows = false,
         ),
     ) {
+        RegisterSoftKeys(
+            left = softKeyLeft,
+            center = softKeyCenter,
+            right = resolvedSoftKeyRight,
+        )
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
@@ -1933,6 +1951,7 @@ fun AccessibleModalOverlayHost(
                     focusKey = focusKey,
                 )
 
+                val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !rememberImeVisible()
                 Box(
                     modifier = modifier
                         .fillMaxSize()
@@ -1940,7 +1959,9 @@ fun AccessibleModalOverlayHost(
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent) == true) {
+                                true
+                            } else if (isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
                                 dpadCaptureCoordinator.tryExitActiveCapture()
                             ) {
                                 true
@@ -1967,11 +1988,30 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
-                    HingeSafeModalFrame(
-                        paneContentAlignment = contentAlignment,
-                        fillWindowWhenUnconstrained = true,
-                    ) { _ ->
-                        content(headerFocusRequester, handleDismiss)
+                    if (showModalSoftKeyBar) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = contentAlignment,
+                            ) {
+                                HingeSafeModalFrame(
+                                    paneContentAlignment = contentAlignment,
+                                    fillWindowWhenUnconstrained = true,
+                                ) { _ ->
+                                    content(headerFocusRequester, handleDismiss)
+                                }
+                            }
+                            ModalSoftKeyBar(applySystemBarPadding = true)
+                        }
+                    } else {
+                        HingeSafeModalFrame(
+                            paneContentAlignment = contentAlignment,
+                            fillWindowWhenUnconstrained = true,
+                        ) { _ ->
+                            content(headerFocusRequester, handleDismiss)
+                        }
                     }
                 }
             }
@@ -2156,7 +2196,7 @@ fun MasterAudioMuteButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                imageVector = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                 contentDescription = null,
                 tint = colors.iconTint,
                 modifier = Modifier.size(22.dp),
@@ -2405,7 +2445,7 @@ fun ThemedOverflowActionMenu(
     actions: List<OverflowMenuAction>,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(R.string.inventory_preview_more_actions),
-    icon: ImageVector = Icons.Filled.MoreVert,
+    icon: ImageVector = LinkpointIcons.Action.MoreVertical,
     iconTint: Color = LocalContentColor.current,
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
@@ -3330,7 +3370,7 @@ private fun SteppedSkinSlider(
                         .then(decTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
+                        imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
                         tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3374,7 +3414,7 @@ private fun SteppedSkinSlider(
                         .then(incTagModifier),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
                         tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp),
@@ -3676,7 +3716,7 @@ fun ThemedUndoRedoHeaderActions(
                 .testTag(undoTestTag),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Undo,
+                imageVector = LinkpointIcons.Action.Undo,
                 contentDescription = undoContentDescription,
             )
         }
@@ -3845,7 +3885,7 @@ fun ThemedEntityFilterChip(
         leadingIcon = if (selected && showSelectedCheck) {
             {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

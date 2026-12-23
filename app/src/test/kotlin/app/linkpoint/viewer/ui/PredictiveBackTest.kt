@@ -151,7 +151,7 @@ class PredictiveBackTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt",
         )
 
         val discreteImport = Regex("""import\s+androidx\.activity\.compose\.BackHandler\b""")

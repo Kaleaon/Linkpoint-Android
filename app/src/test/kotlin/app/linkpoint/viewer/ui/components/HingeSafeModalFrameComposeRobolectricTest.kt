@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -17,23 +21,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -473,10 +485,10 @@ class HingeSafeModalFrameComposeRobolectricTest {
         val appearanceBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("AppearanceBottomSheet 600dp BOOK", appearanceBounds, density, bookHinge, DevicePostureKind.BOOK)
 
-        // WorldModalToolSheet (DEFAULT)
+        // WorldModalToolSheet (WORLD_HUD_DRAWER -> TRAILING_SIDE_SHEET at 600dp)
         composeRule.runOnUiThread { mode = 2 }
         composeRule.waitForIdle()
-        val toolSheetBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val toolSheetBounds = composeRule.onNodeWithTag("adaptive_trailing_side_sheet").getUnclippedBoundsInRoot()
         assertDisjointFromHinge("WorldModalToolSheet 600dp BOOK", toolSheetBounds, density, bookHinge, DevicePostureKind.BOOK)
     }
 
@@ -825,5 +837,265 @@ class HingeSafeModalFrameComposeRobolectricTest {
             bookHinge,
             DevicePostureKind.BOOK,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun systemDialogSheetHostStaysClearOfHingeInInset600dpTabletopContainerAndRelocatesOnIme() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val alert = NotificationRecord(
+            id = "hinge-inset-alert-1",
+            kind = NotificationKind.SIMULATOR_ALERT,
+            category = NotificationCategory.ALERTS,
+            title = "Inset Region Notice",
+            body = "Long simulator notice verifying container-local hinge clearance inside an inset scaffold body.",
+            timestampMs = 1_700_000_000_000L,
+            status = NotificationStatus.UNREAD,
+        )
+        app.host.session.restoreClearedNotifications(listOf(alert))
+
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var hostView: View? = null
+
+        try {
+            composeRule.setContent {
+                density = LocalDensity.current
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        // Mimic 600-719dp LinkpointNavChromeShell with top bar (64dp) and bottom nav bar (80dp)
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                            ) {
+                                SystemDialogSheetHost(
+                                    host = app.host,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isZen = false,
+                                    renderPaymentModal = {},
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val closedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            assertDisjointFromHinge(
+                "SystemDialogSheetHost inset TABLETOP (IME closed)",
+                closedBounds,
+                density,
+                tabletopHinge,
+                DevicePostureKind.TABLETOP,
+            )
+
+            val view = checkNotNull(hostView) { "Expected host ComposeView to be attached" }
+            val imeHeightPx = with(density) { 300.dp.roundToPx() }
+            composeRule.runOnUiThread {
+                val imeInsets = WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                    .build()
+                val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+            }
+            composeRule.waitForIdle()
+
+            val relocatedBounds = composeRule.onNodeWithTag("system_dialog_sheet_host").getUnclippedBoundsInRoot()
+            val relocatedTopPx = with(density) { relocatedBounds.top.toPx() }
+            val relocatedBottomPx = with(density) { relocatedBounds.bottom.toPx() }
+            val relocatedHeightDp = relocatedBounds.bottom - relocatedBounds.top
+            assertTrue(
+                "Relocated inset SystemDialogSheetHost must stay above hinge top (${tabletopHinge.top}, got bottom=$relocatedBottomPx)",
+                relocatedBottomPx <= tabletopHinge.top + 1f,
+            )
+            assertTrue(
+                "Relocated inset SystemDialogSheetHost must remain below top bar (got top=$relocatedTopPx)",
+                relocatedTopPx >= with(density) { 64.dp.toPx() } - 1f,
+            )
+            assertTrue(
+                "Relocated inset SystemDialogSheetHost must keep usable height (got $relocatedHeightDp)",
+                relocatedHeightDp >= 120.dp,
+            )
+        } finally {
+            app.host.session.dismissNotification(alert.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun themedDialogRelocatesAboveHingeOnImeAndPreservesTextAndFocus() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var dialogView: View? = null
+        val focusRequester = FocusRequester()
+        var textFieldFocused by mutableStateOf(false)
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedDialog(
+                        title = "Script Prompt",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        modifier = Modifier.testTag("test_ime_tabletop_dialog"),
+                    ) {
+                        dialogView = LocalView.current
+                        var draft by rememberSaveable { mutableStateOf("") }
+                        BasicTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { textFieldFocused = it.isFocused }
+                                .testTag("dialog_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Initially sits in lower half-pane below horizontal hinge
+        val initialBounds = composeRule.onNodeWithTag("test_ime_tabletop_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog TABLETOP (IME closed)", initialBounds, density, tabletopHinge, DevicePostureKind.TABLETOP)
+
+        // Focus text field and enter text
+        composeRule.runOnUiThread { focusRequester.requestFocus() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_ime_text_input").performTextInput("llSay(0, \"hi\")")
+        composeRule.waitForIdle()
+        assertTrue("Text field should be focused before keyboard open", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_ime_text_input").assertTextContains("llSay(0, \"hi\")")
+
+        // Open keyboard (280dp) -> relocates above hinge, preserves text & focus, keeps usable height
+        val view = checkNotNull(dialogView) { "Expected dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 280.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val relocatedBounds = composeRule.onNodeWithTag("test_ime_tabletop_dialog").getUnclippedBoundsInRoot()
+        val relocatedBottomPx = with(density) { relocatedBounds.bottom.toPx() }
+        val relocatedHeightDp = relocatedBounds.bottom - relocatedBounds.top
+        assertTrue(
+            "ThemedDialog must relocate above hinge top (${tabletopHinge.top}, got bottom=$relocatedBottomPx)",
+            relocatedBottomPx <= tabletopHinge.top + 1f,
+        )
+        assertTrue(
+            "Relocated ThemedDialog must retain usable height without double IME shrinking (got $relocatedHeightDp)",
+            relocatedHeightDp >= 180.dp,
+        )
+        assertTrue("Text field must retain focus after tabletop IME relocation", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_ime_text_input").assertTextContains("llSay(0, \"hi\")")
+
+        // Close keyboard -> returns to lower half-pane while preserving text and focus
+        composeRule.runOnUiThread {
+            val closedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, closedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val returnedBounds = composeRule.onNodeWithTag("test_ime_tabletop_dialog").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedDialog TABLETOP (IME closed again)", returnedBounds, density, tabletopHinge, DevicePostureKind.TABLETOP)
+        assertTrue("Text field must retain focus after closing keyboard", textFieldFocused)
+        val _ = composeRule.onNodeWithTag("dialog_ime_text_input").assertTextContains("llSay(0, \"hi\")")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun themedBottomSheetRelocatesAboveHingeOnImeAndKeepsUsableHeight() {
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHinge,
+            isSeparating = true,
+        )
+        lateinit var density: Density
+        var sheetDialogView: View? = null
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ThemedBottomSheet(
+                        title = "Tabletop Input Sheet",
+                        onDismissRequest = {},
+                        archetype = AdaptiveSheetArchetype.DEFAULT,
+                        playTransitionSound = false,
+                    ) {
+                        sheetDialogView = LocalView.current
+                        var value by rememberSaveable { mutableStateOf("Initial draft") }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .testTag("sheet_ime_text_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        assertDisjointFromHinge("ThemedBottomSheet TABLETOP (IME closed)", initialBounds, density, tabletopHinge, DevicePostureKind.TABLETOP)
+
+        val view = checkNotNull(sheetDialogView) { "Expected bottom sheet dialog ComposeView to be attached" }
+        val imeHeightPx = with(density) { 300.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val imeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, imeInsets)
+        }
+        composeRule.waitForIdle()
+
+        val relocatedBounds = composeRule.onNodeWithTag("adaptive_bottom_sheet").getUnclippedBoundsInRoot()
+        val relocatedBottomPx = with(density) { relocatedBounds.bottom.toPx() }
+        val relocatedHeightDp = relocatedBounds.bottom - relocatedBounds.top
+        assertTrue(
+            "ThemedBottomSheet must relocate above hinge top (${tabletopHinge.top}, got bottom=$relocatedBottomPx)",
+            relocatedBottomPx <= tabletopHinge.top + 1f,
+        )
+        assertTrue(
+            "Relocated ThemedBottomSheet must retain usable height without double IME shrinking (got $relocatedHeightDp)",
+            relocatedHeightDp >= 180.dp,
+        )
+        val _ = composeRule.onNodeWithTag("sheet_ime_text_input").assertTextContains("Initial draft")
     }
 }
