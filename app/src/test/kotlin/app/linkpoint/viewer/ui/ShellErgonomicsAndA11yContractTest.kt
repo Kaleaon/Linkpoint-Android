@@ -633,6 +633,18 @@ class ShellErgonomicsAndA11yContractTest {
             "internal fun M3ExpressiveShell( NavigationRail must scroll vertically",
             m3Body.contains("AdaptiveM3NavigationRail("),
         )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must wire pinnedScrollBehavior for top bar tonal shift",
+            m3Body.contains("pinnedScrollBehavior"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must set scrolledContainerColor on TopAppBar",
+            m3Body.contains("scrolledContainerColor"),
+        )
+        assertTrue(
+            "internal fun M3ExpressiveShell( must attach nestedScroll to ShellScaffoldFrame",
+            m3Body.contains("nestedScroll"),
+        )
 
         // Verify zero hardcoded Color(0x...) and zero CircularProgressIndicator in CanonicalPackShells, DesignPackShells & ClassicAppShells.
         val shellFiles =

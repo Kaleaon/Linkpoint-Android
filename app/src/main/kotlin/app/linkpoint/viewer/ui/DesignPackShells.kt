@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -1800,6 +1803,14 @@ internal fun resolveM3ExpressiveSelectedNavLabelColor(
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
 
+internal fun resolveM3ExpressiveScrolledTopBarColor(
+    colorScheme: ColorScheme,
+): Color = if (colorScheme.surfaceContainer != colorScheme.surfaceContainerLow) {
+    colorScheme.surfaceContainer
+} else {
+    colorScheme.surfaceContainerHigh
+}
+
 /**
  * 12. Material 3 Expressive: bold tactile M3 NavigationBar/Rail with oversized pill
  * active indicators, expressive typography, and sculpted tonal surface contrast.
@@ -1831,6 +1842,18 @@ internal fun M3ExpressiveShell(
     )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrolledTopBarColor = resolveM3ExpressiveScrolledTopBarColor(cs)
+    val topBarContainerColor = lerp(
+        cs.surfaceContainerLow,
+        scrolledTopBarColor,
+        scrollBehavior.state.overlappedFraction.coerceIn(0f, 1f),
+    )
+
+    LaunchedEffect(state.selectedDestination) {
+        scrollBehavior.state.contentOffset = 0f
+        scrollBehavior.state.heightOffset = 0f
+    }
 
     Row(
         modifier = Modifier
@@ -1907,12 +1930,16 @@ internal fun M3ExpressiveShell(
 
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = cs.surfaceContainerLow,
             topBar = {
                 ShellTopBarFrame(
                     host = state.host,
-                    modifier = Modifier.background(cs.surfaceContainerLow),
+                    modifier = Modifier
+                        .background(topBarContainerColor)
+                        .testTag("shell_m3_expressive_top_bar"),
                 ) {
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
@@ -1926,8 +1953,10 @@ internal fun M3ExpressiveShell(
                         TopAppBar(
                             modifier = Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp),
                             windowInsets = WindowInsets(0, 0, 0, 0),
+                            scrollBehavior = scrollBehavior,
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = cs.surfaceContainerLow,
+                                scrolledContainerColor = scrolledTopBarColor,
                                 titleContentColor = cs.onSurface,
                             ),
                             title = {
