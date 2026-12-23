@@ -502,7 +502,7 @@ fun AppearanceBottomSheet(
                         }
                         val density = LocalDensity.current
                         val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-                        val compactTabLayout = density.fontScale >= 1.5f || containerWidthDp < 360.dp
+                        val compactTabLayout = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 360.dp
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -2326,8 +2326,8 @@ internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when 
     NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
     NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
     NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
-    NavChrome.COMPACT_DOCK, NavChrome.STARGATE_COMMAND -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK -> CornerRadius(0f, 0f)
+    NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
+    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
     else -> CornerRadius(2f, 2f)
 }
@@ -2693,13 +2693,33 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.STARGATE_COMMAND -> {
-                // 7-chevron strip at top + angular viewport + tactical bottom dock
+                // 7-chevron strip at top + chamfered angular viewport + chamfered tactical bottom dock
                 val segW = (w - 10f) / 7f
                 for (i in 0..6) {
                     drawRect(color = if (i == 2) accent else muted, topLeft = Offset(2f + i * (segW + 1f), 2f), size = Size(segW, 3f))
                 }
-                drawRect(color = surface, topLeft = Offset(2f, 7f), size = Size(w - 4f, h - 14f))
-                drawRect(color = accent, topLeft = Offset(2f, h - 5f), size = Size(w - 4f, 3f))
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = 7f,
+                    width = w - 4f,
+                    height = h - 14f,
+                    cut = 3f,
+                    fillColor = surface,
+                    strokeColor = muted,
+                    strokeWidth = 1f,
+                )
+                drawChamferedRect(
+                    path = reusablePath,
+                    left = 2f,
+                    top = h - 5f,
+                    width = w - 4f,
+                    height = 3f,
+                    cut = 1.5f,
+                    fillColor = accent,
+                    strokeColor = accent,
+                    strokeWidth = 0.8f,
+                )
             }
 
             NavChrome.LIQUID_GLASS -> {

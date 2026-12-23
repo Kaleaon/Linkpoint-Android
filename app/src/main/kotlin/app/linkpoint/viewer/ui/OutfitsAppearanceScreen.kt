@@ -77,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -119,6 +120,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
@@ -192,6 +194,7 @@ private fun OutfitsAndWornTab(
     var showSaveOutfit by remember { mutableStateOf(false) }
     var candidateThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var confirmStripAction by remember { mutableStateOf<QuickStripAction?>(null) }
+    var detachAllIncludeHuds by remember { mutableStateOf(false) }
     var editTagsTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var renameTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
     var deleteTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
@@ -322,7 +325,10 @@ private fun OutfitsAndWornTab(
                     showSaveOutfit = true
                 }
             },
-            onDetachAll = { confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS },
+            onDetachAll = { defaultIncludeHuds ->
+                detachAllIncludeHuds = defaultIncludeHuds
+                confirmStripAction = QuickStripAction.DETACH_ALL_ATTACHMENTS
+            },
             onResetSkeleton = {
                 host.requestAvatarSkeletonReset()
                 status = OutfitStatusMessage(
@@ -455,7 +461,7 @@ private fun OutfitsAndWornTab(
                             if (isClothes) {
                                 host.session.removeAllClothesResult()
                             } else {
-                                host.session.detachAllAttachmentsResult(includeHuds = false)
+                                host.session.detachAllAttachmentsResult(includeHuds = detachAllIncludeHuds)
                             }
                         val fallback = if (isClothes) removeAllClothesFallbackMsg else detachAllFallbackMsg
                         status =
@@ -483,15 +489,31 @@ private fun OutfitsAndWornTab(
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
         ) {
-            Text(
-                stringResource(
-                    if (isClothes) {
-                        R.string.outfits_remove_all_clothes_confirm_body
-                    } else {
-                        R.string.outfits_detach_all_confirm_body
-                    },
-                ),
-            )
+            if (isClothes) {
+                Text(stringResource(R.string.outfits_remove_all_clothes_confirm_body))
+            } else {
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                ) {
+                    Text(
+                        stringResource(
+                            if (detachAllIncludeHuds) {
+                                R.string.outfits_detach_all_confirm_body_with_huds
+                            } else {
+                                R.string.outfits_detach_all_confirm_body
+                            },
+                        ),
+                    )
+                    ThemedCheckboxRow(
+                        title = stringResource(R.string.outfits_detach_all_include_huds_label),
+                        checked = detachAllIncludeHuds,
+                        onCheckedChange = { detachAllIncludeHuds = it },
+                        modifier = Modifier.testTag("outfits_detach_all_include_huds_checkbox"),
+                    )
+                }
+            }
         }
     }
 }
@@ -509,7 +531,7 @@ private fun OutfitsHeroHeaderSection(
     status: OutfitStatusMessage?,
     onRefresh: () -> Unit,
     onSaveAs: () -> Unit,
-    onDetachAll: () -> Unit,
+    onDetachAll: (defaultIncludeHuds: Boolean) -> Unit,
     onResetSkeleton: () -> Unit,
     onSaveInPlace: () -> Unit,
     onOpenDockedSwitcher: () -> Unit,
@@ -582,7 +604,7 @@ private fun OutfitsHeroHeaderSection(
                 ownerLocalId = meObj?.localId,
             )
         }
-    val hasDetachableAttachments =
+    val hasDetachableBody =
         remember(wornAttachments, wornAttachmentIds, selfAttachmentRevision) {
             hasDetachableBodyAttachments(
                 wornAttachments = wornAttachments,
@@ -590,6 +612,7 @@ private fun OutfitsHeroHeaderSection(
                 resolveTrackedPointId = host.session::resolveAttachmentPointId,
             )
         }
+    val hasDetachableAttachments = hasDetachableBody || wornHudCount > 0
     ActiveOutfitHeroCard(
         host = host,
         activeOutfitTitle = activeOutfitTitle,
@@ -606,7 +629,7 @@ private fun OutfitsHeroHeaderSection(
         syncState = syncState,
         onRefresh = onRefresh,
         onSaveAs = onSaveAs,
-        onDetachAll = onDetachAll,
+        onDetachAll = { onDetachAll(!hasDetachableBody && wornHudCount > 0) },
         onResetSkeleton = onResetSkeleton,
         onSaveInPlace = onSaveInPlace,
         onOpenDockedSwitcher = onOpenDockedSwitcher,
@@ -857,7 +880,11 @@ private fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -869,7 +896,7 @@ private fun OutfitsSavedSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
@@ -1274,7 +1301,11 @@ private fun OutfitsWornSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -1286,7 +1317,7 @@ private fun OutfitsWornSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {

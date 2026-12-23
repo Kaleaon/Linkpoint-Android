@@ -1137,7 +1137,7 @@ internal fun MapPortraitActionFooter(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val stackMapActions =
-                maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+                maxWidth < 300.dp || currentEffectiveFontScale() >= 1.5f
             val teleportIcon = Icons.Filled.Bolt
             val bookmarkIcon = Icons.Filled.BookmarkAdd
             if (stackMapActions) {

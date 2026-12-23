@@ -25,23 +25,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -62,7 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -432,7 +424,7 @@ internal fun ProfileScreen(
                 end = density.screenPadding,
                 top = density.rowVerticalPadding,
                 bottom = density.screenPadding,
-            ),
+            ).withShellOverlayBottom(),
         ) {
             item(key = "profile_hero_header") {
                 ProfileHeroHeader(
@@ -968,7 +960,7 @@ private fun ProfileActionBar(
                     .testTag("profile_open_editor_btn"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.profile_open_editor), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -1009,7 +1001,7 @@ private fun ProfileActionBar(
                     .testTag("profile_overflow_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MoreVert,
+                    imageVector = LinkpointIcons.Action.MoreVertical,
                     contentDescription = stringResource(R.string.social_profile_more_actions_cd),
                 )
             }
@@ -1033,7 +1025,7 @@ private fun ProfileActionBar(
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
                             enabled = isConnected && canShareProfile && !isFriendOfferSent,
                             onClick = onAddFriend,
@@ -1078,7 +1070,7 @@ private fun ProfileActionBar(
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.social_profile_request_tp)) },
                         leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Comms.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         enabled = isConnected && canShareProfile,
                         onClick = onRequestTeleport,
@@ -1090,7 +1082,7 @@ private fun ProfileActionBar(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_share_action_short)) },
                             leadingIcon = {
-                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
                             enabled = isConnected,
                             onClick = onInventoryShare,
@@ -1119,7 +1111,7 @@ private fun ProfileActionBar(
                             )
                         },
                         leadingIcon = {
-                            Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         enabled = isConnected && canShareProfile,
                         onClick = onToggleMute,
@@ -1153,7 +1145,7 @@ private fun ProfileActionBar(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_share_profile)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     enabled = canShareProfile,
                     onClick = onShareProfile,
@@ -1177,7 +1169,7 @@ private fun ProfileActionBar(
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.social_profile_copy_name)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     onClick = onCopyName,
                     modifier = Modifier
@@ -1188,7 +1180,7 @@ private fun ProfileActionBar(
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.report_abuse_title)) },
                         leadingIcon = {
-                            Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         enabled = canShareProfile,
                         onClick = onReportResident,
@@ -1314,10 +1306,6 @@ private fun ProfileSecondLifeCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_2nd_life"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1371,13 +1359,9 @@ private fun ProfileGroupsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_groups"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
-        val stackEmptyHeader = LocalDensity.current.fontScale >= 1.5f
+        val stackEmptyHeader = currentEffectiveFontScale() >= 1.5f
         if (groupNames.isEmpty()) {
             if (stackEmptyHeader) {
                 Column(
@@ -1458,10 +1442,6 @@ private fun ProfileRezzedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("profile_card_rezzed"),
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
-            vertical = LocalLinkpointLook.current.densityTokens.controlVerticalPadding,
-        ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(

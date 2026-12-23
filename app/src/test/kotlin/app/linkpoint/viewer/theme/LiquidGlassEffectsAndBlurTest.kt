@@ -458,4 +458,115 @@ class LiquidGlassEffectsAndBlurTest {
             look.chipInactiveContent,
         )
     }
+
+    @Test
+    fun polishedGlassFrostedTokensMeetCompositeEnvelopeContrastAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val layout = LayoutPacks.POLISHED
+        assertEquals(SurfaceTreatment.FROSTED, LookResolver.surfaceTreatmentFor(layout))
+
+        fun runtimeEnvelope(
+            look: ResolvedLook,
+            extra: LinkpointColors,
+            baseSurface: Color,
+            alpha: Float,
+            refractionStrength: Float,
+        ): List<Color> {
+            val baseWithOverlay = if (look.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseSurface,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                baseSurface
+            }
+            val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = baseWithOverlay,
+                alpha = alpha,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            return listOf(baseSurface.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = resolvedTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+        }
+
+        fun assertMinContrast(
+            paletteKey: String,
+            tokenName: String,
+            fg: Color,
+            surfaces: List<Color>,
+            minRatio: Double,
+        ) {
+            val worst = surfaces.minOf { ColorContrast.contrastRatio(fg, it) }
+            assertTrue(
+                "$paletteKey POLISHED $tokenName worst-case contrast ${"%.2f".format(worst)}:1 < $minRatio:1",
+                worst >= minRatio - 0.01,
+            )
+        }
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(layout, scheme, extra, palette.effects)
+
+            val cardEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = look.cardContrastSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            assertMinContrast(palette.key, "cardContentColor", look.cardContentColor, cardEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "textButtonContent", look.textButtonContent, cardEnvelope, ColorContrast.WCAG_AA_TEXT)
+
+            val chipEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = look.chipInactiveContainer,
+                alpha = 0.76f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) + cardEnvelope
+            assertMinContrast(palette.key, "chipInactiveContent", look.chipInactiveContent, chipEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "chipBorderColor", look.chipBorderColor, chipEnvelope, ColorContrast.WCAG_AA_CHROME)
+
+            val segRefBg = if (look.segInactiveContainer == Color.Transparent) scheme.surface else look.segInactiveContainer
+            val segEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = segRefBg,
+                alpha = 0.72f,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) + cardEnvelope
+            assertMinContrast(palette.key, "segInactiveContent", look.segInactiveContent, segEnvelope, ColorContrast.WCAG_AA_TEXT)
+
+            val inputEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = look.inputContainer,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) + cardEnvelope
+            assertMinContrast(palette.key, "inputTextColor", look.inputTextColor, inputEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "inputPlaceholderColor", look.inputPlaceholderColor, inputEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "inputFocusedBorder", look.inputFocusedBorder, inputEnvelope, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast(palette.key, "inputUnfocusedBorder", look.inputUnfocusedBorder, inputEnvelope, ColorContrast.WCAG_AA_CHROME)
+
+            val outlinedButtonEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = scheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            )
+            assertMinContrast(palette.key, "outlinedButtonContent", look.outlinedButtonContent, outlinedButtonEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "outlinedButtonBorder", look.outlinedButtonBorder, outlinedButtonEnvelope, ColorContrast.WCAG_AA_CHROME)
+        }
+    }
 }
