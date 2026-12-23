@@ -3,7 +3,9 @@ package app.linkpoint.viewer
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.AccountKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationRule
 import app.linkpoint.core.mcp.AutomationTriggerType
@@ -22,6 +24,7 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.PersistedGroupSilence
+import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
@@ -952,8 +955,141 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             app.getString(R.string.settings_cache_shared_snapshot_journal_index_label),
             app.getString(R.string.settings_cache_shared_linden_ledger_label),
             app.getString(R.string.settings_cache_shared_offline_outbox_label),
+            app.getString(R.string.settings_cache_shared_rent_leases_label),
+            app.getString(R.string.settings_cache_shared_studio_local_textures_label),
         )
         assertTrue(labels.all { it.isNotBlank() })
-        assertEquals(4, labels.toSet().size)
+        assertEquals(6, labels.toSet().size)
+    }
+
+    @Test
+    fun rentLeaseAndStudioLocalTextureStoresAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLimit = host.caches.overview().totalLimitBytes
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Rent Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        var registeredTextureId: UUID? = null
+        try {
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Rent Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val customLease = RentLeaseRecord(
+                id = "lease-custom-1",
+                rentBoxName = "Custom Grid Loft",
+                gridScope = resolvedCustomKey,
+                expiryTimeUtcMs = 1_800_000_000_000L,
+            )
+            val agniLease = customLease.copy(
+                id = "lease-agni-1",
+                rentBoxName = "Agni Studio",
+                gridScope = agniKey,
+            )
+            val _ = host.rentLeaseStore.upsert(customScope, customLease)
+            val _ = host.rentLeaseStore.upsert(agniScope, agniLease)
+
+            val rgba = ByteArray(16 * 16 * 4) { 0x7F }
+            val (texEntry, _) = host.studioLocalAssetStore.register(
+                displayName = "Wood Planks",
+                width = 16,
+                height = 16,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+            )
+            registeredTextureId = texEntry.id
+            val orphanTmp = File(host.studioLocalAssetStore.assetsDir, "interrupted.png.tmp").apply {
+                writeBytes(ByteArray(4096) { 0x33 })
+            }
+
+            val expectedPerGridLeases = host.rentLeaseStore.perGridBytesOnDisk()
+            val expectedStudioBytes = host.studioLocalAssetStore.totalBytesOnDisk()
+            assertTrue((expectedPerGridLeases[resolvedCustomKey] ?: 0L) > 0L)
+            assertTrue((expectedPerGridLeases[agniKey] ?: 0L) > 0L)
+            assertTrue(expectedStudioBytes > 4096L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                expectedPerGridLeases.values.sum(),
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_RENT_LEASES],
+            )
+            assertEquals(
+                expectedStudioBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES],
+            )
+            assertEquals(
+                expectedStudioBytes,
+                overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES],
+            )
+            assertTrue(overview.sharedExternalBytesUsed >= expectedStudioBytes)
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= (expectedPerGridLeases[resolvedCustomKey] ?: 0L))
+            assertTrue(agniSummary.preservedBytes >= (expectedPerGridLeases[agniKey] ?: 0L))
+
+            // Manual clear of active grid and clear-all preserve both RentLeaseStore and StudioLocalAssetStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(listOf(agniLease), host.rentLeaseStore.loadAll(agniScope))
+            assertEquals(listOf(customLease), host.rentLeaseStore.loadAll(customScope))
+            assertTrue(host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue(host.studioLocalAssetStore.manifestFile.isFile)
+
+            // Automatic disk-pressure purge reclaims only the orphan .tmp file in StudioLocalAssetStore
+            // while leaving manifest-tracked PNG, manifest.json, and RentLeaseStore intact.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertFalse("Orphan .tmp file must be reclaimed under disk pressure", orphanTmp.exists())
+            assertTrue("Persisted PNG must remain intact", host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue("Manifest must remain intact", host.studioLocalAssetStore.manifestFile.isFile)
+            assertEquals(listOf(customLease), host.rentLeaseStore.loadAll(customScope))
+
+            // Deleting the custom grid removes its RentLeaseStore files synchronously before publishing CacheOverview.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.rentLeaseStore.loadAll(customScope).isEmpty())
+            assertEquals(null, host.rentLeaseStore.perGridBytesOnDisk()[resolvedCustomKey])
+            val published = host.cacheOverview.value
+            val deletedSummary = published.gridEntries.firstOrNull { it.gridKey == resolvedCustomKey }
+            assertEquals(0L, deletedSummary?.preservedBytes ?: 0L)
+            assertEquals(
+                expectedPerGridLeases[agniKey] ?: 0L,
+                published.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_RENT_LEASES],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let { host.rentLeaseStore.clearGrid(it) }
+            host.rentLeaseStore.clearGrid(agniKey)
+            registeredTextureId?.let { val _ = host.studioLocalAssetStore.removeTexture(it) }
+            host.caches.setTotalLimitBytes(originalLimit)
+        }
     }
 }

@@ -628,10 +628,12 @@
     <string name="settings_cache_shared_notecard_drafts_label">Rascunhos de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
+    <string name="settings_cache_shared_rent_leases_label">Contratos de aluguel</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
+    <string name="settings_cache_shared_studio_local_textures_label">Texturas locais do Build Studio</string>
     <string name="settings_cache_shared_translation_models_label">Pacotes de idiomas de tradução offline (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Outro armazenamento do app</string>
     <string name="settings_cache_shared_webview_overhead_label">Sobrecarga compartilhada do WebView</string>
