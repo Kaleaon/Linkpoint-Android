@@ -166,11 +166,22 @@ class HudOverlayContrastAndSafeAreaTest {
                 if (hudSurface.alpha < HUD_OVERLAY_SURFACE_ALPHA - 0.005f) {
                     failures += "$tag: hudOverlaySurface alpha ${hudSurface.alpha} < $HUD_OVERLAY_SURFACE_ALPHA"
                 }
-                if (resumeColors.container.alpha < 1f) {
-                    failures += "$tag: world_frozen_resume_button container must be opaque (alpha=${resumeColors.container.alpha})"
-                }
-                if (resumeColors.content.alpha < 1f) {
-                    failures += "$tag: world_frozen_resume_button content must be opaque (alpha=${resumeColors.content.alpha})"
+
+                for (tone in ContainerTone.entries) {
+                    val toneColors = cs.opaqueContainerColors(tone)
+                    if (toneColors.container.alpha < 1f) {
+                        failures += "$tag: opaqueContainerColors($tone) container must be opaque (alpha=${toneColors.container.alpha})"
+                    }
+                    if (toneColors.content.alpha < 1f) {
+                        failures += "$tag: opaqueContainerColors($tone) content must be opaque (alpha=${toneColors.content.alpha})"
+                    }
+                    for ((backdropName, backdrop) in backdrops) {
+                        val compositedToneBg = compositeOver(toneColors.container, backdrop)
+                        val toneRatio = ColorContrast.contrastRatio(toneColors.content, compositedToneBg)
+                        if (toneRatio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($backdropName): opaqueContainerColors($tone) contrast ${"%.2f".format(toneRatio)}:1 < 4.5:1"
+                        }
+                    }
                 }
 
                 for ((backdropName, backdrop) in backdrops) {

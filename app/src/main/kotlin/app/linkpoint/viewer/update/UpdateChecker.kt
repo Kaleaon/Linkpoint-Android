@@ -218,7 +218,7 @@ class UpdateChecker(
                     )
                 }
                 if (digest != null) {
-                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    val actual = digest.digest().toHexString()
                     if (!actual.equals(asset.sha256, ignoreCase = true)) {
                         throw UpdateDownloadException(
                             UpdateDownloadException.Kind.ChecksumMismatch,

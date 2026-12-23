@@ -286,9 +286,10 @@ class MoreHubNavigationComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_teleport"))
         val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected tapping more_item_teleport to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
-        composeRule.runOnUiThread { host.closePlacesDrawer() }
+        assertEquals("Expected tapping more_item_teleport to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
+        assertFalse("Expected tapping more_item_teleport not to open PlacesDrawer", host.placesDrawerOpen.value)
+        val _ = composeRule.onNodeWithTag("teleport_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("more_back_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_destinations"))
@@ -488,7 +489,7 @@ class MoreHubNavigationComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("more_item_teleport").performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected tapping MAC_AQUA teleport tile to open PlacesDrawer", host.placesDrawerOpen.value)
-        assertEquals(PlacesTab.LANDMARKS, host.placesDrawerTab.value)
+        assertEquals("Expected tapping MAC_AQUA teleport tile to open TELEPORT", "TELEPORT", host.activeMoreSubscreen.value)
+        assertFalse("Expected tapping MAC_AQUA teleport tile not to open PlacesDrawer", host.placesDrawerOpen.value)
     }
 }

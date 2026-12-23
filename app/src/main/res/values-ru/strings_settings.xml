@@ -611,7 +611,12 @@
     <string name="settings_cache_operation_remove_running">Удаление %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Обновить статистику кэша</string>
     <string name="settings_cache_settings_apply">Применить</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Автоматически удалено %1$s старых ресурсов (%2$s) в этой сессии.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">Автоматически удалён %1$d старый ресурс (%2$s) в этой сессии.</item>
+        <item quantity="few">Автоматически удалены %1$d старых ресурса (%2$s) в этой сессии.</item>
+        <item quantity="many">Автоматически удалено %1$d старых ресурсов (%2$s) в этой сессии.</item>
+        <item quantity="other">Автоматически удалено %1$d старых ресурсов (%2$s) в этой сессии.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Автоочистка места на диске</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Автоматически удаляет старые файлы кэша, когда свободное место падает ниже порога или кэш заполняется на 90%, сохраняя недавние glTF и текстуры дольше.</string>
     <string name="settings_cache_settings_cancel">Отмена</string>
@@ -1091,8 +1096,18 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Превышено время ожидания запуска загрузки RAW-рельефа симулятором.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Превышено время ожидания пакетов передачи RAW-рельефа от симулятора.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Размер загружаемого RAW-рельефа превысил максимально допустимый.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="few">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+        <item quantity="many">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байт).</item>
+        <item quantity="other">Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$d байта).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получен %2$d байт).</item>
+        <item quantity="few">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+        <item quantity="many">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байт).</item>
+        <item quantity="other">Размер файла RAW-рельефа должен составлять ровно %1$d байт (получено %2$d байта).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Сеанс был отключён во время передачи RAW-рельефа.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Симулятор прервал загрузку RAW-рельефа (код %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Симулятор прервал отправку RAW-рельефа (код %1$d).</string>
@@ -1733,6 +1748,18 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Вкл. — воспроизводит мелодию звонка в приложении и через CallStyle в фоне, если не включён режим «Не беспокоить»</string>
     <string name="settings_notify_incoming_voice_calls_title">Оповещения о входящих голосовых звонках</string>
     <string name="settings_outfit_bom_adds_alongside">Добавляет рядом с существующими креплениями в выбранной точке.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d слой BoM</item>
+        <item quantity="few">%1$d слоя BoM</item>
+        <item quantity="many">%1$d слоёв BoM</item>
+        <item quantity="other">%1$d слоёв BoM</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d класс. слот с BoM</item>
+        <item quantity="few">%1$d класс. слота с BoM</item>
+        <item quantity="many">%1$d класс. слотов с BoM</item>
+        <item quantity="other">%1$d класс. слотов с BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Создаёт ссылки на все надетые части тела, одежду, слои BoM и вложения в новой папке в «Моих нарядах».</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Название наряда</string>
     <string name="settings_outfit_bom_dialogs_rebake">Перезапечь</string>
@@ -1747,7 +1774,13 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Название формы</string>
     <string name="settings_outfit_bom_dialogs_take_off">Снять</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Носимые слои и Bakes on Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s носимых (%2$s слоёв BoM) · %3$s класс. слотов с BoM</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d носимый предмет</item>
+        <item quantity="few">%1$d носимых предмета</item>
+        <item quantity="many">%1$d носимых предметов</item>
+        <item quantity="other">%1$d носимых предметов</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Заменяет существующие крепления в выбранной точке.</string>
     <string name="settings_outfits_appearance_apply_uuid">Применить UUID</string>
     <string name="settings_outfits_appearance_attachment">Вложение</string>
@@ -1846,7 +1879,12 @@
     <string name="settings_outfits_appearance_xml_export_failed">Не удалось экспортировать XML формы: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Экспортирован XML формы, совместимый с Firestorm</string>
     <string name="settings_outfits_appearance_xml_import">Импорт XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">В черновик применено %1$d импортированных ползунков формы</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">В черновик применён %1$d импортированный ползунок формы</item>
+        <item quantity="few">В черновик применены %1$d импортированных ползунка формы</item>
+        <item quantity="many">В черновик применено %1$d импортированных ползунков формы</item>
+        <item quantity="other">В черновик применено %1$d импортированных ползунков формы</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Применить к черновику (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Отмена</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (изменено: %2$d)</string>
