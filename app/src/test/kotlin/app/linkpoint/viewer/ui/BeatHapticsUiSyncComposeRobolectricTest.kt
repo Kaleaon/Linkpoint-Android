@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,14 +127,14 @@ class BeatHapticsUiSyncComposeRobolectricTest {
         }
 
         // Scroll settings list to the Controls & Haptics panel and expand it.
-        val _ = composeRule.onNode(hasScrollToNodeAction())
+        val _ = composeRule.onNodeWithTag("settings_prefs_section")
             .performScrollToNode(hasTestTag("settings_controls_panel"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("settings_controls_panel_header")
             .performClick()
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNode(hasScrollToNodeAction())
+        val _ = composeRule.onNodeWithTag("settings_prefs_section")
             .performScrollToNode(hasTestTag("settings_beat_haptics_toggle"))
         composeRule.waitForIdle()
 

@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -192,13 +192,13 @@ fun ReportAbuseDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.report_abuse_target_section))
-            Surface(
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                containerColor = cs.surfaceContainerLow,
                 shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("report_abuse_metadata_card"),
@@ -207,7 +207,7 @@ fun ReportAbuseDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MetadataRow(
                         label = stringResource(R.string.report_abuse_offender_label),
@@ -230,13 +230,10 @@ fun ReportAbuseDialog(
             ThemedSectionTitle(stringResource(R.string.report_abuse_category_label))
             Box(modifier = Modifier.fillMaxWidth()) {
                 val canSelectCategory = !isSubmitting && submittedResult == null
-                Surface(
-                    color = cs.surfaceContainerHigh,
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant,
-                    ),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selectedCategory != null) cs.primary.copy(alpha = 0.6f) else cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -361,8 +358,8 @@ fun ReportAbuseDialog(
 
             submittedResult?.let { res ->
                 val successColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                Surface(
-                    color = successColors.container,
+                ThemedSurface(
+                    containerColor = successColors.container,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -373,7 +370,7 @@ fun ReportAbuseDialog(
                             .fillMaxWidth()
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
@@ -504,7 +501,7 @@ fun ReportAbuseDialog(
 private fun MetadataRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.Top,
     ) {
         Text(

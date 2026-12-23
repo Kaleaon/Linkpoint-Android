@@ -1048,6 +1048,7 @@
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_clear_filters">Clear filters</string>
     <string name="inventory_clipboard_bar_item">Clipboard: %1$s</string>
     <string name="inventory_clipboard_clear">Clear</string>
     <string name="inventory_clipboard_clear_cd">Clear inventory clipboard</string>

@@ -460,6 +460,8 @@
     <string name="hud_visibility_action_cluster_title">مجموعة الإجراءات</string>
     <string name="hud_visibility_bottom_chat_bar_summary">محرر الدردشة المحلية والسجل السريع</string>
     <string name="hud_visibility_bottom_chat_bar_title">شريط الدردشة السفلي</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">شريط سريع لإعدادات الكاميرا المسبقة وقراءات الرسوميات</string>
+    <string name="hud_visibility_inline_cam_gfx_title">شريط الكاميرا والرسوميات المدمج</string>
     <string name="hud_visibility_minimap_summary">تراكب الخريطة المصغرة ثلاثية الأبعاد للمنطقة</string>
     <string name="hud_visibility_minimap_title">الخريطة المصغرة</string>
     <string name="hud_visibility_movement_pad_summary">عصا التحكم أو أزرار الاتجاه على الشاشة</string>
@@ -1626,6 +1628,7 @@
     <string name="world_build_rez_studio_plan_error_open_file">تعذر فتح الملف المحدد.</string>
     <string name="world_build_rez_studio_plan_error_too_large">يتجاوز ملف خطة الاستوديو الحد الأقصى البالغ %1$d ميغابايت.</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">حظرت جلسة العارض إنشاء الكائن \"%1$s\".</string>
+    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">توقف الإنشاء قبل أي رفع أو إنشاء كائن: هناك %1$d من بيانات الأصول المدمجة المشار إليها مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</string>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
@@ -2389,6 +2392,7 @@
     <string name="world_cam_state_following">تتبع %1$s</string>
     <string name="world_cam_state_orbit">المدار الحر نشط</string>
     <string name="world_cam_state_pan">تحريك الكاميرا نشط</string>
+    <string name="world_cam_toggle_inline_strip_action">تبديل شريط الكاميرا والرسوميات المدمج</string>
     <string name="world_chat_channel_label">القناة %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">القسمة على صفر</string>
     <string name="world_chat_error_calc_expected_number">كان من المتوقع رقم</string>
@@ -2863,6 +2867,7 @@
     <string name="world_hud_panel_title">شاشات HUD المرفقة</string>
     <string name="world_hud_quick_chip">سريع</string>
     <string name="world_hud_quick_prefs_restore_cd">فتح التفضيلات السريعة وعناصر التحكم في رؤية HUD</string>
+    <string name="world_hud_reattach_loading">جارٍ التحقق من المخزون…</string>
     <string name="world_hud_reattach_unavailable">إعادة الإرفاق غير متاحة (غير موجود في المخزون)</string>
     <string name="world_hud_recenter_xr_chip">إعادة توسيط XR</string>
     <string name="world_hud_restore_chip">إظهار HUD</string>
@@ -3571,6 +3576,7 @@
     <string name="world_oxp_backup_deny_not_creator">أنشأه مقيم آخر</string>
     <string name="world_oxp_backup_deny_not_owner">غير مملوك لك</string>
     <string name="world_oxp_backup_deny_unsupported_asset">نوع أصل غير مدعوم لتصدير .oxp</string>
+    <string name="world_oxp_backup_entry_limit_exceeded_summary">توقف التصدير: يتجاوز %1$s حد %2$d ميجابايت لكل أصل على هذا الجهاز.</string>
     <string name="world_oxp_backup_export_button">تصدير .oxp</string>
     <string name="world_oxp_backup_failed_downloads_detail">تعذّر تنزيل %1$d أصول و%2$d عناصر محتوى.</string>
     <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
@@ -3579,6 +3585,7 @@
     <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
     <string name="world_oxp_backup_inventory_load_warning">تعذّر تحميل مخزون المهام لـ: %1$s. قد تكون بعض المحتويات مفقودة.</string>
     <string name="world_oxp_backup_item_permitted">مسموح</string>
+    <string name="world_oxp_backup_limit_exceeded_summary">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</string>
     <string name="world_oxp_backup_open_output_error">تعذر فتح ملف الوجهة للكتابة.</string>
     <string name="world_oxp_backup_phase_auditing">فحص العناصر: %1$s</string>
     <string name="world_oxp_backup_phase_downloading">جارٍ التنزيل %1$d/%2$d: %3$s</string>
@@ -3660,6 +3667,7 @@
     <string name="world_oxp_import_error_missing_manifest">الأرشيف يفتقد بيان LLSD.</string>
     <string name="world_oxp_import_error_open_file">تعذر فتح الأرشيف المحدد.</string>
     <string name="world_oxp_import_error_safety_limit">يتجاوز الأرشيف حدود أمان فك الضغط.</string>
+    <string name="world_oxp_import_error_too_large">يتجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز.</string>
     <string name="world_oxp_import_error_unsupported_version">إصدار تنسيق .oxp غير مدعوم %1$d (الحد الأقصى %2$d).</string>
     <string name="world_oxp_import_estimated_fee_label">رسوم الرفع التقديرية:</string>
     <string name="world_oxp_import_estimated_fee_unquoted">غير مسعّر</string>
@@ -3677,6 +3685,7 @@
     <string name="world_oxp_import_legacy_coords_summary">يركّب مواضع ودورانات الكائنات الفرعية نسبة إلى الكائن الجذري قبل الإنشاء.</string>
     <string name="world_oxp_import_legacy_coords_toggle">استعادة الإحداثيات المحلية القديمة للأصل</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
+    <string name="world_oxp_import_memory_trimmed_notice">تم مسح الأرشيف المحمّل لتحرير الذاكرة. اختر ملف .oxp مرة أخرى للمتابعة.</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
     <string name="world_oxp_import_permission_denied">إنشاء الكائنات: مرفوض</string>

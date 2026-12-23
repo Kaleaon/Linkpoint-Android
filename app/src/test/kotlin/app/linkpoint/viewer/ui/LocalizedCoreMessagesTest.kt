@@ -779,6 +779,10 @@ class LocalizedCoreMessagesTest {
         )
 
         val rezFailureReasons = listOf(
+            StudioPlanRezFailureReason.MissingBundledAssetPayload(
+                missingTextureIds = listOf(UUID.fromString("12345678-1111-4222-8333-444444444444")),
+                missingMaterialIds = emptyList(),
+            ),
             StudioPlanRezFailureReason.RezBlockedBySession(primName = "Door"),
             StudioPlanRezFailureReason.ObjectUpdateTimedOut(primName = "Roof"),
             StudioPlanRezFailureReason.UnexpectedError,

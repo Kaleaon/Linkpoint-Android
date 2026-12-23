@@ -12,8 +12,10 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryCopyBatchRequest
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryLinkBatchRequest
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SaveOutfitResult
@@ -32,20 +34,26 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.recordIn
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryMutationsSessionTest {
 
@@ -6426,6 +6434,533 @@ class InventoryMutationsSessionTest {
                         udpLinkCallsBefore,
                         sim.received.count { it == Msg.LinkInventoryItem },
                     )
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun copyInventoryItemsBatchBoundsConcurrencyAndCoalescesStateEmissions(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val sourceItems = (1..10).map { i ->
+                        InventoryItem(
+                            id = UUID.fromString("10000000-0000-4000-8000-00000000b%03d".format(i)),
+                            parentId = notecardsId,
+                            name = "Note %02d".format(11 - i), // reverse order to verify sort
+                            assetType = 7,
+                            invType = 7,
+                            description = "Batch copy $i",
+                            assetId = UUID.fromString("20000000-0000-4000-8000-00000000b%03d".format(i)),
+                            ownerMask = InventoryPermissions.PERM_CMT,
+                        )
+                    }
+                    val noCopyItem = InventoryItem(
+                        id = UUID.fromString("10000000-0000-4000-8000-00000000b901"),
+                        parentId = notecardsId,
+                        name = "No Copy Item",
+                        assetType = 7,
+                        invType = 7,
+                        description = "",
+                        assetId = UUID.randomUUID(),
+                        ownerMask = InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER,
+                    )
+                    val missingItemId = UUID.fromString("10000000-0000-4000-8000-00000000b902")
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = emptyList(),
+                        newItems = mapOf(notecardsId to (sourceItems + noCopyItem)),
+                    )
+
+                    val copiedIdBySource = sourceItems.associate { it.id to UUID.randomUUID() }
+                    val maxConcurrency = ViewerSession.LIBRARY_OUTFIT_COPY_CONCURRENCY
+                    val inFlight = AtomicInteger(0)
+                    val peakInFlight = AtomicInteger(0)
+                    val barrierReached = CompletableDeferred<Unit>()
+                    val releaseWave = CompletableDeferred<Unit>()
+                    val udpFolderMutatedCount = AtomicInteger(0)
+
+                    val udpSender = object : UdpInventoryPacketSender {
+                        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                        override fun removeFolder(folderId: UUID) = Unit
+                        override fun purgeFolder(folderId: UUID) = Unit
+                        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                        override fun removeItem(itemId: UUID) = Unit
+                        override suspend fun copyItem(
+                            itemId: UUID,
+                            targetFolderId: UUID,
+                            newName: String,
+                            oldAgentId: UUID?,
+                        ): String {
+                            val active = inFlight.incrementAndGet()
+                            while (true) {
+                                val prev = peakInFlight.get()
+                                if (active <= prev || peakInFlight.compareAndSet(prev, active)) break
+                            }
+                            try {
+                                if (active >= maxConcurrency) {
+                                    val _ = barrierReached.complete(Unit)
+                                }
+                                releaseWave.await()
+                                return copiedIdBySource.getValue(itemId).toString()
+                            } finally {
+                                val _ = inFlight.decrementAndGet()
+                            }
+                        }
+                    }
+                    val repo = InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = udpSender),
+                        onUdpFolderMutated = { val _ = udpFolderMutatedCount.incrementAndGet() },
+                    )
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
+
+                    val destEmissions = CopyOnWriteArrayList<List<UUID>>()
+                    val collector = launch(Dispatchers.Unconfined) {
+                        var lastList: List<InventoryItem>? = null
+                        session.inventory.collect { st ->
+                            val current = st.items[userFolderId]
+                            if (current != null && current !== lastList) {
+                                lastList = current
+                                destEmissions += current.map { it.id }
+                            }
+                        }
+                    }
+
+                    val initialFolderVersion = session.inventory.value.folders[userFolderId]?.version ?: 0
+                    val batchIds = listOf(missingItemId) + sourceItems.map { it.id } + listOf(noCopyItem.id)
+                    val batchJob = async {
+                        session.copyInventoryItemsBatchAsync(
+                            itemIds = batchIds,
+                            targetFolderId = userFolderId,
+                        )
+                    }
+
+                    withTimeout(5_000L) { barrierReached.await() }
+                    assertEquals(
+                        "Copy concurrency must be bounded to LIBRARY_OUTFIT_COPY_CONCURRENCY",
+                        maxConcurrency,
+                        peakInFlight.get(),
+                    )
+                    val _ = releaseWave.complete(Unit)
+                    val result = withTimeout(5_000L) { batchJob.await() }
+                    collector.cancel()
+
+                    assertEquals(batchIds.size, result.outcomes.size)
+                    assertEquals(sourceItems.size, result.succeededCount)
+                    assertEquals(2, result.failedCount)
+                    assertFalse(result.outcomes.first().succeeded)
+                    assertTrue(result.outcomes.first().error is IllegalArgumentException)
+                    assertFalse(result.outcomes.last().succeeded)
+                    assertTrue(result.outcomes.last().error is IllegalArgumentException)
+                    assertEquals(
+                        "notifyFolderMutated = false must suppress per-item onUdpFolderMutated callbacks",
+                        0,
+                        udpFolderMutatedCount.get(),
+                    )
+                    assertEquals(
+                        "Confirmed batch copies must emit InventoryState once for target folder",
+                        1,
+                        destEmissions.size,
+                    )
+                    assertEquals(sourceItems.size, destEmissions.single().size)
+                    assertEquals(
+                        "Target folder version must increment once by the number of confirmed copies",
+                        initialFolderVersion + sourceItems.size,
+                        session.inventory.value.folders[userFolderId]?.version,
+                    )
+                    val destNames = session.inventory.value.items[userFolderId].orEmpty().map { it.name }
+                    assertEquals(destNames.sortedBy { it.lowercase() }, destNames)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun copyInventoryItemsBatchPerformsSingleDeferredFolderRefreshForUnconfirmedReplies(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val src1 = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-00000000c001"),
+                    parentId = notecardsId,
+                    name = "Alpha Note",
+                    assetType = 7,
+                    invType = 7,
+                    description = "",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-00000000c001"),
+                    ownerMask = InventoryPermissions.PERM_CMT,
+                )
+                val src2 = InventoryItem(
+                    id = UUID.fromString("10000000-0000-4000-8000-00000000c002"),
+                    parentId = notecardsId,
+                    name = "Beta Note",
+                    assetType = 7,
+                    invType = 7,
+                    description = "",
+                    assetId = UUID.fromString("20000000-0000-4000-8000-00000000c002"),
+                    ownerMask = InventoryPermissions.PERM_CMT,
+                )
+                val refreshedCopy1 = UUID.fromString("10000000-0000-4000-8000-00000000c101")
+                val refreshedCopy2 = UUID.fromString("10000000-0000-4000-8000-00000000c102")
+                val folderFetchCount = AtomicInteger(0)
+
+                val baseHttp = buildTestHttp(includeAis = false, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "https://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == userFolderId) {
+                                val _ = folderFetchCount.incrementAndGet()
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to userFolderId,
+                                            "owner_id" to sim.agent,
+                                            "version" to 3,
+                                            "descendents" to 2,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to refreshedCopy1,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to src1.name,
+                                                    "type" to 7,
+                                                    "inv_type" to 7,
+                                                    "desc" to "",
+                                                    "asset_id" to src1.assetId!!,
+                                                ),
+                                                mapOf(
+                                                    "item_id" to refreshedCopy2,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to src2.name,
+                                                    "type" to 7,
+                                                    "inv_type" to 7,
+                                                    "desc" to "",
+                                                    "asset_id" to src2.assetId!!,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                    session.applyFetchedInventoryBatchForTest(
+                        folderUpdates = emptyList(),
+                        newItems = mapOf(notecardsId to listOf(src1, src2)),
+                    )
+
+                    val udpSender = object : UdpInventoryPacketSender {
+                        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                        override fun removeFolder(folderId: UUID) = Unit
+                        override fun purgeFolder(folderId: UUID) = Unit
+                        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                        override fun removeItem(itemId: UUID) = Unit
+                        override suspend fun copyItem(itemId: UUID, targetFolderId: UUID, newName: String, oldAgentId: UUID?): String? = null
+                    }
+                    val repo = InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = udpSender),
+                    )
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, null)
+
+                    val result = session.copyInventoryItemsBatchAsync(
+                        requests = listOf(
+                            InventoryCopyBatchRequest(src1.id),
+                            InventoryCopyBatchRequest(src2.id),
+                        ),
+                        targetFolderId = userFolderId,
+                    )
+
+                    assertEquals(1, folderFetchCount.get())
+                    assertEquals(2, result.succeededCount)
+                    assertEquals(listOf(refreshedCopy1, refreshedCopy2), result.outcomes.map { it.copiedItemId })
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun createInventoryLinksBatchChunksAisRequestsAppliesVersionsAndCoalescesState(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val aisChunkSizes = CopyOnWriteArrayList<Int>()
+                val baseHttp = buildTestHttp(includeAis = true, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "POST" && url.startsWith("https://sim.test/ais/category/$userFolderId?tid=")) {
+                            calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                            val requestedLinks = (Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>)
+                                ?.get("links") as? List<*> ?: emptyList<Any>()
+                            aisChunkSizes += requestedLinks.size
+                            val embeddedLinks = linkedMapOf<String, Map<String, Any>>()
+                            for (entry in requestedLinks) {
+                                val newLinkId = UUID.randomUUID()
+                                val linkedId = (entry as? Map<*, *>)?.get("linked_id") as? UUID
+                                val linkMap = linkedMapOf<String, Any>("item_id" to newLinkId)
+                                if (linkedId != null) {
+                                    linkMap["linked_id"] = linkedId
+                                }
+                                embeddedLinks[newLinkId.toString()] = linkMap
+                            }
+                            val nextVersion = 10 + aisChunkSizes.size
+                            val respXml = Llsd.toXml(
+                                mapOf(
+                                    "category_id" to userFolderId,
+                                    "version" to nextVersion,
+                                    "_embedded" to mapOf("links" to embeddedLinks),
+                                    "_categories_versions" to mapOf(userFolderId.toString() to nextVersion),
+                                ),
+                            )
+                            return HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    // 55 valid requests (exceeds MAX_LINKS_PER_BATCH = 50 -> 2 chunks: 50 + 5)
+                    // plus 1 invalid folder-UUID request to verify per-item error isolation.
+                    val validRequests = (1..55).map { i ->
+                        InventoryLinkBatchRequest(
+                            targetId = UUID.fromString("10000000-0000-4000-8000-00000000d%03d".format(i)),
+                            invType = 7,
+                            name = "Link %02d".format(56 - i),
+                            description = "Batch link $i",
+                        )
+                    }
+                    val invalidFolderRequest = InventoryLinkBatchRequest(
+                        targetId = childFolderId,
+                        invType = 8,
+                        name = "Invalid Folder Link",
+                    )
+
+                    val destEmissions = CopyOnWriteArrayList<Int>()
+                    val collector = launch(Dispatchers.Unconfined) {
+                        var lastList: List<InventoryItem>? = null
+                        session.inventory.collect { st ->
+                            val current = st.items[userFolderId]
+                            if (current != null && current !== lastList) {
+                                lastList = current
+                                destEmissions += current.size
+                            }
+                        }
+                    }
+
+                    val result = session.createInventoryLinksBatchAsync(
+                        requests = validRequests + invalidFolderRequest,
+                        targetFolderId = userFolderId,
+                    )
+                    collector.cancel()
+
+                    assertEquals(
+                        "55 links must be sent in chunks of 50 and 5",
+                        listOf(AisClient.MAX_LINKS_PER_BATCH, 5),
+                        aisChunkSizes.toList(),
+                    )
+                    assertEquals(55, result.succeededCount)
+                    assertEquals(1, result.failedCount)
+                    assertTrue(result.outcomes.last().error is IllegalArgumentException)
+                    assertEquals(
+                        "Confirmed links and category versions must emit InventoryState once for target folder",
+                        listOf(55),
+                        destEmissions.toList(),
+                    )
+                    assertEquals(
+                        "Category version from AISv3 response must be applied",
+                        12,
+                        session.inventory.value.folders[userFolderId]?.version,
+                    )
+                    val destNames = session.inventory.value.items[userFolderId].orEmpty().map { it.name }
+                    assertEquals(destNames.sortedBy { it.lowercase() }, destNames)
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun createInventoryLinksBatchPerformsSingleDeferredFolderRefreshForUnconfirmedUdpFallback(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            sim.suppressLinkInventoryReply = true
+            val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val target1 = UUID.fromString("10000000-0000-4000-8000-00000000e001")
+                val target2 = UUID.fromString("10000000-0000-4000-8000-00000000e002")
+                val link1 = UUID.fromString("10000000-0000-4000-8000-00000000e101")
+                val link2 = UUID.fromString("10000000-0000-4000-8000-00000000e102")
+                val folderFetchCount = AtomicInteger(0)
+
+                val baseHttp = buildTestHttp(includeAis = false, calls = calls)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "https://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == userFolderId) {
+                                val _ = folderFetchCount.incrementAndGet()
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to userFolderId,
+                                            "owner_id" to sim.agent,
+                                            "version" to 4,
+                                            "descendents" to 2,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf(
+                                                    "item_id" to link1,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to "First Link",
+                                                    "type" to InventoryLinkScanner.ASSET_LINK,
+                                                    "inv_type" to 7,
+                                                    "desc" to "",
+                                                    "asset_id" to target1,
+                                                ),
+                                                mapOf(
+                                                    "item_id" to link2,
+                                                    "parent_id" to userFolderId,
+                                                    "name" to "Second Link",
+                                                    "type" to InventoryLinkScanner.ASSET_LINK,
+                                                    "inv_type" to 7,
+                                                    "desc" to "",
+                                                    "asset_id" to target2,
+                                                ),
+                                            ),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim, "https://sim.test/seed"))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                    val udpSender = object : UdpInventoryPacketSender {
+                        override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+                        override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+                        override fun removeFolder(folderId: UUID) = Unit
+                        override fun purgeFolder(folderId: UUID) = Unit
+                        override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+                        override fun removeItem(itemId: UUID) = Unit
+                        override suspend fun linkItem(
+                            folderId: UUID,
+                            targetId: UUID,
+                            assetType: Int,
+                            invType: Int,
+                            name: String,
+                            description: String,
+                        ): String? = null
+                    }
+                    val repo = InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = udpSender),
+                    )
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryRepo").apply { isAccessible = true }.set(session, repo)
+                    ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, null)
+
+                    val result = session.createInventoryLinksBatchAsync(
+                        requests = listOf(
+                            InventoryLinkBatchRequest(targetId = target1, invType = 7, name = "First Link"),
+                            InventoryLinkBatchRequest(targetId = target2, invType = 7, name = "Second Link"),
+                        ),
+                        targetFolderId = userFolderId,
+                    )
+
+                    assertEquals(
+                        "Multiple unconfirmed UDP links must trigger at most one folder refresh",
+                        1,
+                        folderFetchCount.get(),
+                    )
+                    assertEquals(2, result.succeededCount)
+                    assertEquals(listOf(link1, link2), result.outcomes.map { it.linkId })
                 } finally {
                     session.logout()
                 }

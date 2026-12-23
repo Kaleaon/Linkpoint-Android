@@ -1076,6 +1076,7 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_clear_filters">Cancella filtri</string>
     <string name="inventory_clipboard_bar_item">Appunti: %1$s</string>
     <string name="inventory_clipboard_clear">Svuota</string>
     <string name="inventory_clipboard_clear_cd">Svuota appunti inventario</string>
