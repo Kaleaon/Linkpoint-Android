@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,12 +24,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.SettingsThemeStyle
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
@@ -301,5 +305,45 @@ class ArtDecoChromeTest {
 
         assertEquals(LayoutPacks.RULE_RAIL.key, app.host.layout.value)
         assertEquals("deco", app.host.palette.value)
+    }
+
+    @Test
+    fun artDecoResolvesSquareStatusDotAndHudIndicatorShapesWhileRoundedPacksStayCircular() {
+        val decoPalette = Palettes.byKey("deco")
+        val artDecoLook = LookResolver.resolve(
+            layout = LayoutPacks.RULE_RAIL,
+            colorScheme = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL),
+            extra = buildLinkpointExtraColors(decoPalette, LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(RectangleShape, artDecoLook.statusDotShape)
+        assertEquals(RectangleShape, artDecoLook.hudStatusIndicatorShape)
+
+        val liquidGlassPalette = Palettes.byKey("liquid_glass")
+        val liquidGlassLook = LookResolver.resolve(
+            layout = LayoutPacks.LIQUID_GLASS,
+            colorScheme = buildLinkpointColorScheme(liquidGlassPalette, LayoutPacks.LIQUID_GLASS),
+            extra = buildLinkpointExtraColors(liquidGlassPalette, LayoutPacks.LIQUID_GLASS),
+        )
+        assertEquals(CircleShape, liquidGlassLook.statusDotShape)
+        assertEquals(CircleShape, liquidGlassLook.hudStatusIndicatorShape)
+
+        for (pack in LayoutPacks.ALL) {
+            val resolved = LookResolver.resolve(
+                layout = pack,
+                colorScheme = buildLinkpointColorScheme(decoPalette, pack),
+                extra = buildLinkpointExtraColors(decoPalette, pack),
+            )
+            val expected = if (pack.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+            assertEquals(
+                "Pack ${pack.key} statusDotShape must follow CornerProfile.SHARP",
+                expected,
+                resolved.statusDotShape,
+            )
+            assertEquals(
+                "Pack ${pack.key} hudStatusIndicatorShape must stay unified with statusDotShape",
+                resolved.statusDotShape,
+                resolved.hudStatusIndicatorShape,
+            )
+        }
     }
 }

@@ -646,6 +646,7 @@ data class ResolvedLook(
     val hudMacroStripSurfaceAlpha: Float,
     val hudBannerBorderAlpha: Float,
     val hudOverlayBorderAlpha: Float,
+    val statusDotShape: Shape,
     val hudStatusIndicatorShape: Shape,
     val uppercaseLabels: Boolean,
     val headerLetterSpacing: Float,
@@ -2943,7 +2944,8 @@ object LookResolver {
         val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else 0.82f
         val hudBannerBorderAlpha = if (isBrutalist) 1.0f else 0.85f
         val hudOverlayBorderAlpha = if (isBrutalist) 1.0f else 0.55f
-        val hudStatusIndicatorShape = if (isBrutalist) badgeShape else CircleShape
+        val statusDotShape = if (layout.cornerProfile == CornerProfile.SHARP) RectangleShape else CircleShape
+        val hudStatusIndicatorShape = statusDotShape
 
         return ResolvedLook(
             look = look,
@@ -3050,6 +3052,7 @@ object LookResolver {
             hudMacroStripSurfaceAlpha = hudMacroStripSurfaceAlpha,
             hudBannerBorderAlpha = hudBannerBorderAlpha,
             hudOverlayBorderAlpha = hudOverlayBorderAlpha,
+            statusDotShape = statusDotShape,
             hudStatusIndicatorShape = hudStatusIndicatorShape,
             uppercaseLabels = layout.uppercaseHeaders,
             headerLetterSpacing = layout.headerLetterSpacing,

@@ -169,7 +169,7 @@ internal fun ContactSetBadge(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(LocalLinkpointLook.current.statusDotShape)
                     .background(swatch),
             )
             Text(
@@ -248,7 +248,7 @@ internal fun ContactSetFilterBar(
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLook.current.statusDotShape)
                             .background(swatch),
                     )
                     Text(
@@ -325,7 +325,7 @@ internal fun ContactSetBatchActionBar(
                     Box(
                         modifier = Modifier
                             .size(10.dp)
-                            .clip(CircleShape)
+                            .clip(LocalLinkpointLook.current.statusDotShape)
                             .background(swatch),
                     )
                     Text(
