@@ -21,6 +21,16 @@
         <item quantity="other">%1$d temporary</item>
     </plurals>
     <string name="blacklist_type_all">All types</string>
+    <string name="calendar_duration_custom_label">Custom (min)</string>
+    <string name="calendar_duration_label">Duration</string>
+    <string name="calendar_duration_minutes_chip">%1$d min</string>
+    <string name="calendar_picker_confirm">OK</string>
+    <string name="calendar_share_ics_short">Share .ics</string>
+    <string name="calendar_start_date_label">Start Date</string>
+    <string name="calendar_start_time_label">Start Time</string>
+    <string name="calendar_tab_events">Events</string>
+    <string name="calendar_tab_land_watchdog">Land Watchdog</string>
+    <string name="calendar_tab_land_watchdog_short">Watchdog</string>
     <string name="custom_grid_nearby_heading">Nearby Grids</string>
     <string name="custom_grid_nearby_item_cd">Select nearby grid %1$s at %2$s</string>
     <string name="custom_grid_nearby_scanning">Searching your Wi-Fi network…</string>
@@ -138,7 +148,8 @@
     <string name="event_action_reminder_set">Reminder Set</string>
     <string name="event_action_save_to_calendar">Save to Calendar</string>
     <string name="event_error_share_failed">Unable to share calendar event on this device.</string>
-    <string name="event_planner_manual_form_title">Create Manual Event</string>
+    <string name="event_planner_new_event_action">New Event</string>
+    <string name="event_planner_new_event_title">New Event</string>
     <string name="event_planner_reminder_meta">%1$s · Alert %2$d min before</string>
     <string name="event_planner_upcoming_empty">No scheduled event reminders yet. Save a reminder from Grid Search or a group notice to see it here.</string>
     <string name="event_planner_upcoming_title">Upcoming Events</string>
@@ -277,6 +288,8 @@
     <string name="more_asset_blacklist_subtitle">Inspect &amp; restore derendered objects &amp; avatars</string>
     <string name="more_asset_upload_label">Upload local assets</string>
     <string name="more_asset_upload_subtitle">Import textures, sounds &amp; animations</string>
+    <string name="more_avatar_render_settings_label">Avatar Render Settings</string>
+    <string name="more_avatar_render_settings_subtitle">Per-resident Always Render and JellyDoll exceptions</string>
     <string name="more_blocked_label">Blocked &amp; muted</string>
     <string name="more_blocked_subtitle">Manage muted residents &amp; objects</string>
     <string name="more_calendar_label">Calendar event (.ics)</string>
@@ -332,6 +345,25 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="one">Deleted %1$d prim</item>
+        <item quantity="other">Deleted %1$d prims</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">Create prim</string>
+    <string name="offline_build_edit_kind_delete">Delete prim</string>
+    <string name="offline_build_edit_kind_nudge">Nudge</string>
+    <string name="offline_build_edit_kind_position">Position</string>
+    <string name="offline_build_edit_kind_prim_params">Shape parameters</string>
+    <string name="offline_build_edit_kind_rotation">Rotation</string>
+    <string name="offline_build_edit_kind_scale">Scale</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="one">Redid %1$s (%2$d prim)</item>
+        <item quantity="other">Redid %1$s (%2$d prims)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="one">Undid %1$s (%2$d prim)</item>
+        <item quantity="other">Undid %1$s (%2$d prims)</item>
+    </plurals>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
@@ -342,7 +374,10 @@
     <string name="offline_build_studio_delete">Delete</string>
     <string name="offline_build_studio_empty_scene">No prims in local scene yet. Tap Create Prim to start prototyping.</string>
     <string name="offline_build_studio_position_section">Position (m)</string>
-    <string name="offline_build_studio_prim_count" tools:ignore="PluralsCandidate">%1$d prims · %2$d selected</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d selected</item>
+        <item quantity="other">%1$d prims · %2$d selected</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Select All</string>
     <string name="offline_build_studio_subtitle">Local prim workspace · No account or network required</string>
     <string name="offline_build_studio_title">Offline Build Studio</string>
@@ -854,7 +889,10 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Inverted TextureEntry Repeat Faces: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Last upload error: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s face(s) · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d face · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d faces · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Long stack trace will be trimmed to fit GitHub URL limits; the full sanitized report will also be copied to your clipboard automatically.</string>
     <string name="shell_bug_report_manual_general">General</string>
     <string name="shell_bug_report_manual_notes_title">Manual Bug Report (%1$s)</string>
@@ -1052,10 +1090,22 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_design_pack_pip_os">[ PIP-OS ]</string>
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">CAM HUD</string>
+    <string name="shell_desktop_cam_hud_cd">Camera HUD controls</string>
     <string name="shell_desktop_floater_open">Open</string>
+    <string name="shell_desktop_menu_build">Build</string>
+    <string name="shell_desktop_menu_edit">Edit</string>
+    <string name="shell_desktop_menu_file">File</string>
+    <string name="shell_desktop_menu_help">Help</string>
+    <string name="shell_desktop_menu_view">View</string>
+    <string name="shell_desktop_menu_world">World</string>
+    <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_nearby_chat_placeholder">Nearby Chat…</string>
     <string name="shell_desktop_say_button">SAY</string>
+    <string name="shell_desktop_send_nearby_chat_cd">Send nearby chat</string>
     <string name="shell_desktop_theme_studio">Theme Studio</string>
+    <string name="shell_desktop_window_state_active">Active window</string>
+    <string name="shell_desktop_window_state_minimized">Minimized</string>
+    <string name="shell_desktop_window_state_open">Open</string>
     <string name="shell_dest_account_create_failed">Could not create account: %1$s</string>
     <string name="shell_dest_account_saved">Saved local account %1$s.</string>
     <string name="shell_dest_invalid_input">invalid input</string>
@@ -1378,11 +1428,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_contact_deleted_undo">Deleted contact \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">Controller: L-Stick Move · R-Stick Camera · Jump %1$s · Fly %2$s</string>
     <string name="shell_more_copy">Copy</string>
-    <string name="shell_more_create_and_share_ics">Create and share .ics</string>
     <string name="shell_more_developer_settings_3d_hud_log">Developer Settings (3D HUD: %1$s · Log Export: %2$s · Perf: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">Filter blocked residents, objects &amp; sounds</string>
     <string name="shell_more_invite_code">Invite code: %1$s</string>
-    <string name="shell_more_length_in_minutes">Length in minutes</string>
     <string name="shell_more_links">Links</string>
     <string name="shell_more_mute_all_channels_off">All muted channels are off. This entry is effectively unmuted until you re-enable a channel or unblock it.</string>
     <string name="shell_more_mute_flag_particles">Particles</string>
@@ -1393,10 +1441,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Note</string>
     <string name="shell_more_remove">Remove</string>
     <string name="shell_more_return_to_tab">Return to %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">Start (local, e.g. 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">The share address appears after the server starts. Visitors enter it as a custom grid login URL.</string>
     <string name="shell_more_title">Title</string>
-    <string name="shell_more_turn_an_event_you_read">Turn an event you read in a group notice into a calendar file for any calendar app.</string>
     <string name="shell_more_unblock">Unblock</string>
     <string name="shell_more_username_id_or_address">Username, id or address</string>
     <string name="shell_more_visual_game_controller_key_mapping">Visual Game Controller &amp; Key Mapping (SL Defaults)</string>
@@ -1625,10 +1671,19 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Checking for updates…</string>
     <string name="shell_update_dismiss">Dismiss</string>
     <string name="shell_update_download_detail_checksum">Download failed its SHA-256 checksum check</string>
-    <string name="shell_update_download_detail_exceeded" tools:ignore="PluralsCandidate">Download exceeded maximum allowed size of %1$d bytes</string>
-    <string name="shell_update_download_detail_exceeds" tools:ignore="PluralsCandidate">Download exceeds maximum allowed size of %1$d bytes</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Download exceeded maximum allowed size of %1$d byte</item>
+        <item quantity="other">Download exceeded maximum allowed size of %1$d bytes</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Download exceeds maximum allowed size of %1$d byte</item>
+        <item quantity="other">Download exceeds maximum allowed size of %1$d bytes</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download failed (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete" tools:ignore="PluralsCandidate">Download incomplete: got %1$d of %2$d bytes</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download incomplete: got %1$d of %2$d byte</item>
+        <item quantity="other">Download incomplete: got %1$d of %2$d bytes</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>
@@ -1670,6 +1725,16 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_empty_outfits">Select a saved outfit to inspect its items and wear controls.</string>
     <string name="split_detail_empty_parcel">No parcel details loaded yet.</string>
     <string name="split_detail_empty_transactions">Select a transaction to inspect its receipt and actions.</string>
+    <string name="split_detail_inventory_rename_failed">Could not rename \"%1$s\"</string>
+    <string name="split_detail_inventory_renamed_notice">Renamed to \"%1$s\"</string>
+    <string name="split_detail_inventory_restore_failed">Could not restore \"%1$s\"</string>
+    <string name="split_detail_inventory_restored_notice">Restored \"%1$s\"</string>
+    <string name="split_detail_inventory_rez_failed">Could not rez \"%1$s\"</string>
+    <string name="split_detail_inventory_rezzed_notice">Rezzed \"%1$s\"</string>
+    <string name="split_detail_inventory_trash_confirm_body">Move \"%1$s\" to Trash?</string>
+    <string name="split_detail_inventory_trash_failed">Could not move \"%1$s\" to Trash</string>
+    <string name="split_detail_inventory_trashed_notice">Moved \"%1$s\" to Trash</string>
+    <string name="split_detail_inventory_wear_failed">Could not wear \"%1$s\"</string>
     <string name="split_detail_label_area">Area</string>
     <string name="split_detail_label_balance">Balance</string>
     <string name="split_detail_label_blocked_objects">Objects</string>
@@ -1686,6 +1751,23 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_transactions">Transactions</string>
     <string name="split_detail_label_type">Type</string>
     <string name="split_detail_label_worn">Worn</string>
+    <string name="split_detail_mute_restore_failed">Could not restore block for \"%1$s\"</string>
+    <string name="split_detail_mute_restored_notice">Restored block for \"%1$s\"</string>
+    <string name="split_detail_mute_unblock_failed">Could not unblock \"%1$s\"</string>
+    <string name="split_detail_mute_unblocked_notice">Unblocked \"%1$s\"</string>
+    <string name="split_detail_object_mute_failed">Could not mute \"%1$s\"</string>
+    <string name="split_detail_object_muted_notice">Muted \"%1$s\"</string>
+    <string name="split_detail_object_sat_notice">Sitting on \"%1$s\"</string>
+    <string name="split_detail_object_sit_failed">Could not sit on \"%1$s\"</string>
+    <string name="split_detail_object_take_failed">Could not take \"%1$s\"</string>
+    <string name="split_detail_object_taken_notice">Took \"%1$s\" into inventory</string>
+    <string name="split_detail_object_touch_failed">Could not touch \"%1$s\"</string>
+    <string name="split_detail_object_touched_notice">Touched \"%1$s\"</string>
+    <string name="split_detail_object_unmute_failed">Could not unmute \"%1$s\"</string>
+    <string name="split_detail_object_unmuted_notice">Unmuted \"%1$s\"</string>
+    <string name="split_detail_outfit_action_add">Add to Outfit</string>
+    <string name="split_detail_outfit_action_remove">Remove Outfit</string>
+    <string name="split_detail_outfit_action_wear">Wear Outfit</string>
     <string name="split_detail_rename_label">New name</string>
     <string name="state_block_loading_progress_cd">Loading progress</string>
     <string name="system_dialog_experience_allow">Allow</string>

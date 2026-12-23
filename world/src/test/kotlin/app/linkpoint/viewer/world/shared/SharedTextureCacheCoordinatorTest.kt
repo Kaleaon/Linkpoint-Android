@@ -3945,4 +3945,89 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `evictInactiveOnRegionChange reclaims departed textures below budget and in usedLastFrame while preserving active textures`() {
+        val scope = CoroutineScope(SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowNs = 1_000_000_000L
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 16,
+                maxPreloadUploadsPerFrame = 8,
+                maxUploadBytesPerFrame = 64L * 1024L * 1024L,
+                initialBudgetBytes = 64L * 1024L * 1024L,
+                clockNs = { nowNs },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            val departedSceneId = UUID.randomUUID()
+            val departedMediaId = UUID.randomUUID()
+            val selfAvatarId = UUID.randomUUID()
+            val hudId = UUID.randomUUID()
+            val terrainId = UUID.randomUUID()
+            val activeMediaId = UUID.randomUUID()
+            val newRegionSceneId = UUID.randomUUID()
+
+            pool.putTexture(departedSceneId, sampleTexture(64))
+            pool.putTexture(selfAvatarId, sampleTexture(64))
+            pool.putTexture(hudId, sampleTexture(64))
+            pool.putTexture(terrainId, sampleTexture(64))
+            pool.putTexture(newRegionSceneId, sampleTexture(64))
+
+            // Frame 1 (old region): upload departed scene, self-avatar, HUD, terrain, and both media textures.
+            coordinator.beginFrameBudget()
+            pool.enqueueReadyForGpuIfPooled(departedSceneId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, highPriority = false)
+            pool.enqueueReadyForGpuIfPooled(selfAvatarId, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 0f, highPriority = true)
+            pool.enqueueReadyForGpuIfPooled(hudId, PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD, 0f, highPriority = true)
+            pool.enqueueReadyForGpuIfPooled(terrainId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 2f, highPriority = false)
+            val uploadedFrame1 = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(departedSceneId, selfAvatarId, hudId, terrainId), uploadedFrame1)
+            assertTrue(coordinator.updateMediaFrame(departedMediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(coordinator.updateMediaFrame(activeMediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+
+            val totalBeforeTeleport = coordinator.textureBytesUsed
+            assertTrue("Total resident bytes must be well below 64 MiB budget", totalBeforeTeleport < coordinator.budgetBytes)
+
+            // Frame 2 (teleport to new region): old-region textures are now in usedLastFrame.
+            // Upload one new-region texture in usedThisFrame; collectActiveTextureIds reports active scene/avatar/terrain/HUD/media.
+            nowNs += 16_000_000L
+            coordinator.beginFrameBudget()
+            pool.enqueueReadyForGpuIfPooled(newRegionSceneId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, highPriority = false)
+            val uploadedFrame2 = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(newRegionSceneId), uploadedFrame2)
+
+            coordinator.collectActiveTextureIds = {
+                setOf(selfAvatarId, hudId, terrainId, activeMediaId)
+            }
+
+            coordinator.evictInactiveOnRegionChange()
+
+            assertFalse("Departed-region asset texture in usedLastFrame must be evicted", coordinator.isResidentFull(departedSceneId))
+            assertFalse("Departed-region unbound media texture must be evicted", coordinator.isResidentFull(departedMediaId))
+            assertTrue("Self-avatar texture must stay resident", coordinator.isResidentFull(selfAvatarId))
+            assertTrue("Worn HUD texture must stay resident", coordinator.isResidentFull(hudId))
+            assertTrue("Active terrain texture must stay resident", coordinator.isResidentFull(terrainId))
+            assertTrue("Active bound media texture must stay resident", coordinator.isResidentFull(activeMediaId))
+            assertTrue("New-region texture uploaded this frame must stay resident", coordinator.isResidentFull(newRegionSceneId))
+            assertEquals(
+                setOf(departedSceneId, departedMediaId),
+                backend.destroyEvents.mapNotNull { it.id }.toSet(),
+            )
+            assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == departedSceneId })
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == departedMediaId })
+            assertEquals(2L, coordinator.gpuTextureEvictions)
+            assertTrue(coordinator.gpuTextureEvictedBytes > 0L)
+
+            coordinator.destroy()
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }
