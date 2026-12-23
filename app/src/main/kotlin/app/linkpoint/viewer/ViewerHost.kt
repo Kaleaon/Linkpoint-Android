@@ -3657,6 +3657,8 @@ class ViewerHost(
         },
     )
 
+    val dndOverrideLostChannelIds = MutableStateFlow(prefs.dndOverrideLostChannelIds())
+
     private val _notificationPermissionVersion = MutableStateFlow(0)
     private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
@@ -12081,6 +12083,81 @@ class ViewerHost(
                 job.join()
             }
         }
+    }
+
+    internal fun queryVersionedChannelCanBypassDnd(versionedChannelId: String): Boolean = runCatching {
+        val nm = app.getSystemService(android.app.NotificationManager::class.java) ?: return@runCatching false
+        nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
+    }.getOrDefault(false)
+
+    /**
+     * Returns whether the active OS `NotificationChannel` for [channel] currently has Android's
+     * Override Do Not Disturb enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun activeChannelCanBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        val revision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        return queryVersionedChannelCanBypassDnd(channel.versionedChannelId(revision))
+    }
+
+    /** Returns whether the active incoming voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeIncomingVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = incomingVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.incomingCallChannelId(revision))
+    }
+
+    /** Returns whether the active missed voice call OS channel currently bypasses Do Not Disturb. */
+    fun activeMissedVoiceCallChannelCanBypassDnd(): Boolean {
+        val revision = missedVoiceCallChannelRevision.value
+            .coerceAtLeast(VoiceCallNotifications.DEFAULT_MISSED_CALL_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(VoiceCallNotifications.missedCallChannelId(revision))
+    }
+
+    /** Returns whether the active app updates OS channel currently bypasses Do Not Disturb. */
+    fun activeAppUpdatesChannelCanBypassDnd(): Boolean {
+        val revision = appUpdatesChannelRevision.value
+            .coerceAtLeast(UpdateNotifications.DEFAULT_CHANNEL_REVISION)
+        return queryVersionedChannelCanBypassDnd(UpdateNotifications.channelId(revision))
+    }
+
+    /** Returns whether the active OS channel for logical [channelKey] currently bypasses Do Not Disturb. */
+    fun activeChannelKeyCanBypassDnd(channelKey: String): Boolean = when (channelKey) {
+        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> activeIncomingVoiceCallChannelCanBypassDnd()
+
+        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> activeMissedVoiceCallChannelCanBypassDnd()
+
+        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> activeAppUpdatesChannelCanBypassDnd()
+
+        else ->
+            BackgroundNotificationChannel.entries
+                .firstOrNull { it.channelId == channelKey }
+                ?.let(::activeChannelCanBypassDnd)
+                ?: false
+    }
+
+    /** Reloads persisted DND-override-lost channels and clears any whose OS override was re-enabled. */
+    fun refreshDndOverrideLostChannels() {
+        val persisted = prefs.dndOverrideLostChannelIds()
+        if (persisted.isEmpty()) {
+            dndOverrideLostChannelIds.value = emptySet()
+            return
+        }
+        val remaining = persisted.filterNotTo(LinkedHashSet()) { channelKey ->
+            activeChannelKeyCanBypassDnd(channelKey)
+        }
+        if (remaining != persisted) {
+            prefs.setDndOverrideLostChannelIds(remaining)
+        }
+        dndOverrideLostChannelIds.value = remaining
+    }
+
+    /** Dismisses the persisted Do Not Disturb override re-enable prompt. */
+    fun dismissDndOverrideLostNotice() {
+        prefs.setDndOverrideLostChannelIds(emptySet())
+        dndOverrideLostChannelIds.value = emptySet()
     }
 
     /**

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
@@ -13,13 +14,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -45,6 +50,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -60,6 +66,25 @@ private data class NotificationCategoryRowSpec(
     val enabled: Boolean,
     val onEnabledChange: (Boolean) -> Unit,
 )
+
+private data class PendingDndToneRotationRequest(
+    val channelTitle: String,
+    val ringtoneType: Int,
+    val defaultUri: Uri?,
+    val storedTone: String?,
+    val pickerTitle: String,
+    val channelName: String? = null,
+    val specialKey: String? = null,
+    val onOpenSettings: () -> Unit,
+)
+
+internal fun queryChannelCanBypassDnd(
+    context: Context,
+    versionedChannelId: String,
+): Boolean = runCatching {
+    val nm = context.getSystemService(NotificationManager::class.java) ?: return@runCatching false
+    nm.getNotificationChannel(versionedChannelId)?.canBypassDnd() == true
+}.getOrDefault(false)
 
 private fun buildRingtonePickerIntent(
     ringtoneType: Int,
@@ -135,15 +160,40 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val missedVoiceCallChannelRevision by host.missedVoiceCallChannelRevision.collectAsStateWithLifecycle()
     val appUpdatesToneUri by host.appUpdatesToneUri.collectAsStateWithLifecycle()
     val appUpdatesChannelRevision by host.appUpdatesChannelRevision.collectAsStateWithLifecycle()
+    val dndOverrideLostChannels by host.dndOverrideLostChannelIds.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSpecialPickerKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var dndRefreshTick by remember { mutableIntStateOf(0) }
+    var pendingDndRotationRequest by remember { mutableStateOf<PendingDndToneRotationRequest?>(null) }
+
+    val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
+    val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
+    val vipCanBypassDnd by produceState(
+        initialValue = queryChannelCanBypassDnd(ctx, vipChannelId),
+        key1 = ctx,
+        key2 = vipChannelId,
+        key3 = dndRefreshTick,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            queryChannelCanBypassDnd(ctx, vipChannelId)
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                host.stopNotificationTonePreview()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> host.stopNotificationTonePreview()
+
+                Lifecycle.Event.ON_RESUME -> {
+                    dndRefreshTick += 1
+                    scope.launch(Dispatchers.IO) {
+                        host.refreshDndOverrideLostChannels()
+                    }
+                }
+
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -227,6 +277,40 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             pendingPickerChannelName = null
             pendingSpecialPickerKey = null
         }
+    }
+
+    fun requestChannelTonePicker(
+        channelTitle: String,
+        channelKey: String,
+        ringtoneType: Int,
+        defaultUri: Uri?,
+        storedTone: String?,
+        pickerTitle: String,
+        channelName: String? = null,
+        specialKey: String? = null,
+        onOpenSettings: () -> Unit,
+    ) {
+        if (host.activeChannelKeyCanBypassDnd(channelKey)) {
+            pendingDndRotationRequest = PendingDndToneRotationRequest(
+                channelTitle = channelTitle,
+                ringtoneType = ringtoneType,
+                defaultUri = defaultUri,
+                storedTone = storedTone,
+                pickerTitle = pickerTitle,
+                channelName = channelName,
+                specialKey = specialKey,
+                onOpenSettings = onOpenSettings,
+            )
+            return
+        }
+        launchChannelTonePicker(
+            ringtoneType = ringtoneType,
+            defaultUri = defaultUri,
+            storedTone = storedTone,
+            pickerTitle = pickerTitle,
+            channelName = channelName,
+            specialKey = specialKey,
+        )
     }
 
     fun previewTone(channel: BackgroundNotificationChannel) {
@@ -413,19 +497,93 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         ),
     )
 
+    val incomingVoiceTitle = stringResource(R.string.sound_notif_channel_voice_incoming_call_title)
+    val missedVoiceTitle = stringResource(R.string.sound_notif_channel_voice_missed_call_title)
+    val appUpdatesTitle = stringResource(R.string.sound_notif_channel_app_updates_title)
+
     ThemedToolPanel(
         title = stringResource(R.string.sound_notif_panel_title),
         subtitle = stringResource(R.string.sound_notif_panel_subtitle),
         modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
     ) {
+        if (dndOverrideLostChannels.isNotEmpty()) {
+            val channelTitleByKey = buildMap {
+                for (spec in categories) {
+                    put(spec.channel.channelId, stringResource(spec.titleRes))
+                }
+                put(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, incomingVoiceTitle)
+                put(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, missedVoiceTitle)
+                put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sound_notif_dnd_reenable_notice"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.sound_notif_dnd_reenable_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.sound_notif_dnd_reenable_body),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    ThemedFlowActionRow {
+                        for (channelKey in dndOverrideLostChannels) {
+                            val label = channelTitleByKey[channelKey] ?: channelKey
+                            ThemedButton(
+                                onClick = {
+                                    when (channelKey) {
+                                        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
+
+                                        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
+
+                                        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
+
+                                        else ->
+                                            BackgroundNotificationChannel.entries
+                                                .firstOrNull { it.channelId == channelKey }
+                                                ?.let(::openChannelSettings)
+                                    }
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("sound_notif_dnd_reenable_$channelKey"),
+                            ) {
+                                Text(text = stringResource(R.string.sound_notif_dnd_reenable_open_channel, label))
+                            }
+                        }
+                        ThemedButton(
+                            onClick = host::dismissDndOverrideLostNotice,
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("sound_notif_dnd_reenable_dismiss"),
+                        ) {
+                            Text(text = stringResource(R.string.sound_notif_dnd_reenable_dismiss))
+                        }
+                    }
+                }
+            }
+            ThemedHorizontalDivider()
+        }
         categories.forEachIndexed { index, spec ->
             if (index > 0) {
                 ThemedHorizontalDivider()
             }
             val storedUri = toneUris[spec.channel]
+            val rowTitle = stringResource(spec.titleRes)
             NotificationToneChannelRow(
                 channelId = spec.channel.channelId,
-                title = stringResource(spec.titleRes),
+                title = rowTitle,
                 description = stringResource(spec.descRes),
                 enabled = spec.enabled,
                 toneUri = storedUri,
@@ -433,22 +591,36 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                 silentToneLabel = silentToneLabel,
                 onEnabledChange = spec.onEnabledChange,
                 onChooseTone = { pickerTitle ->
-                    launchChannelTonePicker(
+                    requestChannelTonePicker(
+                        channelTitle = rowTitle,
+                        channelKey = spec.channel.channelId,
                         ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
                         defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
                         storedTone = storedUri,
                         pickerTitle = pickerTitle,
                         channelName = spec.channel.name,
+                        onOpenSettings = { openChannelSettings(spec.channel) },
                     )
                 },
                 onPreviewTone = { previewTone(spec.channel) },
                 onOpenChannelSettings = { openChannelSettings(spec.channel) },
+                dndStatusContent = if (spec.channel == BackgroundNotificationChannel.VIP_FRIEND_IM) {
+                    {
+                        VipDndOverrideStatusSection(
+                            canBypassDnd = vipCanBypassDnd,
+                            enabled = spec.enabled,
+                            onOpenChannelSettings = { openChannelSettings(spec.channel) },
+                        )
+                    }
+                } else {
+                    null
+                },
             )
         }
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
             channelId = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_voice_incoming_call_title),
+            title = incomingVoiceTitle,
             description = stringResource(R.string.sound_notif_channel_voice_incoming_call_desc),
             enabled = notifyIncomingVoiceCalls,
             toneUri = incomingVoiceCallRingtoneUri,
@@ -456,12 +628,15 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyIncomingVoiceCalls,
             onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
+                requestChannelTonePicker(
+                    channelTitle = incomingVoiceTitle,
+                    channelKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
                     ringtoneType = RingtoneManager.TYPE_RINGTONE,
                     defaultUri = Settings.System.DEFAULT_RINGTONE_URI,
                     storedTone = incomingVoiceCallRingtoneUri,
                     pickerTitle = pickerTitle,
                     specialKey = Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID,
+                    onOpenSettings = ::openIncomingVoiceCallChannelSettings,
                 )
             },
             onPreviewTone = ::previewIncomingVoiceCallRingtone,
@@ -470,7 +645,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
             channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_voice_missed_call_title),
+            title = missedVoiceTitle,
             description = stringResource(R.string.sound_notif_channel_voice_missed_call_desc),
             enabled = notifyMissedVoiceCalls,
             toneUri = missedVoiceCallToneUri,
@@ -478,12 +653,15 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyMissedVoiceCalls,
             onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
+                requestChannelTonePicker(
+                    channelTitle = missedVoiceTitle,
+                    channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
                     ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
                     defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
                     storedTone = missedVoiceCallToneUri,
                     pickerTitle = pickerTitle,
                     specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                    onOpenSettings = ::openMissedVoiceCallChannelSettings,
                 )
             },
             onPreviewTone = ::previewMissedVoiceCallTone,
@@ -492,7 +670,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         ThemedHorizontalDivider()
         NotificationToneChannelRow(
             channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-            title = stringResource(R.string.sound_notif_channel_app_updates_title),
+            title = appUpdatesTitle,
             description = stringResource(R.string.sound_notif_channel_app_updates_desc),
             enabled = notifyAppUpdates,
             toneUri = appUpdatesToneUri,
@@ -500,17 +678,118 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             silentToneLabel = silentToneLabel,
             onEnabledChange = host::setNotifyAppUpdates,
             onChooseTone = { pickerTitle ->
-                launchChannelTonePicker(
+                requestChannelTonePicker(
+                    channelTitle = appUpdatesTitle,
+                    channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
                     ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
                     defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
                     storedTone = appUpdatesToneUri,
                     pickerTitle = pickerTitle,
                     specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                    onOpenSettings = ::openAppUpdatesChannelSettings,
                 )
             },
             onPreviewTone = ::previewAppUpdatesTone,
             onOpenChannelSettings = ::openAppUpdatesChannelSettings,
         )
+    }
+
+    pendingDndRotationRequest?.let { req ->
+        ThemedDialog(
+            title = stringResource(R.string.sound_notif_dnd_rotation_guard_title),
+            onDismissRequest = { pendingDndRotationRequest = null },
+            modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingDndRotationRequest = null },
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_cancel"),
+                ) {
+                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        pendingDndRotationRequest = null
+                        launchChannelTonePicker(
+                            ringtoneType = req.ringtoneType,
+                            defaultUri = req.defaultUri,
+                            storedTone = req.storedTone,
+                            pickerTitle = req.pickerTitle,
+                            channelName = req.channelName,
+                            specialKey = req.specialKey,
+                        )
+                    },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.testTag("sound_notif_dnd_rotation_guard_continue"),
+                ) {
+                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_continue))
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                ThemedButton(
+                    onClick = {
+                        pendingDndRotationRequest = null
+                        req.onOpenSettings()
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_notif_dnd_rotation_guard_open_settings"),
+                ) {
+                    Text(text = stringResource(R.string.sound_notif_dnd_rotation_guard_open_settings))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VipDndOverrideStatusSection(
+    canBypassDnd: Boolean,
+    enabled: Boolean,
+    onOpenChannelSettings: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(
+                if (canBypassDnd) {
+                    R.string.sound_notif_vip_dnd_status_on
+                } else {
+                    R.string.sound_notif_vip_dnd_status_off
+                },
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (canBypassDnd) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.testTag("sound_notif_vip_dnd_status"),
+        )
+        if (!canBypassDnd) {
+            ThemedButton(
+                onClick = onOpenChannelSettings,
+                enabled = enabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("sound_notif_vip_dnd_settings_button"),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_vip_dnd_open_settings))
+            }
+        }
     }
 }
 
@@ -527,6 +806,7 @@ private fun NotificationToneChannelRow(
     onChooseTone: (pickerTitle: String) -> Unit,
     onPreviewTone: () -> Unit,
     onOpenChannelSettings: () -> Unit,
+    dndStatusContent: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val isSilent = Prefs.isSilentNotificationTone(toneUri)
@@ -553,6 +833,7 @@ private fun NotificationToneChannelRow(
             onCheckedChange = onEnabledChange,
             modifier = Modifier.testTag("sound_notif_${channelId}_switch"),
         )
+        dndStatusContent?.invoke()
         NotificationChannelActionRow(
             channelId = channelId,
             enabled = enabled,

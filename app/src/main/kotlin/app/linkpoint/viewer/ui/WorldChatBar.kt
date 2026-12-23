@@ -1994,13 +1994,14 @@ fun WorldChatBar(
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = if (inputFocused) cs.primary else cs.secondary,
-                    surfaceBackground = containerColor,
+                    surfaceBackground = chatBarSurfaceConfig.containerColor,
                 )
                 Modifier
                     .fillMaxWidth()
                     .stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
+                        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
                     )
             }
 
@@ -2636,6 +2637,12 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
+            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
+                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
+            } else {
+                surfaceAlpha
+            }
+            val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
                 look = look,
@@ -2658,6 +2665,21 @@ private fun NearbyChatOverlayStrip(
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
 
+                NavChrome.STARGATE_COMMAND -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = pillContainerColor,
+                    )
+                    Modifier.stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                        chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                        strokeWidth = 1.25.dp,
+                        showChevronNotches = false,
+                    )
+                }
+
                 NavChrome.CYBERPUNK ->
                     Modifier.cyberpunkCornerTicks(
                         color = resolveWorldChatBarCyberpunkTickColor(
@@ -2672,16 +2694,11 @@ private fun NearbyChatOverlayStrip(
 
                 else -> Modifier
             }
-            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
-                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
-            } else {
-                surfaceAlpha
-            }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
+                containerColor = pillContainerColor,
                 contentColor = cs.onSurface,
                 border = pillBorder,
                 useDefaultBorder = false,
