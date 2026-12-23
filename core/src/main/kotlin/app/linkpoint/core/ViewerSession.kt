@@ -183,6 +183,9 @@ private const val STALE_FAILURE_WINDOW_MS = 45_000L
 /** How long to wait for a teleport destination to accept us when the teleport can still be re-requested. */
 private const val TELEPORT_ARRIVAL_TIMEOUT_MS = 12_000L
 
+/** Upper bound for flushing queued arrival updates on departed child circuits before closing them. */
+private const val DEFAULT_CHILD_CIRCUIT_FLUSH_TIMEOUT_MS = 500L
+
 /** Unanswered script dialogs kept in the queue; the oldest are dropped past this (React-Linkpoint's cap). */
 private const val MAX_PENDING_DIALOGS = 25
 
@@ -885,6 +888,9 @@ class ViewerSession(
 
     /** Countdown tick granularity for full-region auto-retry banners (overridable in unit tests). */
     internal var fullRegionAutoRetryTickMs: Long = 1_000L
+
+    /** Maximum time to wait for a departed child circuit send queue to drain during simulator entry finalization. */
+    internal var childCircuitFlushTimeoutMs: Long = DEFAULT_CHILD_CIRCUIT_FLUSH_TIMEOUT_MS
 
     @Volatile private var fullRegionRetryAttempt: Int = 0
 
@@ -6683,33 +6689,40 @@ class ViewerSession(
         } finally {
             movementRetryJob?.cancel()
         }
-        previous?.close()
-        if (previous != null) {
-            pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
+        withContext(NonCancellable) {
+            previous?.close()
+            if (previous != null) {
+                pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
+            }
+            teleportAskedAt = 0
+            arrivedAt = monotonicClock()
+            scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+            // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+            for ((child, _) in initialChildUpdates) {
+                val _ = child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)
+            }
+            // The grid announces the new neighbours (including the region we just left) once we are in.
+            closeChildren()
+            processPendingChildren()
+            if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
+                requestMuteListFromServer()
+            }
+            if (_state.value == ConnectionState.CONNECTED && !wornWearablesStore.isSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            }
+            _capabilities.value = emptyMap()
+            _capabilitiesSettled.value = false
+            _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
+            val canStartCaps = startCapabilities &&
+                !tearingDown &&
+                _state.value != ConnectionState.DISCONNECTED &&
+                _state.value != ConnectionState.LOGGING_OUT
+            if (canStartCaps) {
+                startCaps(seedCapability)
+            }
         }
-        teleportAskedAt = 0
-        arrivedAt = monotonicClock()
-        scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
-        val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
-        // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
-        for ((child, _) in initialChildUpdates) {
-            child.circuit.flushPendingSends()
-        }
-        // The grid announces the new neighbours (including the region we just left) once we are in.
-        closeChildren()
-        processPendingChildren()
-        if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
-            requestMuteListFromServer()
-        }
-        if (_state.value == ConnectionState.CONNECTED && !wornWearablesStore.isSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
-            circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-        }
-        _capabilities.value = emptyMap()
-        _capabilitiesSettled.value = false
-        _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        if (startCapabilities) {
-            startCaps(seedCapability)
-        }
+        currentCoroutineContext().ensureActive()
     }
 
     /**
@@ -14356,6 +14369,8 @@ class ViewerSession(
         nextOwnerMask: Long? = null,
         groupMask: Long? = null,
         everyoneMask: Long? = null,
+        groupEditableBits: Long = InventoryPermissions.PERM_CMT,
+        everyoneEditableBits: Long = InventoryPermissions.PERM_CMT,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
         onItemUpdated: (UUID) -> Unit = {},
     ): BulkInventoryResult {
@@ -14390,6 +14405,8 @@ class ViewerSession(
                     nextOwnerMask = nextOwnerMask,
                     groupMask = groupMask,
                     everyoneMask = everyoneMask,
+                    groupEditableBits = groupEditableBits,
+                    everyoneEditableBits = everyoneEditableBits,
                 )
                 val _ = updateInventoryItemPropertiesAsync(itemId, update)
                 onItemUpdated(itemId)
@@ -14410,6 +14427,8 @@ class ViewerSession(
         nextOwnerMask: Long?,
         groupMask: Long?,
         everyoneMask: Long?,
+        groupEditableBits: Long = InventoryPermissions.PERM_CMT,
+        everyoneEditableBits: Long = InventoryPermissions.PERM_CMT,
     ): InventoryItemPropertiesUpdate {
         val allowed = item.effectiveAllowedMask()
         val copyOrTransfer = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER
@@ -14435,12 +14454,14 @@ class ViewerSession(
             (item.nextOwnerMask and InventoryPermissions.PERM_CMT.inv()) or clampedCmt
         }
         val clampedGroup = groupMask?.let { requested ->
-            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
-                (item.groupMask and InventoryPermissions.PERM_CMT.inv())
+            val editable = groupEditableBits and InventoryPermissions.PERM_CMT
+            ((requested and editable) and allowed) or
+                (item.groupMask and editable.inv())
         }
         val clampedEveryone = everyoneMask?.let { requested ->
-            ((requested and InventoryPermissions.PERM_CMT) and allowed) or
-                (item.everyoneMask and InventoryPermissions.PERM_CMT.inv())
+            val editable = everyoneEditableBits and InventoryPermissions.PERM_CMT
+            ((requested and editable) and allowed) or
+                (item.everyoneMask and editable.inv())
         }
         return InventoryItemPropertiesUpdate(
             nextOwnerMask = clampedNextOwner,
@@ -35402,6 +35423,8 @@ class ViewerSession(
     ): InventoryBatchFetchResult = inventoryFetchHandler.fetchInventoryFoldersBatch(folderIds, requireAllRequested)
 
     suspend fun fetchInventorySubtreesAsync(folderIds: Collection<UUID>) = inventoryFetchHandler.fetchInventorySubtreesAsync(folderIds)
+
+    suspend fun fetchAndPinInventorySubtreesAsync(folderIds: Collection<UUID>): AutoCloseable = inventoryFetchHandler.fetchAndPinInventorySubtreesAsync(folderIds)
 
     private suspend fun fetchInventorySubtreesInternal(
         roots: List<UUID>,
