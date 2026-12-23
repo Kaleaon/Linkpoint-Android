@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +23,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -197,7 +197,7 @@ private fun AsyncFailureCard(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = if (isTimeout) Icons.Filled.Schedule else Icons.Filled.ErrorOutline,
+                imageVector = if (isTimeout) LinkpointIcons.Status.PresenceAway else Icons.Filled.ErrorOutline,
                 contentDescription = null,
                 tint = cs.onErrorContainer,
                 modifier = Modifier.size(20.dp),

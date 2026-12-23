@@ -13,6 +13,35 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
+ * Linear-only output flags for offscreen ES 3.0 reflection captures (local reflection probes and
+ * planar mirrors). Both `uLocalProbeMap` and `uMirrorMap` are sampled as linear radiance by
+ * `GlesSkyIblShaderSnippets`, so captures must never inherit `directToneMap = true` from a
+ * `GL_RGBA8` main scene fallback.
+ */
+internal data class GlesReflectionCaptureOutputMode(
+    val toneMapEnabled: Float,
+    val directToneMap: Boolean,
+    val linearOutput: Boolean,
+)
+
+internal object GlesReflectionCaptureColorPolicy {
+    private val LINEAR_CAPTURE = GlesReflectionCaptureOutputMode(
+        toneMapEnabled = 0f,
+        directToneMap = false,
+        linearOutput = true,
+    )
+
+    /**
+     * Resolve the capture color-space flags for an ES 3.0 reflection pass. Always emits linear
+     * radiance (`toneMapEnabled = 0f`, `directToneMap = false`, `linearOutput = true`) regardless
+     * of whether the main scene is direct-tone-mapping into `GL_RGBA8`.
+     */
+    fun resolveCaptureOutputMode(
+        @Suppress("UNUSED_PARAMETER") mainSceneDirectToneMap: Boolean,
+    ): GlesReflectionCaptureOutputMode = LINEAR_CAPTURE
+}
+
+/**
  * Smooth exponential cross-fade controller for transitioning indoor lit surfaces between global
  * sky IBL and the active local box-projected reflection probe without visual pops.
  */

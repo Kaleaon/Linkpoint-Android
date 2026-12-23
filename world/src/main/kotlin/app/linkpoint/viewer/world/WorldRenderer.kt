@@ -1486,17 +1486,33 @@ class WorldRenderer(
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
+    private var sharedArCoreEglContext: FilamentSharedEglContext? = null
+
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
         createEngine = { api ->
-            FilamentEngineConfigFactory.createEngine(
-                api = api,
-                deviceTier = deviceTier,
-                memoryBudgetProfile = memoryBudgetProfile,
-                workload = FilamentEngineWorkload.WORLD,
-                isSoftwareOpenGlEs = api == FilamentBackendApi.OPENGL_ES &&
-                    !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context),
-            )
+            val isSoftwareGles = api == FilamentBackendApi.OPENGL_ES &&
+                !RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+            val createdSharedEgl = if (api == FilamentBackendApi.OPENGL_ES && !isSoftwareGles) {
+                FilamentSharedEglContext.createOrNull()
+            } else {
+                null
+            }
+            try {
+                FilamentEngineConfigFactory.createEngine(
+                    api = api,
+                    deviceTier = deviceTier,
+                    memoryBudgetProfile = memoryBudgetProfile,
+                    workload = FilamentEngineWorkload.WORLD,
+                    isSoftwareOpenGlEs = isSoftwareGles,
+                    sharedEglContext = createdSharedEgl?.eglContext,
+                ).also {
+                    sharedArCoreEglContext = createdSharedEgl
+                }
+            } catch (t: Throwable) {
+                createdSharedEgl?.destroy()
+                throw t
+            }
         },
         onVulkanInitFailed = { t ->
             android.util.Log.w("WorldRenderer", "Filament Vulkan init failed; falling back to OpenGL ES", t)
@@ -4165,6 +4181,18 @@ class WorldRenderer(
     override val supportsCameraPassthrough: Boolean
         get() = postProcessingSupported
 
+    /**
+     * ARCore 6DoF in-Filament passthrough requires hardware OpenGL ES with a shared EGL context
+     * for external OES camera textures; Vulkan and software OpenGL ES fall back to 2D CameraX.
+     */
+    private val arCorePassthroughSupported: Boolean
+        get() = activeFilamentApi == FilamentBackendApi.OPENGL_ES &&
+            postProcessingSupported &&
+            sharedArCoreEglContext != null
+
+    override val supportsArCorePassthrough: Boolean
+        get() = arCorePassthroughSupported
+
     @Volatile override var onCameraPassthroughRecenter: (() -> Unit)? = null
 
     @Volatile override var onArCoreTrackingStatusChanged: ((ArCoreTrackingStatus) -> Unit)? = null
@@ -4192,8 +4220,8 @@ class WorldRenderer(
         liveLightMatchEnabled: Boolean,
     ) {
         val wasEnabled = arCorePassthroughRequested
-        arCorePassthroughRequested = enabled && postProcessingSupported
-        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && postProcessingSupported
+        arCorePassthroughRequested = enabled && arCorePassthroughSupported
+        arCoreLiveLightMatchRequested = enabled && liveLightMatchEnabled && arCorePassthroughSupported
         if (!arCorePassthroughRequested && wasEnabled) {
             arCoreResetAnchorRequested = false
             pendingArCoreTapX = Float.NaN
@@ -4361,6 +4389,8 @@ class WorldRenderer(
             if (stopTrigger != null) {
                 activeRecorder.stop(stopTrigger.toVideoStopReason())
             } else if (cubemapPoseOverride == null && !stereoPreviewEnabled) {
+                val activeArLayer = if (arCoreSessionActive) arCoreSceneLayer else null
+                var videoUvsApplied = false
                 val _ = activeRecorder.renderFrameIfDue(
                     renderer = renderer,
                     view = view,
@@ -4373,6 +4403,22 @@ class WorldRenderer(
                     far = CAMERA_FAR,
                     frameTimeNanos = frameTimeNanos,
                     customProjectionMatrix = if (arCoreSessionActive) arCoreCustomProjection else null,
+                    onPrepareVideoAspect = activeArLayer?.let { layer ->
+                        { videoAspect ->
+                            videoUvsApplied = layer.applyVideoRecordingAspectUvs(
+                                displayAspect = displayAspect,
+                                videoAspect = videoAspect,
+                            )
+                        }
+                    },
+                    onRestoreDisplayAspect = activeArLayer?.let { layer ->
+                        {
+                            if (videoUvsApplied) {
+                                layer.restoreDisplayAspectUvs()
+                                videoUvsApplied = false
+                            }
+                        }
+                    },
                 )
             }
         } else if (activeRecorder != null && currentVideoState == VideoRecordingState.ERROR) {
@@ -5264,9 +5310,12 @@ class WorldRenderer(
         }
         activeTouchController?.cancelPendingSingleTap()
         hudControls.cancelActiveHudGrab()
-        if (arCoreSessionActive) {
+        if (arCoreSessionActive || arCoreSceneLayer?.isVisible == true || arCoreCustomProjection != null) {
             arCoreSession?.pause()
+            arCoreSceneLayer?.setVisible(false)
             arCoreSessionActive = false
+            arCoreCustomProjection = null
+            lastAppliedFov = -1.0
         }
         started = false
         lastFrame = 0L
@@ -6146,7 +6195,8 @@ class WorldRenderer(
             pose.center.x.toDouble(), pose.center.y.toDouble(), pose.center.z.toDouble(),
             pose.up.x.toDouble(), pose.up.y.toDouble(), pose.up.z.toDouble(),
         )
-        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarPos)
+        val avatarFootPos = ArCoreCoordinateBridge.resolveAvatarFootPosition(avatarPos)
+        syncArCorePassthroughFrame(dt = dt, avatarFootPos = avatarFootPos)
         val effectiveDrawDist = effectiveDrawDistanceMeters()
         val cullFovDegrees = (fovDegrees + 8f).coerceAtMost(165f)
         val activeCubemapPose = activeFrameCubemapToken.pose
@@ -13286,10 +13336,16 @@ class WorldRenderer(
      * with optional bloom, DoF, TAA/SSR, FXAA, dynamic resolution, and
      * temporal dithering disabled).
      */
+    private val shouldUseArCoreBackdrop: Boolean
+        get() = arCorePassthroughRequested &&
+            arCorePassthroughSupported &&
+            !stereoPreviewEnabled &&
+            cubemapPoseOverride == null
+
     private fun desiredWindowSwapChainFlags(): Long {
         val backend = when {
             !cinematicLook.studioBackdrop.isTransparentPassthrough -> CameraPassthroughBackend.NONE
-            arCorePassthroughRequested -> CameraPassthroughBackend.ARCORE_6DOF
+            shouldUseArCoreBackdrop -> CameraPassthroughBackend.ARCORE_6DOF
             else -> CameraPassthroughBackend.CAMERAX_2D
         }
         return CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
@@ -13299,7 +13355,7 @@ class WorldRenderer(
     }
 
     private fun syncStudioBackdrop(mode: StudioBackdropMode) {
-        val arCoreBackdropActive = mode.isTransparentPassthrough && arCorePassthroughRequested && postProcessingSupported
+        val arCoreBackdropActive = mode.isTransparentPassthrough && shouldUseArCoreBackdrop
         val transparentActive = mode.isTransparentPassthrough && !arCoreBackdropActive && postProcessingSupported
         val desiredFlags = desiredWindowSwapChainFlags()
         val swapChainFlagsChanged = appliedWindowSwapChainFlags != desiredFlags
@@ -13387,29 +13443,29 @@ class WorldRenderer(
         avatarFootPos: Vec3,
     ) {
         val shouldRunArCore =
-            arCorePassthroughRequested &&
-                cinematicLook.studioBackdrop.isTransparentPassthrough &&
-                postProcessingSupported &&
-                !stereoPreviewEnabled &&
-                cubemapPoseOverride == null
+            cinematicLook.studioBackdrop.isTransparentPassthrough &&
+                shouldUseArCoreBackdrop
 
         if (!shouldRunArCore) {
-            if (arCoreSessionActive) {
-                arCoreSession?.pause()
-                arCoreSession?.close()
-                arCoreSession = null
-                arCoreSceneLayer?.setVisible(false)
-                arCoreSessionActive = false
-                arCoreCustomProjection = null
-                lastAppliedFov = -1.0
-                if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
-                    lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
-                    onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
-                }
-            }
-            if (arCoreLightingOverrideActive) {
+            val needsCleanup =
+                arCoreSessionActive ||
+                    arCoreSession != null ||
+                    arCoreSceneLayer?.isVisible == true ||
+                    arCoreCustomProjection != null ||
+                    lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE
+            if (needsCleanup) {
+                deactivateArCoreSession()
+            } else if (arCoreLightingOverrideActive) {
                 restoreLightingAfterArCore()
             }
+            return
+        }
+
+        val sharedEgl = sharedArCoreEglContext
+        if (sharedEgl == null) {
+            deactivateArCoreSession()
+            arCorePassthroughRequested = false
+            onArCoreSessionError?.invoke("Shared OpenGL ES context unavailable for ARCore")
             return
         }
 
@@ -13418,11 +13474,13 @@ class WorldRenderer(
             engine = engine,
             scene = scene,
             flatMaterialProvider = { materials.flat },
+            sharedEglContext = sharedEgl,
         ).also { arCoreSceneLayer = it }
 
         if (!layer.ensureInitialized()) {
+            deactivateArCoreSession()
             arCorePassthroughRequested = false
-            onArCoreSessionError?.invoke("ARCore Filament materials unavailable")
+            onArCoreSessionError?.invoke("ARCore Filament materials or shared GL context unavailable")
             return
         }
 
@@ -13430,8 +13488,7 @@ class WorldRenderer(
         if (!arCoreSessionActive) {
             val err = session.resume(layer.cameraTextureId)
             if (err != null) {
-                arCoreSession = null
-                layer.setVisible(false)
+                deactivateArCoreSession()
                 arCorePassthroughRequested = false
                 onArCoreSessionError?.invoke(err)
                 return
@@ -13458,12 +13515,27 @@ class WorldRenderer(
             val _ = session.hitTestAndAnchor(tapX, tapY)
         }
 
-        val snapshot = session.updateFrame(
-            near = CAMERA_NEAR,
-            far = CAMERA_FAR,
-            dtSeconds = dt,
-            extractLightEstimate = arCoreLiveLightMatchRequested,
-        ) ?: return
+        val updateResult = sharedEgl.withCurrentContext {
+            session.updateFrame(
+                near = CAMERA_NEAR,
+                far = CAMERA_FAR,
+                dtSeconds = dt,
+                extractLightEstimate = arCoreLiveLightMatchRequested,
+            )
+        } ?: ArCoreFrameUpdateResult.Failed("Shared OpenGL ES context unavailable during ARCore update")
+
+        val snapshot = when (updateResult) {
+            ArCoreFrameUpdateResult.NotReady -> return
+
+            is ArCoreFrameUpdateResult.Failed -> {
+                deactivateArCoreSession()
+                arCorePassthroughRequested = false
+                onArCoreSessionError?.invoke(updateResult.message)
+                return
+            }
+
+            is ArCoreFrameUpdateResult.Frame -> updateResult.snapshot
+        }
 
         if (snapshot.trackingStatus != lastReportedArCoreTracking) {
             lastReportedArCoreTracking = snapshot.trackingStatus
@@ -13500,6 +13572,23 @@ class WorldRenderer(
             }
         } else if (arCoreLightingOverrideActive) {
             session.resetLightSmoother()
+            restoreLightingAfterArCore()
+        }
+    }
+
+    private fun deactivateArCoreSession() {
+        arCoreSession?.pause()
+        arCoreSession?.close()
+        arCoreSession = null
+        arCoreSceneLayer?.setVisible(false)
+        arCoreSessionActive = false
+        arCoreCustomProjection = null
+        lastAppliedFov = -1.0
+        if (lastReportedArCoreTracking != ArCoreTrackingStatus.INACTIVE) {
+            lastReportedArCoreTracking = ArCoreTrackingStatus.INACTIVE
+            onArCoreTrackingStatusChanged?.invoke(ArCoreTrackingStatus.INACTIVE)
+        }
+        if (arCoreLightingOverrideActive) {
             restoreLightingAfterArCore()
         }
     }
@@ -15564,6 +15653,8 @@ class WorldRenderer(
                 engine.destroyCameraComponent(cameraEntity)
                 EntityManager.get().destroy(cameraEntity)
                 engine.destroy()
+                sharedArCoreEglContext?.destroy()
+                sharedArCoreEglContext = null
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true
