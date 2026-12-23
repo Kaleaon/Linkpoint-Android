@@ -200,7 +200,10 @@
     <string name="commerce_inv_texture_zoom_state">Zoomstufe %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
     <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d Bytes</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d Byte</item>
+        <item quantity="other">%1$d / %2$d Bytes</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Schließen</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Notizkarten-Inhalt</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Titel der Notizkarte</string>
@@ -460,7 +463,10 @@
     <string name="transactions_guardrails_button">Ausgabenlimits</string>
     <string name="transactions_guardrails_daily_cap_label">Tageslimit (L$, 0 = aus)</string>
     <string name="transactions_guardrails_duplicate_window_label">Fenster für Duplikatwarnung (Sekunden, 0 = aus)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Wert zwischen 0 und %1$d Sekunden eingeben.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Wert zwischen 0 und %1$d Sekunde eingeben.</item>
+        <item quantity="other">Wert zwischen 0 und %1$d Sekunden eingeben.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Wert zwischen 0 und L$ %1$d eingeben.</string>
     <string name="transactions_guardrails_mode_hard">Harte Sperre</string>
     <string name="transactions_guardrails_mode_label">Limitdurchsetzung</string>
