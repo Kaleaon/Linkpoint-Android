@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.DesktopShadowSpec
 import app.linkpoint.viewer.theme.DesktopTextTransform
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -215,6 +217,15 @@ internal fun DesktopMenuBarTrigger(
 }
 
 /**
+ * Resolves the clip and focus-ring shape for [DesktopDropdownMenuItemRow] from [look].
+ * Collapses sharp [CardStyle.BEVEL] looks (such as Win95 and Winamp Classic) to [RectangleShape].
+ */
+internal fun resolveDesktopDropdownMenuItemShape(look: ResolvedLook): Shape = LookResolver.resolveDesktopCornerShape(
+    radius = look.desktopAdaptation.menuBar.dropdownRadius,
+    forceSharp = LookResolver.isSharpBevel(look),
+)
+
+/**
  * Shared accessible dropdown menu item for desktop menus.
  *
  * Exposes [Role.Checkbox] and [androidx.compose.ui.state.ToggleableState] when [checked] is
@@ -236,15 +247,13 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = resolveDesktopDropdownMenuItemShape(LocalLinkpointLook.current),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val shape = LookResolver.resolveDesktopCornerShape(
-        look.desktopAdaptation.menuBar.dropdownRadius,
-    )
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
@@ -528,11 +537,10 @@ internal fun resolveDesktopTaskbarControlBorderWidth(
 internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape = when {
     look.look.card == CardStyle.CHAMFER -> CutCornerShape(2.dp)
 
-    look.cornerProfile == CornerProfile.SHARP &&
+    LookResolver.isSharpBevel(look) ||
         (
-            look.look.card == CardStyle.BOX ||
-                look.look.card == CardStyle.BEVEL ||
-                look.look.card == CardStyle.RULE
+            look.cornerProfile == CornerProfile.SHARP &&
+                (look.look.card == CardStyle.BOX || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
     else -> CircleShape
@@ -578,6 +586,43 @@ internal fun resolveMacAquaControlGelColors(
 }
 
 /**
+ * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
+ * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS]
+ * and preserving [defaultShape] for non-gloss themes.
+ */
+internal fun resolveDesktopTaskbarControlShape(
+    look: ResolvedLook,
+    defaultShape: Shape,
+): Shape = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
+} else {
+    defaultShape
+}
+
+/**
+ * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
+ * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ */
+internal fun resolveDesktopTaskbarControlContentColor(
+    containerColor: Color,
+    preferredContentColor: Color,
+    alternateContentColor: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    applyGlossTreatment: Boolean,
+): Color {
+    if (!applyGlossTreatment) return preferredContentColor
+    val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
+    return ColorContrast.bestOnGlossedColor(
+        base = containerColor,
+        highlight = highlight,
+        preferred = preferredContentColor,
+        alternate = alternateContentColor,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
  * Shared accessible taskbar window pill exposing [Role.Button], selection state, localized
  * window state description (`Active window`, `Open`, or `Minimized`), and non-color visual cues
  * (leading focus marker + semibold text + resolved active border for focused windows, minimize
@@ -605,18 +650,31 @@ internal fun DesktopTaskbarWindowPill(
     val interactionSource = remember { MutableInteractionSource() }
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && isFocused && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val pillContainerColor = when {
         useAquaGel -> Color.Transparent
         isFocused -> cs.primaryContainer
         isMinimized -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
-    val pillContentColor = when {
-        aquaGel != null -> aquaGel.contentColor
+    val preferredContentColor = when {
         isFocused -> cs.onPrimaryContainer
         isMinimized -> cs.onSurfaceVariant
         else -> cs.onSurface
     }
+    val alternateContentColor = when {
+        isFocused -> cs.onSurface
+        isMinimized -> cs.onSurface
+        else -> cs.onBackground
+    }
+    val pillContentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
+        containerColor = pillContainerColor,
+        preferredContentColor = preferredContentColor,
+        alternateContentColor = alternateContentColor,
+        colorScheme = cs,
+        extra = lp,
+        applyGlossTreatment = applyGlossTreatment,
+    )
     val pillBorderColor = when {
         isFocused -> cs.primary
         isMinimized -> cs.outlineVariant.copy(alpha = 0.6f)
@@ -667,7 +725,7 @@ internal fun DesktopTaskbarWindowPill(
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = applyGlossTreatment,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -739,16 +797,20 @@ internal fun DesktopTaskbarToggleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val useAquaGel = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN && active && frameModifier == null
     val aquaGel = if (useAquaGel) resolveMacAquaControlGelColors(cs, lp.specularHighlight) else null
+    val applyGlossTreatment = frameModifier == null && look.surfaceTreatment == SurfaceTreatment.GLOSS
     val containerColor = when {
         useAquaGel -> Color.Transparent
         active -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
-    val contentColor = when {
-        aquaGel != null -> aquaGel.contentColor
-        active -> cs.onPrimaryContainer
-        else -> cs.onSurface
-    }
+    val contentColor = aquaGel?.contentColor ?: resolveDesktopTaskbarControlContentColor(
+        containerColor = containerColor,
+        preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface,
+        alternateContentColor = if (active) cs.onSurface else cs.onBackground,
+        colorScheme = cs,
+        extra = lp,
+        applyGlossTreatment = applyGlossTreatment,
+    )
     val borderColor = if (active) cs.primary else cs.outlineVariant
     val borderWidth = resolveDesktopTaskbarControlBorderWidth(look = look, isActive = active)
 
@@ -790,7 +852,7 @@ internal fun DesktopTaskbarToggleButton(
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = applyGlossTreatment,
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),

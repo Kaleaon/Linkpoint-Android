@@ -92,10 +92,14 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -115,6 +119,7 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import kotlin.math.roundToInt
 
@@ -333,14 +338,16 @@ internal fun FloaterWindowFrame(
             .testTag("desktop_floater_$panelId"),
     ) {
         val glassEnabled = LocalGlassEffectsEnabled.current
-        val isBevelChrome = look.surfaceTreatment == SurfaceTreatment.BEVEL || chrome.isBevelFrame
+        val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+        val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+        val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
         val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
         val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
             chrome.titleBarBackground.copy(alpha = 1f)
         } else {
             chrome.titleBarBackground
         }
-        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isBevelChrome && !chrome.isStargateTacticalFrame
+        val isGeometricSteppedChrome = chrome.isGeometricStepped && !isSharpBevel && !chrome.isStargateTacticalFrame
         val isMacAquaChrome = chrome.isMacAquaChrome
         val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
         val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
@@ -412,10 +419,28 @@ internal fun FloaterWindowFrame(
             Column(modifier = containerSizeModifier) {
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
-                val headerDecorationModifier = if (isBevelChrome) {
-                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-                } else {
-                    when (chrome.headerStyle) {
+                val wc = look.desktopAdaptation.windowChrome
+                val titleBarCornerRadius = (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                    .takeIf { it > 0.dp }
+                    ?: if (shaded) layout.cornerSmall else layout.cornerMedium
+                val headerDecorationModifier = when {
+                    isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+
+                    isRoundedBevel -> Modifier.roundedTactileBevel(
+                        cornerRadius = titleBarCornerRadius,
+                        bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
+                        raised = true,
+                        drawRim = false,
+                    )
+
+                    isMacAquaChrome -> Modifier.macAquaPinstripe()
+
+                    isMacAqua -> Modifier.macAquaPinstripe(
+                        base = titleBarBackground,
+                        stripeColor = chrome.titleBarForeground,
+                    )
+
+                    else -> when (chrome.headerStyle) {
                         DesktopHeaderStyle.GLASS -> Modifier.drawBehind {
                             drawLine(
                                 color = chrome.titleBarForeground.copy(alpha = 0.24f),
@@ -507,8 +532,8 @@ internal fun FloaterWindowFrame(
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
                         .then(
-                            if (isMacAquaChrome) {
-                                Modifier.macAquaPinstripe()
+                            if (isMacAquaChrome || isMacAqua) {
+                                Modifier
                             } else {
                                 Modifier.background(titleBarBackground)
                             },
@@ -632,6 +657,9 @@ internal fun FloaterWindowFrame(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    if (isMacAqua && !useTrafficLightControls) {
+                        MacAquaTrafficLights()
                     }
                     Text(
                         text = renderedTitle,
@@ -1030,19 +1058,21 @@ private fun FloaterCaptionButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
-    val useBevel = chrome.actionButtonUseBevel ||
-        look.surfaceTreatment == SurfaceTreatment.BEVEL ||
+    val useSharpBevel = chrome.actionButtonUseBevel ||
+        LookResolver.isSharpBevel(layout) ||
         chrome.isBevelFrame
-    val buttonBackground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !useSharpBevel
+    val buttonBackground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         chrome.windowSurface
     } else {
         chrome.actionButtonBackground
     }
-    val buttonForeground = if (useBevel && !chrome.actionButtonUseBevel) {
+    val buttonForeground = if (useSharpBevel && !chrome.actionButtonUseBevel) {
         ColorContrast.bestOnColor(
             container = buttonBackground,
             preferred = cs.onSurface,
@@ -1052,9 +1082,9 @@ private fun FloaterCaptionButton(
     } else {
         chrome.actionButtonForeground
     }
-    val buttonAlpha = if (useBevel) 1f else chrome.actionButtonAlpha
+    val buttonAlpha = if (useSharpBevel) 1f else chrome.actionButtonAlpha
     val visualBorder = when {
-        useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
+        useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL -> null
 
         chrome.actionButtonBorderWidth > 0.dp -> look.borderStroke(
             color = buttonForeground,
@@ -1063,14 +1093,13 @@ private fun FloaterCaptionButton(
 
         else -> null
     }
-    val iconSize = if (useBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
+    val iconSize = if (useSharpBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL) {
         16.dp
     } else {
         14.dp
     }
 
-    val density = LocalDensity.current
-    val enforceFullTouchHeight = density.fontScale > 1.0f
+    val enforceFullTouchHeight = currentEffectiveFontScale() > 1.0f
 
     Box(
         modifier = modifier
@@ -1135,10 +1164,19 @@ private fun FloaterCaptionButton(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (useBevel) {
-                            Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
-                        } else {
-                            Modifier
+                        when {
+                            useSharpBevel -> Modifier.bevel3DFrame(raised = !isPressed, thickness = 1.5.dp)
+
+                            useRoundedBevel -> Modifier.roundedTactileBevel(
+                                cornerRadius = look.desktopAdaptation.windowChrome.controlRadius
+                                    .takeIf { it > 0.dp }
+                                    ?: layout.cornerSmall,
+                                raised = !isPressed,
+                                drawRim = visualBorder == null,
+                                rimColor = cs.outlineVariant,
+                            )
+
+                            else -> Modifier
                         },
                     ),
                 contentAlignment = Alignment.Center,
