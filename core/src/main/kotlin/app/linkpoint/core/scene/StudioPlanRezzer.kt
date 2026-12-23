@@ -20,13 +20,19 @@ import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -1169,7 +1175,29 @@ class StudioPlanRezCoordinator(
     private val rezObjectTimeoutMs: Long = DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     private val manifestStore: StudioBuildSyncManifestStore? = null,
     private val accountScope: String = "",
+    private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    init {
+        require(assetBatchConcurrency >= 1) {
+            "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
+        }
+    }
+
+    private sealed interface AssetQuoteRequest {
+        data class Texture(val localId: UUID, val name: String) : AssetQuoteRequest
+        data class Material(val localId: UUID) : AssetQuoteRequest
+    }
+
+    private sealed interface AssetQuoteOutcome {
+        data class Texture(val localId: UUID, val quote: AssetUploadQuote) : AssetQuoteOutcome
+        data class Material(val localId: UUID, val quote: AssetUploadQuote) : AssetQuoteOutcome
+    }
+
+    private class PhaseDisconnectedException(
+        val interruptionReason: StudioPlanRezInterruptionReason,
+    ) : RuntimeException()
+
     /** Load the existing persisted sync manifest for [project] on the current region, if any. */
     fun loadManifest(project: PrimforgeProject): StudioBuildSyncManifest? {
         val store = manifestStore ?: return null
@@ -1297,42 +1325,71 @@ class StudioPlanRezCoordinator(
         val referencedMaterials = project.referencedUploadableMaterialIds()
             .filterNot { it in alreadyPromotedMaterials }
 
-        val textureQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
         val missingTextures = ArrayList<UUID>()
-        var totalPrice = 0
+        val quoteRequests = ArrayList<AssetQuoteRequest>(referencedTextures.size + referencedMaterials.size)
 
         for (texId in referencedTextures) {
             currentCoroutineContext().ensureActive()
             val payload = resolveTexturePayload(texId, project)
             if (payload == null) {
                 missingTextures += texId
-                continue
+            } else {
+                quoteRequests += AssetQuoteRequest.Texture(texId, payload.name)
             }
-            val quote = session.requestTextureUploadQuote(
-                name = payload.name,
-                description = "Uploaded from ${project.manifest.projectName}",
-            )
-            textureQuotes[texId] = quote
-            totalPrice += quote.uploadPrice
         }
 
-        val materialQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
         val missingMaterials = ArrayList<UUID>()
-
         for (matId in referencedMaterials) {
             currentCoroutineContext().ensureActive()
             val hasPayload = matId in project.pbrMaterials ||
                 project.assets[matId]?.bytes?.isNotEmpty() == true
             if (!hasPayload) {
                 missingMaterials += matId
-                continue
+            } else {
+                quoteRequests += AssetQuoteRequest.Material(matId)
             }
-            val quote = session.requestMaterialUploadQuote(
-                name = "Material ${matId.toString().take(8)}",
-                description = "Uploaded from ${project.manifest.projectName}",
-            )
-            materialQuotes[matId] = quote
-            totalPrice += quote.uploadPrice
+        }
+
+        val uploadDescription = "Uploaded from ${project.manifest.projectName}"
+        val quoteOutcomes = mapBoundedParallel(
+            items = quoteRequests,
+            maxConcurrency = assetBatchConcurrency,
+        ) { _, request ->
+            currentCoroutineContext().ensureActive()
+            when (request) {
+                is AssetQuoteRequest.Texture -> AssetQuoteOutcome.Texture(
+                    localId = request.localId,
+                    quote = session.requestTextureUploadQuote(
+                        name = request.name,
+                        description = uploadDescription,
+                    ),
+                )
+
+                is AssetQuoteRequest.Material -> AssetQuoteOutcome.Material(
+                    localId = request.localId,
+                    quote = session.requestMaterialUploadQuote(
+                        name = "Material ${request.localId.toString().take(8)}",
+                        description = uploadDescription,
+                    ),
+                )
+            }
+        }
+
+        val textureQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        val materialQuotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        var totalPrice = 0
+        for (outcome in quoteOutcomes) {
+            when (outcome) {
+                is AssetQuoteOutcome.Texture -> {
+                    textureQuotes[outcome.localId] = outcome.quote
+                    totalPrice += outcome.quote.uploadPrice
+                }
+
+                is AssetQuoteOutcome.Material -> {
+                    materialQuotes[outcome.localId] = outcome.quote
+                    totalPrice += outcome.quote.uploadPrice
+                }
+            }
         }
 
         return StudioPlanTextureQuoteSummary(
@@ -1433,12 +1490,15 @@ class StudioPlanRezCoordinator(
         val totalSteps = (textureUploadQueue.size + materialUploadQueue.size + primActionsCount + if (willNeedLink) 1 else 0)
             .coerceAtLeast(1)
 
+        val stateLock = Any()
         var completedSteps = 0
+        var lastReportedStep = 0
         var uploadedTexturesCount = 0
         var uploadedMaterialsCount = 0
         var rezzedCount = 0
         var updatedCount = 0
         var skippedCount = 0
+        var manifestDirty = false
         val promotedTextureMap = LinkedHashMap<UUID, UUID>(initialPromotedTextures)
         val promotedMaterialMap = LinkedHashMap<UUID, UUID>(initialPromotedMaterials)
         val trackedLocalIds = ArrayList<Long>(project.prims.size)
@@ -1448,10 +1508,37 @@ class StudioPlanRezCoordinator(
         val pendingDeselectLocalIds = ArrayList<Long>()
         val manifestPrims = LinkedHashMap<Long, StudioBuildSyncPrimRecord>(initialManifest?.prims.orEmpty())
 
-        fun persistManifestSnapshot() {
+        fun emitProgressLocked(
+            phase: StudioPlanRezPhase,
+            activeLabel: String,
+            forCompletion: Boolean = false,
+        ) {
+            val rawStep = if (forCompletion) completedSteps else completedSteps + 1
+            val step = rawStep.coerceAtLeast(lastReportedStep).coerceIn(1, totalSteps)
+            lastReportedStep = step
+            onProgress(
+                StudioPlanRezProgress(
+                    phase = phase,
+                    currentStep = step,
+                    totalSteps = totalSteps,
+                    rezzedPrimsCount = rezzedCount,
+                    totalPrimsCount = project.prims.size,
+                    uploadedTexturesCount = uploadedTexturesCount,
+                    totalTexturesCount = textureUploadQueue.size,
+                    activeLabel = activeLabel,
+                    updatedPrimsCount = updatedCount,
+                    uploadedMaterialsCount = uploadedMaterialsCount,
+                    totalMaterialsCount = materialUploadQueue.size,
+                ),
+            )
+        }
+
+        suspend fun persistManifestSnapshot(force: Boolean = false) {
             val store = manifestStore ?: return
             if (accountScope.isBlank()) return
-            store.save(
+            val snapshot = synchronized(stateLock) {
+                if (!force && !manifestDirty) return
+                manifestDirty = false
                 StudioBuildSyncManifest(
                     accountScope = accountScope,
                     projectId = project.manifest.projectId,
@@ -1467,94 +1554,99 @@ class StudioPlanRezCoordinator(
                     promotedMaterials = promotedMaterialMap.entries.associate { it.key.toString() to it.value.toString() },
                     prims = manifestPrims.toMap(),
                     updatedAtUtc = Instant.now().toString(),
-                ),
-            )
+                )
+            }
+            withContext(NonCancellable) {
+                withContext(manifestIoDispatcher) {
+                    store.save(snapshot)
+                }
+            }
         }
 
         return try {
-            // Phase 1: Upload and promote un-promoted bundled/local textures.
-            for ((index, payload) in textureUploadQueue.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return StudioPlanRezOutcome.Interrupted(
-                        rezzedCount = rezzedCount,
-                        localIds = trackedLocalIds.toList(),
-                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(
-                            textureIndex = index + 1,
-                            totalTextures = textureUploadQueue.size,
-                        ),
+            // Phase 1: Upload and promote un-promoted bundled/local textures with bounded concurrency.
+            if (textureUploadQueue.isNotEmpty()) {
+                val _ = mapBoundedParallel(
+                    items = textureUploadQueue,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { index, payload ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            StudioPlanRezInterruptionReason.DisconnectedBeforeTextureUpload(
+                                textureIndex = index + 1,
+                                totalTextures = textureUploadQueue.size,
+                            ),
+                        )
+                    }
+                    synchronized(stateLock) {
+                        emitProgressLocked(StudioPlanRezPhase.UPLOADING_TEXTURES, payload.name)
+                    }
+                    val uploaded = session.uploadTexture(
+                        name = payload.name,
+                        imageBytes = payload.imageBytes,
+                        description = "Uploaded from ${project.manifest.projectName}",
+                        quote = prequotedTextureUploads[payload.localTextureId],
                     )
+                    val _ = session.localTextures.promoteTexture(
+                        localTextureId = payload.localTextureId,
+                        serverAssetId = uploaded.assetId,
+                    )
+                    synchronized(stateLock) {
+                        promotedTextureMap[payload.localTextureId] = uploaded.assetId
+                        uploadedTexturesCount += 1
+                        completedSteps += 1
+                        manifestDirty = true
+                        emitProgressLocked(
+                            phase = StudioPlanRezPhase.UPLOADING_TEXTURES,
+                            activeLabel = payload.name,
+                            forCompletion = true,
+                        )
+                    }
                 }
-                onProgress(
-                    StudioPlanRezProgress(
-                        phase = StudioPlanRezPhase.UPLOADING_TEXTURES,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        rezzedPrimsCount = rezzedCount,
-                        totalPrimsCount = project.prims.size,
-                        uploadedTexturesCount = uploadedTexturesCount,
-                        totalTexturesCount = textureUploadQueue.size,
-                        activeLabel = payload.name,
-                        updatedPrimsCount = updatedCount,
-                        uploadedMaterialsCount = uploadedMaterialsCount,
-                        totalMaterialsCount = materialUploadQueue.size,
-                    ),
-                )
-                val uploaded = session.uploadTexture(
-                    name = payload.name,
-                    imageBytes = payload.imageBytes,
-                    description = "Uploaded from ${project.manifest.projectName}",
-                    quote = prequotedTextureUploads[payload.localTextureId],
-                )
-                val _ = session.localTextures.promoteTexture(
-                    localTextureId = payload.localTextureId,
-                    serverAssetId = uploaded.assetId,
-                )
-                promotedTextureMap[payload.localTextureId] = uploaded.assetId
-                uploadedTexturesCount += 1
-                completedSteps += 1
                 persistManifestSnapshot()
             }
 
-            // Phase 2: Upload and promote bundled glTF 2.0 PBR materials (rewriting promoted texture UUIDs).
-            for ((index, matId) in materialUploadQueue.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return StudioPlanRezOutcome.Interrupted(
-                        rezzedCount = rezzedCount,
-                        localIds = trackedLocalIds.toList(),
-                        interruptionReason = StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload(
-                            materialIndex = index + 1,
-                            totalMaterials = materialUploadQueue.size,
-                        ),
+            // Phase 2: Upload and promote bundled glTF 2.0 PBR materials after all Phase 1 textures complete.
+            if (materialUploadQueue.isNotEmpty()) {
+                val promotedTexturesSnapshot = synchronized(stateLock) { promotedTextureMap.toMap() }
+                val _ = mapBoundedParallel(
+                    items = materialUploadQueue,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { index, matId ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            StudioPlanRezInterruptionReason.DisconnectedBeforeMaterialUpload(
+                                materialIndex = index + 1,
+                                totalMaterials = materialUploadQueue.size,
+                            ),
+                        )
+                    }
+                    val matName = "Material ${matId.toString().take(8)}"
+                    synchronized(stateLock) {
+                        emitProgressLocked(StudioPlanRezPhase.UPLOADING_MATERIALS, matName)
+                    }
+                    val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTexturesSnapshot)
+                        ?: return@mapBoundedParallel
+                    val uploaded = session.uploadMaterialAsset(
+                        name = matName,
+                        gltfMaterialBytes = gltfBytes,
+                        description = "Uploaded from ${project.manifest.projectName}",
+                        quote = prequotedMaterialUploads[matId],
                     )
+                    synchronized(stateLock) {
+                        promotedMaterialMap[matId] = uploaded.assetId
+                        uploadedMaterialsCount += 1
+                        completedSteps += 1
+                        manifestDirty = true
+                        emitProgressLocked(
+                            phase = StudioPlanRezPhase.UPLOADING_MATERIALS,
+                            activeLabel = matName,
+                            forCompletion = true,
+                        )
+                    }
                 }
-                val matName = "Material ${matId.toString().take(8)}"
-                onProgress(
-                    StudioPlanRezProgress(
-                        phase = StudioPlanRezPhase.UPLOADING_MATERIALS,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        rezzedPrimsCount = rezzedCount,
-                        totalPrimsCount = project.prims.size,
-                        uploadedTexturesCount = uploadedTexturesCount,
-                        totalTexturesCount = textureUploadQueue.size,
-                        activeLabel = matName,
-                        updatedPrimsCount = updatedCount,
-                        uploadedMaterialsCount = uploadedMaterialsCount,
-                        totalMaterialsCount = materialUploadQueue.size,
-                    ),
-                )
-                val gltfBytes = resolveMaterialBytesForUpload(matId, project, promotedTextureMap) ?: continue
-                val uploaded = session.uploadMaterialAsset(
-                    name = matName,
-                    gltfMaterialBytes = gltfBytes,
-                    description = "Uploaded from ${project.manifest.projectName}",
-                    quote = prequotedMaterialUploads[matId],
-                )
-                promotedMaterialMap[matId] = uploaded.assetId
-                uploadedMaterialsCount += 1
-                completedSteps += 1
                 persistManifestSnapshot()
             }
 
@@ -1669,6 +1761,7 @@ class StudioPlanRezCoordinator(
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
+                        manifestDirty = true
                         persistManifestSnapshot()
                     }
                 } else {
@@ -1740,6 +1833,7 @@ class StudioPlanRezCoordinator(
                                 isLinksetRoot = isRoot,
                                 updatedAtUtc = Instant.now().toString(),
                             )
+                            manifestDirty = true
                             persistManifestSnapshot()
                         }
                         return StudioPlanRezOutcome.Interrupted(
@@ -1781,6 +1875,7 @@ class StudioPlanRezCoordinator(
                             isLinksetRoot = isRoot,
                             updatedAtUtc = Instant.now().toString(),
                         )
+                        manifestDirty = true
                         persistManifestSnapshot()
                     }
                     completedSteps += 1
@@ -1878,6 +1973,12 @@ class StudioPlanRezCoordinator(
                 skippedCount = skippedCount,
                 uploadedMaterialsCount = uploadedMaterialsCount,
             )
+        } catch (e: PhaseDisconnectedException) {
+            StudioPlanRezOutcome.Interrupted(
+                rezzedCount = rezzedCount,
+                localIds = trackedLocalIds.toList(),
+                interruptionReason = e.interruptionReason,
+            )
         } catch (_: CancellationException) {
             StudioPlanRezOutcome.Cancelled(
                 rezzedCount = rezzedCount,
@@ -1899,6 +2000,8 @@ class StudioPlanRezCoordinator(
                     cause = e,
                 )
             }
+        } finally {
+            persistManifestSnapshot()
         }
     }
 
