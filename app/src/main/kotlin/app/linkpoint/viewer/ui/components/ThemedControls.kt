@@ -713,12 +713,11 @@ private fun Modifier.themedTextFieldChromeModifier(
             } else {
                 layout.cornerSmall.coerceAtLeast(8.dp)
             }
-            Modifier
-                .drawWithContent {
-                    drawContent()
-                    val outline = resolvedShape.createOutline(size, layoutDirection, this)
-                    drawOutline(outline = outline, brush = wellBrush)
-                }
+            drawWithContent {
+                drawContent()
+                val outline = resolvedShape.createOutline(size, layoutDirection, this)
+                drawOutline(outline = outline, brush = wellBrush)
+            }
                 .roundedTactileBevel(
                     cornerRadius = wellCornerRadius,
                     raised = false,

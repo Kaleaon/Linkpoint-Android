@@ -100,8 +100,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt 13
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTexturePickerSheet.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalTextureSketchpadDialog.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/LoginModeAndProfileSections.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 40
-app/src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt 4
+app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 44
 app/src/main/kotlin/app/linkpoint/viewer/ui/LookCompareOverlay.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 20
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorQuickActionsSection.kt 5
