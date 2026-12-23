@@ -246,6 +246,7 @@ class CompactDockShellComposeRobolectricTest {
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideTablet1024dpDisplaysSlimRailWithAllDestinationsAndSelection() {
         var lastSelected = NavDestination.WORLD
+        var resolvedChromeElevation = 0.dp
 
         composeRule.setContent {
             var selected by remember { mutableStateOf(NavDestination.WORLD) }
@@ -257,12 +258,51 @@ class CompactDockShellComposeRobolectricTest {
                     lastSelected = dest
                 },
             )
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.COMPACT,
+            ) {
+                val look = LocalLinkpointLook.current
+                resolvedChromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
+            }
         }
         composeRule.waitForIdle()
 
         val railNode = composeRule.onNodeWithTag("shell_compact_rail")
         val _ = railNode.assertIsDisplayed()
         composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+
+        assertTrue(
+            "Compact Dock pack should resolve a positive chrome elevation (got $resolvedChromeElevation)",
+            resolvedChromeElevation > 0.dp,
+        )
+        val railModifiers = railNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+        val modifierDescriptors = railModifiers.map { info ->
+            "${info.modifier.javaClass.simpleName}:${info.modifier}"
+        }
+        val shadowIndex = railModifiers.indexOfFirst { info ->
+            val mod = info.modifier
+            val className = mod.javaClass.name
+            val text = mod.toString()
+            (className.contains("GraphicsLayer") || className.contains("Shadow")) &&
+                text.contains("shadowElevation=") &&
+                !text.contains("shadowElevation=0.0")
+        }
+        val backgroundIndex = railModifiers.indexOfFirst { info ->
+            info.modifier.javaClass.name.contains("Background")
+        }
+        assertTrue(
+            "Compact Dock rail must apply a non-zero elevation shadow modifier (expected $resolvedChromeElevation, modifiers=$modifierDescriptors)",
+            shadowIndex >= 0,
+        )
+        assertTrue(
+            "Compact Dock rail must apply a surface background fill (modifiers=$modifierDescriptors)",
+            backgroundIndex >= 0,
+        )
+        assertTrue(
+            "Compact Dock rail shadow modifier (index=$shadowIndex) must precede background modifier (index=$backgroundIndex) so elevation shadow is not dropped (modifiers=$modifierDescriptors)",
+            shadowIndex < backgroundIndex,
+        )
 
         val compactGeometry = LpLayoutModel.geometryFor("compact")
         val expectedRailWidth = resolvePackRailBaseWidth(compactGeometry)
