@@ -519,6 +519,10 @@
         <item quantity="many">%1$d إشعارًا غير مقروء</item>
         <item quantity="other">%1$d إشعار غير مقروء</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">تم تفعيل تجاوز عدم الإزعاج في إعدادات قناة Android.</string>
+    <string name="notif_vip_dnd_override_open_settings">فتح إعدادات القناة</string>
+    <string name="notif_vip_dnd_override_required_body">تتجاوز رسائل أصدقاء VIP الفورية وضع مشغول داخل العالم، لكن يتطلب Android تفعيل تجاوز عدم الإزعاج في إعدادات قناة النظام لتجاوز وضع عدم الإزعاج على الجهاز.</string>
+    <string name="notif_vip_dnd_override_required_title">تجاوز عدم الإزعاج في Android متوقف</string>
     <string name="notif_world_alert_fallback">تنبيه العالم</string>
     <string name="outfits_attachment_actions_cd">خيارات الملحق</string>
     <string name="outfits_worn_attachment_attach_to">إرفاق بـ…</string>
