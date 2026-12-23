@@ -405,7 +405,7 @@ internal fun InventoryLinkManagerSheet(
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
         modifier = modifier.testTag("inventory_link_manager_sheet"),
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
         InventoryLinkManagerSheetContent(
             inv = inv,

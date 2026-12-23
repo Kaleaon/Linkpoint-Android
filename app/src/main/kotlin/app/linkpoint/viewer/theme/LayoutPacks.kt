@@ -389,7 +389,7 @@ data class LayoutPack(
             (cornerSmall == 0.dp && cornerMedium == 0.dp && cornerLarge == 0.dp)
 
     /** True when overlays collapse to strict 0dp corners (sharp profile with zero small or medium corner tokens). */
-    private val collapsesToZeroCornerRadius: Boolean
+    val collapsesToZeroCornerRadius: Boolean
         get() = isSharpCorners && (cornerSmall == 0.dp || cornerMedium == 0.dp)
 
     /**
