@@ -1623,7 +1623,7 @@ class OfflineDressingRoomRenderer(
                 materials?.trimCaches(aggressive)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             markSceneDirty = {
                 frameScheduler.markSceneDirty()
@@ -2099,7 +2099,11 @@ class OfflineDressingRoomRenderer(
         val mats = materials ?: return
         clearDrawnScene()
 
-        val avatarObj = offlineScene.get(hydrated.avatarLocalId) ?: return
+        val avatarObj = offlineScene.get(hydrated.avatarLocalId)
+        if (avatarObj == null) {
+            reclaimUnusedRetiredMaterials()
+            return
+        }
         val appearance = offlineScene.avatarAppearance(hydrated.avatarFullId)
         val fallbackScaleZ = avatarObj.scale.z.takeIf { it > 0.2f } ?: DEFAULT_AVATAR_HEIGHT
         val decodedTextures = decodedTextureMetadata.ifEmpty { loaded?.textures.orEmpty() }
@@ -2353,6 +2357,21 @@ class OfflineDressingRoomRenderer(
                 addRenderableFace(sc, gpuFace, mi, transform)
             }
         }
+        reclaimUnusedRetiredMaterials()
+    }
+
+    private fun reclaimUnusedRetiredMaterials() {
+        val mats = materials ?: return
+        val rm = engine.renderableManager
+        val activeNativeObjects = HashSet<Long>(drawnEntities.size * 2)
+        collectActiveRenderableMaterialHandles(
+            entities = drawnEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun addRenderableFace(
@@ -2500,5 +2519,29 @@ class OfflineDressingRoomRenderer(
             repeatV = 1f,
             glow = 0f,
         )
+    }
+}
+
+/**
+ * Collects all non-zero native [com.google.android.filament.MaterialInstance] handles bound to
+ * live Filament renderables in [entities] across every primitive slot.
+ */
+internal fun collectActiveRenderableMaterialHandles(
+    entities: Iterable<Int>,
+    out: MutableSet<Long>,
+    instanceOf: (Int) -> Int,
+    primitiveCountOf: (Int) -> Int,
+    materialHandleAt: (Int, Int) -> Long,
+) {
+    for (entity in entities) {
+        val ri = instanceOf(entity)
+        if (ri == 0) continue
+        val primCount = primitiveCountOf(ri)
+        for (i in 0 until primCount) {
+            val handle = materialHandleAt(ri, i)
+            if (handle != 0L) {
+                out += handle
+            }
+        }
     }
 }

@@ -73,6 +73,18 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.flow.StateFlow
 
+internal fun shouldShowWorldMovementPadOverlay(
+    showMovementPadSetting: Boolean,
+    keypadActive: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
+): Boolean = showMovementPadSetting && (!keypadActive || hud2dEditLayoutMode)
+
+internal fun shouldReserveMovementPadCluster(
+    showMovementPadSetting: Boolean,
+    keypadActive: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
+): Boolean = (showMovementPadSetting && !keypadActive) || hud2dEditLayoutMode
+
 // Accessible >= 48dp Movement Pad (mirrored cleanly between BottomStart and BottomEnd via ThumbstickPlacement)
 @Composable
 internal fun BoxScope.WorldMovementPadOverlay(
@@ -83,6 +95,7 @@ internal fun BoxScope.WorldMovementPadOverlay(
     trailingDrawerClearance: Dp,
     hudBottomClearance: Dp,
     hudEditLayoutMode: Boolean,
+    hud2dEditLayoutMode: Boolean = false,
     useExternalPlacement: Boolean = false,
     inputEnabled: Boolean = true,
     hardwareInputEnabled: Boolean,
@@ -111,6 +124,9 @@ internal fun BoxScope.WorldMovementPadOverlay(
     backInteraction: MutableInteractionSource,
     onSizeChanged: (Int, Int) -> Unit,
 ) {
+    if (LocalKeypadMode.current.isKeypadActive && !hud2dEditLayoutMode) {
+        return
+    }
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current

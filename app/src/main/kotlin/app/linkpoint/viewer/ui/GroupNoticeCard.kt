@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.*
@@ -19,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
@@ -26,6 +26,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -142,7 +143,7 @@ internal fun GroupNoticeCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(18.dp))
                             val itemTitle = notice.attachmentName ?: notice.attachmentTypeLabel
                                 ?: stringResource(R.string.social_notice_attachment_fallback)
                             val typeTag = notice.attachmentTypeLabel
@@ -248,15 +249,21 @@ internal fun GroupNoticeCard(
                     if (!isExportingIcs) {
                         isExportingIcs = true
                         exportError = null
-                        val event = Ics.fromGroupNotice(notice, defaultZone = ZoneId.systemDefault())
-                        val icsContent = Ics.build(event)
+                        val icsLabels = EventCalendarIntents.icsLabels(ctx)
+                        val event = Ics.fromGroupNotice(
+                            notice = notice,
+                            defaultZone = ZoneId.systemDefault(),
+                            labels = icsLabels,
+                        )
+                        val icsContent = Ics.build(event, labels = icsLabels)
                         val fileName = Ics.fileName(event.summary)
                         exportScope.launch {
                             try {
                                 val result = shareCalendarIcs(ctx, fileName, icsContent)
                                 val _ =
                                     result.onFailure {
-                                        val msg = "Unable to share calendar event on this device."
+                                        val msg = LocalizedContextProvider.wrap(ctx)
+                                            .getString(R.string.event_error_share_failed)
                                         exportError = msg
                                         hostSnack?.showSnackbar(msg)
                                     }
@@ -273,6 +280,7 @@ internal fun GroupNoticeCard(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
                                 gridScope = activeGridScope,
+                                context = ctx,
                             )
                             exportScope.launch {
                                 val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
@@ -293,6 +301,7 @@ internal fun GroupNoticeCard(
                                 notice = notice,
                                 defaultZone = ZoneId.systemDefault(),
                                 gridScope = activeGridScope,
+                                context = ctx,
                             )
                         },
                         modifier = Modifier
