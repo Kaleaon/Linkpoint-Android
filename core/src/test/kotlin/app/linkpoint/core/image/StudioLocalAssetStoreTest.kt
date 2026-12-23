@@ -27,6 +27,12 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class StudioLocalAssetStoreTest {
 
@@ -680,5 +686,226 @@ class StudioLocalAssetStoreTest {
         assertTrue(pngFile.isFile)
         assertTrue(manifestFile.isFile)
         assertEquals(expectedPersistedBytes, store.totalBytesOnDisk())
+    }
+
+    @Test
+    fun `concurrent register with reclaimBytes and loadFromDisk preserves newly registered PNGs`() {
+        val projectDir = tempFolder.newFolder("concurrent_register_sweep")
+        val step3EvictedIds = CopyOnWriteArrayList<UUID>()
+        val store = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 16,
+            maxTotalBytes = 16L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 64,
+            maxDiskBytes = 64L * 1024L * 1024L,
+            onDiskEvicted = { evicted -> val _ = step3EvictedIds.addAll(evicted) },
+        )
+        val rgba = patternedRgba(16, 16)
+        val registeredIds = CopyOnWriteArrayList<UUID>()
+        val stopSweeps = AtomicBoolean(false)
+        val workerError = AtomicReference<Throwable?>(null)
+        val startLatch = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(3)
+        try {
+            val reclaimFuture = executor.submit {
+                try {
+                    startLatch.await()
+                    while (!stopSweeps.get()) {
+                        // Drop an orphan .png to exercise Step 2 orphan sweeps concurrently with register().
+                        val dir = store.assetsDir
+                        if (dir.isDirectory) {
+                            File(dir, "sweep_orphan_${System.nanoTime()}.png").writeBytes(ByteArray(128) { 0x42 })
+                        }
+                        val _ = store.reclaimBytes(64L)
+                    }
+                } catch (t: Throwable) {
+                    val _ = workerError.compareAndSet(null, t)
+                }
+            }
+            val reloadFuture = executor.submit {
+                try {
+                    startLatch.await()
+                    while (!stopSweeps.get()) {
+                        store.loadFromDisk()
+                    }
+                } catch (t: Throwable) {
+                    val _ = workerError.compareAndSet(null, t)
+                }
+            }
+            val registerFuture = executor.submit {
+                try {
+                    startLatch.await()
+                    repeat(25) { idx ->
+                        val (entry, _) = store.register(
+                            displayName = "Concurrent $idx",
+                            width = 16,
+                            height = 16,
+                            rgbaBottomUp = rgba,
+                            hasAlpha = false,
+                        )
+                        val _ = registeredIds.add(entry.id)
+                    }
+                } catch (t: Throwable) {
+                    val _ = workerError.compareAndSet(null, t)
+                } finally {
+                    stopSweeps.set(true)
+                }
+            }
+
+            startLatch.countDown()
+            val _ = registerFuture.get(30, TimeUnit.SECONDS)
+            val _ = reclaimFuture.get(30, TimeUnit.SECONDS)
+            val _ = reloadFuture.get(30, TimeUnit.SECONDS)
+            assertNull("Unexpected worker exception: ${workerError.get()}", workerError.get())
+            assertEquals(25, registeredIds.size)
+
+            // Every registered entry not explicitly evicted by Step 3 LRU must still exist in the
+            // store and have its PNG file intact on disk (never deleted as a false orphan).
+            val evictedSet = step3EvictedIds.toSet()
+            val retainedIds = registeredIds.filterNot { it in evictedSet }
+            assertTrue("Expected retained registered entries after concurrent sweeps", retainedIds.isNotEmpty())
+            for (id in retainedIds) {
+                assertTrue("Retained entry $id must remain tracked", store.contains(id))
+                assertTrue("Retained PNG for $id must not be deleted as an orphan", store.pngFileFor(id).isFile)
+                assertNotNull("Retained entry $id must remain resolvable", store.resolveTextureData(id))
+            }
+            for (entry in store.activeEntries.value) {
+                assertTrue("Active manifest entry ${entry.id} must have its PNG on disk", store.pngFileFor(entry.id).isFile)
+            }
+        } finally {
+            stopSweeps.set(true)
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `disk quota and reclaimBytes evictions invoke onDiskEvicted outside locks while RAM trims do not`() {
+        val projectDir = tempFolder.newFolder("disk_eviction_callback")
+        var nowMs = 10_000L
+        val callbackEvents = ArrayList<List<UUID>>()
+        lateinit var store: StudioLocalAssetStore
+        store = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 1,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+            onDiskEvicted = { evictedIds ->
+                // Verify callback runs strictly outside diskLock and lock by re-entering store queries.
+                for (id in evictedIds) {
+                    assertFalse("Evicted ID $id must already be removed from store", store.contains(id))
+                }
+                val _ = store.totalBytesOnDisk()
+                val _ = callbackEvents.add(evictedIds)
+            },
+        )
+
+        val (first, _) = store.register("First", 16, 16, patternedRgba(16, 16), false)
+        // Second triggers RAM-only LRU eviction of First (maxEntries = 1), NOT disk eviction (maxDiskEntries = 2).
+        val (second, evictedOnSecond) = store.register("Second", 16, 16, patternedRgba(16, 16), false)
+        assertEquals(listOf(first.id), evictedOnSecond)
+        assertTrue("RAM-only LRU eviction must not fire onDiskEvicted", callbackEvents.isEmpty())
+
+        // RAM-only trimMemory must not fire onDiskEvicted.
+        val trim = store.trimMemory(aggressive = true)
+        assertTrue(trim.evictedTextureIds.isNotEmpty())
+        assertTrue("RAM-only trimMemory must not fire onDiskEvicted", callbackEvents.isEmpty())
+
+        // Third exceeds maxDiskEntries = 2 -> First is evicted from disk and reported to onDiskEvicted.
+        val (third, _) = store.register("Third", 16, 16, patternedRgba(16, 16), false)
+        assertEquals(listOf(listOf(first.id)), callbackEvents)
+
+        // Tightening disk budget via updateBudget evicts Second and fires onDiskEvicted.
+        val _ = store.updateBudget(
+            maxDimension = 256,
+            maxEntries = 2,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDiskEntries = 1,
+            maxDiskBytes = 10L * 1024L * 1024L,
+        )
+        assertEquals(listOf(listOf(first.id), listOf(second.id)), callbackEvents)
+
+        // reclaimBytes Step 3 LRU eviction evicts Third and fires onDiskEvicted.
+        val _ = store.reclaimBytes(1L)
+        assertEquals(listOf(listOf(first.id), listOf(second.id), listOf(third.id)), callbackEvents)
+    }
+
+    @Test
+    fun `ViewerSession handleStudioLocalTexturesEvicted restores bound prim faces and BoM channels`() = runTest {
+        val projectDir = tempFolder.newFolder("session_evict_restore")
+        var nowMs = 20_000L
+        val studioStore = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 4,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = {
+                nowMs += 100L
+                nowMs
+            },
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = createTestViewerSession(
+                http = stubHttp(),
+                scope = scope,
+                studioLocalAssets = studioStore,
+            )
+            studioStore.setOnDiskEvictedListener { evictedIds ->
+                session.handleStudioLocalTexturesEvicted(evictedIds)
+            }
+
+            val (first, _) = studioStore.register("First", 16, 16, patternedRgba(16, 16), false)
+            val (second, _) = studioStore.register("Second", 16, 16, patternedRgba(16, 16), false)
+
+            val primLocalId = 888L
+            val originalServerTex = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = primLocalId,
+                    fullId = UUID.randomUUID(),
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(originalServerTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            )
+
+            assertTrue(session.applyLocalTextureOverride(primLocalId, 0, first.id))
+            assertEquals(first.id, session.scene.get(primLocalId)?.textures?.face(0)?.textureId)
+
+            // Registering a third texture exceeds maxDiskEntries = 2 and evicts First from disk.
+            val (third, _) = studioStore.register("Third", 16, 16, patternedRgba(16, 16), false)
+            assertFalse(studioStore.contains(first.id))
+            assertTrue(studioStore.contains(second.id))
+            assertTrue(studioStore.contains(third.id))
+
+            // Prim face binding for First must be automatically restored to originalServerTex.
+            assertNull(session.localTextures.bindingForFace(primLocalId, 0))
+            assertEquals(originalServerTex, session.scene.get(primLocalId)?.textures?.face(0)?.textureId)
+
+            // Also verify BoM channel bindings are cleared and appearance revision is bumped.
+            val (bomTex, _) = session.localTextures.register("BoM", 16, 16, patternedRgba(16, 16), false)
+            val bakedSlot = app.linkpoint.core.scene.AvatarTextureSlots.BAKED_INDEX_TO_SLOT.first()
+            assertTrue(session.applyLocalBomOverride(bakedSlot, bomTex.id))
+            assertTrue(session.localTextures.bomBindingsForTexture(bomTex.id).isNotEmpty())
+            val revBefore = session.scene.appearanceRevision.value
+            session.handleStudioLocalTexturesEvicted(listOf(bomTex.id))
+            assertTrue(session.localTextures.bomBindingsForTexture(bomTex.id).isEmpty())
+            assertTrue(session.scene.appearanceRevision.value > revBefore)
+        } finally {
+            scope.cancel()
+        }
     }
 }

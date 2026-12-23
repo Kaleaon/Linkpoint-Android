@@ -20,13 +20,26 @@ internal class ViewerHostLocalTextureController(
     /** Synchronize [ViewerHost.studioLocalAssetStore] budget limits with [tier] and active memory profile. */
     fun syncStudioLocalAssetStoreBudget(tier: DeviceTier) {
         val localBudget = LocalTextureRegistry.budgetForTier(tier)
-        val _ = host.studioLocalAssetStore.updateBudget(
+        val trimResult = host.studioLocalAssetStore.updateBudget(
             maxDimension = localBudget.maxDimension,
             maxEntries = localBudget.maxEntries,
             maxTotalBytes = minOf(localBudget.maxTotalBytes, host.memoryBudgetProfile.localTextureCacheBytes),
             maxDiskEntries = localBudget.maxDiskEntries,
             maxDiskBytes = localBudget.maxDiskBytes,
         )
+        if (trimResult.evictedTextureIds.isNotEmpty()) {
+            evictLocalTextureIds(trimResult.evictedTextureIds)
+        }
+    }
+
+    /**
+     * Handle automatic disk eviction of persisted studio local textures by restoring any bound
+     * prim faces / BoM channels in [ViewerSession] and evicting GPU/pool allocations.
+     */
+    fun handleStudioLocalTexturesDiskEvicted(evictedIds: Collection<UUID>) {
+        if (evictedIds.isEmpty()) return
+        host.session.handleStudioLocalTexturesEvicted(evictedIds)
+        evictLocalTextureIds(evictedIds)
     }
 
     /** Resolve decoded RGBA8 mip-chain [TextureData] for a synthetic local texture UUID. */

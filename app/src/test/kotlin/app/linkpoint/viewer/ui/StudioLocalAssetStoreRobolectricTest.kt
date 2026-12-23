@@ -19,12 +19,17 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * Offline Robolectric Compose & Android codec tests verifying:
@@ -284,6 +290,103 @@ class StudioLocalAssetStoreRobolectricTest {
         } finally {
             host.removeLocalTexture(bomEntry.id)
             host.removeLocalTexture(studioEntry.id)
+        }
+    }
+
+    @Test
+    fun diskQuotaEvictionRestoresBoundPrimFacesAndClearsSharedRenderPool() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val store = host.studioLocalAssetStore
+        val savedMaxDim = store.maxDimension
+        val savedMaxEntries = store.maxEntries
+        val savedMaxTotalBytes = store.maxTotalBytes
+        val savedMaxDiskEntries = store.maxDiskEntries
+        val savedMaxDiskBytes = store.maxDiskBytes
+
+        val registeredIds = ArrayList<UUID>()
+        val primLocalId = 90210L
+        val originalServerTex = UUID.randomUUID()
+        try {
+            // Tighten disk quota to 1 entry so registering a second texture evicts the first from disk.
+            val _ = store.updateBudget(
+                maxDimension = savedMaxDim,
+                maxEntries = savedMaxEntries,
+                maxTotalBytes = savedMaxTotalBytes,
+                maxDiskEntries = 1,
+                maxDiskBytes = savedMaxDiskBytes,
+            )
+
+            val firstBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            val (firstEntry, _) = try {
+                LocalTextureBitmapHelper.registerBitmap(
+                    registry = store,
+                    bitmap = firstBmp,
+                    displayName = "Evicted Wall",
+                )
+            } finally {
+                firstBmp.recycle()
+            }
+            val _ = registeredIds.add(firstEntry.id)
+
+            // Seed a prim face bound to firstEntry and populate sharedRenderPool with its TextureData.
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = primLocalId,
+                    fullId = UUID.randomUUID(),
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(originalServerTex, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            )
+            assertTrue(host.session.applyLocalTextureOverride(primLocalId, 0, firstEntry.id))
+            assertEquals(firstEntry.id, host.session.scene.get(primLocalId)?.textures?.face(0)?.textureId)
+            val _ = host.sharedRenderPool.putTexture(firstEntry.id, firstEntry.textureData)
+            assertNotNull(host.sharedRenderPool.peekTexture(firstEntry.id))
+
+            // Registering a second texture exceeds maxDiskEntries = 1, evicting firstEntry from disk.
+            val secondBmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            val (secondEntry, _) = try {
+                LocalTextureBitmapHelper.registerBitmap(
+                    registry = store,
+                    bitmap = secondBmp,
+                    displayName = "Replacement Wall",
+                )
+            } finally {
+                secondBmp.recycle()
+            }
+            val _ = registeredIds.add(secondEntry.id)
+
+            assertFalse(store.contains(firstEntry.id))
+            assertFalse(store.pngFileFor(firstEntry.id).exists())
+            assertNull(
+                "Face binding for disk-evicted texture must be cleared",
+                host.session.localTextures.bindingForFace(primLocalId, 0),
+            )
+            assertEquals(
+                "Bound prim face must be restored to its original server texture UUID",
+                originalServerTex,
+                host.session.scene.get(primLocalId)?.textures?.face(0)?.textureId,
+            )
+            assertNull(
+                "Disk-evicted texture must be removed from SharedRenderResourcePool",
+                host.sharedRenderPool.peekTexture(firstEntry.id),
+            )
+        } finally {
+            for (id in registeredIds) {
+                host.removeLocalTexture(id)
+            }
+            val _ = store.updateBudget(
+                maxDimension = savedMaxDim,
+                maxEntries = savedMaxEntries,
+                maxTotalBytes = savedMaxTotalBytes,
+                maxDiskEntries = savedMaxDiskEntries,
+                maxDiskBytes = savedMaxDiskBytes,
+            )
         }
     }
 }
