@@ -53,6 +53,7 @@ internal fun InventoryScreenModalsHost(
     uiScope: CoroutineScope,
     snack: SnackbarHostState,
     filterState: InventoryFilterState,
+    hasPersistedLastLogoff: Boolean,
     trashId: UUID?,
     lostAndFoundId: UUID?,
     selectedTargets: List<InventoryTarget>,
@@ -150,6 +151,7 @@ internal fun InventoryScreenModalsHost(
             crawlProgress = crawlProgress,
             uiScope = uiScope,
             filterState = filterState,
+            hasPersistedLastLogoff = hasPersistedLastLogoff,
             clearActiveSelection = clearActiveSelection,
             clearSearchAndFilters = clearSearchAndFilters,
             applyFindOriginalResolution = applyFindOriginalResolution,
@@ -1520,6 +1522,7 @@ private fun InventoryBulkActionDialogsHost(
                 onApply = { request ->
                     if (isApplyingPermissions || request.itemIds.isEmpty()) return@InventoryBulkPermissionsSheet
                     permissionsCancelledByUser = false
+                    val preApplySelection = selectionState
                     val totalCount = request.itemIds.size
                     val updatedBeforeCancel = AtomicInteger(0)
                     val lastProgressUpdateMs = AtomicLong(0L)
@@ -1553,7 +1556,11 @@ private fun InventoryBulkActionDialogsHost(
                             )
                             showBulkPermissionsSheet = false
                             selectionState = if (result.hasFailures) {
-                                selectionState.copy(selectedIds = result.failedIds)
+                                InventoryActionLogic.resolveSelectionAfterBulkPermissionsFailure(
+                                    selectionState = preApplySelection,
+                                    state = host.session.inventory.value,
+                                    failedIds = result.failedIds,
+                                )
                             } else {
                                 selectionState.exitMultiSelect()
                             }

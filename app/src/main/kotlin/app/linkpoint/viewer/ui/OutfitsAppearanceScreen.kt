@@ -21,11 +21,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
@@ -73,6 +70,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -123,6 +121,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
@@ -861,7 +860,11 @@ private fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -873,7 +876,7 @@ private fun OutfitsSavedSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
@@ -906,7 +909,7 @@ private fun OutfitsSavedSubView(
                         label = stringResource(
                             if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                         ),
-                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                        icon = if (gridViewMode) Icons.AutoMirrored.Filled.ViewList else LinkpointIcons.Nav.TilesGrid,
                         accessibilityLabel = stringResource(R.string.outfits_view_mode_toggle_cd),
                         onClick = { gridViewMode = !gridViewMode },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_view_mode_toggle"),
@@ -1278,7 +1281,11 @@ private fun OutfitsWornSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = 840.dp,
+        lookMeasure = look.measure,
+        respectLookMeasure = false,
+    )
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -1290,7 +1297,7 @@ private fun OutfitsWornSubView(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .testTag("outfits_content_grid"),
-            contentPadding = densityTokens.screenContentPadding,
+            contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
@@ -1873,7 +1880,7 @@ private fun CurrentlyWornHeaderSection(
             )
             ThemedHudChip(
                 label = stringResource(R.string.outfits_remove_all_clothes),
-                icon = Icons.Filled.Checkroom,
+                icon = LinkpointIcons.Avatar.Outfit,
                 enabled = canRemoveAllClothes,
                 onClick = onRemoveAllClothes,
                 modifier = Modifier
@@ -1980,7 +1987,7 @@ private fun CurrentlyWornWearableRow(
             },
             actions = {
                 ThemedEntityIconButton(
-                    icon = Icons.Filled.Edit,
+                    icon = LinkpointIcons.Action.Edit,
                     actionLabel = editActionLabel,
                     entityName = label,
                     tint = cs.primary,
