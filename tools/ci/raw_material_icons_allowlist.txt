@@ -23,7 +23,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioAlignUi.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioCreateTab.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt 2
@@ -116,7 +116,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MicrophonePermissionController.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt 5
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
@@ -148,7 +148,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileSocialSheets.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickRoutinesSection.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt 1
-app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 10
+app/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/ReportAbuseDialog.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt 9
