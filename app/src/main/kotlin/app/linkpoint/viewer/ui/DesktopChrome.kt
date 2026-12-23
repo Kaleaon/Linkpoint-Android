@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -39,6 +46,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -216,6 +224,11 @@ internal fun DesktopMenuButtonsRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+    val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
     val menus = DesktopMenuId.entries
     var navState by remember { mutableStateOf(DesktopMenuNavigationState()) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
@@ -267,22 +280,24 @@ internal fun DesktopMenuButtonsRow(
             Box(
                 contentAlignment = Alignment.Center,
             ) {
-                val look = LocalLinkpointLook.current
-                val layout = LocalLinkpointLayout.current
-                val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
-                val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
                 val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
-                val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 DesktopMenuBarTrigger(
                     label = stringResource(menuId.labelRes),
                     expanded = isOpen,
                     emphasized = isOpen || isFocusedHeader,
                     minHeight = 28.dp,
                     shape = controlShape,
+                    containerColor = when {
+                        isBevel && isOpen -> cs.surfaceContainerHigh
+                        isBevel -> cs.surface
+                        isOpen -> cs.primaryContainer
+                        else -> cs.surfaceContainer.copy(alpha = 0f)
+                    },
+                    contentColor = if (isOpen && !isBevel) cs.onPrimaryContainer else cs.onSurface,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    frameModifier = if (isBevel && isOpen) {
+                    frameModifier = if (isBevel) {
                         Modifier.bevel3DFrame(
-                            sunken = true,
+                            sunken = isOpen,
                             doubleBevel = false,
                             cornerRadius = bevelRadius,
                         )
@@ -317,8 +332,11 @@ internal fun DesktopMenuButtonsRow(
                     onDismissRequest = {
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
                     },
+                    shape = if (isBevel) RectangleShape else look.panelShape,
+                    containerColor = if (isBevel) cs.surface else look.panelSurface,
                     modifier = Modifier
                         .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
+                        .then(if (isBevel) Modifier.bevel3DFrame(sunken = false) else Modifier)
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val result = DesktopMenuNavigationReducer.onKeyDown(
@@ -500,9 +518,14 @@ internal fun DesktopMenuTelemetryStrip(
 internal fun DesktopTaskbar(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val monoFont = LocalLinkpointLook.current.monoFontFamily
+    val look = LocalLinkpointLook.current
+    val monoFont = look.monoFontFamily
+    val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
     val desktop = state.desktopChrome
     var chatDraft by rememberSaveable { mutableStateOf("") }
 
@@ -520,10 +543,6 @@ internal fun DesktopTaskbar(
         }
     }
 
-    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
-    val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
-    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -534,16 +553,10 @@ internal fun DesktopTaskbar(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = DESKTOP_CHROME_TASKBAR_HEIGHT)
-                .then(
-                    if (isBevel) {
-                        Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-                    } else {
-                        Modifier
-                    },
-                )
+                .heightIn(min = if (isBevel) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
+                .then(if (isBevel) Modifier.bevel3DFrame(raised = true, thickness = 2.dp) else Modifier)
                 .testTag("desktop_taskbar"),
-            color = cs.surfaceContainer,
+            color = if (isBevel) cs.surface else cs.surfaceContainer,
             contentColor = cs.onSurface,
             border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
         ) {
@@ -556,6 +569,50 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                // Optional leading slot or Win95 Start button when SurfaceTreatment.BEVEL is active
+                if (leadingContent != null) {
+                    leadingContent()
+                } else if (isBevel) {
+                    val startSelected = if (state.isWide) {
+                        state.isDestinationActive(NavDestination.MORE)
+                    } else {
+                        state.selectedDestination.compactSelection() == NavDestination.MORE
+                    }
+                    val startInteractionSource = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RectangleShape)
+                            .background(cs.surface)
+                            .bevel3DFrame(sunken = startSelected)
+                            .shellTabFocusRing(startInteractionSource, RectangleShape)
+                            .clickable(
+                                interactionSource = startInteractionSource,
+                                indication = ripple(),
+                                role = Role.Button,
+                                onClick = { state.onSelectDestination(NavDestination.MORE) },
+                            )
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("win95_start_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.TilesGrid,
+                            contentDescription = stringResource(R.string.shell_classic_start_menu),
+                            tint = cs.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.shell_classic_start),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
                 // 1. Inline Nearby Chat form (responsive width cap, 26dp minimum height, SAY submit)
                 DesktopInlineChatInput(
                     value = chatDraft,
