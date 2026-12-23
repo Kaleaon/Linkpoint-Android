@@ -482,22 +482,31 @@ internal fun <T> filterDrawItemsForMainPass(
  * Populates reusable [out] with opaque draw items eligible for the mirrored planar water
  * reflection pass:
  * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
- * - Keeps rigged items and items without finite [GlesDrawItem.worldBoundingRadius] conservatively.
- * - Tests remaining static opaque items against [reflectionCuller] when provided.
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items), even if rigged or unbounded.
+ * - Keeps remaining main-pass rigged items and items without finite [GlesDrawItem.worldBoundingRadius]
+ *   conservatively, and tests static main-pass opaque items against [reflectionCuller] when provided.
  */
 internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     opaqueItems: List<GlesDrawItem<T>>,
     reflectionCuller: FrustumCuller?,
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
     out.clear()
     for (i in opaqueItems.indices) {
         val item = opaqueItems[i]
+        if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+            if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
+                out += item
+            }
+            continue
+        }
         val radius = item.worldBoundingRadius
         val keep =
-            (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) ||
+            reflectionCuller == null ||
                 item.isRigged ||
                 !radius.isFinite() ||
                 item.modelMatrix.size < 15 ||
