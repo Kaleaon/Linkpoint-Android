@@ -72,15 +72,18 @@ val DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH: Dp = 760.dp
 /**
  * Resolves the effective maximum content width for a responsive screen container by taking the
  * smaller of [maxWidth] and the active layout pack's reading [lookMeasure] (such as Press's
- * `520.dp`) whenever [respectLookMeasure] is enabled and both are specified.
+ * `520.dp`) whenever [respectLookMeasure] is `true` and both are specified. Multi-column splits,
+ * adaptive grids, and full-width workspaces can pass `respectLookMeasure = false` to preserve
+ * [maxWidth] without single-column reading-measure clamping.
  */
 fun effectiveResponsiveMaxWidth(
     maxWidth: Dp,
     lookMeasure: Dp?,
     respectLookMeasure: Boolean = true,
 ): Dp = when {
-    respectLookMeasure && lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
-    respectLookMeasure && lookMeasure != null -> lookMeasure
+    !respectLookMeasure -> maxWidth
+    lookMeasure != null && maxWidth != Dp.Unspecified -> minOf(maxWidth, lookMeasure)
+    lookMeasure != null -> lookMeasure
     else -> maxWidth
 }
 
@@ -88,7 +91,8 @@ fun effectiveResponsiveMaxWidth(
  * Shared responsive screen container that centers its child on wide viewports and applies
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring both the screen's
  * [maxWidth] cap and `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`) unless
- * [respectLookMeasure] is explicitly set to `false` for wide grids or full-width workspaces.
+ * [respectLookMeasure] is explicitly set to `false` for multi-column splits, wide grids, or
+ * full-width workspaces.
  */
 @Composable
 fun ResponsiveScreenContainer(
@@ -137,13 +141,14 @@ fun ResponsiveScreenContainer(
 /**
  * Lazy-list counterpart to [ResponsiveScreenContainer] that centers a [LazyColumn] and enforces
  * `Modifier.widthIn(max = effectiveMaxWidth)` BEFORE `fillMaxWidth()`, honoring
- * `LocalLinkpointLook.current.measure`.
+ * `LocalLinkpointLook.current.measure` unless [respectLookMeasure] is `false`.
  */
 @Composable
 fun ResponsiveLazyColumn(
     modifier: Modifier = Modifier,
     listModifier: Modifier = Modifier,
     maxWidth: Dp = 760.dp,
+    respectLookMeasure: Boolean = true,
     state: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues? = null,
     verticalArrangement: Arrangement.Vertical? = null,
@@ -156,7 +161,11 @@ fun ResponsiveLazyColumn(
     val densityTokens = look.densityTokens
     val resolvedContentPadding = contentPadding ?: densityTokens.screenContentPadding
     val resolvedVerticalArrangement = verticalArrangement ?: Arrangement.spacedBy(densityTokens.listSpacing)
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(maxWidth = maxWidth, lookMeasure = look.measure)
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = maxWidth,
+        lookMeasure = look.measure,
+        respectLookMeasure = respectLookMeasure,
+    )
     val backdropModifier = when {
         highlighted -> Modifier.background(look.highlightedSurface)
         recessed -> Modifier.background(look.recessedSurface)
