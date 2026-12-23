@@ -433,7 +433,7 @@ class LitMaterialTest {
             )
             assertTrue(
                 "$name: uTexture must sample with baseUv",
-                src.contains("vec4 tex = texture(materialParams_uTexture, baseUv);"),
+                src.contains("tex = texture(materialParams_uTexture, baseUv);"),
             )
             assertTrue(
                 "$name: metallic-roughness khrUv must transform unmodified post-TE uv",
