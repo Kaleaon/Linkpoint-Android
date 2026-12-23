@@ -58,16 +58,36 @@ class ResponsiveModifierOrderContractTest {
     @Test
     fun effectiveResponsiveMaxWidthBypassesLookMeasureWhenOptedOut() {
         assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = true),
+        )
+        assertEquals(
             760.dp,
             effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
-            Dp.Unspecified,
-            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
+            840.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 840.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1100.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1100.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1120.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1120.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            1160.dp,
+            effectiveResponsiveMaxWidth(maxWidth = 1160.dp, lookMeasure = 520.dp, respectLookMeasure = false),
         )
         assertEquals(
             1200.dp,
             effectiveResponsiveMaxWidth(maxWidth = 1200.dp, lookMeasure = 520.dp, respectLookMeasure = false),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(maxWidth = Dp.Unspecified, lookMeasure = 520.dp, respectLookMeasure = false),
         )
     }
 

@@ -2205,7 +2205,7 @@ class ViewerHost(
     /** Monotonic signal incremented on [trimMemory] so active HUD loupe sessions release their snapshot bitmap. */
     internal val hudLoupeTrimSignal: StateFlow<Long> = _hudLoupeTrimSignal.asStateFlow()
 
-    internal data class MemoryTrimEvent(
+    data class MemoryTrimEvent(
         val sequence: Long = 0L,
         val tier: MemoryTrimTier = MemoryTrimTier.NORMAL,
     )
@@ -2226,6 +2226,15 @@ class ViewerHost(
      * recycle thumbnails while preserving spooled payload files on disk.
      */
     internal val bulkUploadTrimEvent: StateFlow<MemoryTrimEvent> = _bulkUploadTrimEvent.asStateFlow()
+
+    private val _poserCaptureTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so active live face puppeteering and
+     * Poser Studio camera capture sessions release CameraX pipelines and native ML detectors under
+     * memory pressure.
+     */
+    internal val poserCaptureTrimEvent: StateFlow<MemoryTrimEvent> = _poserCaptureTrimEvent.asStateFlow()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -3568,6 +3577,9 @@ class ViewerHost(
     val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    val friendPresenceToast = MutableStateFlow(prefs.friendPresenceToast)
+    val friendPresenceLocalChat = MutableStateFlow(prefs.friendPresenceLocalChat)
+    val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
     val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
@@ -6303,6 +6315,10 @@ class ViewerHost(
                             autoReconnectActive = willAutoReconnect,
                         )
                         val drainedQueuedIds = if (!willAutoReconnect) {
+                            if (seenNonDisconnectedState && !userInitiatedLogout) {
+                                val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+                                prefs.setLastLogoffEpochSec(activeAccountKey(), logoffEpochSec)
+                            }
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
@@ -6610,30 +6626,36 @@ class ViewerHost(
                 val muted = session.mutedIds.value
                 val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true &&
-                        prevOnline[f.id] != true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == true && prevOnline[f.id] != true
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false &&
-                        prevOnline[f.id] == true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == false && prevOnline[f.id] == true
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val toastEnabled = friendPresenceToast.value
+                val localChatEnabled = friendPresenceLocalChat.value
+                val soundEnabled = friendPresenceSound.value
+                val doNotDisturb = session.doNotDisturb.value
 
                 val now = System.currentTimeMillis()
                 val onlineBody = app.getString(R.string.friend_presence_online)
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
-                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                     val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-                    val displayName = alias
+                    return alias
                         ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
+                }
+
+                fun emitPresenceToast(
+                    friend: app.linkpoint.core.model.Friend,
+                    displayName: String,
+                    online: Boolean,
+                ) {
                     val statusTag = if (online) {
                         NotificationRecord.FRIEND_PRESENCE_ONLINE
                     } else {
@@ -6655,15 +6677,64 @@ class ViewerHost(
                     )
                 }
 
+                var firstSoundFriendId: UUID? = null
                 for (friend in newlyOnline) {
-                    emitPresenceToast(friend, online = true)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = true,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = true)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = true,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
+                    if (decision.playOnlineSound && firstSoundFriendId == null) {
+                        firstSoundFriendId = friend.id
+                    }
                 }
                 for (friend in newlyOffline) {
-                    emitPresenceToast(friend, online = false)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = false,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = false)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = false,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
-                val newlyOnlineFriend = newlyOnline.firstOrNull()
-                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
-                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
+                if (firstSoundFriendId != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
                 }
             }
         }
@@ -7536,6 +7607,32 @@ class ViewerHost(
                     snapshot = snapshot,
                     forceImmediate = forceImmediate,
                 )
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.offers,
+            ) { state, offers ->
+                WearCompanionSnapshotMapper.mapPendingOffers(
+                    connectionState = state,
+                    offers = offers,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+            }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                session.state,
+                session.outfitsInventorySnapshot,
+            ) { state, outfits ->
+                WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = state,
+                    snapshot = outfits,
+                )
+            }.collect { snapshot ->
+                val _ = WearCompanionPublisher.publishSavedOutfits(app, snapshot)
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
@@ -9450,6 +9547,8 @@ class ViewerHost(
 
     fun logout() {
         val signedOutScope = activeAccountKey()
+        val logoffEpochSec = (System.currentTimeMillis() / 1000L).coerceAtLeast(1L)
+        prefs.setLastLogoffEpochSec(signedOutScope, logoffEpochSec)
         userWantsConnected = false
         retainedGrid = null
         retainedSecret = ""
@@ -12154,6 +12253,18 @@ class ViewerHost(
         prefs.radarAlertSound = on
         radarAlertSound.value = on
     }
+    fun setFriendPresenceToast(on: Boolean) {
+        prefs.friendPresenceToast = on
+        friendPresenceToast.value = on
+    }
+    fun setFriendPresenceLocalChat(on: Boolean) {
+        prefs.friendPresenceLocalChat = on
+        friendPresenceLocalChat.value = on
+    }
+    fun setFriendPresenceSound(on: Boolean) {
+        prefs.friendPresenceSound = on
+        friendPresenceSound.value = on
+    }
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
         notifyIncomingVoiceCalls.value = on
@@ -14805,6 +14916,10 @@ class ViewerHost(
         )
         _bulkUploadTrimEvent.value = MemoryTrimEvent(
             sequence = _bulkUploadTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _poserCaptureTrimEvent.value = MemoryTrimEvent(
+            sequence = _poserCaptureTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L
