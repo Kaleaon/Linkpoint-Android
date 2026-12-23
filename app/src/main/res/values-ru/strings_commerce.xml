@@ -204,7 +204,12 @@
     <string name="commerce_inv_texture_zoom_state">Масштаб %1$s</string>
     <string name="commerce_inventory_properties_discard_body">Изменения свойств \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_inventory_properties_discard_title">Отменить несохранённые изменения?</string>
-    <string name="commerce_inventory_shopping_too_bytes_utf_8">%1$d / %2$d байт</string>
+    <plurals name="commerce_inventory_shopping_too_bytes_utf_8">
+        <item quantity="one">%1$d / %2$d байт</item>
+        <item quantity="few">%1$d / %2$d байта</item>
+        <item quantity="many">%1$d / %2$d байт</item>
+        <item quantity="other">%1$d / %2$d байта</item>
+    </plurals>
     <string name="commerce_inventory_shopping_too_close">Закрыть</string>
     <string name="commerce_inventory_shopping_too_notecard_body_utf_8">Текст заметки</string>
     <string name="commerce_inventory_shopping_too_notecard_title">Заголовок заметки</string>
@@ -472,7 +477,12 @@
     <string name="transactions_guardrails_button">Лимиты расходов</string>
     <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_duplicate_window_label">Окно проверки дублей (секунды, 0 = выкл)</string>
-    <string name="transactions_guardrails_duplicate_window_range_error">Введите от 0 до %1$d с.</string>
+    <plurals name="transactions_guardrails_duplicate_window_range_error">
+        <item quantity="one">Введите от 0 до %1$d секунды.</item>
+        <item quantity="few">Введите от 0 до %1$d секунд.</item>
+        <item quantity="many">Введите от 0 до %1$d секунд.</item>
+        <item quantity="other">Введите от 0 до %1$d секунды.</item>
+    </plurals>
     <string name="transactions_guardrails_limit_range_error">Введите от 0 до L$ %1$d.</string>
     <string name="transactions_guardrails_mode_hard">Жесткий блок</string>
     <string name="transactions_guardrails_mode_label">Режим ограничения</string>
