@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -371,7 +372,7 @@ internal fun HudPrecisionLoupeOverlay(
                 // 4x magnification badge anchored near top of lens.
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.surfaceContainer.copy(alpha = 0.9f),
+                    containerColor = cs.hudOverlaySurface(),
                     shape = look.badgeShape,
                     borderColor = cs.outlineVariant.copy(alpha = 0.55f),
                     modifier = Modifier
@@ -392,7 +393,7 @@ internal fun HudPrecisionLoupeOverlay(
             val densityTokens = look.densityTokens
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.92f),
+                containerColor = cs.hudOverlaySurface(),
                 shape = look.chipShape,
                 borderColor = cs.outlineVariant.copy(alpha = 0.65f),
                 modifier = Modifier
