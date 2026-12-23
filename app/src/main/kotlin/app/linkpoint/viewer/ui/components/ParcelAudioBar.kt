@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -373,10 +374,20 @@ fun ParcelAudioBarContent(
     val aeroGlossColors = resolveFrutigerAeroGlossColors(cs, lp)
     val useShaderBackdrop = glassEnabled &&
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+    val isSharpBevel = LookResolver.isSharpBevel(layout)
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
     val surfaceTreatmentModifier = when {
-        look.surfaceTreatment == SurfaceTreatment.BEVEL -> Modifier.bevel3DFrame(
+        isSharpBevel -> Modifier.bevel3DFrame(
             sunken = false,
             doubleBevel = false,
+        )
+
+        isRoundedBevel -> Modifier.roundedTactileBevel(
+            cornerRadius = 0.dp,
+            bottomCornerRadius = 0.dp,
+            raised = true,
+            drawRim = false,
+            omitBottomEdgeWhenFlat = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled -> Modifier.frutigerAeroGloss(
