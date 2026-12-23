@@ -458,8 +458,9 @@ class LocalizedContextAndStringsTest {
             "LocalGridService.kt",
             "McpBridgeService.kt",
             "BackgroundNotificationManager.kt",
+            "BackgroundNotificationChannel.kt",
             "update/UpdateNotifications.kt",
-        ).joinToString("\n") { readSource(File(mainSrc, it)) }
+        ).joinToString("\n") { readSource(resolveViewerSource(repoRoot, it)) }
 
         listOf(
             "\"connection\"",
@@ -507,10 +508,12 @@ class LocalizedContextAndStringsTest {
             "notifications/ChatDirectReplyReceiver.kt",
         )
         targetFiles.forEach { relPath ->
-            val src = readSource(File(mainSrc, relPath))
+            val src = readSource(resolveViewerSource(repoRoot, relPath))
             assertTrue(
-                "Expected $relPath to resolve localized resources via LocalizedContextProvider or AppLocaleController.wrapContext",
-                "LocalizedContextProvider" in src || "AppLocaleController.wrapContext" in src,
+                "Expected $relPath to resolve localized resources via LocalizedContextProvider, AppLocaleController.wrapContext, or MediaAudioHostBridge.wrapLocalizedContext",
+                "LocalizedContextProvider" in src ||
+                    "AppLocaleController.wrapContext" in src ||
+                    "MediaAudioHostBridge.wrapLocalizedContext" in src,
             )
         }
 
@@ -532,7 +535,7 @@ class LocalizedContextAndStringsTest {
         val declaredPlurals = extractMatches(DECLARED_PLURAL_PATTERN, allXml)
 
         for (relPath in targetFiles) {
-            val src = readSource(File(mainSrc, relPath))
+            val src = readSource(resolveViewerSource(repoRoot, relPath))
             for (key in extractMatches(STRING_REF_PATTERN, src)) {
                 assertTrue("Missing <string name=\"$key\"> referenced in $relPath", key in declaredStrings)
             }
@@ -938,6 +941,15 @@ class LocalizedContextAndStringsTest {
 
     private fun readSource(file: File): String = file.readText()
 
+    private fun resolveViewerSource(repoRoot: File, relPath: String): File {
+        val candidates = listOf(
+            File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+        )
+        return candidates.firstOrNull { it.isFile } ?: candidates.first()
+    }
+
     private fun resolveRepoRoot(): File {
         var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
         repeat(4) {
@@ -964,6 +976,9 @@ class LocalizedContextAndStringsTest {
 
         private val AUDITED_UI_SCREEN_FILES = listOf(
             "ui/Root.kt",
+            "ui/ExternalTeleportConfirmDialog.kt",
+            "ui/UriRoutineTriggerConfirmDialogContent.kt",
+            "ui/LoginTopBar.kt",
             "ui/UriGroupInspectorDialog.kt",
             "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",

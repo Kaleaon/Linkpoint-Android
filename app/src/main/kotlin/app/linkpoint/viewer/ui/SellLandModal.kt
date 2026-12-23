@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -110,13 +110,13 @@ fun SellLandModal(
     val session = host.session
     val cs = MaterialTheme.colorScheme
 
-    val sessionState by session.state.collectAsState()
-    val balance by session.balance.collectAsState()
-    val groups by session.groups.collectAsState()
-    val gridSearch by session.gridSearch.collectAsState()
-    val nearbyAvatars by session.nearby.collectAsState()
-    val friends by session.friends.collectAsState()
-    val knownNames by session.knownNames.collectAsState()
+    val sessionState by session.state.collectAsStateWithLifecycle()
+    val balance by session.balance.collectAsStateWithLifecycle()
+    val groups by session.groups.collectAsStateWithLifecycle()
+    val gridSearch by session.gridSearch.collectAsStateWithLifecycle()
+    val nearbyAvatars by session.nearby.collectAsStateWithLifecycle()
+    val friends by session.friends.collectAsStateWithLifecycle()
+    val knownNames by session.knownNames.collectAsStateWithLifecycle()
 
     val isConnected = sessionState == ConnectionState.CONNECTED
     val isCurrentlyForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L

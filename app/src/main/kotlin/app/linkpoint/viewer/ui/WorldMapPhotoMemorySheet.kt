@@ -524,6 +524,7 @@ internal fun WorldMapPhotoMemoryPinTargets(
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = cs.onSecondaryContainer,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 }

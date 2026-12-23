@@ -51,7 +51,6 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    @Config(qualifiers = "w480dp-h900dp")
     fun metroCompactPivotUsesLowercaseLabelsMin48dpTouchTargetsAndSmallerHeightThanStandard() {
         val entries = listOf(
             SubViewEntry(id = "sim_info", label = "Sim Info"),
@@ -111,7 +110,6 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h900dp")
     fun enabledProviderDisablesLockedEntriesAndSuppressesClicks() {
         val entries = listOf(
             SubViewEntry(id = "region", label = "Region"),
@@ -156,7 +154,6 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h900dp")
     fun compactBarAdaptsAcrossFillAndTextLayoutPacks() {
         val textLayoutPack = LayoutPacks.ALL.first { it.look.seg == SegStyle.TEXT }
         val entries = listOf(
@@ -197,7 +194,7 @@ class ThemedSegmentedSubViewBarMetroCompactRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w480dp-h1200dp")
+    @Config(qualifiers = "w480dp-h1400dp")
     fun quickPrefsDrawerPreservesTestTagsAndClickSelectionUnderMetro() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

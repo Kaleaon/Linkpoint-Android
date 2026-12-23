@@ -37,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -177,7 +177,7 @@ internal fun OfflineOutboxTab(
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
-    val revision by host.offlineOutboxStore.revision.collectAsState()
+    val revision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
 
     var showComposeNotecard by rememberSaveable(account.canonicalScope) { mutableStateOf(false) }
     var editingItem by remember(account.canonicalScope) { mutableStateOf<OfflineOutboxItem?>(null) }
@@ -569,8 +569,9 @@ internal fun OfflineOutboxItemCard(
             }
 
             val context = LocalContext.current
+            val lastErrorCode = item.lastErrorCode
             val localizedError = when {
-                item.lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, item.lastErrorCode)
+                lastErrorCode != null -> formatOfflineOutboxSyncFailure(context, lastErrorCode)
 
                 item.status == OfflineOutboxItemStatus.FAILED || !item.lastError.isNullOrBlank() ->
                     formatOfflineOutboxSyncFailure(context, OfflineOutboxSyncFailureCode.SYNC_FAILED)

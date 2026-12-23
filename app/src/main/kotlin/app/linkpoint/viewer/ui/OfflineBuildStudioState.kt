@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
 import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AlignEdge
 import app.linkpoint.core.scene.AlignMode
@@ -20,6 +21,9 @@ import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OfflineLandImpactEstimator
+import app.linkpoint.core.scene.ParcelBudgetEvaluation
+import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
@@ -29,7 +33,10 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /** Basic parametric prim shape presets for offline prototyping. */
 internal enum class OfflinePrimShapePreset(
@@ -192,8 +199,15 @@ internal class OfflineBuildStudioState(
 ) {
     private var nextLocalId: Long = FIRST_LOCAL_ID
     private var nextHistoryEntryId: Long = 1L
+    private val committedSnapshots = LinkedHashMap<Long, SimObject>()
 
     var revision: Long by mutableLongStateOf(0L)
+        private set
+
+    var sceneGeometryVersion: Int by mutableIntStateOf(0)
+        private set
+
+    var sceneTransformVersion: Int by mutableIntStateOf(0)
         private set
 
     var selectedLocalIds: List<Long> by mutableStateOf(emptyList())
@@ -209,6 +223,9 @@ internal class OfflineBuildStudioState(
         private set
 
     var historyRevision: Long by mutableLongStateOf(0L)
+        private set
+
+    var targetParcelBudget: Int? by mutableStateOf(null)
         private set
 
     private val inspectInfoMap = LinkedHashMap<Long, ObjectInspectInfo>()
@@ -427,6 +444,28 @@ internal class OfflineBuildStudioState(
         }
     }
 
+    fun advisoryLandImpactEstimate(): AdvisoryLandImpactEstimate {
+        val _ = revision
+        return OfflineLandImpactEstimator.estimateLinkset(scene.snapshot())
+    }
+
+    fun parcelBudgetEvaluation(): ParcelBudgetEvaluation? = OfflineLandImpactEstimator.evaluateBudget(
+        estimate = advisoryLandImpactEstimate(),
+        targetBudget = targetParcelBudget,
+    )
+
+    fun updateTargetParcelBudget(budget: Int?) {
+        targetParcelBudget = budget?.takeIf { it > 0 }
+    }
+
+    fun applyParcelBudgetPreset(preset: ParcelBudgetPreset) {
+        targetParcelBudget = preset.landImpactAllowance
+    }
+
+    fun clearTargetParcelBudget() {
+        targetParcelBudget = null
+    }
+
     fun createPrim(
         preset: OfflinePrimShapePreset = OfflinePrimShapePreset.BOX,
         position: Vec3? = null,
@@ -465,6 +504,7 @@ internal class OfflineBuildStudioState(
         val beforeFaceIndex = selectedFaceIndex
         scene.putObject(prim)
         val storedPrim = scene.get(localId) ?: prim
+        committedSnapshots[localId] = storedPrim
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
         if (referenceLocalId == null) {
@@ -481,6 +521,7 @@ internal class OfflineBuildStudioState(
             beforeSelectedFaceIndex = beforeFaceIndex,
             afterSelectedFaceIndex = selectedFaceIndex,
         )
+        sceneGeometryVersion++
         revision++
         return storedPrim
     }
@@ -532,6 +573,7 @@ internal class OfflineBuildStudioState(
             for ((id, obj) in beforeSnapshot) {
                 if (id !in remainingIds) {
                     removedObjects[id] = obj
+                    val _ = committedSnapshots.remove(id)
                 }
             }
             selectedLocalIds = remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
@@ -550,6 +592,7 @@ internal class OfflineBuildStudioState(
                 beforeSelectedFaceIndex = beforeFaceIndex,
                 afterSelectedFaceIndex = selectedFaceIndex,
             )
+            sceneGeometryVersion++
             revision++
         }
         return removed
@@ -618,8 +661,10 @@ internal class OfflineBuildStudioState(
         scene.updateObjectLocal(localId) { it.copy(position = clamped) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.POSITION, current, updated)
         }
+        sceneTransformVersion++
         revision++
         return updated
     }
@@ -643,8 +688,10 @@ internal class OfflineBuildStudioState(
         scene.updateObjectLocal(localId) { it.copy(position = clamped) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.NUDGE, current, updated)
         }
+        sceneTransformVersion++
         revision++
         return updated
     }
@@ -656,8 +703,10 @@ internal class OfflineBuildStudioState(
         scene.updateObjectLocal(localId) { it.copy(rotation = nextQuat) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.ROTATION, current, updated)
         }
+        sceneTransformVersion++
         revision++
         return updated
     }
@@ -694,7 +743,13 @@ internal class OfflineBuildStudioState(
         }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.SCALE, current, updated)
+        }
+        if (nextTextures != current.textures) {
+            sceneGeometryVersion++
+        } else {
+            sceneTransformVersion++
         }
         revision++
         return updated
@@ -713,8 +768,10 @@ internal class OfflineBuildStudioState(
         }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.SHAPE_PRESET, current, updated)
         }
+        sceneGeometryVersion++
         revision++
         return updated
     }
@@ -738,8 +795,10 @@ internal class OfflineBuildStudioState(
         }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.PRIM_PARAMS, current, updated)
         }
+        sceneGeometryVersion++
         revision++
         return updated
     }
@@ -776,8 +835,10 @@ internal class OfflineBuildStudioState(
         scene.updateObjectLocal(localId) { it.copy(textures = nextEntry) }
         val updated = scene.get(localId)
         if (updated != null && updated != current) {
+            committedSnapshots[localId] = updated
             recordSingleObjectEdit(OfflineSceneEditKind.TEXTURE, current, updated)
         }
+        sceneGeometryVersion++
         revision++
         return updated
     }
@@ -809,7 +870,10 @@ internal class OfflineBuildStudioState(
             val beforeObj = scene.get(move.localId) ?: continue
             beforeMap[move.localId] = beforeObj
             scene.updateObjectLocal(move.localId) { it.copy(position = move.targetPosition) }
-            scene.get(move.localId)?.let { afterMap[move.localId] = it }
+            scene.get(move.localId)?.let { updatedObj ->
+                afterMap[move.localId] = updatedObj
+                committedSnapshots[move.localId] = updatedObj
+            }
         }
         if (beforeMap != afterMap) {
             recordHistoryEntry(
@@ -824,9 +888,129 @@ internal class OfflineBuildStudioState(
                 afterSelectedFaceIndex = selectedFaceIndex,
                 label = label,
             )
+            sceneTransformVersion++
             revision++
         }
         return result
+    }
+
+    /**
+     * Bridges live and final [app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks.onBuildTransformApply]
+     * updates into the local [scene], refreshing numeric inspector fields and 3D transforms live while
+     * recording a single reversible [OfflineSceneHistoryEntry] when [isFinal] is true.
+     */
+    fun applyGizmoTransformUpdates(
+        updates: List<GizmoBuildTransformUpdate>,
+        isFinal: Boolean,
+        beforePositions: Map<Long, Vec3>,
+    ) {
+        if (updates.isEmpty()) return
+        val beforeMap = LinkedHashMap<Long, SimObject>(updates.size)
+        val afterMap = LinkedHashMap<Long, SimObject>(updates.size)
+        var rotationChanged = false
+        var scaleChanged = false
+
+        for (update in updates) {
+            val existing = scene.get(update.localId) ?: continue
+            val baseline = committedSnapshots[update.localId]
+                ?: beforePositions[update.localId]?.let { existing.copy(position = it) }
+                ?: existing
+            val nextPosition = update.position?.let { pos ->
+                Vec3(
+                    x = pos.x.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_X),
+                    y = pos.y.coerceIn(0f, PrimAlignSolver.DEFAULT_REGION_SIZE_Y),
+                    z = pos.z.coerceIn(0f, PrimAlignSolver.DEFAULT_MAX_REGION_Z),
+                )
+            } ?: existing.position
+            val nextRotation = update.rotation ?: existing.rotation
+            val nextScale = update.scale ?: existing.scale
+            scene.updateObjectLocal(update.localId) {
+                it.copy(
+                    position = nextPosition,
+                    rotation = nextRotation,
+                    scale = nextScale,
+                )
+            }
+            val updated = scene.get(update.localId) ?: continue
+            if (isFinal) {
+                beforeMap[update.localId] = baseline
+                afterMap[update.localId] = updated
+                if (updated.rotation != baseline.rotation) {
+                    rotationChanged = true
+                }
+                if (updated.scale != baseline.scale) {
+                    scaleChanged = true
+                }
+            }
+        }
+
+        if (isFinal && beforeMap != afterMap) {
+            for ((id, obj) in afterMap) {
+                committedSnapshots[id] = obj
+            }
+            val kind = when {
+                rotationChanged -> OfflineSceneEditKind.ROTATION
+                scaleChanged -> OfflineSceneEditKind.SCALE
+                else -> OfflineSceneEditKind.POSITION
+            }
+            recordHistoryEntry(
+                kind = kind,
+                beforeObjects = beforeMap,
+                afterObjects = afterMap,
+                beforeSelectedLocalIds = selectedLocalIds,
+                afterSelectedLocalIds = selectedLocalIds,
+                beforeReferenceLocalId = referenceLocalId,
+                afterReferenceLocalId = referenceLocalId,
+                beforeSelectedFaceIndex = selectedFaceIndex,
+                afterSelectedFaceIndex = selectedFaceIndex,
+            )
+        }
+        sceneTransformVersion++
+        revision++
+    }
+
+    /**
+     * Computes a camera focus target and bounding radius for the current selection, falling back to
+     * all prims in the scene or [DEFAULT_SPAWN_ORIGIN] when the scene is empty.
+     */
+    fun computeFocusTargetAndRadius(useSelectionOnly: Boolean = true): Pair<Vec3, Float> {
+        val targets = if (useSelectionOnly && selectedLocalIds.isNotEmpty()) {
+            selectedLocalIds.mapNotNull { scene.get(it) }
+        } else {
+            emptyList()
+        }.ifEmpty {
+            primsSnapshot()
+        }
+        if (targets.isEmpty()) {
+            return DEFAULT_SPAWN_ORIGIN to DEFAULT_EMPTY_FOCUS_RADIUS
+        }
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (prim in targets) {
+            val hx = max(prim.scale.x * 0.5f, 0.1f)
+            val hy = max(prim.scale.y * 0.5f, 0.1f)
+            val hz = max(prim.scale.z * 0.5f, 0.1f)
+            minX = minOf(minX, prim.position.x - hx)
+            minY = minOf(minY, prim.position.y - hy)
+            minZ = minOf(minZ, prim.position.z - hz)
+            maxX = maxOf(maxX, prim.position.x + hx)
+            maxY = maxOf(maxY, prim.position.y + hy)
+            maxZ = maxOf(maxZ, prim.position.z + hz)
+        }
+        val center = Vec3(
+            x = (minX + maxX) * 0.5f,
+            y = (minY + maxY) * 0.5f,
+            z = (minZ + maxZ) * 0.5f,
+        )
+        val dx = (maxX - minX) * 0.5f
+        val dy = (maxY - minY) * 0.5f
+        val dz = (maxZ - minZ) * 0.5f
+        val radius = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(MIN_PRIM_FOCUS_RADIUS)
+        return center to radius
     }
 
     fun undo(): OfflineSceneHistoryEntry? {
@@ -945,6 +1129,7 @@ internal class OfflineBuildStudioState(
         for (id in previousObjects.keys) {
             if (id !in targetObjects) {
                 val _ = scene.removeObjectLocal(id)
+                val _ = committedSnapshots.remove(id)
                 val _ = inspectInfoMap.remove(id)
                 val _ = taskInventoryMap.remove(id)
             }
@@ -955,6 +1140,7 @@ internal class OfflineBuildStudioState(
             } else {
                 scene.putObject(obj)
             }
+            committedSnapshots[id] = obj
         }
         val overrideIds = targetOverrides.keys + previousOverrides.keys
         for (id in overrideIds) {
@@ -984,6 +1170,7 @@ internal class OfflineBuildStudioState(
             ?: scene.snapshot().minByOrNull { it.localId }?.localId
         selectedFaceIndex = targetSelectedFaceIndex
         historyRevision++
+        sceneGeometryVersion++
         revision++
     }
 
@@ -1003,7 +1190,17 @@ internal class OfflineBuildStudioState(
         const val DEFAULT_ORIGIN_Y: Float = 128f
         const val DEFAULT_ORIGIN_Z: Float = 25f
         const val DEFAULT_SPAWN_SPACING: Float = 1.0f
+        const val DEFAULT_EMPTY_FOCUS_RADIUS: Float = 1.25f
+        const val MIN_PRIM_FOCUS_RADIUS: Float = 0.6f
+        val DEFAULT_SPAWN_ORIGIN: Vec3 = Vec3(DEFAULT_ORIGIN_X, DEFAULT_ORIGIN_Y, DEFAULT_ORIGIN_Z)
         val DEFAULT_PRIM_SCALE: Vec3 = Vec3(0.5f, 0.5f, 0.5f)
+
+        fun computePrimFocusRadius(prim: SimObject): Float {
+            val hx = max(prim.scale.x * 0.5f, 0.1f)
+            val hy = max(prim.scale.y * 0.5f, 0.1f)
+            val hz = max(prim.scale.z * 0.5f, 0.1f)
+            return sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(MIN_PRIM_FOCUS_RADIUS)
+        }
 
         fun defaultFaceAppearance(): FaceAppearance = FaceAppearance(
             textureId = FaceAppearance.BLANK_ID,

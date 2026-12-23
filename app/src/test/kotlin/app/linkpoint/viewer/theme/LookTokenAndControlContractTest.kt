@@ -3579,7 +3579,7 @@ class LookTokenAndControlContractTest {
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
-        assertEquals(scheme.onSurface, shaderColors.highlight)
+        assertEquals(ColorContrast.specularHighlightFor(scheme), shaderColors.highlight)
     }
 
     @Test
@@ -3628,13 +3628,15 @@ class LookTokenAndControlContractTest {
         assertEquals(CheckboxControlStyle.FROSTED_GLASS, liquidGlassControls.checkboxStyle)
         assertEquals(RadioControlStyle.FROSTED_GLASS, liquidGlassControls.radioStyle)
 
-        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO to curved corner radius (not 2f fallback)
+        // Requirement 6: AppearancePicker LayoutWireframePreview maps FRUTIGER_AERO and PSP_XMB to curved corner radius (not 2f fallback)
         val aeroPreviewRadius = wireframeOuterCornerRadius(NavChrome.FRUTIGER_AERO)
         assertEquals(CornerRadius(8f, 8f), aeroPreviewRadius)
         assertTrue(
             "FRUTIGER_AERO preview corner radius must be curved (> 2f)",
             aeroPreviewRadius.x > 2f && aeroPreviewRadius.y > 2f,
         )
+        val pspXmbPreviewRadius = wireframeOuterCornerRadius(NavChrome.PSP_XMB)
+        assertEquals(CornerRadius(8f, 8f), pspXmbPreviewRadius)
     }
 
     @Test
@@ -3828,7 +3830,11 @@ class LookTokenAndControlContractTest {
                             }
                             assertNotNull("${pack.key} ELEVATED must emit border", chrome.border)
                             assertEquals(1.dp, chrome.borderWidth)
-                            val expectedRadius = if (isShaded) pack.cornerSmall else pack.cornerMedium
+                            val expectedRadius = when {
+                                isShaded -> pack.cornerSmall
+                                chrome.isGlassChrome -> pack.cornerLarge
+                                else -> pack.cornerMedium
+                            }
                             val expectedShape = when {
                                 expectedRadius == 0.dp -> RectangleShape
                                 pack.look.card == CardStyle.CHAMFER -> CutCornerShape(expectedRadius)
@@ -3960,6 +3966,54 @@ class LookTokenAndControlContractTest {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun frutigerAeroResolvesGlassDesktopAdaptationAndTranslucentFloaterChromeAcrossAll64Palettes() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        assertEquals(
+            DesktopHeaderStyle.GLASS,
+            aeroPack.desktopAdaptation.windowChrome.headerStyle,
+        )
+        assertEquals(aeroPack.cornerLarge, aeroPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.windowChrome.controlRadius)
+        assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.buttonRadius)
+        assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertTrue("LayoutPacks.ALL must expose overridden FRUTIGER_AERO", LayoutPacks.ALL.contains(aeroPack))
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack, scheme)
+            val resolvedLook = LookResolver.resolve(aeroPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val activeExpanded = resolvedLook.resolveFloaterChrome(isActive = true, isShaded = false)
+            val inactiveExpanded = resolvedLook.resolveFloaterChrome(isActive = false, isShaded = false)
+            val activeShaded = resolvedLook.resolveFloaterChrome(isActive = true, isShaded = true)
+
+            assertTrue("${palette.key} active must resolve glass chrome", activeExpanded.isGlassChrome)
+            assertTrue("${palette.key} inactive must resolve glass chrome", inactiveExpanded.isGlassChrome)
+            assertTrue(
+                "${palette.key} active titleBarBackground must be translucent (got alpha=${activeExpanded.titleBarBackground.alpha})",
+                activeExpanded.titleBarBackground.alpha < 1f,
+            )
+            assertTrue(
+                "${palette.key} inactive titleBarBackground must be translucent (got alpha=${inactiveExpanded.titleBarBackground.alpha})",
+                inactiveExpanded.titleBarBackground.alpha < 1f,
+            )
+            assertEquals(RoundedCornerShape(aeroPack.cornerLarge), activeExpanded.shape)
+            assertEquals(RoundedCornerShape(aeroPack.cornerSmall), activeShaded.shape)
+
+            val highlight = ColorContrast.specularHighlightFor(scheme)
+            for (chrome in listOf(activeExpanded, inactiveExpanded)) {
+                val compositedBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                val glossedBg = ColorContrast.aeroGlossCompositedSurface(compositedBg, highlight)
+                assertMinContrast(
+                    "${palette.key} active=${chrome.isActive} titleBarForeground on glossed composited titlebar",
+                    chrome.titleBarForeground,
+                    glossedBg,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
             }
         }
     }

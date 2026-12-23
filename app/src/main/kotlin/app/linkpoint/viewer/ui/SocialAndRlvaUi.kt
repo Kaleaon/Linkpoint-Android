@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -58,8 +58,8 @@ fun RlvaAuditSheet(
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
 ) {
-    val enabled by host.rlvaEnabled.collectAsState()
-    val restrictions by host.session.rlvaRestrictions.collectAsState()
+    val enabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val restrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
 
     ThemedToolPanel(
@@ -272,8 +272,8 @@ fun LovenseConsentBanner(
     host: ViewerHost,
     modifier: Modifier = Modifier,
 ) {
-    val status by host.lovenseStatus.collectAsState()
-    val doNotDisturb by host.session.doNotDisturb.collectAsState()
+    val status by host.lovenseStatus.collectAsStateWithLifecycle()
+    val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
     if (doNotDisturb || !status.enabled || status.panicStopped) return
     val prompt = status.pendingPrompts.firstOrNull() ?: return
     val cs = MaterialTheme.colorScheme
@@ -370,8 +370,8 @@ fun LovenseControlSheet(
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
 ) {
-    val config by host.lovenseConfig.collectAsState()
-    val status by host.lovenseStatus.collectAsState()
+    val config by host.lovenseConfig.collectAsStateWithLifecycle()
+    val status by host.lovenseStatus.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
 
     val subtitleText = when {

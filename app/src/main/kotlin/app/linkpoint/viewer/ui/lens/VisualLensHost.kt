@@ -27,7 +27,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerUriRouter
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.lens.MlKitVisualLensOcrEngine
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensActionItem
@@ -90,7 +89,7 @@ fun VisualLensHost(
     scannerOverride: VisualLensScanner? = null,
     uriRouterOverride: ViewerUriRouter? = null,
     captureSnapshot: (suspend () -> Bitmap?)? = null,
-    translateAdHoc: (suspend (String, Boolean) -> ChatTranslationController.AdHocTranslationOutcome)? = null,
+    translateAdHoc: (suspend (String, Boolean) -> app.linkpoint.viewer.chat.AdHocTranslationOutcome)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
