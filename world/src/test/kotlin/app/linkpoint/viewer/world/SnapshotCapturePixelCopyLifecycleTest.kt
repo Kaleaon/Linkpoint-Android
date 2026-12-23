@@ -1,0 +1,375 @@
+package app.linkpoint.viewer.world
+
+import android.graphics.Bitmap
+import android.view.PixelCopy
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class SnapshotCapturePixelCopyLifecycleTest {
+
+    @Test
+    fun inFlightCancellationWaitsForPixelCopyListenerBeforeRecyclingBitmap() = runTest {
+        var allocatedBitmap: Bitmap? = null
+        var pendingCallback: ((Int) -> Unit)? = null
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                framingDispatcher = StandardTestDispatcher(testScheduler),
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                pendingCallback = onFinished
+            }
+        }
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        val callback = assertNotNullAndReturn(pendingCallback)
+        assertFalse("Bitmap must not be recycled while PixelCopy is in-flight", captured.isRecycled)
+
+        // Cancel while PixelCopy is still writing on RenderThread.
+        job.cancelAndJoin()
+        assertFalse(
+            "Bitmap must remain unrecycled after cancellation until RenderThread invokes the PixelCopy listener",
+            captured.isRecycled,
+        )
+
+        // Once RenderThread finishes and invokes the listener, the bitmap is recycled safely.
+        callback(PixelCopy.SUCCESS)
+        assertTrue("Bitmap must be recycled once the PixelCopy listener runs for a cancelled capture", captured.isRecycled)
+    }
+
+    @Test
+    fun inFlightCancellationWithErrorCallbackRecyclesBitmapOnce() = runTest {
+        var allocatedBitmap: Bitmap? = null
+        var pendingCallback: ((Int) -> Unit)? = null
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                framingDispatcher = StandardTestDispatcher(testScheduler),
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                pendingCallback = onFinished
+            }
+        }
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        val callback = assertNotNullAndReturn(pendingCallback)
+
+        job.cancelAndJoin()
+        assertFalse(captured.isRecycled)
+
+        callback(PixelCopy.ERROR_UNKNOWN)
+        assertTrue(captured.isRecycled)
+    }
+
+    @Test
+    fun dispatchWindowCancellationRecyclesBitmapAfterSuccessfulResume() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedBitmap: Bitmap? = null
+        var pendingCallback: ((Int) -> Unit)? = null
+
+        val job = launch(dispatcher) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                framingDispatcher = dispatcher,
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                pendingCallback = onFinished
+            }
+        }
+        testScheduler.runCurrent()
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        val callback = assertNotNullAndReturn(pendingCallback)
+
+        // Resume succeeds while continuation is active, queueing dispatch on StandardTestDispatcher.
+        callback(PixelCopy.SUCCESS)
+        // Cancel before the resumed continuation executes on the dispatcher.
+        job.cancel()
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(
+            "Bitmap must be recycled by cont.resume onCancellation when cancelled in the dispatch window",
+            captured.isRecycled,
+        )
+    }
+
+    @Test
+    fun nonSuccessPixelCopyCodeRecyclesBitmapAndReturnsNull() = runTest {
+        var allocatedBitmap: Bitmap? = null
+
+        val result = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 64,
+            srcH = 48,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { bmp, onFinished ->
+            allocatedBitmap = bmp
+            onFinished(PixelCopy.ERROR_SOURCE_INVALID)
+        }
+
+        assertNull(result)
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        assertTrue("Bitmap must be recycled on non-success PixelCopy result", captured.isRecycled)
+    }
+
+    @Test
+    fun synchronousPixelCopyExceptionRecyclesBitmapAndReturnsNull() = runTest {
+        var allocatedBitmap: Bitmap? = null
+
+        val result = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 64,
+            srcH = 48,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { bmp, _ ->
+            allocatedBitmap = bmp
+            throw IllegalArgumentException("Surface is no longer valid")
+        }
+
+        assertNull(result)
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        assertTrue("Bitmap must be recycled when PixelCopy.request throws synchronously", captured.isRecycled)
+    }
+
+    @Test
+    fun cancellationBeforeFramingStartsRecyclesSourceBitmap() = runTest {
+        val framingDispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedBitmap: Bitmap? = null
+        var framingCalled = false
+
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                targetWidth = 32,
+                targetHeight = 32,
+                framingDispatcher = framingDispatcher,
+                frameBitmap = { src, w, h, mode ->
+                    framingCalled = true
+                    SnapshotCapture.frameBitmapToDimensions(src, w, h, mode)
+                },
+            ) { bmp, onFinished ->
+                allocatedBitmap = bmp
+                onFinished(PixelCopy.SUCCESS)
+            }
+        }
+
+        val captured = assertNotNullAndReturn(allocatedBitmap)
+        assertFalse(framingCalled)
+
+        // Cancel while suspended waiting to enter withContext(framingDispatcher).
+        job.cancel()
+        testScheduler.advanceUntilIdle()
+
+        assertFalse("Framing lambda should not run after cancellation", framingCalled)
+        assertTrue("Source bitmap must be recycled when framing is cancelled", captured.isRecycled)
+    }
+
+    @Test
+    fun cancellationDuringFramingRecyclesBothSourceAndUnreturnedFramedBitmap() = runTest {
+        val framingDispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedSource: Bitmap? = null
+        var allocatedFramed: Bitmap? = null
+        val framingStarted = CompletableDeferred<Unit>()
+        lateinit var jobRef: kotlinx.coroutines.Job
+
+        jobRef = launch(start = CoroutineStart.UNDISPATCHED) {
+            val _ = SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                targetWidth = 32,
+                targetHeight = 32,
+                framingDispatcher = framingDispatcher,
+                frameBitmap = { src, w, h, _ ->
+                    framingStarted.complete(Unit)
+                    val out = createBitmap(w, h)
+                    allocatedFramed = out
+                    // Cancel the outer job before withContext delivers `out`.
+                    jobRef.cancel()
+                    out
+                },
+            ) { bmp, onFinished ->
+                allocatedSource = bmp
+                onFinished(PixelCopy.SUCCESS)
+            }
+        }
+
+        testScheduler.advanceUntilIdle()
+        assertTrue(framingStarted.isCompleted)
+
+        val source = assertNotNullAndReturn(allocatedSource)
+        val framed = assertNotNullAndReturn(allocatedFramed)
+        assertNotSame(source, framed)
+        assertTrue("Source bitmap must be recycled when framing is cancelled mid-flight", source.isRecycled)
+        assertTrue("Unreturned framed bitmap must be recycled when framing is cancelled mid-flight", framed.isRecycled)
+    }
+
+    @Test
+    fun framingExceptionRecyclesSourceBitmapAndPropagates() = runTest {
+        val framingDispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedSource: Bitmap? = null
+        var caught: Throwable? = null
+
+        val deferred = async(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                SnapshotCapture.captureSurfaceBitmapInternal(
+                    srcW = 64,
+                    srcH = 48,
+                    targetWidth = 32,
+                    targetHeight = 32,
+                    framingDispatcher = framingDispatcher,
+                    frameBitmap = { _, _, _, _ ->
+                        throw IllegalStateException("Simulated framing failure")
+                    },
+                ) { bmp, onFinished ->
+                    allocatedSource = bmp
+                    onFinished(PixelCopy.SUCCESS)
+                }
+            } catch (e: IllegalStateException) {
+                caught = e
+                null
+            }
+        }
+        testScheduler.advanceUntilIdle()
+
+        assertNull(deferred.await())
+        assertNotNull(caught)
+        val source = assertNotNullAndReturn(allocatedSource)
+        assertTrue("Source bitmap must be recycled when framing throws", source.isRecycled)
+    }
+
+    @Test
+    fun normalCaptureWithoutFramingReturnsUnrecycledBitmap() = runTest {
+        var allocatedSource: Bitmap? = null
+
+        val result = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 64,
+            srcH = 48,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { bmp, onFinished ->
+            allocatedSource = bmp
+            onFinished(PixelCopy.SUCCESS)
+        }
+
+        val bmp = assertNotNullAndReturn(result)
+        try {
+            assertSame(allocatedSource, bmp)
+            assertFalse(bmp.isRecycled)
+            assertEquals(64, bmp.width)
+            assertEquals(48, bmp.height)
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
+
+    @Test
+    fun normalCaptureWithFramingRecyclesSourceAndReturnsFramedBitmap() = runTest {
+        val framingDispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedSource: Bitmap? = null
+
+        val deferred = async {
+            SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                targetWidth = 32,
+                targetHeight = 32,
+                framingMode = SnapshotFramingMode.CROP,
+                framingDispatcher = framingDispatcher,
+            ) { bmp, onFinished ->
+                allocatedSource = bmp
+                onFinished(PixelCopy.SUCCESS)
+            }
+        }
+        testScheduler.advanceUntilIdle()
+
+        val framed = assertNotNullAndReturn(deferred.await())
+        try {
+            val source = assertNotNullAndReturn(allocatedSource)
+            assertNotSame(source, framed)
+            assertTrue("Source bitmap must be recycled after framing produces a new bitmap", source.isRecycled)
+            assertFalse("Returned framed bitmap must not be recycled", framed.isRecycled)
+            assertEquals(32, framed.width)
+            assertEquals(32, framed.height)
+        } finally {
+            if (!framed.isRecycled) framed.recycle()
+        }
+    }
+
+    @Test
+    fun normalCaptureWithSameInstanceFramingReturnDoesNotRecycleSourceBitmap() = runTest {
+        val framingDispatcher = StandardTestDispatcher(testScheduler)
+        var allocatedSource: Bitmap? = null
+
+        val deferred = async {
+            SnapshotCapture.captureSurfaceBitmapInternal(
+                srcW = 64,
+                srcH = 48,
+                targetWidth = 32,
+                targetHeight = 32,
+                framingDispatcher = framingDispatcher,
+                frameBitmap = { src, _, _, _ -> src },
+            ) { bmp, onFinished ->
+                allocatedSource = bmp
+                onFinished(PixelCopy.SUCCESS)
+            }
+        }
+        testScheduler.advanceUntilIdle()
+
+        val returned = assertNotNullAndReturn(deferred.await())
+        try {
+            val source = assertNotNullAndReturn(allocatedSource)
+            assertSame(source, returned)
+            assertFalse("Same-instance return from framing must not be recycled", returned.isRecycled)
+        } finally {
+            if (!returned.isRecycled) returned.recycle()
+        }
+    }
+
+    @Test
+    fun invalidSurfaceOrDimensionsReturnsNullWithoutRequestingPixelCopy() = runTest {
+        var requested = false
+        val invalidSurface = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 64,
+            srcH = 48,
+            isSurfaceValid = false,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { _, _ -> requested = true }
+        val zeroWidth = SnapshotCapture.captureSurfaceBitmapInternal(
+            srcW = 0,
+            srcH = 48,
+            isSurfaceValid = true,
+            framingDispatcher = StandardTestDispatcher(testScheduler),
+        ) { _, _ -> requested = true }
+
+        assertNull(invalidSurface)
+        assertNull(zeroWidth)
+        assertFalse(requested)
+    }
+
+    private fun <T : Any> assertNotNullAndReturn(value: T?): T {
+        assertNotNull(value)
+        return value!!
+    }
+}

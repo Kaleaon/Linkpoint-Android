@@ -4299,6 +4299,9 @@ class GlesWorldRenderer(
                     shadowDetail = activeShadowDetail,
                     batterySaverEnabled = effectiveBatterySaver,
                     gpuOverloaded = framePacing.isGpuOverloaded,
+                    allowSpotShadows = currentBudget.allowSpotShadows,
+                    sunCascadeReduction = currentBudget.sunCascadeReduction,
+                    deviceTier = deviceTier,
                 )
             }
         env.renderProjectorShadowMap(
@@ -4320,6 +4323,7 @@ class GlesWorldRenderer(
             shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = effectiveBatterySaver,
             renderTerrain = shadowRenderTerrain,
+            allowSpotShadows = currentBudget.allowSpotShadows,
             sunCascadeReduction = currentBudget.sunCascadeReduction,
             gpuOverloaded = framePacing.isGpuOverloaded,
             deviceTier = deviceTier,
