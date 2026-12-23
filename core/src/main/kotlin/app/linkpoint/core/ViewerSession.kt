@@ -13663,6 +13663,299 @@ class ViewerSession(
         }
     }
 
+    private data class ValidatedBatchCopyRequest(
+        val originalIndex: Int,
+        val source: InventoryItem,
+        val sourceOwnerId: UUID,
+        val isLibrarySource: Boolean,
+        val cleanName: String,
+        val expectedName: String,
+    )
+
+    private sealed interface BatchCopyWorkerOutcome {
+        data class Direct(val copiedId: UUID) : BatchCopyWorkerOutcome
+        data object NeedsFolderRefresh : BatchCopyWorkerOutcome
+        data class Failed(val error: Exception) : BatchCopyWorkerOutcome
+    }
+
+    @JvmName("copyInventoryItemIdsBatchAsync")
+    suspend fun copyInventoryItemsBatchAsync(
+        itemIds: List<UUID>,
+        targetFolderId: UUID,
+    ): InventoryCopyBatchResult = copyInventoryItemsBatchAsync(
+        requests = itemIds.map { InventoryCopyBatchRequest(itemId = it) },
+        targetFolderId = targetFolderId,
+    )
+
+    /**
+     * Copies multiple inventory items into [targetFolderId] with bounded UDP concurrency
+     * ([LIBRARY_OUTFIT_COPY_CONCURRENCY]), a single coalesced [updateInventoryState] commit for
+     * directly confirmed copies, and at most one deferred [fetchInventoryFolder] when any copy
+     * reply omits a confirmed UUID. Per-item validation and transport errors are isolated so one
+     * invalid or rejected item never aborts other items in the batch.
+     */
+    suspend fun copyInventoryItemsBatchAsync(
+        requests: List<InventoryCopyBatchRequest>,
+        targetFolderId: UUID,
+    ): InventoryCopyBatchResult {
+        requireConnected()
+        requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+        if (requests.isEmpty()) return InventoryCopyBatchResult(emptyList())
+
+        val initialState = _inventory.value
+        val outcomes = arrayOfNulls<InventoryCopyBatchOutcome>(requests.size)
+        val validRequests = ArrayList<ValidatedBatchCopyRequest>(requests.size)
+
+        for (index in requests.indices) {
+            val req = requests[index]
+            try {
+                val source = initialState.findItem(req.itemId)
+                    ?: throw IllegalArgumentException("Item not found: ${req.itemId}")
+                requireItemNotInCurrentOutfit(
+                    source,
+                    "Items in Current Outfit cannot be copied directly.",
+                    SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.COPY),
+                )
+                if (initialState.isItemInTrash(source)) {
+                    val msg = "Restore \"${source.name}\" from Trash before copying it."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.ItemInTrashBeforeAction(source.name, TrashBlockedAction.COPY),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+                if (source.isLink) {
+                    val msg = "Cannot copy inventory link \"${source.name}\"."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.CannotCopyInventoryLink(source.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+                if (!source.canOwnerCopy) {
+                    val msg = "Cannot copy \"${source.name}\" because you do not have copy permission."
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(
+                            msg,
+                            typedReason = SessionNoticeReason.NoCopyPermission(source.name),
+                        ),
+                    )
+                    throw IllegalArgumentException(msg)
+                }
+                val isLibrarySource = initialState.isLibraryItem(source)
+                val sourceOwnerId = if (isLibrarySource) {
+                    initialState.libraryOwnerId
+                        ?: source.ownerId.takeUnless { it == Messages.NULL_UUID }
+                        ?: agentId
+                } else {
+                    agentId
+                }
+                val cleanName = req.newName.trim().take(63)
+                val expectedName = cleanName.ifBlank { source.name }
+                validRequests += ValidatedBatchCopyRequest(
+                    originalIndex = index,
+                    source = source,
+                    sourceOwnerId = sourceOwnerId,
+                    isLibrarySource = isLibrarySource,
+                    cleanName = cleanName,
+                    expectedName = expectedName,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                outcomes[index] = InventoryCopyBatchOutcome(
+                    sourceItemId = req.itemId,
+                    error = e,
+                )
+            }
+        }
+
+        if (validRequests.isEmpty()) {
+            return InventoryCopyBatchResult(outcomes.map { it!! })
+        }
+
+        val beforeIds = initialState.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
+        val repo = inventoryRepository()
+        val workerOutcomes = arrayOfNulls<BatchCopyWorkerOutcome>(validRequests.size)
+        val nextIndex = AtomicInteger(0)
+        val workerCount = minOf(LIBRARY_OUTFIT_COPY_CONCURRENCY, validRequests.size)
+
+        coroutineScope {
+            repeat(workerCount) {
+                launch {
+                    while (true) {
+                        ensureActive()
+                        val idx = nextIndex.getAndIncrement()
+                        if (idx >= validRequests.size) break
+                        val req = validRequests[idx]
+                        workerOutcomes[idx] = try {
+                            if (_state.value != ConnectionState.CONNECTED) {
+                                BatchCopyWorkerOutcome.Failed(IllegalStateException("Not connected to Second Life"))
+                            } else {
+                                val returnedIdStr = repo.copyItem(
+                                    itemId = req.source.id.toString(),
+                                    targetFolderId = targetFolderId.toString(),
+                                    newName = req.cleanName,
+                                    oldAgentId = req.sourceOwnerId,
+                                    notifyFolderMutated = false,
+                                )
+                                val copiedId = returnedIdStr
+                                    ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                                    ?.takeIf {
+                                        it != Messages.NULL_UUID &&
+                                            it != req.source.id &&
+                                            it != targetFolderId
+                                    }
+                                if (copiedId != null) {
+                                    BatchCopyWorkerOutcome.Direct(copiedId)
+                                } else {
+                                    BatchCopyWorkerOutcome.NeedsFolderRefresh
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            BatchCopyWorkerOutcome.Failed(e)
+                        }
+                    }
+                }
+            }
+        }
+
+        val directEntries = ArrayList<Pair<ValidatedBatchCopyRequest, UUID>>()
+        val refreshRequests = ArrayList<ValidatedBatchCopyRequest>()
+
+        for (idx in validRequests.indices) {
+            val req = validRequests[idx]
+            when (val outcome = workerOutcomes[idx]) {
+                is BatchCopyWorkerOutcome.Direct -> {
+                    directEntries += req to outcome.copiedId
+                    outcomes[req.originalIndex] = InventoryCopyBatchOutcome(
+                        sourceItemId = req.source.id,
+                        copiedItemId = outcome.copiedId,
+                    )
+                }
+
+                BatchCopyWorkerOutcome.NeedsFolderRefresh -> {
+                    refreshRequests += req
+                }
+
+                is BatchCopyWorkerOutcome.Failed -> {
+                    outcomes[req.originalIndex] = InventoryCopyBatchOutcome(
+                        sourceItemId = req.source.id,
+                        error = outcome.error,
+                    )
+                }
+
+                null -> {
+                    outcomes[req.originalIndex] = InventoryCopyBatchOutcome(
+                        sourceItemId = req.source.id,
+                        error = java.io.IOException("Server did not confirm inventory copy of \"${req.source.name}\"."),
+                    )
+                }
+            }
+        }
+
+        if (directEntries.isNotEmpty()) {
+            val directIds = Array(directEntries.size) { directEntries[it].second }
+            recordLocalInventoryIds(*directIds)
+            val additions = ArrayList<Pair<UUID, InventoryItem>>(directEntries.size)
+            for ((req, copiedId) in directEntries) {
+                val synthetic = req.source.copy(
+                    id = copiedId,
+                    parentId = targetFolderId,
+                    name = req.expectedName,
+                    ownerId = if (req.isLibrarySource) agentId else req.source.ownerId,
+                ).withRecomputedCrc32()
+                additions += copiedId to synthetic
+            }
+            updateInventoryState(folderIndexMaintained = true) { st, index ->
+                val currentDest = st.items[targetFolderId].orEmpty()
+                val existingById = currentDest.associateBy { it.id }
+                val addedIds = HashSet<UUID>(additions.size)
+                val resolvedAdditions = ArrayList<InventoryItem>(additions.size)
+                for ((copiedId, synthetic) in additions) {
+                    addedIds += copiedId
+                    resolvedAdditions += existingById[copiedId] ?: synthetic
+                    index[copiedId] = targetFolderId
+                }
+                val merged = ArrayList<InventoryItem>(currentDest.size + resolvedAdditions.size)
+                for (existing in currentDest) {
+                    if (existing.id !in addedIds) {
+                        merged += existing
+                    }
+                }
+                merged += resolvedAdditions
+                merged.sortBy { it.name.lowercase() }
+                val existingFolder = st.folders[targetFolderId]
+                if (existingFolder != null) {
+                    st.copy(
+                        items = st.items + (targetFolderId to merged),
+                        folders = st.folders + (targetFolderId to existingFolder.copy(version = existingFolder.version + additions.size)),
+                    )
+                } else {
+                    st.copy(items = st.items + (targetFolderId to merged))
+                }
+            }
+        }
+
+        if (refreshRequests.isNotEmpty()) {
+            var refreshError: Throwable? = null
+            try {
+                fetchInventoryFolder(targetFolderId, force = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                refreshError = t
+            }
+            val claimedIds = HashSet<UUID>(directEntries.size)
+            for ((_, copiedId) in directEntries) {
+                claimedIds += copiedId
+            }
+            val matchedFallbackIds = ArrayList<UUID>()
+            val folderItems = _inventory.value.items[targetFolderId].orEmpty()
+            for (req in refreshRequests) {
+                val candidates = folderItems.filter { candidate ->
+                    candidate.id != Messages.NULL_UUID &&
+                        candidate.id != req.source.id &&
+                        candidate.id != targetFolderId &&
+                        candidate.id !in beforeIds &&
+                        candidate.id !in claimedIds &&
+                        candidate.assetType == req.source.assetType &&
+                        (req.source.assetId == null || candidate.assetId == null || candidate.assetId == req.source.assetId)
+                }
+                val matched = candidates.firstOrNull { it.name.equals(req.expectedName, ignoreCase = true) }
+                    ?: candidates.firstOrNull { it.name.equals(req.source.name, ignoreCase = true) }
+                    ?: candidates.firstOrNull()
+                if (matched != null) {
+                    claimedIds += matched.id
+                    matchedFallbackIds += matched.id
+                    outcomes[req.originalIndex] = InventoryCopyBatchOutcome(
+                        sourceItemId = req.source.id,
+                        copiedItemId = matched.id,
+                    )
+                } else {
+                    outcomes[req.originalIndex] = InventoryCopyBatchOutcome(
+                        sourceItemId = req.source.id,
+                        error = java.io.IOException(
+                            "Server did not confirm inventory copy of \"${req.source.name}\".",
+                            refreshError,
+                        ),
+                    )
+                }
+            }
+            if (matchedFallbackIds.isNotEmpty()) {
+                recordLocalInventoryIds(*matchedFallbackIds.toTypedArray())
+            }
+        }
+
+        return InventoryCopyBatchResult(outcomes.map { it!! })
+    }
+
     suspend fun trashInventoryItemAsync(itemId: UUID) {
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
@@ -13939,6 +14232,334 @@ class ViewerSession(
             )
         recordLocalInventoryIds(matched.id)
         return matched.id
+    }
+
+    private data class ValidatedBatchLinkEntry(
+        val originalIndex: Int,
+        val request: InventoryLinkBatchRequest,
+        val resolvedTargetId: UUID,
+        val source: InventoryItem?,
+        val cleanName: String,
+        val linkInvType: Int,
+        val linkDescription: String,
+        val aisRequest: AisLinkRequest,
+    ) {
+        val displayName: String get() = source?.name ?: cleanName
+    }
+
+    /**
+     * Creates multiple `AT_LINK` inventory links inside [targetFolderId] using
+     * [InventoryRepository.createLinksWithVersions] in chunks of [AisClient.MAX_LINKS_PER_BATCH],
+     * applying returned category versions and committing all directly confirmed links in a single
+     * coalesced [updateInventoryState] call, with at most one deferred [fetchInventoryFolder] when
+     * UDP fallback or ID-less 2xx responses leave unconfirmed links.
+     */
+    suspend fun createInventoryLinksBatchAsync(
+        requests: List<InventoryLinkBatchRequest>,
+        targetFolderId: UUID,
+    ): InventoryLinkBatchResult {
+        requireConnected()
+        requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
+        if (requests.isEmpty()) return InventoryLinkBatchResult(emptyList())
+
+        val initialState = _inventory.value
+        val outcomes = arrayOfNulls<InventoryLinkBatchOutcome>(requests.size)
+        val validEntries = ArrayList<ValidatedBatchLinkEntry>(requests.size)
+        val linkAssetType = InventoryLinkScanner.ASSET_LINK
+
+        for (index in requests.indices) {
+            val req = requests[index]
+            try {
+                require(req.targetId != Messages.NULL_UUID) { "Cannot create a link to a null UUID." }
+                require(req.assetType != InventoryLinkScanner.ASSET_LINK_FOLDER) {
+                    "Folder links (AT_LINK_FOLDER) are not supported by item link creation."
+                }
+                require(req.assetType == linkAssetType) {
+                    "Unsupported link asset type: ${req.assetType}"
+                }
+                require(req.targetId !in initialState.folders) {
+                    "Cannot create an item link targeting a folder: ${req.targetId}"
+                }
+                val source = initialState.findItem(req.targetId)
+                if (source != null) {
+                    requireLinkTargetEligible(initialState, source)
+                }
+                val resolvedTargetId = source?.id ?: req.targetId
+                val cleanName = req.name.trim().ifBlank { source?.name.orEmpty() }.take(63)
+                val linkInvType = source?.invType ?: req.invType
+                val linkDescription = source?.description ?: req.description
+                validEntries += ValidatedBatchLinkEntry(
+                    originalIndex = index,
+                    request = req,
+                    resolvedTargetId = resolvedTargetId,
+                    source = source,
+                    cleanName = cleanName,
+                    linkInvType = linkInvType,
+                    linkDescription = linkDescription,
+                    aisRequest = AisLinkRequest(
+                        targetId = resolvedTargetId.toString(),
+                        assetType = linkAssetType,
+                        invType = linkInvType,
+                        name = cleanName,
+                        description = linkDescription,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                outcomes[index] = InventoryLinkBatchOutcome(
+                    request = req,
+                    error = e,
+                )
+            }
+        }
+
+        if (validEntries.isEmpty()) {
+            return InventoryLinkBatchResult(outcomes.map { it!! })
+        }
+
+        val beforeIds = initialState.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
+        val repo = inventoryRepository()
+        val mergedCategoryVersions = LinkedHashMap<UUID, Int>()
+        val directConfirmed = ArrayList<Pair<ValidatedBatchLinkEntry, UUID>>()
+        val confirmedIds = HashSet<UUID>()
+        val unconfirmedEntries = ArrayList<ValidatedBatchLinkEntry>()
+
+        for (chunk in validEntries.chunked(AisClient.MAX_LINKS_PER_BATCH)) {
+            var partialException: PartialBatchCreateLinksException? = null
+            val batchResult = try {
+                repo.createLinksWithVersions(
+                    folderId = targetFolderId.toString(),
+                    links = chunk.map { it.aisRequest },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PartialBatchCreateLinksException) {
+                partialException = e
+                e.partialResult
+            } catch (e: AisHttpException) {
+                if (e.statusCode in 200..299) {
+                    unconfirmedEntries += chunk
+                    continue
+                }
+                for (entry in chunk) {
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        error = e,
+                    )
+                }
+                continue
+            } catch (e: Exception) {
+                for (entry in chunk) {
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        error = e,
+                    )
+                }
+                continue
+            }
+
+            val parsedVersions = parseCategoryVersionUuids(batchResult.updatedCategoryVersions)
+            for ((fid, ver) in parsedVersions) {
+                val existing = mergedCategoryVersions[fid]
+                if (existing == null || ver > existing) {
+                    mergedCategoryVersions[fid] = ver
+                }
+            }
+
+            val createdCount = if (partialException != null) {
+                minOf(chunk.size, batchResult.value.size)
+            } else {
+                chunk.size
+            }
+
+            var chunkConfirmed = 0
+            var chunkInvalid = 0
+            val chunkNullAisEntries = ArrayList<ValidatedBatchLinkEntry>()
+
+            for (idx in 0 until createdCount) {
+                val entry = chunk[idx]
+                val rawId = batchResult.value.getOrNull(idx)?.trim().orEmpty()
+                if (rawId.isEmpty()) {
+                    if (batchResult.usedAis) {
+                        chunkNullAisEntries += entry
+                    } else {
+                        unconfirmedEntries += entry
+                    }
+                    continue
+                }
+                val parsed = runCatching { UUID.fromString(rawId) }.getOrNull()
+                val isValid = parsed != null &&
+                    parsed != Messages.NULL_UUID &&
+                    parsed != targetFolderId &&
+                    parsed != entry.resolvedTargetId
+                if (isValid) {
+                    confirmedIds += parsed
+                    directConfirmed += entry to parsed
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        linkId = parsed,
+                    )
+                    chunkConfirmed++
+                } else if (batchResult.usedAis) {
+                    chunkInvalid++
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        error = IllegalStateException("Inventory service returned invalid inventory link UUID: '$rawId'"),
+                    )
+                } else {
+                    unconfirmedEntries += entry
+                }
+            }
+
+            if (chunkNullAisEntries.isNotEmpty()) {
+                if (chunkConfirmed == 0 && chunkInvalid == 0) {
+                    // Empty-body or ID-less 2xx AISv3 response: transport succeeded, verify via single folder refresh.
+                    unconfirmedEntries += chunkNullAisEntries
+                } else {
+                    for (entry in chunkNullAisEntries) {
+                        outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                            request = entry.request,
+                            error = java.io.IOException("Server did not confirm inventory link for \"${entry.displayName}\"."),
+                        )
+                    }
+                }
+            }
+
+            if (partialException != null) {
+                val cause = partialException.firstError
+                val failureException = (cause as? Exception)
+                    ?: java.io.IOException(cause.message ?: "Failed to create inventory link.", cause)
+                for (idx in createdCount until chunk.size) {
+                    val entry = chunk[idx]
+                    if (cause is AisHttpException && cause.statusCode in 200..299) {
+                        unconfirmedEntries += entry
+                    } else {
+                        outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                            request = entry.request,
+                            error = failureException,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (directConfirmed.isNotEmpty() || mergedCategoryVersions.isNotEmpty()) {
+            if (directConfirmed.isNotEmpty()) {
+                val directIds = Array(directConfirmed.size) { directConfirmed[it].second }
+                recordLocalInventoryIds(*directIds)
+            }
+            val additions = ArrayList<Pair<UUID, InventoryItem>>(directConfirmed.size)
+            for ((entry, linkId) in directConfirmed) {
+                val synthetic = InventoryItem(
+                    id = linkId,
+                    parentId = targetFolderId,
+                    name = entry.cleanName,
+                    assetType = linkAssetType,
+                    invType = entry.linkInvType,
+                    description = entry.linkDescription,
+                    assetId = entry.resolvedTargetId,
+                    flags = entry.source?.flags ?: 0,
+                    creatorId = entry.source?.creatorId ?: Messages.NULL_UUID,
+                    ownerId = entry.source?.ownerId ?: Messages.NULL_UUID,
+                    lastOwnerId = entry.source?.lastOwnerId ?: Messages.NULL_UUID,
+                    groupId = entry.source?.groupId ?: Messages.NULL_UUID,
+                    groupOwned = entry.source?.groupOwned ?: false,
+                )
+                additions += linkId to synthetic
+            }
+            updateInventoryState(folderIndexMaintained = true) { st, index ->
+                var nextFolders = st.folders
+                var foldersChanged = false
+                if (mergedCategoryVersions.isNotEmpty()) {
+                    val mutableFolders = LinkedHashMap(st.folders)
+                    for ((fid, ver) in mergedCategoryVersions) {
+                        val existing = mutableFolders[fid] ?: continue
+                        if (ver > existing.version) {
+                            mutableFolders[fid] = existing.copy(version = ver)
+                            foldersChanged = true
+                        }
+                    }
+                    if (foldersChanged) {
+                        nextFolders = mutableFolders
+                    }
+                }
+                if (additions.isEmpty()) {
+                    if (foldersChanged) st.copy(folders = nextFolders) else st
+                } else {
+                    val currentDest = st.items[targetFolderId].orEmpty()
+                    val existingById = currentDest.associateBy { it.id }
+                    val addedIds = HashSet<UUID>(additions.size)
+                    val resolvedAdditions = ArrayList<InventoryItem>(additions.size)
+                    for ((linkId, synthetic) in additions) {
+                        addedIds += linkId
+                        resolvedAdditions += existingById[linkId] ?: synthetic
+                        index[linkId] = targetFolderId
+                    }
+                    val merged = ArrayList<InventoryItem>(currentDest.size + resolvedAdditions.size)
+                    for (existing in currentDest) {
+                        if (existing.id !in addedIds) {
+                            merged += existing
+                        }
+                    }
+                    merged += resolvedAdditions
+                    merged.sortBy { it.name.lowercase() }
+                    if (foldersChanged) {
+                        st.copy(items = st.items + (targetFolderId to merged), folders = nextFolders)
+                    } else {
+                        st.copy(items = st.items + (targetFolderId to merged))
+                    }
+                }
+            }
+        }
+
+        if (unconfirmedEntries.isNotEmpty()) {
+            var refreshError: Throwable? = null
+            try {
+                fetchInventoryFolder(targetFolderId, force = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                refreshError = t
+            }
+            val claimedIds = HashSet(confirmedIds)
+            val matchedFallbackIds = ArrayList<UUID>()
+            val refreshedItems = _inventory.value.items[targetFolderId].orEmpty()
+            for (entry in unconfirmedEntries) {
+                val candidates = refreshedItems.filter { candidate ->
+                    candidate.id != Messages.NULL_UUID &&
+                        candidate.id != entry.resolvedTargetId &&
+                        candidate.id != targetFolderId &&
+                        candidate.id !in beforeIds &&
+                        candidate.id !in claimedIds &&
+                        candidate.assetType == linkAssetType &&
+                        candidate.assetId == entry.resolvedTargetId
+                }
+                val matched = candidates.firstOrNull { it.name.equals(entry.cleanName, ignoreCase = true) }
+                    ?: candidates.firstOrNull()
+                if (matched != null) {
+                    claimedIds += matched.id
+                    matchedFallbackIds += matched.id
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        linkId = matched.id,
+                    )
+                } else {
+                    outcomes[entry.originalIndex] = InventoryLinkBatchOutcome(
+                        request = entry.request,
+                        error = java.io.IOException(
+                            "Server did not confirm inventory link for \"${entry.displayName}\".",
+                            refreshError,
+                        ),
+                    )
+                }
+            }
+            if (matchedFallbackIds.isNotEmpty()) {
+                recordLocalInventoryIds(*matchedFallbackIds.toTypedArray())
+            }
+        }
+
+        return InventoryLinkBatchResult(outcomes.map { it!! })
     }
 
     suspend fun restoreFromTrashAsync(itemId: UUID): UUID {
@@ -16590,7 +17211,7 @@ class ViewerSession(
 
     private fun standUpInternal(
         queueGroundSitAfterStand: Boolean = false,
-        queueGroundSitRlvaForced: Boolean = false,
+        queueGroundSitAfterStandRlvaForced: Boolean = false,
     ): Boolean {
         lovense.onSafetyStop("Stand up")
         val standTpEffect = synchronized(sitStateLock) {
@@ -16623,8 +17244,9 @@ class ViewerSession(
                 }
             }
             val effect = if (wasSeatedOnObject) rlva.consumeStandTeleportEffect() else null
-            pendingGroundSitAfterStand = queueGroundSitAfterStand && effect == null
-            pendingGroundSitAfterStandRlvaForced = queueGroundSitAfterStand && queueGroundSitRlvaForced && effect == null
+            val shouldQueueGroundSit = queueGroundSitAfterStand && effect == null
+            pendingGroundSitAfterStand = shouldQueueGroundSit
+            pendingGroundSitAfterStandRlvaForced = shouldQueueGroundSit && queueGroundSitAfterStandRlvaForced
             effect
         }
         sendAgentUpdate()
@@ -16812,7 +17434,7 @@ class ViewerSession(
             if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
                 val _ = standUpInternal(
                     queueGroundSitAfterStand = true,
-                    queueGroundSitRlvaForced = rlvaForced,
+                    queueGroundSitAfterStandRlvaForced = rlvaForced,
                 )
                 stoodUpForGroundSit = true
                 return@synchronized
