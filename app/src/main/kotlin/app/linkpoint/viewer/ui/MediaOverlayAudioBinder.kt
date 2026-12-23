@@ -5,7 +5,6 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -82,7 +82,7 @@ internal fun BindOverlayMediaAudioLifecycle(
     val focusStateFlow = remember(audioFocusCoordinator) {
         audioFocusCoordinator?.overlayMediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
     }
-    val focusState by focusStateFlow.collectAsState()
+    val focusState by focusStateFlow.collectAsStateWithLifecycle()
 
     LaunchedEffect(focusState, isPlaybackActive) {
         if (isPlaybackActive) {
@@ -117,7 +117,7 @@ internal fun BindExoPlayerOverlayAudio(
     val focusStateFlow = remember(audioFocusCoordinator) {
         audioFocusCoordinator?.overlayMediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
     }
-    val focusState by focusStateFlow.collectAsState()
+    val focusState by focusStateFlow.collectAsStateWithLifecycle()
 
     DisposableEffect(player, audioFocusCoordinator) {
         val listener = object : Player.Listener {
@@ -210,7 +210,7 @@ internal fun bindWebViewOverlayAudio(
     val focusStateFlow = remember(audioFocusCoordinator) {
         audioFocusCoordinator?.overlayMediaFocusState ?: MutableStateFlow(MediaFocusState.GAINED)
     }
-    val focusState by focusStateFlow.collectAsState()
+    val focusState by focusStateFlow.collectAsStateWithLifecycle()
     val effectiveMuted = isUserMuted || focusState != MediaFocusState.GAINED
 
     BindOverlayMediaAudioLifecycle(

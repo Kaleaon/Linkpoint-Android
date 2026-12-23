@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1240,10 +1239,10 @@ internal fun ImComposeResidentSheet(
     onDismiss: () -> Unit,
     onSelectResident: (peerId: UUID, peerName: String) -> Unit,
 ) {
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val knownNames by host.session.knownNames.collectAsState()
-    val gridSearch by host.session.gridSearch.collectAsState()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     val selfId = host.session.selfId
     var searchQuery by remember { mutableStateOf("") }
     val trimmedQuery = searchQuery.trim()

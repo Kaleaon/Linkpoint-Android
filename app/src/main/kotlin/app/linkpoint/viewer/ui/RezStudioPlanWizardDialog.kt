@@ -360,7 +360,11 @@ internal fun RezStudioPlanWizardDialog(
                 RezStudioPlanPickerSection(
                     plan = selectedPlan,
                     loadError = loadError,
-                    onPickPlan = { filePicker.launch(arrayOf("*/*")) },
+                    onPickPlan = {
+                        val _ = filePicker.safeLaunch(arrayOf("*/*")) {
+                            loadError = resources.getString(R.string.picker_file_unavailable)
+                        }
+                    },
                 )
             }
 
