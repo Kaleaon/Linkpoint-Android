@@ -31,6 +31,10 @@
     <string name="calendar_tab_land_watchdog">토지 감시</string>
     <string name="calendar_tab_land_watchdog_short">감시</string>
     <string name="custom_grid_nearby_heading">근처 그리드</string>
+    <string name="custom_grid_allow_cleartext_title">이 그리드에 평문 http:// 허용</string>
+    <string name="custom_grid_allow_cleartext_detail">OpenSim 그리드는 로그인 및 기능 URL을 평문 http://로 제공하는 경우가 많습니다. 신뢰하는 그리드에서만 켜세요. Second Life는 항상 HTTPS를 유지합니다.</string>
+    <string name="custom_grid_allow_insecure_tls_title">이 그리드에 검증되지 않은 TLS 허용</string>
+    <string name="custom_grid_allow_insecure_tls_detail">자체 서명 https:// OpenSim 서버용: 이 그리드에서만 인증서와 호스트 이름 검증을 건너뜁니다.</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
     <string name="custom_grid_nearby_scanning">Wi-Fi 네트워크 검색 중…</string>
     <string name="desktop_floater_close_cd">%1$s 닫기</string>
