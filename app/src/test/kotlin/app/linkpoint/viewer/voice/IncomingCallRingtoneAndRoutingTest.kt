@@ -1121,4 +1121,238 @@ class IncomingCallRingtoneAndRoutingTest {
             ),
         )
     }
+
+    @Test
+    fun `VIP caller breaks through DND for alert mode, Telecom, and snapshot flow while respecting group, toggle, and silence`() = runTest {
+        val vipId = UUID.randomUUID()
+        val nonVipId = UUID.randomUUID()
+        val vipCall = IncomingVoiceCall(
+            callId = "call-vip-1",
+            sessionId = UUID.randomUUID(),
+            callerId = vipId,
+            callerName = "VIP Friend",
+            isGroupCall = false,
+        )
+        val vipGroupCall = IncomingVoiceCall(
+            callId = "call-vip-group",
+            sessionId = UUID.randomUUID(),
+            callerId = vipId,
+            callerName = "VIP Friend",
+            sessionName = "VIP Group",
+            isGroupCall = true,
+        )
+        val nonVipCall = IncomingVoiceCall(
+            callId = "call-regular-1",
+            sessionId = UUID.randomUUID(),
+            callerId = nonVipId,
+            callerName = "Regular Friend",
+            isGroupCall = false,
+        )
+
+        // Alert mode: VIP P2P breaks through DND in foreground and background.
+        assertEquals(
+            IncomingCallAlertMode.FOREGROUND_RINGTONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.BACKGROUND_NOTIFICATION,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = false,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        // Alert mode: disabled toggle, silenced call, group call, and non-VIP remain suppressed under DND.
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = false,
+                appInForeground = true,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = vipCall.callId,
+                isVipCaller = true,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = vipGroupCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertEquals(
+            IncomingCallAlertMode.NONE,
+            resolveIncomingCallAlertMode(
+                incoming = nonVipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                appInForeground = true,
+                silencedCallId = null,
+                isVipCaller = false,
+            ),
+        )
+
+        // Telecom: VIP P2P breaks through DND; disabled toggle, silence, group, and non-VIP stay suppressed.
+        assertEquals(
+            vipCall,
+            resolveTelecomIncomingCall(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = false,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = vipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = vipCall.callId,
+                isVipCaller = true,
+            ),
+        )
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = vipGroupCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+                isVipCaller = true,
+            ),
+        )
+        assertNull(
+            resolveTelecomIncomingCall(
+                incoming = nonVipCall,
+                doNotDisturb = true,
+                notifyIncomingVoiceCalls = true,
+                silencedCallId = null,
+                isVipCaller = false,
+            ),
+        )
+
+        // Snapshot flow computes isVipCaller reactively as incomingCall and vipFriendIds change.
+        val incomingFlow = MutableStateFlow<IncomingVoiceCall?>(vipCall)
+        val dndFlow = MutableStateFlow(true)
+        val notifyFlow = MutableStateFlow(true)
+        val fgFlow = MutableStateFlow(true)
+        val silencedFlow = MutableStateFlow<String?>(null)
+        val policyFlow = MutableStateFlow(SystemAudioPolicyGate.PolicyState(isCacheWarm = true, revision = 1L))
+        val vipIdsFlow = MutableStateFlow<Set<UUID>>(emptySet())
+        val observedVipFlags = mutableListOf<Boolean>()
+
+        val job = launch {
+            incomingCallAlertSnapshots(
+                incomingCall = incomingFlow,
+                doNotDisturb = dndFlow,
+                notifyIncomingVoiceCalls = notifyFlow,
+                appInForeground = fgFlow,
+                silencedIncomingCallId = silencedFlow,
+                audioPolicyState = policyFlow,
+                vipFriendIds = vipIdsFlow,
+            ).collect { snap ->
+                observedVipFlags += snap.isVipCaller
+            }
+        }
+        runCurrent()
+        assertEquals(listOf(false), observedVipFlags)
+
+        vipIdsFlow.value = setOf(vipId)
+        runCurrent()
+        assertEquals(listOf(false, true), observedVipFlags)
+
+        incomingFlow.value = vipGroupCall
+        runCurrent()
+        assertEquals(listOf(false, true, false), observedVipFlags)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `foreground ringtone bypassDnd bypasses OS DND only while still enforcing Silent, Vibrate, and active call modes`() {
+        val policyBridge = object : SystemAudioPolicyGate.PolicyBridge {
+            var currentAudioMode: Int = AudioManager.MODE_NORMAL
+            var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
+            var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            override fun getAudioMode(): Int = currentAudioMode
+            override fun getRingerMode(): Int = currentRingerMode
+            override fun getCurrentInterruptionFilter(): Int = interruptionFilter
+            override fun isSoundEffectsEnabled(): Boolean = true
+        }
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge()
+        val controller = IncomingCallRingtoneController(
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+            policyGate = policyGate,
+        )
+
+        // Under OS DND, standard call is suppressed while VIP call (bypassDnd = true) rings.
+        assertFalse(policyGate.allowsIncomingRingtone(bypassDnd = false))
+        assertTrue(policyGate.allowsIncomingRingtone(bypassDnd = true))
+
+        controller.start("call-non-vip-dnd", bypassDnd = false)
+        assertFalse(controller.isRinging.value)
+        assertEquals(0, ringtoneBridge.playCalls)
+
+        controller.start("call-vip-dnd", bypassDnd = true)
+        assertTrue(controller.isRinging.value)
+        assertEquals(1, ringtoneBridge.playCalls)
+        controller.stop()
+
+        // Even with bypassDnd = true, OS Silent, Vibrate, and active call modes still suppress ringing.
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        assertFalse(policyGate.allowsIncomingRingtone(bypassDnd = true))
+        controller.start("call-vip-silent", bypassDnd = true)
+        assertFalse(controller.isRinging.value)
+
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
+        assertFalse(policyGate.allowsIncomingRingtone(bypassDnd = true))
+        controller.start("call-vip-vibrate", bypassDnd = true)
+        assertFalse(controller.isRinging.value)
+
+        policyBridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+        policyBridge.currentAudioMode = AudioManager.MODE_IN_COMMUNICATION
+        assertFalse(policyGate.allowsIncomingRingtone(bypassDnd = true))
+        controller.start("call-vip-in-call", bypassDnd = true)
+        assertFalse(controller.isRinging.value)
+        assertEquals(1, ringtoneBridge.playCalls)
+    }
 }
