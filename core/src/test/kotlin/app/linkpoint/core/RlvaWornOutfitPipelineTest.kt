@@ -723,4 +723,113 @@ class RlvaWornOutfitPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `detachme force removes COF link releases RLVa restrictions and falls back to syncAppearanceToGrid without stale COF links`(): Unit = runBlocking {
+        val cofId = UUID(0, 46)
+        val collarItemId = UUID(230, 1)
+        val sceneOnlyItemId = UUID(230, 2)
+        val collarFullId = UUID(240, 1)
+        val sceneOnlyFullId = UUID(240, 2)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = 46)
+            extraFolderItems[MockGrid.INV_ROOT] = listOf(
+                MockGrid.MockInventoryItemSpec(collarItemId, MockGrid.INV_ROOT, "Collar", assetType = 6, invType = 6, assetId = UUID(250, 1)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(UUID(260, 1), cofId, "Collar", assetType = 24, invType = 6, assetId = collarItemId),
+            )
+        }
+
+        grid.start().use {
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob())
+            val errorNotices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice.Error>()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detachme-test"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val noticeJob = scope.launch {
+                    session.notices.collect { notice ->
+                        if (notice is ViewerNotice.Error) errorNotices += notice
+                    }
+                }
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                session.setRlvaEnabled(true)
+
+                val selfLocalId = 100L
+                val collarLocalId = 401L
+                val sceneOnlyLocalId = 402L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = session.agentId, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = collarLocalId,
+                        fullId = collarFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = 39,
+                        attachItemId = collarItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = sceneOnlyLocalId,
+                        fullId = sceneOnlyFullId,
+                        parentId = selfLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = sceneOnlyItemId,
+                    ),
+                )
+
+                suspend fun awaitReply(channel: Int, minCount: Int = 1): String = grid.awaitState(timeoutMs = 5_000L, what = "reply on channel $channel") { g ->
+                    val matches = g.chatMessagesWithChannel.filter { it.first == channel }
+                    if (matches.size >= minCount) matches.last().second else null
+                }
+
+                // 1. @detachme=force with a matching COF link removes the COF link and releases RLVa restrictions.
+                grid.sendOwnerSay(collarFullId, "Collar", "@detach=n,remattach:spine=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "collar restrictions active") {
+                    session.rlva.isObjectDetachLocked(collarFullId) && !session.rlva.canDetachPoint("spine")
+                }
+
+                val detachedBeforeCollar = grid.detachedObjectsReceived.size
+                grid.sendOwnerSay(collarFullId, "Collar", "@detachme=force,getattach:neck=4010")
+                assertEquals("0", awaitReply(4010))
+                assertEquals(listOf(collarLocalId), grid.detachedObjectsReceived.drop(detachedBeforeCollar))
+                val cofTargetsAfterCollar = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                assertFalse("Collar COF link must be removed after @detachme=force", collarItemId in cofTargetsAfterCollar)
+                assertFalse("Collar self-lock must be released after @detachme=force", session.rlva.isObjectDetachLocked(collarFullId))
+                assertTrue("Collar point lock must be released after @detachme=force", session.rlva.canDetachPoint("spine"))
+                assertTrue("Published RLVa restrictions must be empty after release", session.rlvaRestrictions.value.isEmpty())
+
+                // 2. @detachme=force with no matching COF link releases RLVa restrictions and falls back to syncAppearanceToGrid().
+                grid.sendOwnerSay(sceneOnlyFullId, "Temp HUD", "@detach=n,fly=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "temp HUD restrictions active") {
+                    session.rlva.isObjectDetachLocked(sceneOnlyFullId) && !session.rlva.canFly()
+                }
+
+                val detachedBeforeSceneOnly = grid.detachedObjectsReceived.size
+                val appearanceBeforeSceneOnly = grid.packetsReceived.count { it == Msg.AgentSetAppearance }
+                grid.sendOwnerSay(sceneOnlyFullId, "Temp HUD", "@detachme=force,getattach:hud top right=4011")
+                assertEquals("0", awaitReply(4011))
+                assertEquals(listOf(sceneOnlyLocalId), grid.detachedObjectsReceived.drop(detachedBeforeSceneOnly))
+                assertFalse("Temp HUD self-lock must be released after @detachme=force", session.rlva.isObjectDetachLocked(sceneOnlyFullId))
+                assertTrue("Temp HUD @fly=n must be released after @detachme=force", session.rlva.canFly())
+                assertTrue("Published RLVa restrictions must be empty after temp HUD release", session.rlvaRestrictions.value.isEmpty())
+                val _ = grid.awaitState(timeoutMs = 5_000L, what = "fallback AgentSetAppearance when no stale COF links exist") { g ->
+                    g.packetsReceived.count { it == Msg.AgentSetAppearance }.takeIf { it >= appearanceBeforeSceneOnly + 1 }
+                }
+                assertEquals(appearanceBeforeSceneOnly + 1, grid.packetsReceived.count { it == Msg.AgentSetAppearance })
+                assertTrue("No ViewerNotice.Error expected for @detachme=force", errorNotices.isEmpty())
+
+                noticeJob.cancel()
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

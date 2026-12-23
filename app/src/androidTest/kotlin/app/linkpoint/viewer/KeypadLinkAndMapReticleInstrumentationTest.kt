@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,7 +34,7 @@ import app.linkpoint.viewer.ui.MapTapResult
 import app.linkpoint.viewer.ui.WorldMapReticleOverlay
 import app.linkpoint.viewer.ui.WorldMapViewport
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
-import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.selectWorldMapPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -119,38 +118,37 @@ class KeypadLinkAndMapReticleInstrumentationTest {
                 Box(
                     modifier = Modifier
                         .size(width = 320.dp, height = 320.dp)
-                        .linkpointFocusable()
-                        .onKeyEvent { event ->
-                            MapScreenAccessibility.handleWorldMapKeyEvent(
-                                key = event.key,
-                                type = event.type,
-                                isNavigationActive = navActive,
-                                onActivateNavigation = { navActive = true },
-                                onDeactivateNavigation = { navActive = false },
-                                onPanNorth = { viewport = viewport.panByRegions(0f, 1f) },
-                                onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
-                                onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
-                                onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
-                                onZoomIn = {},
-                                onZoomOut = {},
-                                onSelectCenter = {
-                                    selectWorldMapPoint(
-                                        xPx = 160f,
-                                        yPx = 160f,
-                                        widthPx = 320f,
-                                        heightPx = 320f,
-                                        showPhotoMemories = false,
-                                        viewport = viewport,
-                                        photoMemoryPins = emptyList(),
-                                        photoPinHitRadiusPx = 48f,
-                                        blocks = blocks,
-                                        currentRegion = currentRegion,
-                                        onSelectPhotoPin = {},
-                                        onSelectTile = { selectedTile = it },
-                                    )
-                                },
-                            )
-                        }
+                        .linkpointDpadCapture(
+                            onCaptureChanged = { navActive = it },
+                            onCapturedKeyEvent = { event ->
+                                MapScreenAccessibility.handleWorldMapKeyEvent(
+                                    key = event.key,
+                                    type = event.type,
+                                    onPanNorth = { viewport = viewport.panByRegions(0f, 1f) },
+                                    onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
+                                    onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
+                                    onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
+                                    onZoomIn = {},
+                                    onZoomOut = {},
+                                    onSelectCenter = {
+                                        selectWorldMapPoint(
+                                            xPx = 160f,
+                                            yPx = 160f,
+                                            widthPx = 320f,
+                                            heightPx = 320f,
+                                            showPhotoMemories = false,
+                                            viewport = viewport,
+                                            photoMemoryPins = emptyList(),
+                                            photoPinHitRadiusPx = 48f,
+                                            blocks = blocks,
+                                            currentRegion = currentRegion,
+                                            onSelectPhotoPin = {},
+                                            onSelectTile = { selectedTile = it },
+                                        )
+                                    },
+                                )
+                            },
+                        )
                         .testTag("world_map_canvas"),
                 ) {
                     if (navActive) {

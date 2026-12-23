@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.StudioBackdropMode
 import com.google.android.filament.SwapChainFlags
@@ -46,6 +47,8 @@ enum class ArCoreTrackingStatus {
 enum class ArCoreFallbackReason {
     NONE,
     FRONT_CAMERA,
+    CONSTRAINED_DEVICE_TIER,
+    ADAPTIVE_BUDGET_CONSERVE,
     ARCORE_UNSUPPORTED,
     ARCORE_INSTALL_REQUIRED,
     ARCORE_SESSION_FAILED,
@@ -151,9 +154,18 @@ object CameraPassthroughPolicy {
     }
 
     /**
+     * Returns true when the current [deviceTier] and adaptive frame-budget state permit
+     * ARCore 6DoF tracking and HDR light estimation.
+     */
+    fun isArCoreAllowedForPerformanceBudget(
+        deviceTier: DeviceTier,
+        isSevereAdaptiveBudget: Boolean,
+    ): Boolean = deviceTier != DeviceTier.CONSTRAINED && !isSevereAdaptiveBudget
+
+    /**
      * Evaluate whether Camera Passthrough should run via ARCore 6DoF, fall back to 2D CameraX,
      * pause, or revert to the standard opaque backdrop given current hardware, permission,
-     * ARCore availability, lifecycle, and thermal signals.
+     * ARCore availability, device tier, adaptive frame budget, lifecycle, and thermal signals.
      */
     fun resolveState(
         backdrop: StudioBackdropMode,
@@ -170,6 +182,8 @@ object CameraPassthroughPolicy {
         arCoreTrackingStatus: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE,
         arCoreSessionFailed: Boolean = false,
         liveLightMatchRequested: Boolean = true,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        isSevereAdaptiveBudget: Boolean = false,
         rendererSupportsArCore: Boolean = true,
         stereoPreviewEnabled: Boolean = false,
     ): CameraPassthroughState {
@@ -263,10 +277,15 @@ object CameraPassthroughPolicy {
             )
         }
 
+        val performanceAllowsArCore = isArCoreAllowedForPerformanceBudget(
+            deviceTier = deviceTier,
+            isSevereAdaptiveBudget = isSevereAdaptiveBudget,
+        )
         val canUseArCore =
             rendererSupportsArCore &&
                 !stereoPreviewEnabled &&
                 lens == CameraPassthroughLens.REAR &&
+                performanceAllowsArCore &&
                 arCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED &&
                 !arCoreSessionFailed
 
@@ -292,6 +311,10 @@ object CameraPassthroughPolicy {
 
         val fallbackReason = when {
             lens == CameraPassthroughLens.FRONT -> ArCoreFallbackReason.FRONT_CAMERA
+
+            deviceTier == DeviceTier.CONSTRAINED -> ArCoreFallbackReason.CONSTRAINED_DEVICE_TIER
+
+            isSevereAdaptiveBudget -> ArCoreFallbackReason.ADAPTIVE_BUDGET_CONSERVE
 
             arCoreSessionFailed -> ArCoreFallbackReason.ARCORE_SESSION_FAILED
 

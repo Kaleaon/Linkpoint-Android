@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,10 +75,12 @@ import app.linkpoint.viewer.pinCurrentLookAsReference
 import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -161,7 +161,7 @@ internal fun PhototoolsLookCompareBar(
                         R.string.phototools_pin_reference_a
                     },
                 ),
-                icon = Icons.Filled.PushPin,
+                icon = LinkpointIcons.Action.Pin,
                 checked = hasPinnedReference,
                 enabled = compareEnabled,
                 contentDescription = stringResource(
@@ -324,7 +324,7 @@ private fun PressAndHoldCompareChip(
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Visibility,
+                imageVector = LinkpointIcons.Action.VisibilityOn,
                 contentDescription = null,
                 tint = fgColor,
                 modifier = Modifier.size(16.dp),
@@ -495,23 +495,26 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(48.dp)
                 .absoluteOffset { IntOffset(splitXPx - handleStripWidthPx / 2, 0) }
-                .linkpointFocusable(shape = RectangleShape)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                .linkpointDpadCapture(
+                    shape = RectangleShape,
+                    baseStateDescription = dividerState,
+                    onCapturedKeyEvent = { event ->
+                        if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                        when (event.key) {
+                            Key.DirectionLeft -> {
+                                currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio - SPLIT_KEYBOARD_STEP))
+                                true
+                            }
 
-                        Key.DirectionRight -> {
-                            currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
-                            true
-                        }
+                            Key.DirectionRight -> {
+                                currentOnSplitRatioChange(CinematicLook.clampSplitRatio(currentRatio + SPLIT_KEYBOARD_STEP))
+                                true
+                            }
 
-                        else -> false
-                    }
-                }
+                            else -> false
+                        }
+                    },
+                )
                 .pointerInput(widthPx) {
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()
