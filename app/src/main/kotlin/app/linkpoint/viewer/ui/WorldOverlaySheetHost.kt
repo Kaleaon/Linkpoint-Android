@@ -223,7 +223,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
 
-            if (shouldShowWorldInlineSubViewOverlay(
+            if (!(maxWidth < 340.dp && maxHeight < 420.dp) &&
+                shouldShowWorldInlineSubViewOverlay(
                     zenMode = zenMode,
                     isInPip = isInPip,
                     imeVisible = imeVisible,

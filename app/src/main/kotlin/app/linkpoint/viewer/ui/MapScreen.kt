@@ -1135,46 +1135,96 @@ internal fun MapPortraitActionFooter(
         containerColor = cs.surfaceContainer,
         borderColor = cs.outlineVariant,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shellOverlayBottomPadding()
-                .safeBottomBarPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                enabled = canTeleport,
-                onClick = onTeleport,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_teleport_button"),
-            ) {
-                Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_map_landmarks_teleport),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                enabled = isConnected,
-                onClick = onBookmark,
-                variant = ThemedButtonVariant.TONAL,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("map_create_landmark_button"),
-            ) {
-                Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.world_map_bookmark),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackMapActions =
+                maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+            val teleportIcon = Icons.Filled.Bolt
+            val bookmarkIcon = Icons.Filled.BookmarkAdd
+            if (stackMapActions) {
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shellOverlayBottomPadding()
+                        .safeBottomBarPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    ThemedButton(
+                        enabled = canTeleport,
+                        onClick = onTeleport,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("map_teleport_button"),
+                    ) {
+                        Icon(teleportIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.world_map_landmarks_teleport),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        enabled = isConnected,
+                        onClick = onBookmark,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("map_create_landmark_button"),
+                    ) {
+                        Icon(bookmarkIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.world_map_bookmark),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shellOverlayBottomPadding()
+                        .safeBottomBarPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        enabled = canTeleport,
+                        onClick = onTeleport,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("map_teleport_button"),
+                    ) {
+                        Icon(teleportIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.world_map_landmarks_teleport),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        enabled = isConnected,
+                        onClick = onBookmark,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("map_create_landmark_button"),
+                    ) {
+                        Icon(bookmarkIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.world_map_bookmark),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

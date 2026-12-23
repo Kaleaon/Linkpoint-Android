@@ -2104,7 +2104,10 @@ internal fun M3ExpressiveShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    if (compactPolicy.collapseHeaderToSingleLine ||
+                        LocalDensity.current.fontScale >= 1.5f ||
+                        state.isUltraCompactWidth
+                    ) {
                         ShellHeaderRow(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,

@@ -3564,7 +3564,10 @@ private fun PolishedGlassShell(
                     containerColor = cs.surfaceContainer,
                 ) {
                     val subscreenHeader = state.subscreenHeader
-                    if (compactPolicy.collapseHeaderToSingleLine) {
+                    if (compactPolicy.collapseHeaderToSingleLine ||
+                        LocalDensity.current.fontScale >= 1.5f ||
+                        state.isUltraCompactWidth
+                    ) {
                         ShellHeaderRow(
                             state = state,
                             titleText = subscreenHeader?.title ?: state.title,

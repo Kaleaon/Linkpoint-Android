@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -969,7 +970,7 @@ private fun ProfileActionBar(
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.profile_open_editor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.profile_open_editor), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         } else {
             ThemedButton(
@@ -1376,23 +1377,40 @@ private fun ProfileGroupsCard(
         ),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
+        val stackEmptyHeader = LocalDensity.current.fontScale >= 1.5f
         if (groupNames.isEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_profile_card_groups),
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.social_profile_groups_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (stackEmptyHeader) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.social_profile_card_groups),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_profile_groups_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.social_profile_card_groups),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_profile_groups_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         } else {
             Column(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -125,6 +126,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+        val singleRowTopEssentials = maxWidth < 340.dp && maxHeight < 420.dp
         val chipsContent: @Composable () -> Unit = {
             if (isTabletViewport || audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -438,6 +440,14 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             Column(
                 verticalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
                 horizontalAlignment = horizontalAlignment,
+            ) {
+                chipsContent()
+            }
+        } else if (singleRowTopEssentials) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 chipsContent()
             }
