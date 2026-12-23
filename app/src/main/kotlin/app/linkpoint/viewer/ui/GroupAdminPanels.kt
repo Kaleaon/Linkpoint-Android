@@ -32,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupBanEntry
@@ -659,7 +659,7 @@ internal fun RoleEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val connectionState by host.session.state.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val isCreate = existingRole == null
     val canEditProperties = isCreate || GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_PROPERTIES)
@@ -1241,7 +1241,7 @@ internal fun EditGroupInfoDialog(
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val connectionState by host.session.state.collectAsState()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val defaults = resolveEditGroupInfoDefaults(profile)
     var charter by rememberSaveable(group.id, defaults.charterKey) { mutableStateOf(defaults.charter) }

@@ -58,7 +58,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -749,12 +748,12 @@ private fun LslScriptEditorDialogContent(
     val lp = LocalLinkpoint.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val runningMap by host.session.scriptRunningStates.collectAsState()
+    val runningMap by host.session.scriptRunningStates.collectAsStateWithLifecycle()
     val runState = if (objectId != null) runningMap[objectId to itemId] else null
-    val capabilityProfile by host.session.gridCapabilityProfile.collectAsState()
+    val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val supportsSlua = capabilityProfile.supportsSlua
 
     var source by rememberSaveable(itemId) { mutableStateOf("") }
