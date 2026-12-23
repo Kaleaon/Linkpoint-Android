@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
 
@@ -10,15 +12,15 @@ import app.linkpoint.viewer.layout.LpLayoutState
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
  */
 internal enum class DesktopMenuId(
-    val label: String,
+    @StringRes val labelRes: Int,
     val testTagKey: String,
 ) {
-    FILE("File", "file"),
-    EDIT("Edit", "edit"),
-    VIEW("View", "view"),
-    WORLD("World", "world"),
-    BUILD("Build", "build"),
-    HELP("Help", "help"),
+    FILE(R.string.shell_desktop_menu_file, "file"),
+    EDIT(R.string.shell_desktop_menu_edit, "edit"),
+    VIEW(R.string.shell_desktop_menu_view, "view"),
+    WORLD(R.string.shell_desktop_menu_world, "world"),
+    BUILD(R.string.shell_desktop_menu_build, "build"),
+    HELP(R.string.shell_desktop_menu_help, "help"),
 }
 
 /**
