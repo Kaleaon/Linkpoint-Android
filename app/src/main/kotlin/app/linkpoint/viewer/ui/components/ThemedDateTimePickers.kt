@@ -14,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -85,7 +86,7 @@ internal fun formatPickerTimeLabel(
 
 /**
  * Reusable side-by-side native date and time selector triggers backed by Material 3
- * [DatePickerDialog] and [TimePicker] (hosted inside [ThemedDialog]).
+ * [DatePicker] and [TimePicker] (both hosted inside [ThemedDialog]).
  *
  * Keeps raw Material 3 picker components behind the `ui/components/` themed-control boundary
  * while enforcing >= 48dp touch targets, TalkBack labels, and [LocalLinkpointLook] tokens.
@@ -144,9 +145,25 @@ fun ThemedDateTimePickerRow(
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = initialUtcMillis,
         )
-        DatePickerDialog(
+        ThemedDialog(
+            title = dateLabel,
             onDismissRequest = { showDatePicker = false },
+            scrollableBody = true,
+            maxWidth = 384.dp,
+            widthFraction = 1f,
+            bodyHorizontalPadding = 0.dp,
             modifier = Modifier.testTag("${dateTestTag}_dialog"),
+            dismissButton = {
+                ThemedButton(
+                    onClick = { showDatePicker = false },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("${dateTestTag}_cancel"),
+                ) {
+                    Text(stringResource(R.string.event_reminder_cancel_short))
+                }
+            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -165,19 +182,12 @@ fun ThemedDateTimePickerRow(
                     Text(stringResource(R.string.calendar_picker_confirm))
                 }
             },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { showDatePicker = false },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${dateTestTag}_cancel"),
-                ) {
-                    Text(stringResource(R.string.event_reminder_cancel_short))
-                }
-            },
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(
+                state = datePickerState,
+                title = null,
+                colors = DatePickerDefaults.colors(containerColor = Color.Transparent),
+            )
         }
     }
 
