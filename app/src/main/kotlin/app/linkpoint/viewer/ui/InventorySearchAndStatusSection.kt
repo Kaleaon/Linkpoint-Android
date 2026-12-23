@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +22,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -486,7 +485,7 @@ internal fun InventoryTrashStatusBanner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = null,
                     tint = cs.error,
                     modifier = Modifier.size(20.dp),
@@ -512,7 +511,7 @@ internal fun InventoryTrashStatusBanner(
                     .testTag("inventory_empty_trash"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = LinkpointIcons.Action.Trash,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

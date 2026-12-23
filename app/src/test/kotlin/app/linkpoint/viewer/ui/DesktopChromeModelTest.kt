@@ -33,7 +33,7 @@ class DesktopChromeModelTest {
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
         assertEquals(20, viewItems.size)
         assertTrue(viewItems.all { it.action is DesktopMenuAction.ToggleFloater })
-        assertTrue(viewItems.all { it.label.isNotBlank() && it.labelRes == 0 })
+        assertTrue(viewItems.all { it.labelRes != 0 && it.label.isEmpty() })
     }
 
     @Test
@@ -164,7 +164,33 @@ class DesktopChromeModelTest {
             staticItems.filter { it.isSeparator }.all { it.label.isEmpty() && it.labelRes == 0 },
         )
         val viewItems = buildDesktopMenuItems(DesktopMenuId.VIEW, floaters)
-        assertTrue(viewItems.all { it.labelRes == 0 && it.label.isNotEmpty() })
+        assertEquals(
+            mapOf(
+                "view_floater_radar" to R.string.shell_desktop_floater_radar,
+                "view_floater_map" to R.string.shell_desktop_floater_map,
+                "view_floater_teleport" to R.string.shell_desktop_floater_teleport,
+                "view_floater_parcel" to R.string.shell_desktop_floater_parcel,
+                "view_floater_objects" to R.string.shell_desktop_floater_objects,
+                "view_floater_chat" to R.string.shell_desktop_floater_chat,
+                "view_floater_friends" to R.string.shell_desktop_floater_friends,
+                "view_floater_groups" to R.string.shell_desktop_floater_groups,
+                "view_floater_notices" to R.string.shell_desktop_floater_notices,
+                "view_floater_mute_list" to R.string.shell_desktop_floater_mute_list,
+                "view_floater_inventory" to R.string.shell_desktop_floater_inventory,
+                "view_floater_outfits" to R.string.shell_desktop_floater_outfits,
+                "view_floater_profile" to R.string.shell_desktop_floater_profile,
+                "view_floater_transactions" to R.string.shell_desktop_floater_transactions,
+                "view_floater_search" to R.string.shell_desktop_floater_search,
+                "view_floater_settings" to R.string.shell_desktop_floater_settings,
+                "view_floater_cache" to R.string.shell_desktop_floater_cache,
+                "view_floater_diagnostics" to R.string.shell_desktop_floater_diagnostics,
+                "view_floater_offline_grid" to R.string.shell_desktop_floater_offline_grid,
+                "view_floater_grid_console" to R.string.shell_desktop_floater_grid_console,
+            ),
+            viewItems.associate { it.id to it.labelRes },
+        )
+        assertTrue(viewItems.all { it.label.isEmpty() })
+        assertTrue(floaters.all { it.titleRes != 0 })
     }
 
     @Test

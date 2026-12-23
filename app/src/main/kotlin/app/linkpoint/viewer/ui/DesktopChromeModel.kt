@@ -72,7 +72,7 @@ internal sealed interface DesktopMenuAction {
 @Immutable
 internal data class DesktopMenuItemSpec(
     val id: String,
-    /** Dynamic label text (View-menu floater titles); empty when [labelRes] is set. */
+    /** Dynamic label text (unknown floaters); empty when [labelRes] is set. */
     val label: String = "",
     /** Localized label for static menu items; 0 when [label] carries dynamic text. */
     @StringRes val labelRes: Int = 0,
@@ -92,7 +92,10 @@ internal data class DesktopMenuItemSpec(
 @Immutable
 internal data class DesktopFloaterEntry(
     val id: String,
+    /** English registry title; fallback when [titleRes] is 0 (unknown floater). */
     val title: String,
+    /** Localized floater title for the View menu and taskbar pill; 0 when unknown. */
+    @StringRes val titleRes: Int = 0,
     val shortcutLabel: String? = null,
     val isOpen: Boolean = false,
     val isMinimized: Boolean = false,
@@ -192,12 +195,38 @@ internal fun buildDesktopFloatersFromLayout(
         DesktopFloaterEntry(
             id = def.id,
             title = formatFloaterTitle(def.title),
+            titleRes = desktopFloaterTitleRes(def.id),
             shortcutLabel = DesktopShortcutCatalog.floaterShortcutLabel(def.id),
             isOpen = isOpen,
             isMinimized = isMinimized,
             isFocused = isOpen && !isMinimized && focusedFloaterId == def.id,
         )
     }
+}
+
+@StringRes
+internal fun desktopFloaterTitleRes(floaterId: String): Int = when (floaterId) {
+    "radar" -> R.string.shell_desktop_floater_radar
+    "map" -> R.string.shell_desktop_floater_map
+    "teleport" -> R.string.shell_desktop_floater_teleport
+    "parcel" -> R.string.shell_desktop_floater_parcel
+    "objects" -> R.string.shell_desktop_floater_objects
+    "chat" -> R.string.shell_desktop_floater_chat
+    "friends" -> R.string.shell_desktop_floater_friends
+    "groups" -> R.string.shell_desktop_floater_groups
+    "notices" -> R.string.shell_desktop_floater_notices
+    "mute_list" -> R.string.shell_desktop_floater_mute_list
+    "inventory" -> R.string.shell_desktop_floater_inventory
+    "outfits" -> R.string.shell_desktop_floater_outfits
+    "profile" -> R.string.shell_desktop_floater_profile
+    "transactions" -> R.string.shell_desktop_floater_transactions
+    "search" -> R.string.shell_desktop_floater_search
+    "settings" -> R.string.shell_desktop_floater_settings
+    "cache" -> R.string.shell_desktop_floater_cache
+    "diagnostics" -> R.string.shell_desktop_floater_diagnostics
+    "offline_grid" -> R.string.shell_desktop_floater_offline_grid
+    "grid_console" -> R.string.shell_desktop_floater_grid_console
+    else -> 0
 }
 
 internal fun defaultDesktopFloaters(): List<DesktopFloaterEntry> = buildDesktopFloatersFromLayout()
@@ -241,7 +270,8 @@ internal fun buildDesktopMenuItems(
     DesktopMenuId.VIEW -> floaters.map { floater ->
         DesktopMenuItemSpec(
             id = "view_floater_${floater.id}",
-            label = floater.title,
+            label = if (floater.titleRes != 0) "" else floater.title,
+            labelRes = floater.titleRes,
             shortcutLabel = floater.shortcutLabel,
             checked = floater.isVisibleInViewMenu,
             action = DesktopMenuAction.ToggleFloater(floater.id),

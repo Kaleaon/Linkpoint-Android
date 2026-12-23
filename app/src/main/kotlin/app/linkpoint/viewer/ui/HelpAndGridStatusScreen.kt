@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
@@ -116,6 +117,33 @@ internal fun resolveGridStatusPageUrl(statusApiUrl: String): String {
     return LoginClient.sanitizeOptionalHttpsUrl("https://$host$portSuffix")
 }
 
+internal data class HelpAndGridStatusLinks(
+    val helpUrl: String,
+    val statusPageUrl: String,
+    val termsUrl: String,
+    val splashUrl: String,
+    val destinationsUrl: String,
+    val registerUrl: String,
+    val passwordUrl: String,
+)
+
+internal fun resolveHelpAndGridStatusLinks(
+    grid: Grid,
+    liveInfo: GridLiveInfo? = null,
+): HelpAndGridStatusLinks = HelpAndGridStatusLinks(
+    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.helpUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl) },
+    statusPageUrl = resolveGridStatusPageUrl(grid.statusApiUrl),
+    termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.termsUrl),
+    splashUrl = LoginClient.sanitizeOptionalHttpUrl(liveInfo?.welcomeUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
+    destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
+    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.registerUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl) },
+    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(liveInfo?.passwordUrl.orEmpty())
+        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl) },
+)
+
 private data class HelpSupportLink(
     val label: String,
     val url: String,
@@ -154,19 +182,16 @@ fun HelpAndGridStatusScreen(
     val systemInfoClipLabel =
         stringResource(R.string.shell_bug_report_system_info_clipboard_label)
 
-    val helpUrl = LoginClient.sanitizeOptionalHttpUrl(liveState.info?.helpUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(activeGrid.helpUrl) }
-    val statusPageUrl = remember(activeGrid.statusApiUrl) {
-        resolveGridStatusPageUrl(activeGrid.statusApiUrl)
+    val resolvedLinks = remember(activeGrid, liveState.info) {
+        resolveHelpAndGridStatusLinks(grid = activeGrid, liveInfo = liveState.info)
     }
-    val termsUrl = LoginClient.sanitizeOptionalHttpUrl(activeGrid.termsUrl)
-    val splashUrl = LoginClient.sanitizeOptionalHttpUrl(liveState.info?.welcomeUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(activeGrid.splashUrl) }
-    val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(activeGrid.destinationsUrl)
-    val registerUrl = LoginClient.sanitizeOptionalHttpUrl(liveState.info?.registerUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(activeGrid.registerUrl) }
-    val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(liveState.info?.passwordUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(activeGrid.passwordUrl) }
+    val helpUrl = resolvedLinks.helpUrl
+    val statusPageUrl = resolvedLinks.statusPageUrl
+    val termsUrl = resolvedLinks.termsUrl
+    val splashUrl = resolvedLinks.splashUrl
+    val destinationsUrl = resolvedLinks.destinationsUrl
+    val registerUrl = resolvedLinks.registerUrl
+    val passwordUrl = resolvedLinks.passwordUrl
 
     val supportLinks = buildList {
         if (helpUrl.isNotEmpty()) {
