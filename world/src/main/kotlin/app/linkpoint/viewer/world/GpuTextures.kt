@@ -167,6 +167,33 @@ class GpuTextures(
         override fun isPreviewMip(texture: GpuTexture): Boolean = texture.isPreviewMip
         override fun targetMaxDimension(texture: GpuTexture): Int = texture.targetMaxDimension
         override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
+
+        override fun isUploadCompatible(
+            data: TextureData,
+            entry: SharedTextureEntry?,
+            colorSpace: TextureColorSpace,
+            allowCompactRgb565: Boolean,
+        ): Boolean {
+            if (!supportsFormat(data.pixelFormat)) return false
+            if (data.levels.isNotEmpty()) return true
+            if (data.pixelFormat.isCompressed ||
+                data.pixelFormat == TexturePixelFormat.RG8 ||
+                data.usage.isTangentNormalMap
+            ) {
+                return false
+            }
+            val plan = resolveUncompressedUploadPlan(
+                data = data,
+                entry = entry,
+                colorSpace = colorSpace,
+                preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
+                allowCompactRgb565 = allowCompactRgb565,
+                supportsRgb565 = supportsRgb565,
+                supportsSrgb8A8 = supportsSrgb8A8,
+                isFormatMipmappable = ::isUncompressedFormatMipmappable,
+            )
+            return !plan.requiresReDecode
+        }
         override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
 
         override fun estimateBytes(
@@ -723,6 +750,15 @@ class GpuTextures(
                         texture = tex,
                         prepareLevels = {
                             uploadPlan.preparedToUse?.levels
+                                ?: uploadPlan.fallbackTopDownRgbaLevel0?.let { topDownRgba ->
+                                    TextureOps.buildSrgbMipChain(
+                                        rgba = topDownRgba,
+                                        w = d.width,
+                                        h = d.height,
+                                        flipSourceVertically = false,
+                                        packRgb565 = uploadPlan.useCompactRgb565,
+                                    )
+                                }
                                 ?: TextureOps.buildSrgbMipChain(
                                     rgba = d.levels[0],
                                     w = d.width,
@@ -747,6 +783,7 @@ class GpuTextures(
                     )
                 } else {
                     val preparedLevel0 = uploadPlan.preparedToUse?.levels?.firstOrNull()
+                    val fallbackTopDownRgba = uploadPlan.fallbackTopDownRgbaLevel0
                     uploadLevel0Texture(
                         texture = tex,
                         generateGpuMipmaps = mipPlan.generateGpuMipmaps,
@@ -757,6 +794,15 @@ class GpuTextures(
 
                                 preparedLevel0 != null ->
                                     createRawUncompressedLevelDescriptor(preparedLevel0, Texture.Format.RGBA, uploadStagingPool)
+
+                                fallbackTopDownRgba != null && uploadPlan.useCompactRgb565 ->
+                                    createPreparedRgb565LevelDescriptor(
+                                        TextureOps.packRgb565NativeOrder(fallbackTopDownRgba, d.width * d.height),
+                                        uploadStagingPool,
+                                    )
+
+                                fallbackTopDownRgba != null ->
+                                    createRawUncompressedLevelDescriptor(fallbackTopDownRgba, Texture.Format.RGBA, uploadStagingPool)
 
                                 uploadPlan.useCompactRgb565 ->
                                     createTopDownRgb565PixelBufferDescriptor(d, uploadStagingPool)
@@ -983,6 +1029,8 @@ class GpuTextures(
             val useCpuSrgbMipChain: Boolean,
             val mipPlan: UncompressedMipPlan,
             val preparedToUse: PreparedFilamentTexture?,
+            val fallbackTopDownRgbaLevel0: ByteArray? = null,
+            val requiresReDecode: Boolean = false,
         )
 
         /**
@@ -1026,12 +1074,14 @@ class GpuTextures(
             supportsSrgb8A8: Boolean,
             isFormatMipmappable: (Texture.InternalFormat) -> Boolean,
         ): UncompressedUploadPlan {
+            val prepared = entry?.currentFilamentPrepared()
             val useRgb565 = shouldUseCompactRgb565(
                 data = data,
                 colorSpace = colorSpace,
                 preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                 allowCompactRgb565 = allowCompactRgb565,
                 supportsRgb565 = supportsRgb565,
+                prepared = prepared,
             )
             val internalFormat = resolveUncompressedInternalFormat(
                 colorSpace = colorSpace,
@@ -1045,19 +1095,41 @@ class GpuTextures(
             } else {
                 maxOf(data.levels.size, expectedMips).coerceAtLeast(1)
             }
-            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && data.levels.isNotEmpty()
+            val expectedRgbaBytes = data.width * data.height * 4
+            val hasRawRgba = data.width > 0 &&
+                data.height > 0 &&
+                data.levels.isNotEmpty() &&
+                data.levels[0].size == expectedRgbaBytes
+            val preparedLosslessRgbaLevel0 = prepared
+                ?.takeIf {
+                    data.width > 0 &&
+                        data.height > 0 &&
+                        !it.isCompactedRgb565 &&
+                        it.format == PreparedFilamentPixelFormat.RGBA8 &&
+                        it.levels.isNotEmpty() &&
+                        it.levels[0].size == expectedRgbaBytes
+                }?.levels
+                ?.get(0)
+            val hasPixelSource = hasRawRgba || (prepared != null && prepared.levels.isNotEmpty())
+            val useCpuSrgbMipChain = needsShaderSrgbDecode && requestedLevels > 1 && hasPixelSource
             val mipPlan = resolveUncompressedMipPlan(
                 requestedLevels = requestedLevels,
                 formatMipmappable = isFormatMipmappable(internalFormat),
                 useCpuMipChain = useCpuSrgbMipChain,
             )
             val matchedPrepared = matchPreparedFilamentTexture(
-                prepared = entry?.currentFilamentPrepared(),
+                prepared = prepared,
                 data = data,
                 useCompactRgb565 = useRgb565,
                 useCpuSrgbMipChain = useCpuSrgbMipChain,
                 expectedMipLevels = mipPlan.levels,
             )
+            val fallbackTopDownRgbaLevel0 = if (matchedPrepared == null && !hasRawRgba) {
+                preparedLosslessRgbaLevel0
+            } else {
+                null
+            }
+            val requiresReDecode = matchedPrepared == null && !hasRawRgba && fallbackTopDownRgbaLevel0 == null
             return UncompressedUploadPlan(
                 useCompactRgb565 = useRgb565,
                 internalFormat = internalFormat,
@@ -1065,6 +1137,8 @@ class GpuTextures(
                 useCpuSrgbMipChain = useCpuSrgbMipChain,
                 mipPlan = mipPlan,
                 preparedToUse = matchedPrepared,
+                fallbackTopDownRgbaLevel0 = fallbackTopDownRgbaLevel0,
+                requiresReDecode = requiresReDecode,
             )
         }
 
@@ -1084,19 +1158,31 @@ class GpuTextures(
             preferCompactOpaqueRgb565: Boolean,
             allowCompactRgb565: Boolean,
             supportsRgb565: Boolean,
-        ): Boolean = preferCompactOpaqueRgb565 &&
-            allowCompactRgb565 &&
-            supportsRgb565 &&
-            !data.hasAlpha &&
-            !data.isPreviewMip &&
-            !data.isFullyTransparent &&
-            !data.pixelFormat.isCompressed &&
-            data.pixelFormat == TexturePixelFormat.RGBA8 &&
-            !data.usage.isTangentNormalMap &&
-            data.levels.isNotEmpty() &&
-            data.width > 0 &&
-            data.height > 0 &&
-            data.levels[0].size == data.width * data.height * 4
+            prepared: PreparedFilamentTexture? = null,
+        ): Boolean {
+            if (!preferCompactOpaqueRgb565 ||
+                !allowCompactRgb565 ||
+                !supportsRgb565 ||
+                data.hasAlpha ||
+                data.isPreviewMip ||
+                data.isFullyTransparent ||
+                data.pixelFormat.isCompressed ||
+                data.pixelFormat != TexturePixelFormat.RGBA8 ||
+                data.usage.isTangentNormalMap ||
+                data.width <= 0 ||
+                data.height <= 0
+            ) {
+                return false
+            }
+            if (data.levels.isNotEmpty()) {
+                return data.levels[0].size == data.width * data.height * 4
+            }
+            if (prepared != null) {
+                val expectedBytes = data.width * data.height * (if (prepared.isCompactedRgb565) 2 else 4)
+                return prepared.levels.isNotEmpty() && prepared.levels[0].size == expectedBytes
+            }
+            return true
+        }
 
         /**
          * Resolve the Filament uncompressed [Texture.InternalFormat] for an upload:

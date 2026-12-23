@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +47,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
@@ -1943,31 +1943,65 @@ internal fun rememberBuildStudioColorSamplerState(
     onCaptureViewportBitmap: (suspend () -> Bitmap?)?,
     onStatus: (String, Boolean) -> Unit,
     cameraSessionBinder: CameraColorSessionBinder? = null,
+    host: ViewerHost? = null,
 ): BuildStudioColorSamplerState {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val recentSwatches by BuildStudioRecentSwatchSession.swatches.collectAsStateWithLifecycle()
     val viewportUnavailableMsg = stringResource(R.string.world_build_studio_viewport_eyedropper_unavailable)
-    val hasCameraHardware = remember(ctx) {
-        ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
-    }
+    val hasCameraHardware = remember(ctx) { hasCameraHardware(ctx) }
 
     var cameraPermissionGranted by remember(ctx) {
-        mutableStateOf(
-            ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
-        )
+        mutableStateOf(hasCameraPermission(ctx))
     }
     var cameraPermissionDenied by remember { mutableStateOf(false) }
+    var localCameraPermissionRequested by remember { mutableStateOf(false) }
     var activeViewportBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeViewportRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var activeCameraRequest by remember { mutableStateOf<ActiveColorSampleRequest?>(null) }
     var captureInFlight by remember { mutableStateOf(false) }
 
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        cameraPermissionGranted = granted
-        cameraPermissionDenied = !granted
+    val hasRequestedCameraPermission: () -> Boolean = {
+        host?.hasRequestedCameraPermission() ?: localCameraPermissionRequested
+    }
+    val markCameraPermissionRequested: () -> Unit = {
+        localCameraPermissionRequested = true
+        host?.markCameraPermissionRequested()
+    }
+    val cameraPermissionRequester = rememberCameraPermissionRequester(
+        reason = CameraPermissionReason.COLOR_EYEDROPPER,
+        hasRequestedPermission = hasRequestedCameraPermission,
+        markPermissionRequested = markCameraPermissionRequested,
+    )
+
+    DisposableEffect(lifecycleOwner, ctx) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val grantedNow = hasCameraPermission(ctx)
+                cameraPermissionGranted = grantedNow
+                if (grantedNow) {
+                    cameraPermissionDenied = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    fun requestCameraPermissionForEyedropper() {
+        cameraPermissionRequester.request(
+            onGranted = {
+                cameraPermissionGranted = true
+                cameraPermissionDenied = false
+            },
+            onDenied = {
+                cameraPermissionGranted = false
+                cameraPermissionDenied = true
+            },
+        )
     }
 
     fun launchViewportCapture(onPicked: (SampledSrgbColor) -> Unit) {
@@ -2000,12 +2034,14 @@ internal fun rememberBuildStudioColorSamplerState(
     }
 
     fun launchCameraEyedropper(onPicked: (SampledSrgbColor) -> Unit) {
-        val currentlyGranted =
-            ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val currentlyGranted = cameraPermissionRequester.hasPermission()
         cameraPermissionGranted = currentlyGranted
+        if (currentlyGranted) {
+            cameraPermissionDenied = false
+        }
         activeCameraRequest = ActiveColorSampleRequest(onPicked = onPicked)
         if (hasCameraHardware && !currentlyGranted) {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            requestCameraPermissionForEyedropper()
         }
     }
 
@@ -2030,13 +2066,16 @@ internal fun rememberBuildStudioColorSamplerState(
 
     val cameraReq = activeCameraRequest
     if (cameraReq != null) {
+        val isCameraPermissionPermanentlyDenied = isRuntimePermissionPermanentlyDenied(
+            isGranted = cameraPermissionGranted,
+            alreadyRequested = hasRequestedCameraPermission(),
+            shouldShowRationale = shouldShowCameraRationale(ctx),
+        )
         CameraColorEyedropperDialog(
             hasCameraHardware = hasCameraHardware,
             cameraPermissionGranted = cameraPermissionGranted,
             cameraPermissionDenied = cameraPermissionDenied,
-            onRequestCameraPermission = {
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            },
+            onRequestCameraPermission = ::requestCameraPermissionForEyedropper,
             onColorSelected = { srgb ->
                 BuildStudioRecentSwatchSession.record(srgb)
                 cameraReq.onPicked(srgb)
@@ -2055,6 +2094,10 @@ internal fun rememberBuildStudioColorSamplerState(
                 null
             },
             cameraSessionBinder = cameraSessionBinder,
+            isCameraPermissionPermanentlyDenied = isCameraPermissionPermanentlyDenied,
+            onOpenAppSettings = {
+                val _ = launchAppDetailsSettings(ctx)
+            },
         )
     }
 

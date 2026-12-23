@@ -3,15 +3,28 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.FilamentPreparationConfig
+import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
+import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Texture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,6 +37,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class GpuTexturesColorSpaceTest {
     private fun opaqueRgba(width: Int, height: Int): TextureData = TextureData(
@@ -795,6 +809,241 @@ class GpuTexturesColorSpaceTest {
             assertTrue(stagingPool.pooledBytes >= 64L)
         } finally {
             pool.shutdown()
+        }
+    }
+
+    @Test
+    fun midFlightConfigToggleWithEmptyRawLevelsDerivesFromLosslessPreparedOrReRequestsOnLossyMismatch() {
+        // Distinct top/bottom rows so vertical flip correctness is verified.
+        val w = 16
+        val h = 16
+        val bottomUpRgba = ByteArray(w * h * 4)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val i = (y * w + x) * 4
+                bottomUpRgba[i] = (y * 16).toByte()
+                bottomUpRgba[i + 1] = (x * 16).toByte()
+                bottomUpRgba[i + 2] = 0x80.toByte()
+                bottomUpRgba[i + 3] = 0xFF.toByte()
+            }
+        }
+        val srgbOpaque = TextureData(
+            width = w,
+            height = h,
+            hasAlpha = false,
+            levels = listOf(bottomUpRgba),
+            usage = TextureUsage.SRGB_COLOR,
+        )
+        val linearOpaque = TextureData(
+            width = w,
+            height = h,
+            hasAlpha = false,
+            levels = listOf(bottomUpRgba),
+            usage = TextureUsage.LINEAR_DATA,
+        )
+        val strippedSrgb = SharedTextureStreamer.stripRawLevels(srgbOpaque)
+        val strippedLinear = SharedTextureStreamer.stripRawLevels(linearOpaque)
+        assertTrue(strippedSrgb.levels.isEmpty())
+
+        val pool = SharedRenderResourcePool()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // 1. Prepared as lossless top-down RGBA8 (preferCompactOpaqueRgb565 = false), raw levels dropped,
+            //    then preferCompactOpaqueRgb565 toggles to true mid-flight -> derive CPU sRGB RGB565 mip chain
+            //    directly from prepared.levels[0] with flipSourceVertically = false.
+            val losslessPrepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = false,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val losslessEntry = pool.putTexture(UUID(3L, 1L), strippedSrgb, filamentPrepared = losslessPrepared)
+            val srgbCompactPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = strippedSrgb,
+                entry = losslessEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertNull(srgbCompactPlan.preparedToUse)
+            assertFalse(srgbCompactPlan.requiresReDecode)
+            assertTrue(srgbCompactPlan.useCompactRgb565)
+            assertTrue(srgbCompactPlan.useCpuSrgbMipChain)
+            assertNotNull(srgbCompactPlan.fallbackTopDownRgbaLevel0)
+            val derivedMips = TextureOps.buildSrgbMipChain(
+                rgba = srgbCompactPlan.fallbackTopDownRgbaLevel0!!,
+                w = w,
+                h = h,
+                flipSourceVertically = false,
+                packRgb565 = true,
+            )
+            val expectedMips = TextureOps.buildSrgbMipChain(
+                rgba = bottomUpRgba,
+                w = w,
+                h = h,
+                flipSourceVertically = true,
+                packRgb565 = true,
+            )
+            assertEquals(expectedMips.size, derivedMips.size)
+            for (level in expectedMips.indices) {
+                assertArrayEquals(expectedMips[level], derivedMips[level])
+            }
+
+            // 2. Linear lossless top-down RGBA8 + mid-flight toggle to RGB565 -> packRgb565NativeOrder without flip.
+            val linearLosslessEntry = pool.putTexture(UUID(3L, 2L), strippedLinear, filamentPrepared = losslessPrepared)
+            val linearCompactPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = strippedLinear,
+                entry = linearLosslessEntry,
+                colorSpace = TextureColorSpace.LINEAR,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertNull(linearCompactPlan.preparedToUse)
+            assertFalse(linearCompactPlan.requiresReDecode)
+            assertTrue(linearCompactPlan.useCompactRgb565)
+            assertFalse(linearCompactPlan.useCpuSrgbMipChain)
+            assertNotNull(linearCompactPlan.fallbackTopDownRgbaLevel0)
+            val derivedLevel0 = TextureOps.packRgb565NativeOrder(linearCompactPlan.fallbackTopDownRgbaLevel0!!, w * h)
+            val expectedLevel0 = TextureOps.flipAndPackRgb565NativeOrder(bottomUpRgba, w, h)
+            assertArrayEquals(expectedLevel0, derivedLevel0)
+
+            // 3. Prepared as lossy RGB565, raw levels dropped, then preferCompactOpaqueRgb565 toggles to false
+            //    or allowCompactRgb565 = false -> requiresReDecode = true, and SharedTextureCacheCoordinator
+            //    purges the incompatible entry and re-requests from TextureFetcher without IndexOutOfBoundsException.
+            val lossyRgb565Prepared = SharedTextureStreamer.prepareFilamentTexture(
+                decoded = srgbOpaque,
+                allowCompactRgb565 = true,
+                config = FilamentPreparationConfig(
+                    preferCompactOpaqueRgb565 = true,
+                    supportsSrgb8A8 = true,
+                    supportsRgb565 = true,
+                ),
+            )!!
+            val mismatchId = UUID(3L, 3L)
+            val lossyEntry = pool.putTexture(mismatchId, strippedSrgb, filamentPrepared = lossyRgb565Prepared)
+            val toggledOffPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = strippedSrgb,
+                entry = lossyEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = false,
+                allowCompactRgb565 = true,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertTrue("Lossy RGB565 with empty raw levels must require re-decode for RGBA8", toggledOffPlan.requiresReDecode)
+            assertNull(toggledOffPlan.preparedToUse)
+            assertNull(toggledOffPlan.fallbackTopDownRgbaLevel0)
+
+            val disallowedCompactPlan = GpuTextures.resolveUncompressedUploadPlan(
+                data = strippedSrgb,
+                entry = lossyEntry,
+                colorSpace = TextureColorSpace.SRGB,
+                preferCompactOpaqueRgb565 = true,
+                allowCompactRgb565 = false,
+                supportsRgb565 = true,
+                supportsSrgb8A8 = true,
+                isFormatMipmappable = { true },
+            )
+            assertTrue("allowCompactRgb565=false on lossy RGB565 with empty raw levels must require re-decode", disallowedCompactPlan.requiresReDecode)
+
+            val httpRequests = AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = httpRequests.incrementAndGet()
+                    return HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(http, scope, { "https://sim.test/GetTexture" }, maxDimension = 128)
+            val uploadCalls = AtomicInteger(0)
+            val backend = object : TextureCacheBackend<String> {
+                override fun isPreviewMip(texture: String): Boolean = false
+                override fun targetMaxDimension(texture: String): Int = 128
+                override fun supportsFormat(format: TexturePixelFormat): Boolean = true
+                override fun isUploadCompatible(
+                    data: TextureData,
+                    entry: SharedTextureEntry?,
+                    colorSpace: TextureColorSpace,
+                    allowCompactRgb565: Boolean,
+                ): Boolean {
+                    if (data.levels.isNotEmpty()) return true
+                    val plan = GpuTextures.resolveUncompressedUploadPlan(
+                        data = data,
+                        entry = entry,
+                        colorSpace = colorSpace,
+                        preferCompactOpaqueRgb565 = false,
+                        allowCompactRgb565 = allowCompactRgb565,
+                        supportsRgb565 = true,
+                        supportsSrgb8A8 = true,
+                        isFormatMipmappable = { true },
+                    )
+                    return !plan.requiresReDecode
+                }
+
+                override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
+                override fun upload(id: UUID, data: TextureData, entry: SharedTextureEntry?): String {
+                    val _ = uploadCalls.incrementAndGet()
+                    return "tex-$id"
+                }
+
+                override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): String = "media"
+                override fun uploadMediaSubRect(texture: String, frame: MediaFrame) = Unit
+                override fun destroyPromotedPreview(id: UUID, oldTexture: String, replacement: String) = Unit
+                override fun destroyReplacedMedia(id: UUID, oldTexture: String, replacement: String) = Unit
+                override fun destroyPrunedMedia(id: UUID, oldTexture: String) = Unit
+                override fun destroyEvictedTexture(id: UUID, oldTexture: String) = Unit
+                override fun destroyOnTeardown(texture: String) = Unit
+            }
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+            )
+            coordinator.beginFrameBudget()
+            assertTrue(
+                pool.enqueueReadyForGpuIfPooled(
+                    id = mismatchId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                    distanceSq = 1f,
+                ),
+            )
+            coordinator.recordHint(mismatchId, TextureColorSpace.SRGB, allowCompactRgb565 = false)
+            val uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 4)
+            assertTrue("Incompatible lossy RGB565 entry must not upload", uploaded.isEmpty())
+            assertEquals(0, uploadCalls.get())
+            assertNull("Incompatible entry must be purged from sharedPool", pool.peekTexture(mismatchId))
+            assertTrue(
+                "Incompatible entry must trigger a re-request from TextureFetcher",
+                fetcher.hasAny(mismatchId) || httpRequests.get() > 0 || fetcher.failure(mismatchId, TextureUsage.SRGB_COLOR) != null,
+            )
+            coordinator.destroy()
+        } finally {
+            pool.shutdown()
+            scope.cancel()
         }
     }
 }

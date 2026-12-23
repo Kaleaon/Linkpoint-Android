@@ -72,6 +72,7 @@ import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -120,6 +121,7 @@ fun HudOverlayLayoutControls(
     onSelectPreset: (HudOverlayPaddingPreset) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    onOneHandedModeChange: (OneHandedHudMode) -> Unit = {},
     onEdit2dLayout: (() -> Unit)? = null,
     onTopEssentialsScaleChange: (Float) -> Unit = {},
     onMovementPadScaleChange: (Float) -> Unit = {},
@@ -160,6 +162,38 @@ fun HudOverlayLayoutControls(
             settings = normalized,
             modifier = Modifier.testTag("${tagPrefix}_preview"),
         )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.hud_layout_one_handed_label),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.hud_layout_one_handed_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (mode in OneHandedHudMode.entries) {
+                    ThemedChip(
+                        selected = normalized.oneHandedMode == mode,
+                        onClick = { onOneHandedModeChange(mode) },
+                        label = { Text(stringResource(oneHandedModeLabelRes(mode))) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${tagPrefix}_one_handed_${mode.key}"),
+                    )
+                }
+            }
+        }
 
         ThemedLabeledSlider(
             label = stringResource(R.string.hud_layout_global_scale_label),
@@ -599,29 +633,75 @@ private fun HudOverlayLayoutPreview(
                 cornerRadius = blockRadius,
             )
 
-            // 5. Movement Pad / Joystick (bottom-left above chat bar)
+            // 5. Movement Pad & Action Cluster (thumb-arc stacked on active side or split across bottom corners)
             val moveSize = (18.dp.toPx() * settings.movementPadScale).coerceIn(10.dp.toPx(), minOf(maxHalfW, safeHeight * 0.36f))
-            drawRoundRect(
-                color = cs.primary.copy(alpha = 0.72f),
-                topLeft = Offset(padLeft + innerGap, (chatTop - innerGap - moveSize).coerceAtLeast(padTop + innerGap)),
-                size = Size(moveSize, moveSize),
-                cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
-            )
-
-            // 6. Action Cluster (bottom-right above chat bar)
             val actionW = (24.dp.toPx() * settings.actionClusterScale).coerceIn(12.dp.toPx(), maxHalfW)
             val actionH = (16.dp.toPx() * settings.actionClusterScale).coerceIn(9.dp.toPx(), safeHeight * 0.34f)
-            drawRoundRect(
-                color = cs.tertiary.copy(alpha = 0.72f),
-                topLeft = Offset(
-                    padLeft + safeWidth - innerGap - actionW,
-                    (chatTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
-                ),
-                size = Size(actionW, actionH),
-                cornerRadius = blockRadius,
-            )
+            val moveTop = (chatTop - innerGap - moveSize).coerceAtLeast(padTop + innerGap)
+            when (settings.oneHandedMode) {
+                OneHandedHudMode.RIGHT_THUMB -> {
+                    val moveLeft = padLeft + safeWidth - innerGap - moveSize
+                    drawRoundRect(
+                        color = cs.primary.copy(alpha = 0.72f),
+                        topLeft = Offset(moveLeft, moveTop),
+                        size = Size(moveSize, moveSize),
+                        cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
+                    )
+                    drawRoundRect(
+                        color = cs.tertiary.copy(alpha = 0.72f),
+                        topLeft = Offset(
+                            padLeft + safeWidth - innerGap - actionW,
+                            (moveTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
+                        ),
+                        size = Size(actionW, actionH),
+                        cornerRadius = blockRadius,
+                    )
+                }
+
+                OneHandedHudMode.LEFT_THUMB -> {
+                    drawRoundRect(
+                        color = cs.primary.copy(alpha = 0.72f),
+                        topLeft = Offset(padLeft + innerGap, moveTop),
+                        size = Size(moveSize, moveSize),
+                        cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
+                    )
+                    drawRoundRect(
+                        color = cs.tertiary.copy(alpha = 0.72f),
+                        topLeft = Offset(
+                            padLeft + innerGap,
+                            (moveTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
+                        ),
+                        size = Size(actionW, actionH),
+                        cornerRadius = blockRadius,
+                    )
+                }
+
+                OneHandedHudMode.OFF -> {
+                    drawRoundRect(
+                        color = cs.primary.copy(alpha = 0.72f),
+                        topLeft = Offset(padLeft + innerGap, moveTop),
+                        size = Size(moveSize, moveSize),
+                        cornerRadius = CornerRadius(moveSize * 0.5f, moveSize * 0.5f),
+                    )
+                    drawRoundRect(
+                        color = cs.tertiary.copy(alpha = 0.72f),
+                        topLeft = Offset(
+                            padLeft + safeWidth - innerGap - actionW,
+                            (chatTop - innerGap - actionH).coerceAtLeast(padTop + innerGap),
+                        ),
+                        size = Size(actionW, actionH),
+                        cornerRadius = blockRadius,
+                    )
+                }
+            }
         }
     }
+}
+
+internal fun oneHandedModeLabelRes(mode: OneHandedHudMode): Int = when (mode) {
+    OneHandedHudMode.OFF -> R.string.hud_layout_one_handed_off
+    OneHandedHudMode.LEFT_THUMB -> R.string.hud_layout_one_handed_left
+    OneHandedHudMode.RIGHT_THUMB -> R.string.hud_layout_one_handed_right
 }
 
 private fun presetLabelRes(preset: HudOverlayPaddingPreset): Int = when (preset) {
@@ -926,6 +1006,8 @@ internal fun BoxScope.Hud2dClusterSlotBox(
 ) {
     val customPosition = layoutSettings.clusterPositions[clusterId]
     val useGridPositioning = editMode || customPosition != null
+    val density = LocalDensity.current
+    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
 
     if (!useGridPositioning) {
         Box(
@@ -933,6 +1015,12 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 .align(defaultAlignment)
                 .then(defaultModeModifier)
                 .then(modifier)
+                .onSizeChanged { size ->
+                    latestOnContentSizeMeasured?.invoke(
+                        with(density) { size.width.toDp().value },
+                        with(density) { size.height.toDp().value },
+                    )
+                }
                 .testTag("world_hud_2d_cluster_${clusterId.key}"),
         ) {
             content()
@@ -940,7 +1028,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
         return
     }
 
-    val density = LocalDensity.current
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val outlineCornerDp = resolveHud2dEditorCornerRadius(layout.cornerMedium, 10.dp)
@@ -992,7 +1079,6 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     val latestSafeArea by rememberUpdatedState(safeArea)
     val latestWidthDp by rememberUpdatedState(measuredWidthDp)
     val latestHeightDp by rememberUpdatedState(measuredHeightDp)
-    val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
     val latestOnCommit by rememberUpdatedState(onCommitPosition)
     val latestOnDragGuide by rememberUpdatedState(onDragGuideChange)
 
