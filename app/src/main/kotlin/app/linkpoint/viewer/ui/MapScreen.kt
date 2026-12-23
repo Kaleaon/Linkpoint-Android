@@ -878,6 +878,8 @@ fun MapScreen(host: ViewerHost) {
                     activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight(), false, Dp.Unspecified)
                 }
             } else {
+                val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+                val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
                 val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
                 Column(
                     Modifier
@@ -890,27 +892,34 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        worldMapCanvas(Modifier.fillMaxSize(), true, true, 68f)
-                        activeInspectorSheet(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                            true,
-                            expandedMaxHeight,
-                        )
+                        worldMapCanvas(Modifier.fillMaxSize(), true, true, reservedBottomDp)
+                        if (showPortraitBottomChrome || isInspectorExpanded) {
+                            activeInspectorSheet(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(),
+                                true,
+                                expandedMaxHeight,
+                            )
+                        }
                         LinkpointSnackbarHost(
                             hostState = snack,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 12.dp, vertical = 72.dp),
+                                .padding(
+                                    horizontal = 12.dp,
+                                    vertical = if (showPortraitBottomChrome) 72.dp else 8.dp,
+                                ),
                         )
                     }
-                    MapPortraitActionFooter(
-                        isConnected = isConnected,
-                        canTeleport = isConnected && destination.isNotBlank(),
-                        onTeleport = triggerTeleport,
-                        onBookmark = openBookmarkDialog,
-                    )
+                    if (showPortraitBottomChrome) {
+                        MapPortraitActionFooter(
+                            isConnected = isConnected,
+                            canTeleport = isConnected && destination.isNotBlank(),
+                            onTeleport = triggerTeleport,
+                            onBookmark = openBookmarkDialog,
+                        )
+                    }
                 }
             }
         }
