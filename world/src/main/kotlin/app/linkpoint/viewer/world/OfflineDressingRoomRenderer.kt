@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.core.scene.effectiveBaseColorTexture
+import app.linkpoint.core.scene.wireOverrideSlot
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.data.HydratedOfflineAvatar
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
@@ -471,6 +472,16 @@ object OfflineDressingRoomAssetLoader {
                 }
             }
         }
+        for (att in snapshot.attachments) {
+            for (override in att.materialOverrides.values) {
+                override.textures.forEachIndexed { wireIdx, rawTexId ->
+                    if (wireOverrideSlot(wireIdx) == null) return@forEachIndexed
+                    textureResolver.resolve(rawTexId)?.let { resolved ->
+                        val _ = extraPbrTextureIds.add(resolved)
+                    }
+                }
+            }
+        }
         val allTextureIds = LinkedHashSet<UUID>(refs.textureIds.size + extraPbrTextureIds.size).apply {
             addAll(refs.textureIds)
             addAll(extraPbrTextureIds)
@@ -534,13 +545,30 @@ object OfflineDressingRoomAssetLoader {
                 }
             }
         }
+        for (att in snapshot.attachments) {
+            for (override in att.materialOverrides.values) {
+                override.textures.forEachIndexed { wireIdx, rawTexId ->
+                    val slot = wireOverrideSlot(wireIdx) ?: return@forEachIndexed
+                    val resolved = textureResolver.resolve(rawTexId) ?: continue
+                    if (slot == TextureSlot.BASE_COLOR) {
+                        val _ = pbrBaseColorTextureIds.add(resolved)
+                    } else {
+                        val _ = pbrAuxTextureIds.add(resolved)
+                    }
+                }
+            }
+        }
 
         // Priority order:
         // 1. BoM baked textures (already ordered first inside refs.textureIds by OutfitAppearanceSnapshot.referencedAssets)
-        // 2. Attachment diffuse textures (remaining refs.textureIds) and glTF BASE_COLOR textures
-        // 3. Non-essential glTF PBR auxiliary maps (NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION)
+        // 2. Attachment diffuse textures (remaining non-auxiliary refs.textureIds) and glTF/override BASE_COLOR textures
+        // 3. Non-essential glTF/override PBR auxiliary maps (NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION, SPECULAR)
         val primaryTextureIds = LinkedHashSet<UUID>(refs.textureIds.size + pbrBaseColorTextureIds.size).apply {
-            addAll(refs.textureIds)
+            for (texId in refs.textureIds) {
+                if (texId !in refs.auxiliaryPbrTextureIds) {
+                    val _ = add(texId)
+                }
+            }
             addAll(pbrBaseColorTextureIds)
         }
         val nonEssentialPbrTextureIds = LinkedHashSet<UUID>(pbrAuxTextureIds.size).apply {
@@ -665,14 +693,26 @@ fun collectDressingRoomTextureKeys(
     materials: Map<UUID, GltfMaterial>,
 ): Set<DressingRoomTextureKey> {
     val textureResolver = OfflineSnapshotTextureResolver(snapshot)
+    val refs = snapshot.referencedAssets()
     val keys = LinkedHashSet<DressingRoomTextureKey>()
-    for (id in snapshot.referencedAssets().textureIds) {
-        val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
+    for (id in refs.textureIds) {
+        if (id !in refs.auxiliaryPbrTextureIds) {
+            val _ = keys.add(DressingRoomTextureKey(id, TextureColorSpace.SRGB))
+        }
     }
     for (mat in materials.values) {
         for ((slot, id) in mat.textures) {
             val resolved = textureResolver.resolve(id) ?: continue
             val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
+        }
+    }
+    for (att in snapshot.attachments) {
+        for (override in att.materialOverrides.values) {
+            override.textures.forEachIndexed { wireIdx, rawTexId ->
+                val slot = wireOverrideSlot(wireIdx) ?: return@forEachIndexed
+                val resolved = textureResolver.resolve(rawTexId) ?: continue
+                val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
+            }
         }
     }
     return keys
@@ -1023,6 +1063,24 @@ data class OfflineAttachmentFaceDecision(
         get() = shader == WorldRenderOptimization.FilamentFaceShader.HIDDEN
 }
 
+/**
+ * Pure-Kotlin offline PBR material resolution matching `WorldRenderer.resolvePbrNoFetch`:
+ * merges cached base [GltfMaterial] assets with per-face overrides hydrated in [scene],
+ * returning a [ResolvedPbr] whenever either a cached base material or a per-face override exists.
+ */
+fun resolveOfflineAttachmentPbr(
+    obj: SimObject,
+    faceIdx: Int,
+    scene: SceneStore,
+    materials: Map<UUID, GltfMaterial>,
+): ResolvedPbr? {
+    val matId = obj.materialIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID }
+    val gltf = matId?.let { materials[it] }
+    val override = scene.overridesFor(obj.localId)?.get(faceIdx)
+    if (gltf == null && override == null) return null
+    return ResolvedPbr.resolve(gltf, override)
+}
+
 fun resolveOfflineAttachmentFace(
     faceApp: FaceAppearance,
     pbr: ResolvedPbr?,
@@ -1030,13 +1088,20 @@ fun resolveOfflineAttachmentFace(
     avatarObjectTextures: TextureEntry?,
     decodedTextures: Map<UUID, TextureData>,
     allowLit: Boolean = true,
+    bakedSlotTextures: Map<Int, UUID> = emptyMap(),
 ): OfflineAttachmentFaceDecision {
+    val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
+        null
+    } else {
+        { slot -> bakedSlotTextures[slot] }
+    }
     val faceTexId = if (faceApp.hasTexture) faceApp.textureId else null
     val rawBaseTextureId = effectiveBaseColorTexture(pbr, faceTexId, null)
     val resolvedBase = AvatarAppearanceResolver.resolveTexture(
         id = rawBaseTextureId,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     )
     val baseTexData = resolvedBase.textureId?.let { decodedTextures[it] }
     val effectiveAlpha = if (pbr != null) {
@@ -1067,24 +1132,28 @@ fun resolveOfflineAttachmentFace(
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     )
     val mrId = AvatarAppearanceResolver.resolveSecondaryTexture(
         id = pbr?.textures?.get(TextureSlot.METALLIC_ROUGHNESS),
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     )
     val occlusionId = AvatarAppearanceResolver.resolveSecondaryTexture(
         id = pbr?.textures?.get(TextureSlot.OCCLUSION),
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     )
     val emissiveId = AvatarAppearanceResolver.resolveSecondaryTexture(
         id = pbr?.textures?.get(TextureSlot.EMISSIVE),
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
+        localBomOverride = localBomOverride,
     )
     return OfflineAttachmentFaceDecision(
         baseTextureId = resolvedBase.textureId,
@@ -1867,12 +1936,12 @@ class OfflineDressingRoomRenderer(
         obj: SimObject,
         faceIdx: Int,
         loaded: OfflineDecodedOutfitAssets?,
-    ): ResolvedPbr? {
-        val matId = obj.materialIds.getOrNull(faceIdx) ?: return null
-        if (matId == FaceAppearance.NULL_ID) return null
-        val gltf = loaded?.materials?.get(matId) ?: return null
-        return ResolvedPbr.resolve(gltf, null)
-    }
+    ): ResolvedPbr? = resolveOfflineAttachmentPbr(
+        obj = obj,
+        faceIdx = faceIdx,
+        scene = offlineScene,
+        materials = loaded?.materials.orEmpty(),
+    )
 
     private fun clearDrawnScene() {
         val sc = scene
@@ -2021,6 +2090,7 @@ class OfflineDressingRoomRenderer(
                     avatarObjectTextures = avatarObj.textures,
                     decodedTextures = decodedTextures,
                     allowLit = litMaterialSupported,
+                    bakedSlotTextures = snapshot.bakedSlotTextures,
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)

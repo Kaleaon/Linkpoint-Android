@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -32,6 +34,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     composeHudFocused = false
                 }
             }
+            val locomotion by host.session.locomotion.collectAsStateWithLifecycle()
             val cockpitInteractions = remember(
                 fwdInteraction,
                 backInteraction,
@@ -61,6 +64,10 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                     isSeated = isSeated,
                     isGroundSitting = isGroundSitting,
                     isFlying = isFlying,
+                    isLocomotionFlying = locomotion.isFlying,
+                    isFlyingSlow = locomotion.isFlyingSlow,
+                    isFalling = locomotion.isFalling,
+                    isJumping = locomotion.isJumping,
                     alwaysRun = alwaysRun,
                     camMode = camMode,
                     movementControlStyle = movementControlStyle,
@@ -106,7 +113,7 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                         }
                     },
                     onSitOnGround = {
-                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanSitGround && host.session.sitOnGround()) {
+                        if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
                             performHaptic(HapticEffect.CHIP_TAP)
                             upStepJob?.cancel()
                             stepUp = 0
