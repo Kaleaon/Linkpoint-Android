@@ -457,6 +457,8 @@
     <string name="hud_visibility_action_cluster_title">Groupe d\'actions</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Saisie du chat local et historique rapide</string>
     <string name="hud_visibility_bottom_chat_bar_title">Barre de chat inférieure</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Bandeau rapide de préréglages caméra et d\'indicateurs graphiques</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Bandeau intégré caméra / graphismes</string>
     <string name="hud_visibility_minimap_summary">Superposition flottante de la mini-carte 3D de la région</string>
     <string name="hud_visibility_minimap_title">Mini-carte</string>
     <string name="hud_visibility_movement_pad_summary">Joystick à l\'écran ou boutons directionnels</string>
@@ -2118,6 +2120,7 @@
     <string name="world_cam_state_following">Suivi de %1$s</string>
     <string name="world_cam_state_orbit">Orbite libre active</string>
     <string name="world_cam_state_pan">Panoramique actif</string>
+    <string name="world_cam_toggle_inline_strip_action">Basculer le bandeau intégré caméra / graphismes</string>
     <string name="world_chat_channel_label">Canal %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Division par zéro</string>
     <string name="world_chat_error_calc_expected_number">Un nombre était attendu</string>

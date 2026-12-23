@@ -458,6 +458,8 @@
     <string name="hud_visibility_action_cluster_title">Блок действий</string>
     <string name="hud_visibility_bottom_chat_bar_summary">Поле локального чата и быстрая история</string>
     <string name="hud_visibility_bottom_chat_bar_title">Нижняя панель чата</string>
+    <string name="hud_visibility_inline_cam_gfx_summary">Быстрая панель пресетов камеры и параметров графики</string>
+    <string name="hud_visibility_inline_cam_gfx_title">Встроенная панель камеры и графики</string>
     <string name="hud_visibility_minimap_summary">Плавающий 3D-оверлей мини-карты региона</string>
     <string name="hud_visibility_minimap_title">Мини-карта</string>
     <string name="hud_visibility_movement_pad_summary">Экранный джойстик или кнопки направления</string>
@@ -2208,6 +2210,7 @@
     <string name="world_cam_state_following">Слежение: %1$s</string>
     <string name="world_cam_state_orbit">Свободная орбита активна</string>
     <string name="world_cam_state_pan">Сдвиг камеры активен</string>
+    <string name="world_cam_toggle_inline_strip_action">Переключить встроенную панель камеры и графики</string>
     <string name="world_chat_channel_label">Канал %1$d</string>
     <string name="world_chat_error_calc_division_by_zero">Деление на ноль</string>
     <string name="world_chat_error_calc_expected_number">Ожидалось число</string>
