@@ -15,20 +15,32 @@ Prunes superseded caches so active repository cache usage stays well below the
 3. ``setup-gradle`` sub-caches on ``refs/heads/main``
    (``gradle-dependencies-v2-``, ``gradle-transforms-v2-``,
    ``gradle-kotlin-dsl-v2-``, ``gradle-groovy-dsl-v2-``,
-   ``gradle-instrumented-jars-v2-``): when a canonical ``gradle-home-v2``
-   anchor exists on ``main``, delete entries whose latest activity timestamp
-   (``max(created_at, last_accessed_at)``) is older than the canonical save
-   window.
+   ``gradle-instrumented-jars-v2-``, ``gradle-generated-gradle-jars-v2-``):
+   when a canonical ``gradle-home-v2`` anchor exists on ``main``, delete:
+   - entries whose latest activity timestamp
+     (``max(created_at, last_accessed_at)``) is older than the canonical save
+     window;
+   - post-anchor orphan entries created more than ``save_window_minutes`` after
+     ``latest_canonical_home.created_at`` (respecting an in-flight safety buffer
+     so active ``app-build`` runs are not interrupted);
+   - older-accessed duplicate entries sharing a sub-cache prefix when created
+     outside the canonical save window (retaining the entry with the newest
+     ``last_activity_at``).
 4. ``opensim-dist-*`` duplicates on ``refs/pull/*/merge``: delete PR-scoped
    copies whenever a ``refs/heads/main`` baseline exists for the same key (and
    keep only the newest ``refs/heads/main`` copy if duplicates exist).
-5. Gradle configuration caches on ``refs/heads/main``:
-   - ``app-build`` self-repairing caches: retain only the newest
-     ``gradle-config-cache-v3-Linux-app-build-`` entry and delete older ``v3``
-     entries plus legacy ``gradle-config-cache-v2-Linux-app-build-`` entries.
-   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes: group by
-     ``<scope>``, retain only the newest entry per scope, and delete older
-     hashes.
+5. Gradle configuration caches:
+   - Self-repairing ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
+     caches on ``refs/heads/main``: group by ``<scope>``, retain only the newest
+     entry per scope, and delete older entries.
+   - PR-branch ``gradle-config-cache-v3-Linux-<scope>-<hash>-<sha>-<attempt>``
+     caches on ``refs/pull/*/merge``: group by ``(ref, <scope>)``, retain only
+     the newest entry per PR ref and scope, and delete older entries.
+   - Legacy ``gradle-config-cache-v2-Linux-app-build-`` entries on
+     ``refs/heads/main``: delete unconditionally.
+   - All other ``gradle-config-cache-v2-Linux-<scope>-<hash>`` scopes on
+     ``refs/heads/main``: group by ``<scope>``, retain only the newest entry per
+     scope, and delete older hashes.
 """
 
 from __future__ import annotations
@@ -61,13 +73,16 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
     "gradle-kotlin-dsl-v2-",
     "gradle-groovy-dsl-v2-",
     "gradle-instrumented-jars-v2-",
+    "gradle-generated-gradle-jars-v2-",
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
 CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-"
+CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-"
 APP_BUILD_CONFIG_CACHE_V3_PREFIX = "gradle-config-cache-v3-Linux-app-build-"
 APP_BUILD_CONFIG_CACHE_V2_PREFIX = "gradle-config-cache-v2-Linux-app-build-"
 DEFAULT_SAVE_WINDOW_MINUTES = 60
+DEFAULT_IN_FLIGHT_BUFFER_MINUTES = 60
 
 
 @dataclass(frozen=True)
@@ -159,8 +174,15 @@ def _is_gradle_home_key(key: str) -> bool:
     return key == "gradle-home-v2" or key.startswith("gradle-home-v2|") or key.startswith("gradle-home-v2-")
 
 
+def _match_setup_gradle_subcache_prefix(key: str) -> str | None:
+    for prefix in SETUP_GRADLE_SUBCACHE_PREFIXES:
+        if key.startswith(prefix):
+            return prefix
+    return None
+
+
 def _is_setup_gradle_subcache_key(key: str) -> bool:
-    return any(key.startswith(prefix) for prefix in SETUP_GRADLE_SUBCACHE_PREFIXES)
+    return _match_setup_gradle_subcache_prefix(key) is not None
 
 
 def _extract_v2_config_cache_scope(key: str) -> str | None:
@@ -173,15 +195,33 @@ def _extract_v2_config_cache_scope(key: str) -> str | None:
     return scope
 
 
+def _extract_v3_config_cache_scope(key: str) -> str | None:
+    if not key.startswith(CONFIG_CACHE_V3_PREFIX):
+        return None
+    suffix = key[len(CONFIG_CACHE_V3_PREFIX) :]
+    parts = suffix.rsplit("-", 3)
+    if len(parts) != 4 or any(not part for part in parts):
+        return None
+    return parts[0]
+
+
 def select_caches_to_delete(
     raw_caches: Iterable[dict],
     *,
     main_ref: str = MAIN_REF,
     canonical_gradle_home_job: str = CANONICAL_SETUP_GRADLE_JOB,
     save_window_minutes: int = DEFAULT_SAVE_WINDOW_MINUTES,
+    in_flight_buffer_minutes: int = DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
+    now: datetime | None = None,
 ) -> list[PruneCandidate]:
     """Return all cache entries that should be deleted, ordered deterministically."""
     entries = parse_cache_entries(raw_caches)
+    if now is None:
+        current_time = datetime.now(timezone.utc)
+    elif now.tzinfo is None:
+        current_time = now.replace(tzinfo=timezone.utc)
+    else:
+        current_time = now.astimezone(timezone.utc)
     candidates_by_id: dict[int, PruneCandidate] = {}
 
     def mark(entry: CacheEntry, reason: str) -> None:
@@ -229,14 +269,44 @@ def select_caches_to_delete(
         for entry in ordered_homes[:-1]:
             mark(entry, f"superseded-gradle-home-v2:{canonical_gradle_home_job}")
 
-    # 3. setup-gradle sub-caches on main: prune entries older than the latest canonical save window.
+    # 3. setup-gradle sub-caches on main:
+    #    - prune entries whose last activity is older than the canonical save window;
+    #    - prune post-anchor orphan entries created more than save_window_minutes after
+    #      latest_canonical_home.created_at (subject to the in-flight safety buffer);
+    #    - prune older-accessed duplicate entries sharing a prefix when created outside
+    #      the canonical save window (keeping the newest last_activity_at entry and
+    #      preserving in-flight entries).
     if latest_canonical_home is not None:
-        cutoff = latest_canonical_home.created_at - timedelta(minutes=save_window_minutes)
+        window_start = latest_canonical_home.created_at - timedelta(minutes=save_window_minutes)
+        window_end = latest_canonical_home.created_at + timedelta(minutes=save_window_minutes)
+        in_flight_cutoff = current_time - timedelta(minutes=in_flight_buffer_minutes)
+
+        remaining_subcaches_by_prefix: dict[str, list[CacheEntry]] = {}
         for entry in main_entries:
-            if not _is_setup_gradle_subcache_key(entry.key):
+            prefix = _match_setup_gradle_subcache_prefix(entry.key)
+            if prefix is None:
                 continue
-            if entry.last_activity_at < cutoff:
+            if entry.last_activity_at < window_start:
                 mark(entry, "superseded-setup-gradle-subcache")
+                continue
+            if entry.created_at > window_end:
+                if entry.created_at < in_flight_cutoff:
+                    mark(entry, "orphan-setup-gradle-subcache")
+                continue
+            remaining_subcaches_by_prefix.setdefault(prefix, []).append(entry)
+
+        for prefix_entries in remaining_subcaches_by_prefix.values():
+            if len(prefix_entries) <= 1:
+                continue
+            ordered = sorted(
+                prefix_entries,
+                key=lambda e: (e.last_activity_at, e.created_at, e.cache_id),
+            )
+            for entry in ordered[:-1]:
+                if (
+                    entry.created_at < window_start or entry.created_at > window_end
+                ) and entry.created_at < in_flight_cutoff:
+                    mark(entry, "duplicate-setup-gradle-subcache")
 
     # 4. opensim-dist-* duplicates: if a main baseline exists, delete PR merge copies
     #    (and keep only the newest main copy if multiple exist for the same key).
@@ -255,30 +325,47 @@ def select_caches_to_delete(
             if entry.key in main_opensim_by_key and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, "pr-duplicate-opensim-dist")
 
-    # 5. Configuration caches on main:
-    #    - app-build: keep newest v3, prune older v3 & legacy v2.
-    #    - all other v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
-    app_build_v3_configs: list[CacheEntry] = []
+    # 5. Configuration caches:
+    #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.
+    #    - PR merge ref v3 scopes: group by (ref, scope), keep newest entry, prune older entries.
+    #    - main legacy app-build v2: delete unconditionally.
+    #    - all other main v2 scopes: group by scope, keep newest entry per scope, prune older hashes.
+    v3_configs_by_scope: dict[str, list[CacheEntry]] = {}
     v2_configs_by_scope: dict[str, list[CacheEntry]] = {}
     for entry in main_entries:
         if entry.key.startswith(APP_BUILD_CONFIG_CACHE_V2_PREFIX):
             mark(entry, "legacy-app-build-config-cache-v2")
-        elif entry.key.startswith(APP_BUILD_CONFIG_CACHE_V3_PREFIX):
-            app_build_v3_configs.append(entry)
         else:
-            scope = _extract_v2_config_cache_scope(entry.key)
-            if scope is not None:
-                v2_configs_by_scope.setdefault(scope, []).append(entry)
+            scope_v3 = _extract_v3_config_cache_scope(entry.key)
+            if scope_v3 is not None:
+                v3_configs_by_scope.setdefault(scope_v3, []).append(entry)
+                continue
+            scope_v2 = _extract_v2_config_cache_scope(entry.key)
+            if scope_v2 is not None:
+                v2_configs_by_scope.setdefault(scope_v2, []).append(entry)
 
-    if app_build_v3_configs:
-        ordered_configs = sorted(app_build_v3_configs, key=lambda e: (e.created_at, e.cache_id))
-        for entry in ordered_configs[:-1]:
-            mark(entry, "superseded-app-build-config-cache-v3")
+    for scope, scoped_entries in v3_configs_by_scope.items():
+        ordered_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_v3[:-1]:
+            mark(entry, f"superseded-gradle-config-cache-v3:{scope}")
 
     for scope, scoped_entries in v2_configs_by_scope.items():
         ordered_v2 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
         for entry in ordered_v2[:-1]:
             mark(entry, f"superseded-gradle-config-cache-v2:{scope}")
+
+    pr_v3_configs_by_ref_scope: dict[tuple[str, str], list[CacheEntry]] = {}
+    for entry in entries:
+        if not PR_MERGE_REF_RE.match(entry.ref):
+            continue
+        scope_v3 = _extract_v3_config_cache_scope(entry.key)
+        if scope_v3 is not None:
+            pr_v3_configs_by_ref_scope.setdefault((entry.ref, scope_v3), []).append(entry)
+
+    for (_ref, scope), scoped_entries in pr_v3_configs_by_ref_scope.items():
+        ordered_pr_v3 = sorted(scoped_entries, key=lambda e: (e.created_at, e.cache_id))
+        for entry in ordered_pr_v3[:-1]:
+            mark(entry, f"superseded-pr-gradle-config-cache-v3:{scope}")
 
     return sorted(candidates_by_id.values(), key=lambda c: (c.reason, c.key, c.cache_id))
 
@@ -340,8 +427,17 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_SAVE_WINDOW_MINUTES,
         help=(
-            "Minutes before the latest canonical gradle-home-v2 save to retain "
+            "Minutes before/after the latest canonical gradle-home-v2 save to retain "
             f"setup-gradle sub-caches (default: {DEFAULT_SAVE_WINDOW_MINUTES})."
+        ),
+    )
+    parser.add_argument(
+        "--in-flight-buffer-minutes",
+        type=int,
+        default=DEFAULT_IN_FLIGHT_BUFFER_MINUTES,
+        help=(
+            "Safety buffer in minutes before now to protect sub-caches written by "
+            f"in-flight canonical app-build runs (default: {DEFAULT_IN_FLIGHT_BUFFER_MINUTES})."
         ),
     )
     parser.add_argument(
@@ -357,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         main_ref=args.main_ref,
         canonical_gradle_home_job=args.canonical_gradle_home_job,
         save_window_minutes=args.save_window_minutes,
+        in_flight_buffer_minutes=args.in_flight_buffer_minutes,
     )
     if not candidates:
         print("No superseded GitHub Actions caches to prune.")

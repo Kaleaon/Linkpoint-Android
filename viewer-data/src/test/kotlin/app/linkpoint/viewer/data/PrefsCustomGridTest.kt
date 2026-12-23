@@ -340,11 +340,20 @@ class PrefsCustomGridTest {
 
     @Test
     fun layoutKeyDefaultsToM3ExpressiveOnFreshInstallAndPreservesPolishedOnUpgrade() {
-        // 1. Fresh install: returns m3_expressive without writing to empty SharedPreferences
+        // 1. Fresh install: returns m3_expressive and persists both M3 migration markers once
         val freshSp = InMemorySharedPreferences()
         val freshPrefs = Prefs(freshSp)
         assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
-        assertTrue(freshSp.data.isEmpty())
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertFalse(freshSp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertEquals(1, freshSp.editCalls)
+
+        // Repeated reads and relaunch before any other writes perform no redundant edits
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshPrefs.layoutKey)
+        val freshRelaunched = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, freshRelaunched.layoutKey)
+        assertEquals(1, freshSp.editCalls)
 
         // Fresh install saves another preference, reads layoutKey, then restarts -> stays m3_expressive
         freshPrefs.paletteKey = "material_design_dark"
@@ -373,11 +382,20 @@ class PrefsCustomGridTest {
 
     @Test
     fun paletteKeyDefaultsToMaterialDesignDarkOnFreshInstallAndPreservesInkOnUpgrade() {
-        // 1. Fresh install: returns material_design_dark without writing to empty SharedPreferences
+        // 1. Fresh install: returns material_design_dark and persists both M3 migration markers once
         val freshSp = InMemorySharedPreferences()
         val freshPrefs = Prefs(freshSp)
         assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
-        assertTrue(freshSp.data.isEmpty())
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(true, freshSp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertFalse(freshSp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+        assertEquals(1, freshSp.editCalls)
+
+        // Repeated reads and relaunch before any other writes perform no redundant edits
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshPrefs.paletteKey)
+        val freshRelaunched = Prefs(freshSp)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, freshRelaunched.paletteKey)
+        assertEquals(1, freshSp.editCalls)
 
         // Fresh install saves another preference, reads paletteKey, then restarts -> stays material_design_dark
         freshPrefs.layoutKey = "m3_expressive"
@@ -402,6 +420,79 @@ class PrefsCustomGridTest {
         explicitSp.data["palette"] = "vaporwave"
         val explicitPrefs = Prefs(explicitSp)
         assertEquals("vaporwave", explicitPrefs.paletteKey)
+    }
+
+    @Test
+    fun freshInstallKeepsM3DefaultsAcrossColdStartAfterLoginWritesSentinelKeys() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: cold start reads layout and palette before login writes sentinel keys
+        val session1 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session1.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session1.paletteKey)
+
+        // Normal login writes grid, remember, start, and name without re-reading layout/palette
+        session1.gridKey = Grid.AGNI.key
+        session1.remember = true
+        session1.startLocation = "last"
+        session1.rememberedName = "Ada Lovelace"
+
+        // Session 2: cold start sees sentinel keys, but persisted M3 markers keep M3 defaults
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_LAYOUT))
+        assertFalse(sp.contains(LayoutPackPrefsMigration.KEY_PALETTE))
+    }
+
+    @Test
+    fun freshInstallWithoutReadingLayoutOrPaletteKeepsM3DefaultsAcrossColdStart() {
+        val sp = InMemorySharedPreferences()
+
+        // Session 1: never reads layoutKey or paletteKey, only writes login sentinel keys
+        val session1 = Prefs(sp)
+        session1.gridKey = Grid.AGNI.key
+        session1.remember = true
+        session1.startLocation = "home"
+        session1.rememberedName = "Grace Hopper"
+
+        // Session 2: still keeps M3 defaults because Prefs init persisted both markers
+        val session2 = Prefs(sp)
+        assertEquals(Prefs.DEFAULT_LAYOUT_KEY, session2.layoutKey)
+        assertEquals(Prefs.DEFAULT_PALETTE_KEY, session2.paletteKey)
+    }
+
+    @Test
+    fun readLayoutAndPaletteKeysPersistMigrationMarkersOnEmptyReadsWhenStartedWithEmptyPrefs() {
+        val sp = InMemorySharedPreferences()
+
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY,
+            LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_LAYOUT_MIGRATED_TO_M3])
+        assertEquals(1, sp.editCalls)
+
+        // Repeated read hits the persisted flag without extra writes
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_LAYOUT_KEY,
+            LayoutPackPrefsMigration.readLayoutKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(1, sp.editCalls)
+
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY,
+            LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(true, sp.data[LayoutPackPrefsMigration.KEY_DEFAULT_PALETTE_MIGRATED_TO_M3])
+        assertEquals(2, sp.editCalls)
+
+        // Repeated read hits the persisted flag without extra writes
+        assertEquals(
+            LayoutPackPrefsMigration.DEFAULT_PALETTE_KEY,
+            LayoutPackPrefsMigration.readPaletteKey(sp, startedWithEmptyPrefs = true),
+        )
+        assertEquals(2, sp.editCalls)
     }
 
     @Test

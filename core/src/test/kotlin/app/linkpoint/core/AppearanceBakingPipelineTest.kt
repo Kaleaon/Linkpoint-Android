@@ -1672,7 +1672,9 @@ class AppearanceBakingPipelineTest {
 
         assertTrue(
             "Expected clothing tint sliders in VisualParams.CLOTHING_SLIDERS",
-            tintSlidersByWearable.keys.containsAll(listOf(WearableType.SHIRT, WearableType.PANTS, WearableType.SKIRT)),
+            tintSlidersByWearable.keys.containsAll(
+                listOf(WearableType.SHIRT, WearableType.PANTS, WearableType.SOCKS, WearableType.SKIRT),
+            ),
         )
 
         for ((wearableType, sliders) in tintSlidersByWearable) {

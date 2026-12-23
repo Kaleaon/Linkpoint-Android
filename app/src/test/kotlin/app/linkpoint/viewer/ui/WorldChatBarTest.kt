@@ -1197,14 +1197,31 @@ class WorldChatBarTest {
             buildLinkpointColorScheme(palette, dockPack),
             buildLinkpointExtraColors(palette, dockPack),
         )
-        val dockGlassConfig = resolveWorldChatBarSurfaceConfig(
+        val dockGlassUnfocusedConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
             look = dockLook,
             inputFocused = false,
             glassEnabled = true,
         )
-        assertEquals(dockLook.inputShape, dockGlassConfig.shape)
-        assertNull(dockGlassConfig.border)
+        assertEquals(CircleShape, dockGlassUnfocusedConfig.shape)
+        assertEquals(Color.Transparent, dockGlassUnfocusedConfig.containerColor)
+        assertNull(dockGlassUnfocusedConfig.border)
+        assertFalse(dockGlassUnfocusedConfig.applySurfaceTreatment)
+        assertEquals(dockLook.liquidGlassForeground, dockGlassUnfocusedConfig.contentColor)
+        assertNull(dockGlassUnfocusedConfig.liquidGlassBorderColor)
+
+        val dockGlassFocusedConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.BOTTOM_DOCK,
+            look = dockLook,
+            inputFocused = true,
+            glassEnabled = true,
+        )
+        assertEquals(CircleShape, dockGlassFocusedConfig.shape)
+        assertEquals(Color.Transparent, dockGlassFocusedConfig.containerColor)
+        assertNull(dockGlassFocusedConfig.border)
+        assertFalse(dockGlassFocusedConfig.applySurfaceTreatment)
+        assertEquals(dockLook.liquidGlassForeground, dockGlassFocusedConfig.contentColor)
+        assertEquals(dockLook.inputFocusedBorder, dockGlassFocusedConfig.liquidGlassBorderColor)
 
         val dockNoGlassConfig = resolveWorldChatBarSurfaceConfig(
             navChrome = NavChrome.BOTTOM_DOCK,
@@ -1213,7 +1230,12 @@ class WorldChatBarTest {
             glassEnabled = false,
         )
         assertEquals(dockLook.inputShape, dockNoGlassConfig.shape)
+        assertNotEquals(Color.Transparent, dockNoGlassConfig.containerColor)
+        assertEquals(1f, dockNoGlassConfig.containerColor.alpha, 0.001f)
         assertEquals(dockLook.borderStroke(color = dockLook.inputUnfocusedBorder), dockNoGlassConfig.border)
+        assertTrue(dockNoGlassConfig.applySurfaceTreatment)
+        assertNull(dockNoGlassConfig.contentColor)
+        assertNull(dockNoGlassConfig.liquidGlassBorderColor)
 
         val skeuoPack = LayoutPacks.SKEUOMORPH
         val skeuoLook = LookResolver.resolve(

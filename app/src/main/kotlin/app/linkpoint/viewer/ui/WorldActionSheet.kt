@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -423,6 +424,24 @@ internal fun resolveLinksetRootHit(
     }
 }
 
+private fun resolveEffectiveBuyProps(
+    buyHit: PickHit,
+    tappedLocalId: Long,
+    tappedProps: ObjectPropertiesInfo?,
+    propsMap: Map<UUID, ObjectPropertiesInfo>,
+    session: ViewerSession,
+): ObjectPropertiesInfo? {
+    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+    val rootProps =
+        if (buyHit.obj.localId != tappedLocalId) {
+            (buyTargetId?.let { propsMap[it] })
+                ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
+        } else {
+            tappedProps
+        }
+    return rootProps?.takeIf { it.isForSale } ?: tappedProps?.takeIf { it.isForSale }
+}
+
 /**
  * Compact contextual 3D object/avatar sheet shown when the resident taps a target in the 3D
  * viewport (or presses Interact via reticle / keyboard / gamepad). Shows object name, owner,
@@ -519,12 +538,33 @@ fun WorldActionSheet(
             obj
         }
     val showWorldInventoryActions = canPerformWorldObjectInventoryActions(obj, attachRoot)
+    val buyHit =
+        if (!hit.isAvatar) {
+            resolveLinksetRootHit(session.scene, hit, liveObj)
+        } else {
+            hit
+        }
+    val buyProps =
+        if (!hit.isAvatar) {
+            resolveEffectiveBuyProps(
+                buyHit = buyHit,
+                tappedLocalId = obj.localId,
+                tappedProps = props,
+                propsMap = propsMap,
+                session = session,
+            )
+        } else {
+            null
+        }
 
-    LaunchedEffect(obj.localId, targetId, hit.isAvatar, isConnected) {
+    LaunchedEffect(obj.localId, targetId, worldActionRoot.localId, worldActionRoot.fullId, hit.isAvatar, isConnected) {
         if (!isConnected) return@LaunchedEffect
         if (!hit.isAvatar) {
             val _ = runConnectedSessionAction(session) {
                 session.requestObjectProperties(obj.localId, targetId)
+                if (worldActionRoot.localId != obj.localId) {
+                    session.requestObjectProperties(worldActionRoot.localId, worldActionRoot.fullId)
+                }
             }
         } else if (targetId != null) {
             val _ = runConnectedSessionAction(session) {
@@ -975,10 +1015,10 @@ fun WorldActionSheet(
                             )
                         }
                     }
-                    if (props?.isForSale == true) {
+                    if (buyProps != null) {
                         add {
                             ThemedHudChip(
-                                label = stringResource(R.string.world_action_buy_linden_price, props.salePrice),
+                                label = stringResource(R.string.world_action_buy_linden_price, buyProps.salePrice),
                                 icon = Icons.Filled.ShoppingCart,
                                 accent = cs.secondary,
                                 checked = showBuyConfirm,
@@ -1517,15 +1557,7 @@ fun WorldActionSheet(
             }
 
             // Dedicated purchase preview modal
-            if (showBuyConfirm && props != null && props.isForSale && !hit.isAvatar) {
-                val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-                val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
-                val buyProps = (
-                    buyTargetId?.let { propsMap[it] }
-                        ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
-                    )
-                    ?.takeIf { it.isForSale }
-                    ?: props
+            if (showBuyConfirm && buyProps != null && !hit.isAvatar) {
                 val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
                     displayName
                 } else {
@@ -2016,13 +2048,24 @@ fun ObjectDetailsDialog(
             null
         }
     val props = (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+    val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
+    val buyProps = resolveEffectiveBuyProps(
+        buyHit = buyHit,
+        tappedLocalId = obj.localId,
+        tappedProps = props,
+        propsMap = propsMap,
+        session = session,
+    )
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
 
-    LaunchedEffect(obj.localId, targetId, isConnected) {
+    LaunchedEffect(obj.localId, targetId, buyHit.obj.localId, buyHit.fullId, isConnected) {
         if (!isConnected) return@LaunchedEffect
         val _ = runConnectedSessionAction(session) {
             session.requestObjectProperties(obj.localId, targetId)
+            if (buyHit.obj.localId != obj.localId) {
+                session.requestObjectProperties(buyHit.obj.localId, buyHit.fullId)
+            }
         }
     }
     LaunchedEffect(ownerId, creatorId, isConnected) {
@@ -2227,12 +2270,12 @@ fun ObjectDetailsDialog(
                     ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }
 
-                if (props?.isForSale == true) {
+                if (buyProps != null) {
                     ThemedButton(
                         onClick = { showBuySheet = true },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_action_buy_linden, props.salePrice)) }
+                    ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
                 }
 
                 if (targetId != null) {
@@ -2272,15 +2315,7 @@ fun ObjectDetailsDialog(
         }
     }
 
-    if (showBuySheet && props != null && props.isForSale) {
-        val buyHit = resolveLinksetRootHit(session.scene, hit, liveObj)
-        val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
-        val buyProps = (
-            buyTargetId?.let { propsMap[it] }
-                ?: session.objectPropertiesFor(buyHit.obj.localId, buyTargetId)
-            )
-            ?.takeIf { it.isForSale }
-            ?: props
+    if (showBuySheet && buyProps != null) {
         val buyDisplayName = if (buyHit.obj.localId == hit.obj.localId) {
             displayName
         } else {

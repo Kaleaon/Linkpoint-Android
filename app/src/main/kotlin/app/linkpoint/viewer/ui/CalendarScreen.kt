@@ -248,13 +248,13 @@ internal fun CalendarScreen(
                     ThemedTab(
                         selected = selectedTabIndex == 0,
                         onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "events") },
-                        text = { Text(stringResource(R.string.calendar_tab_events)) },
+                        label = stringResource(R.string.calendar_tab_events),
                         modifier = Modifier.testTag("calendar_tab_events"),
                     )
                     ThemedTab(
                         selected = selectedTabIndex == 1,
                         onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_CALENDAR, "watchdog") },
-                        text = { Text(stringResource(R.string.calendar_tab_land_watchdog)) },
+                        label = stringResource(R.string.calendar_tab_land_watchdog),
                         modifier = Modifier.testTag("calendar_tab_watchdog"),
                     )
                 }
@@ -264,7 +264,8 @@ internal fun CalendarScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .shellOverlayBottomPadding(),
                 verticalArrangement = Arrangement.spacedBy(density.cardPadding),
             ) {
                 if (host != null && activeTabId == "watchdog") {

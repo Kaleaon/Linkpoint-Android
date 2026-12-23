@@ -585,7 +585,12 @@ class ParcelAudioPlayer(
     /** Attaches the authoritative `MediaLibrarySession` owned by [ParcelAudioMediaLibraryService]. */
     internal fun attachLibrarySession(
         librarySession: MediaSession,
-        onStateSync: (active: Boolean, isPlaying: Boolean, metadata: androidx.media3.common.MediaMetadata?) -> Unit,
+        onStateSync: (
+            active: Boolean,
+            isPlaying: Boolean,
+            metadata: androidx.media3.common.MediaMetadata?,
+            standby: Boolean,
+        ) -> Unit,
     ) {
         mediaSessionController.attachExternalSession(librarySession, onStateSync)
         syncMediaSession()

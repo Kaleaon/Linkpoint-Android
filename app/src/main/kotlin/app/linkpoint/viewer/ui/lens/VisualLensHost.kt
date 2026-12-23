@@ -43,6 +43,7 @@ import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.lens.ZxingVisualLensQrEngine
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
+import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -483,6 +484,7 @@ fun VisualLensHost(
             Box(
                 modifier = modifier
                     .fillMaxSize()
+                    .viewportOverlayBottomSafeAreaPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
