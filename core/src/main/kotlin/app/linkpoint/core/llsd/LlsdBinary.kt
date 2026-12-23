@@ -1,7 +1,10 @@
 package app.linkpoint.core.llsd
 
 import java.nio.ByteBuffer
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.io.encoding.Base64
 
 /**
  * LLSD in its binary and notation encodings. Mesh assets carry their header in one of these and
@@ -14,21 +17,37 @@ object LlsdBinary {
     private const val SENTINEL = "<? llsd/binary ?>"
     internal const val MAX_DEPTH = 64
 
-    /** Parse one value starting at [start]. Detects the optional `<? LLSD/Binary ?>` header and notation. */
+    /** Parse one value starting at [start]. Detects optional `<? llsd/binary ?>` and `<? llsd/notation ?>` headers and notation payloads. */
     fun parse(data: ByteArray, start: Int = 0): Parsed {
         require(start in 0..data.size) { "LLSD start offset out of bounds: $start" }
         var pos = start
-        // Skip an optional sentinel line.
-        if (data.size - pos > SENTINEL.length && data[pos].toInt() == '<'.code) {
-            val head = String(data, pos, minOf(SENTINEL.length + 4, data.size - pos), Charsets.US_ASCII).lowercase()
-            if (head.startsWith("<?") && head.contains("llsd/binary")) {
-                val nl = (pos until data.size).firstOrNull { data[it].toInt() == '\n'.code } ?: throw IllegalArgumentException("Unterminated LLSD header")
-                pos = nl + 1
+        var explicitBinary = false
+        var explicitNotation = false
+        // Skip an optional <? llsd/binary ?> or <? llsd/notation ?> sentinel header.
+        if (data.size - pos >= 4 && data[pos].toInt() == '<'.code && data[pos + 1].toInt() == '?'.code) {
+            val headerEnd = findSentinelEnd(data, pos)
+            if (headerEnd >= 0) {
+                val head = String(data, pos, headerEnd - pos, Charsets.US_ASCII).lowercase()
+                when {
+                    head.contains("llsd/binary") -> {
+                        explicitBinary = true
+                        pos = skipOptionalNewline(data, headerEnd)
+                    }
+
+                    head.contains("llsd/notation") -> {
+                        explicitNotation = true
+                        pos = skipOptionalNewline(data, headerEnd)
+                    }
+                }
+            } else {
+                val probe = String(data, pos, minOf(32, data.size - pos), Charsets.US_ASCII).lowercase()
+                if (probe.contains("llsd/binary") || probe.contains("llsd/notation")) {
+                    throw IllegalArgumentException("Unterminated LLSD header")
+                }
             }
         }
         require(pos < data.size) { "Empty LLSD" }
-        // Notation maps open with { followed by a quote; binary maps with { followed by a 4-byte count.
-        val notation = data[pos].toInt() == '{'.code && pos + 1 < data.size && data[pos + 1].toInt().toChar() in "'\" \n\r\t}"
+        val notation = explicitNotation || (!explicitBinary && isHeaderlessNotation(data, pos))
         return if (notation) {
             LlsdNotation(data, pos).parseTop()
         } else {
@@ -40,6 +59,40 @@ object LlsdBinary {
                 throw IllegalArgumentException("Truncated LLSD", e)
             }
             Parsed(v, buf.position())
+        }
+    }
+
+    private fun findSentinelEnd(data: ByteArray, start: Int): Int {
+        val limit = minOf(data.size - 1, start + 64)
+        for (i in start + 2 until limit) {
+            if (data[i].toInt() == '?'.code && data[i + 1].toInt() == '>'.code) {
+                return i + 2
+            }
+        }
+        return -1
+    }
+
+    private fun skipOptionalNewline(data: ByteArray, pos: Int): Int {
+        var next = pos
+        if (next < data.size && data[next].toInt() == '\r'.code) next++
+        if (next < data.size && data[next].toInt() == '\n'.code) next++
+        return next
+    }
+
+    private fun isHeaderlessNotation(data: ByteArray, pos: Int): Boolean {
+        if (pos + 1 >= data.size) return false
+        val first = data[pos].toInt().toChar()
+        val second = data[pos + 1].toInt().toChar()
+        return when (first) {
+            // Notation maps open with '{' followed by whitespace, '}', or a key ('...', "...", s(N)"...");
+            // binary maps open with '{' followed by a 4-byte BE count (high byte 0x00 for valid lengths).
+            '{' -> second in "'\" \n\r\t}s"
+
+            // Notation arrays open with '[' followed by whitespace, ']', or any notation value token;
+            // binary arrays open with '[' followed by a 4-byte BE count (high byte 0x00 for valid lengths).
+            '[' -> second in " \n\r\t]{}['\"!irtTfF10ubdsl"
+
+            else -> false
         }
     }
 
@@ -165,6 +218,11 @@ object LlsdBinary {
                 out.write(b)
             }
 
+            is LlsdDate -> {
+                out.write('d'.code)
+                writeLongBe(out, llsdDateToEpochSeconds(v).toRawBits())
+            }
+
             is Iterable<*> -> {
                 val items = v.toList()
                 out.write('['.code)
@@ -188,6 +246,16 @@ object LlsdBinary {
 
             else -> throw IllegalArgumentException("Unsupported LLSD binary value: ${v::class.simpleName}")
         }
+    }
+
+    private fun llsdDateToEpochSeconds(date: LlsdDate): Double {
+        val trimmed = date.iso.trim()
+        if (trimmed.isEmpty()) return 0.0
+        trimmed.toDoubleOrNull()?.let { return it }
+        val instant = runCatching { Instant.parse(trimmed) }
+            .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
+            .getOrElse { throw IllegalArgumentException("Invalid LLSD date '${date.iso}'", it) }
+        return instant.epochSecond.toDouble() + instant.nano / 1_000_000_000.0
     }
 }
 
@@ -220,7 +288,7 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
                 val m = LinkedHashMap<String, Any?>()
                 ws()
                 while (peek() != '}') {
-                    val k = scalarString()
+                    val k = mapKey()
                     ws()
                     require(peek() == ':') { "Expected ':' in notation map" }
                     p++
@@ -253,6 +321,18 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
             }
 
             '\'', '"' -> scalarString()
+
+            's' -> rawSizedString()
+
+            'd' -> {
+                p++
+                LlsdDate(scalarString())
+            }
+
+            'l' -> {
+                p++
+                scalarString()
+            }
 
             'i' -> {
                 p++
@@ -306,7 +386,13 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
                     p++
                     out
                 } else {
-                    throw IllegalArgumentException("Unsupported base-encoded binary in notation")
+                    val base = number()
+                    val encoded = scalarString()
+                    when (base) {
+                        "64" -> Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded.trim())
+                        "16" -> decodeHex(encoded)
+                        else -> throw IllegalArgumentException("Unsupported base-encoded binary in notation: b$base")
+                    }
                 }
             }
 
@@ -322,6 +408,42 @@ internal class LlsdNotation(private val d: ByteArray, private var p: Int) {
         val s = p
         while (p < d.size && d[p].toInt().toChar().let { it.isDigit() || it in "+-.eE" }) p++
         return String(d, s, p - s, Charsets.US_ASCII)
+    }
+
+    private fun mapKey(): String = if (peek() == 's') rawSizedString() else scalarString()
+
+    private fun rawSizedString(): String {
+        require(peek() == 's') { "Expected 's'" }
+        p++
+        require(peek() == '(') { "Expected '(' after 's'" }
+        p++
+        val n = number().toInt()
+        require(peek() == ')') { "Expected ')' in raw string" }
+        p++
+        val q = peek()
+        require(q == '"' || q == '\'') { "Expected quote in raw string" }
+        p++
+        require(n >= 0 && n <= d.size - p) { "Truncated raw string" }
+        val out = String(d, p, n, Charsets.UTF_8)
+        p += n
+        require(peek() == q) { "Expected closing '$q' in raw string" }
+        p++
+        return out
+    }
+
+    private fun decodeHex(raw: String): ByteArray {
+        val hex = buildString(raw.length) {
+            for (ch in raw) {
+                if (!ch.isWhitespace()) append(ch)
+            }
+        }
+        require(hex.length % 2 == 0) { "Odd-length hex binary literal in LLSD notation" }
+        return ByteArray(hex.length / 2) { idx ->
+            val hi = Character.digit(hex[idx * 2], 16)
+            val lo = Character.digit(hex[idx * 2 + 1], 16)
+            require(hi >= 0 && lo >= 0) { "Invalid hex digit in LLSD notation binary literal" }
+            ((hi shl 4) or lo).toByte()
+        }
     }
 
     private fun scalarString(): String {
