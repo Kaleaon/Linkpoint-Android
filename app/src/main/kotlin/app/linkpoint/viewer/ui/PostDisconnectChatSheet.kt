@@ -48,6 +48,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
@@ -233,7 +234,7 @@ internal fun PostDisconnectChatSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.8f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             if (copiedAnnouncement.isNotBlank()) {
                 Box(
@@ -256,7 +257,7 @@ internal fun PostDisconnectChatSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(

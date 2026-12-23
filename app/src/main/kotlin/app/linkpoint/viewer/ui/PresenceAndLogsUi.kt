@@ -101,6 +101,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -222,7 +223,7 @@ fun PresenceStatusChip(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = presence.status.icon(),
@@ -525,7 +526,7 @@ fun PresenceSettingsDialog(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.social_presence_away_busy_rules_section))
             Text(
@@ -650,8 +651,8 @@ fun PresenceSettingsDialog(
                 Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 PresenceConfig.AUTO_AWAY_TIMEOUT_PRESETS_SECONDS.forEach { seconds ->
                     val label = if (seconds == 0) {
@@ -918,12 +919,12 @@ fun ChatLogHistorySheet(
                 .heightIn(min = 320.dp, max = 620.dp)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Icon(Icons.Filled.History, contentDescription = null, tint = cs.primary)
                 Column(modifier = Modifier.weight(1f)) {
@@ -1185,7 +1186,7 @@ fun ChatLogHistorySheet(
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         items(
                             items = filtered,
@@ -1233,12 +1234,12 @@ fun ChatLogHistorySheet(
                                     .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                     ) {
                                         val authorshipPrefix = if (entry.outgoing) authorYouLabel else authorIncomingLabel
                                         Text(
@@ -1399,7 +1400,7 @@ fun AltAccountSwitcherDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .heightIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             item(key = "alt_dialog_presence_header") {
                 Row(
@@ -1429,8 +1430,8 @@ fun AltAccountSwitcherDialog(
                     Modifier
                         .fillMaxWidth()
                         .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     PresenceStatus.entries.forEach { st ->
                         ThemedHudChip(
@@ -1596,7 +1597,7 @@ private fun SavedAccountRow(
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1608,7 +1609,7 @@ private fun SavedAccountRow(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = if (isActive) {

@@ -85,6 +85,7 @@ import app.linkpoint.core.tools.TeleportRallyState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -164,7 +165,7 @@ internal fun ContactSetBadge(
         Row(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -204,7 +205,7 @@ internal fun ContactSetFilterBar(
             .fillMaxWidth()
             .testTag("contact_sets_filter_bar"),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "all") {
@@ -243,7 +244,7 @@ internal fun ContactSetFilterBar(
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Box(
                         modifier = Modifier
@@ -302,7 +303,7 @@ internal fun ContactSetBatchActionBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("contact_set_batch_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         LinkpointInlineStatusBanner(
             feedback = feedback,
@@ -316,11 +317,11 @@ internal fun ContactSetBatchActionBar(
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Box(
                         modifier = Modifier
@@ -347,8 +348,8 @@ internal fun ContactSetBatchActionBar(
                     )
                 }
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_contact_sets_conference),
@@ -419,7 +420,7 @@ internal fun BatchTeleportConfirmDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             if (recipients.isNotEmpty()) {
                 Text(
                     text = pluralStringResource(
@@ -591,14 +592,14 @@ internal fun TeleportMessageDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
             Text(
                 text = recipientLine,
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("teleport_message_recipient"),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 ThemedTextField(
                     value = message,
                     onValueChange = { message = truncateTeleportMessageUtf8(it) },
@@ -621,7 +622,7 @@ internal fun TeleportMessageDialog(
                         .fillMaxWidth()
                         .testTag("teleport_message_friend_policy_card"),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                         Text(
                             text = stringResource(R.string.social_teleport_dialog_friend_policy_title),
                             style = MaterialTheme.typography.titleSmall,
@@ -788,7 +789,7 @@ internal fun ContactSetsManagerContent(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("contact_sets_manager_content"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         when (val currentMode = mode) {
             ContactSetManagerMode.ListSets -> {
@@ -828,7 +829,7 @@ internal fun ContactSetsManagerContent(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
                             val swatch = Color(set.colorArgb)
@@ -946,11 +947,11 @@ internal fun ContactSetsManagerContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
@@ -984,8 +985,8 @@ internal fun ContactSetsManagerContent(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         ContactSets.PALETTE_COLORS.forEachIndexed { idx, argb ->
                             val isPicked = selectedColor == argb
@@ -1047,7 +1048,7 @@ internal fun ContactSetsManagerContent(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                     ) {
                         ThemedButton(
                             onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1085,7 +1086,7 @@ internal fun ContactSetsManagerContent(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     ThemedIconButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1126,7 +1127,7 @@ internal fun ContactSetsManagerContent(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         items(sortedFriends, key = { it.id }) { friend ->
                             val isMember = friend.id in selectedIds
@@ -1162,7 +1163,7 @@ internal fun ContactSetsManagerContent(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                 ) {
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.ListSets },
@@ -1208,7 +1209,7 @@ internal fun FriendAliasAndSetsSection(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         ThemedHorizontalDivider()
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_alias_section))
@@ -1229,7 +1230,7 @@ internal fun FriendAliasAndSetsSection(
                 .testTag("friend_alias_input"),
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ThemedButton(
@@ -1261,8 +1262,8 @@ internal fun FriendAliasAndSetsSection(
         ThemedSectionTitle(title = stringResource(R.string.social_contact_sets_title))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             for (set in allSets) {
                 val isMember = set.id in memberSetIds
@@ -1901,7 +1902,7 @@ internal fun ConferenceSelectionActionBar(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalSpacing = 8.dp,
             verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
         ) {
             ThemedButton(
                 onClick = onCancel,

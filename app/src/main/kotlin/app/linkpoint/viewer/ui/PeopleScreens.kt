@@ -136,6 +136,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -591,7 +592,9 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isPivot) densityTokens.listSpacing else LocalLinkpointDensity.current.itemSpacing,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->

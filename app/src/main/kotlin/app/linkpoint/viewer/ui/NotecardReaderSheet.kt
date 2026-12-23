@@ -64,6 +64,7 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -292,7 +293,7 @@ internal fun NotecardReaderBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 180.dp, max = 560.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Box(
                 modifier = Modifier
@@ -315,7 +316,7 @@ internal fun NotecardReaderBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Text(
                                 text = error,
@@ -337,7 +338,7 @@ internal fun NotecardReaderBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                         ) {
                             SelectionContainer {
                                 Text(
@@ -399,7 +400,7 @@ internal fun NotecardReaderBottomSheet(
 
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
@@ -427,11 +428,11 @@ internal fun NotecardReaderBottomSheet(
                                         ) {
                                             Column(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                                             ) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     Surface(
@@ -449,7 +450,7 @@ internal fun NotecardReaderBottomSheet(
                                                     }
                                                     Column(
                                                         modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                                     ) {
                                                         Text(
                                                             text = item.name,

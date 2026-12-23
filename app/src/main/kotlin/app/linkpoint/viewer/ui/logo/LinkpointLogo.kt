@@ -55,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import kotlin.math.cos
 import kotlin.math.floor
@@ -643,7 +644,7 @@ fun LinkpointLogo(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     Text(
                         text = LinkpointLogoSpec.LOCKUP_TITLE,

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.UriClassifiedInspectorState
 import app.linkpoint.viewer.UriEventInspectorState
 import app.linkpoint.viewer.UriExperienceInspectorState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -179,7 +180,7 @@ internal fun UriAgentActionConfirmSheet(
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Text(
                             text = targetName,
@@ -210,7 +211,7 @@ internal fun UriAgentActionConfirmSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -315,7 +316,7 @@ internal fun UriObjectImInfoSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             if (info.groupOwned) {
                 ThemedChip(
@@ -356,7 +357,7 @@ internal fun UriObjectImInfoSheet(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.uri_object_im_owner_label),
@@ -406,7 +407,7 @@ internal fun UriObjectImInfoSheet(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.uri_object_im_location_label),
@@ -499,7 +500,7 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_experience_inspector_sheet"),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
                     if (summary.description.isNotBlank()) {
                         Text(
                             text = summary.description,
@@ -509,7 +510,7 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissExperienceInspector,
@@ -583,7 +584,7 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_classified_inspector_sheet"),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
                     if (detail.description.isNotBlank()) {
                         Text(
                             text = detail.description,
@@ -593,7 +594,7 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissClassifiedInspector,
@@ -669,7 +670,7 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_event_inspector_sheet"),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
                     if (info.description.isNotBlank()) {
                         Text(
                             text = info.description,
@@ -679,7 +680,7 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissEventInspector,

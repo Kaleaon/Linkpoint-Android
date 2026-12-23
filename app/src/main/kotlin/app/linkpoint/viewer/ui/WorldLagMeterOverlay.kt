@@ -948,7 +948,7 @@ private fun LagMeterCollapsibleSection(
             ) {
                 Column(
                     modifier = Modifier.weight(1f).padding(end = (6f * scale).dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight 1dp micro-gap between compact elements
                 ) {
                     Text(
                         text = title,

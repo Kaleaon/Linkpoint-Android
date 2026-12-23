@@ -55,6 +55,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -467,10 +468,10 @@ fun BuyLandModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.sectionSpacing),
         ) {
             // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = cs.surfaceContainerLow,
@@ -618,7 +619,7 @@ fun BuyLandModal(
             )
 
             // 3. Estate Covenant section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -671,7 +672,7 @@ fun BuyLandModal(
                             .padding(horizontal = 4.dp)
                             .testTag("buy_land_covenant_checkbox"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         SkinCheckboxIndicator(
                             checked = covenantAccepted,

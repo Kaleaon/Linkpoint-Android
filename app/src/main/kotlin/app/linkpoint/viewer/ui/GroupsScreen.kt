@@ -41,6 +41,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -156,7 +157,7 @@ fun GroupsScreen(
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         LinkpointStateBlock(
@@ -344,7 +345,7 @@ internal fun GroupChatSilencePreferenceRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                 Text(
                     text = stringResource(R.string.group_pref_mute_chat),
                     style = MaterialTheme.typography.bodyMedium,
@@ -483,7 +484,7 @@ internal fun GroupMemberCard(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleSmall,

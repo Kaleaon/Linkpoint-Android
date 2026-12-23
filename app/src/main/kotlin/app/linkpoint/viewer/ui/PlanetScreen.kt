@@ -79,6 +79,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -661,7 +662,7 @@ fun PlanetScreen(
                     .testTag("planet_renderer_unavailable"),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                 ) {
                     Text(
                         text = session.params.name,
@@ -673,7 +674,7 @@ fun PlanetScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         ThemedButton(
                             onClick = {
@@ -765,7 +766,7 @@ fun PlanetScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -828,7 +829,7 @@ fun PlanetScreen(
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         val lookUpControl: @Composable (Modifier) -> Unit = { mod ->
                             PlanetHoldAction(
@@ -931,14 +932,14 @@ fun PlanetScreen(
                         if (useTwoRowUpperDock) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 lookUpControl(Modifier.weight(1f))
                                 lookDownControl(Modifier.weight(1f))
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 jumpControl(Modifier.weight(1f))
                                 if (fly) {
@@ -949,7 +950,7 @@ fun PlanetScreen(
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 lookUpControl(Modifier.weight(1f))
                                 lookDownControl(Modifier.weight(1f))
@@ -968,8 +969,8 @@ fun PlanetScreen(
                                 verticalAlignment = Alignment.Bottom,
                             ) {
                                 // Left thumb cluster: 2x2 grid for Turn (top) and Strafe (bottom)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                                         PlanetHoldAction(
                                             label = "⟲",
                                             contentDescription = stringResource(R.string.planet_action_turn_left_cd),
@@ -991,7 +992,7 @@ fun PlanetScreen(
                                             inputController.setTurnRight(held)
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                                         PlanetHoldAction(
                                             label = "◀",
                                             contentDescription = stringResource(R.string.planet_action_strafe_left_cd),
@@ -1016,7 +1017,7 @@ fun PlanetScreen(
                                 }
 
                                 // Right thumb cluster: vertical stack for Forward and Back
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                                     PlanetHoldAction(
                                         label = "▲",
                                         contentDescription = stringResource(R.string.planet_action_forward_cd),

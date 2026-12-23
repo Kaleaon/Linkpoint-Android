@@ -39,6 +39,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -215,7 +216,7 @@ fun EstateAdminTabs(
     var allowAccessOverride by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.allowAccessOverride) }
     var denyBots by remember(estateSettings.estateFlags) { mutableStateOf(estateSettings.denyBots) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing)) {
         if (!canManageEstate) {
             EstateAdminReadOnlyBanner()
         }
@@ -299,7 +300,7 @@ fun EstateAdminTabs(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val searchPlaceholder = stringResource(
@@ -426,7 +427,7 @@ fun EstateAdminTabs(
                         .testTag("estate_quick_region_actions_card"),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         Text(
@@ -481,7 +482,7 @@ fun EstateAdminTabs(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         EstateSwitchRow(
@@ -527,7 +528,7 @@ fun EstateAdminTabs(
                             onCheckedChange = { allowParcelChanges = it },
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ThemedTextField(
@@ -634,7 +635,7 @@ fun EstateAdminTabs(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         modifier = Modifier.padding(14.dp),
                     ) {
                         EstateSwitchRow(
@@ -950,7 +951,7 @@ private fun EstateResidentPickerDialog(
                 color = cs.onSurfaceVariant,
             )
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing)) {
                 for (avatar in candidates) {
                     val label = avatar.name ?: knownNames[avatar.id] ?: avatar.id.toString()
                     ThemedButton(
@@ -1077,7 +1078,7 @@ private fun EstateDebugSwitchesCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             modifier = Modifier.padding(14.dp),
         ) {
             EstateSwitchRow(
@@ -1141,7 +1142,7 @@ private fun EstateObjectReturnCard(
             .testTag("estate_debug_object_return_card"),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             modifier = Modifier.padding(14.dp),
         ) {
             Text(
@@ -1151,7 +1152,7 @@ private fun EstateObjectReturnCard(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ThemedTextField(
@@ -1176,7 +1177,7 @@ private fun EstateObjectReturnCard(
                     Text(stringResource(R.string.settings_estate_admin_debug_return_choose))
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
                 EstateSwitchRow(
                     label = stringResource(R.string.settings_estate_admin_debug_return_scripts_only),
                     checked = scriptedOnly,

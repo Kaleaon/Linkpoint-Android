@@ -52,6 +52,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -91,7 +92,7 @@ fun QuickRoutinesSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("quick_routines_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,7 +132,7 @@ fun QuickRoutinesSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("quick_routines_carousel"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             for (routine in allRoutines) {
                 val isThisRunning = running?.routineId == routine.id
@@ -161,7 +162,7 @@ fun QuickRoutinesSection(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.quick_routines_kill_switch_notice),
@@ -219,7 +220,7 @@ fun QuickRoutinesSection(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PlayCircle,
@@ -271,12 +272,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
@@ -294,7 +295,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                         ) {
                             if (showUndo) {
                                 ThemedButton(
@@ -345,12 +346,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ErrorOutline,
@@ -368,7 +369,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                         ) {
                             if (showRetry) {
                                 ThemedButton(
@@ -438,12 +439,12 @@ fun QuickRoutinesSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ErrorOutline,
@@ -461,7 +462,7 @@ fun QuickRoutinesSection(
                             )
                         }
                         ThemedFlowActionRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                         ) {
                             if (showRetry) {
                                 ThemedButton(
@@ -569,7 +570,7 @@ private fun QuickRoutinePreviewDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             if (localizedSummary.isNotBlank()) {
                 Text(
@@ -587,7 +588,7 @@ private fun QuickRoutinePreviewDialog(
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 routine.steps.forEachIndexed { index, step ->
                     val stepLabel = LocalizedQuickRoutines.localizedStepLabel(
@@ -656,7 +657,7 @@ private fun QuickRoutineCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Icon(
                 imageVector = routine.icon.toMaterialIcon(),

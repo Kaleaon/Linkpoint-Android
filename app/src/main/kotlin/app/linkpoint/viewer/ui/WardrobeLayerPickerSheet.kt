@@ -46,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -179,7 +180,7 @@ fun WardrobeLayerPickerSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -235,7 +236,7 @@ fun WardrobeLayerPickerSheet(
             )
 
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 item(key = "slot_all") {
@@ -275,7 +276,7 @@ fun WardrobeLayerPickerSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, tint = cs.secondary)
                         Column(modifier = Modifier.weight(1f)) {
@@ -362,7 +363,7 @@ fun WardrobeLayerPickerSheet(
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
                         WardrobeCandidateRow(
@@ -397,12 +398,12 @@ private fun WardrobeCandidateRow(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -428,7 +429,7 @@ private fun WardrobeCandidateRow(
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(12.dp), tint = cs.onPrimaryContainer)
                             Text(
@@ -444,7 +445,7 @@ private fun WardrobeCandidateRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalSpacing = 8.dp,
                 verticalSpacing = 6.dp,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.End),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (canStack) {

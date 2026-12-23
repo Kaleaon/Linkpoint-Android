@@ -40,6 +40,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -186,14 +187,14 @@ internal fun SavedOutfitContentsList(
     val mutationsEnabled = isConnected && !isOutfitSwapBusy
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded
         if (isLoadingContents || (!isFolderLoaded && !isFailedContents)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 modifier = Modifier
                     .padding(vertical = 4.dp)
                     .testTag("${testTagPrefix}_contents_loading_$folderId"),
@@ -208,7 +209,7 @@ internal fun SavedOutfitContentsList(
         } else if (isFailedContents && !isFolderLoaded) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
@@ -266,7 +267,7 @@ internal fun SavedOutfitContentsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_contents_$folderId"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 ) {
                     folderContents.forEachIndexed { index, contentItem ->
                         if (index > 0) {
@@ -342,7 +343,7 @@ private fun SavedOutfitContentItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_item_row_${item.id}"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = actionState.resolvedName,
@@ -355,7 +356,7 @@ private fun SavedOutfitContentItemRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
         ) {
             Text(
                 text = actionState.typeLabel,
@@ -412,7 +413,7 @@ private fun SavedOutfitContentItemRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 when (actionState.primaryAction) {
                     SavedOutfitItemPrimaryAction.ADD -> {

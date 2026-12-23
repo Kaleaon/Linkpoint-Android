@@ -76,6 +76,7 @@ import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -268,7 +269,7 @@ internal fun PipBoyConsoleShell(
                                 .padding(horizontal = 8.dp, vertical = if (fitMetrics.compressionPass > 0) 4.dp else 8.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -708,11 +709,11 @@ private fun PipBoyTelemetryStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
@@ -731,7 +732,7 @@ private fun PipBoyTelemetryStrip(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PipBoyTelemetryCell(
@@ -753,7 +754,7 @@ private fun PipBoyTelemetryStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(contentPadding),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PipBoyTelemetryCell(
@@ -837,7 +838,7 @@ private fun PipBoyRailTelemetryBlock(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         PipBoyTelemetryCell(
             label = stringResource(R.string.shell_pipboy_telemetry_pos),
@@ -891,7 +892,7 @@ private fun PipBoyTelemetryCell(
             }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
     ) {
         Text(
             text = label,
@@ -942,11 +943,11 @@ private fun PipBoyLinkGaugeCell(
                 contentDescription = linkDescription
             }
             .padding(horizontal = 6.dp, vertical = 3.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -973,7 +974,7 @@ private fun PipBoyLinkGaugeCell(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shell_pipboy_link_gauge_bars"),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             for (i in 0 until PIPBOY_LINK_GAUGE_BAR_COUNT) {
                 val filled = i < filledBars
@@ -1119,7 +1120,7 @@ internal fun StargateCommandShell(
                             Column(
                                 modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -1129,7 +1130,7 @@ internal fun StargateCommandShell(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing, Alignment.CenterHorizontally),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1155,7 +1156,7 @@ internal fun StargateCommandShell(
                             Column(
                                 modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -1315,7 +1316,7 @@ internal fun StargateCommandShell(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 StargateChevronLockBar(
                                     active = active,
@@ -1752,7 +1753,7 @@ internal fun LiquidGlassShell(
                                 Row(
                                     modifier = itemModifier,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing, Alignment.CenterHorizontally),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1777,7 +1778,7 @@ internal fun LiquidGlassShell(
                                 Column(
                                     modifier = itemModifier,
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
@@ -1946,7 +1947,7 @@ internal fun LiquidGlassShell(
                                 .padding(vertical = 4.dp, horizontal = if (isScrollable) 10.dp else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
@@ -2181,7 +2182,7 @@ internal fun M3ExpressiveShell(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.itemSpacing),
                             ) {
                                 Box(
                                     modifier = Modifier
