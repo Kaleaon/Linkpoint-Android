@@ -732,6 +732,329 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `rotated multi-prim linkset export writes region-space transforms and round-trips within 0_01m`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val child1FullId = UUID.randomUUID()
+        val child2FullId = UUID.randomUUID()
+
+        val rootPos = Vec3(140f, 110f, 35f)
+        // 90 degrees around Z axis: local (2, 0, 1) -> world offset (0, 2, 1)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val child1LocalPos = Vec3(2f, 0f, 1f)
+        val child1LocalRot = Quat.aroundZ((Math.PI / 4.0).toFloat())
+        val child2LocalPos = Vec3(-1.5f, 3f, -0.5f)
+        val child2LocalRot = Quat.fromAxisAngle(Vec3(1f, 0f, 0f), (Math.PI / 3.0).toFloat())
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 200L,
+                        fullId = rootFullId,
+                        position = rootPos,
+                        rotation = rootRot,
+                        scale = Vec3(2f, 2f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 201L,
+                        fullId = child1FullId,
+                        position = child1LocalPos,
+                        rotation = child1LocalRot,
+                        scale = Vec3(0.5f, 0.5f, 2f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(201L) { it.copy(parentId = 200L) }
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 202L,
+                        fullId = child2FullId,
+                        position = child2LocalPos,
+                        rotation = child2LocalRot,
+                        scale = Vec3(1f, 0.5f, 0.5f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(202L) { it.copy(parentId = 200L) }
+
+        val fakeExportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(objectId = rootFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Rotated Root"),
+                    child1FullId to ObjectInspectInfo(objectId = child1FullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Wing A"),
+                    child2FullId to ObjectInspectInfo(objectId = child2FullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Wing B"),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val exportCoordinator = OxpExportCoordinator(fakeExportSession, metadataTimeoutMs = 200L)
+        val audit = exportCoordinator.auditLinkset(200L, includeContents = false)
+        val out = ByteArrayOutputStream()
+        val exportOutcome = exportCoordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(exportOutcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(OxpArchiveCodec.COORDINATE_SPACE_REGION, decoded.coordinateSpace)
+        assertTrue(decoded.hasRegionCoordinateSpace)
+        assertFalse(detectLegacyParentLocalOxpArchive(decoded))
+        assertEquals(3, decoded.linkset.size)
+
+        val expectedChild1WorldPos = rootPos + rootRot.rotate(child1LocalPos)
+        val expectedChild1WorldRot = (rootRot * child1LocalRot).normalized()
+        val expectedChild2WorldPos = rootPos + rootRot.rotate(child2LocalPos)
+        val expectedChild2WorldRot = (rootRot * child2LocalRot).normalized()
+
+        assertVec3Near(rootPos, decoded.linkset[0].position, 0.01f)
+        assertVec3Near(expectedChild1WorldPos, decoded.linkset[1].position, 0.01f)
+        assertQuatEquivalent(expectedChild1WorldRot, decoded.linkset[1].rotation, 0.002f)
+        assertVec3Near(expectedChild2WorldPos, decoded.linkset[2].position, 0.01f)
+        assertQuatEquivalent(expectedChild2WorldRot, decoded.linkset[2].rotation, 0.002f)
+
+        // Round-trip import at a different anchor and verify relative offsets & rotations.
+        val importAnchor = Vec3(80f, 95f, 42f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val importCoordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val importOutcome = importCoordinator.importArchive(
+            archive = decoded,
+            uploadBundledAssets = false,
+            anchorOverride = importAnchor,
+        )
+        assertTrue(importOutcome is OxpImportOutcome.Completed)
+        val completed = importOutcome as OxpImportOutcome.Completed
+        assertTrue(completed.linked)
+        assertEquals(3, completed.localIds.size)
+
+        val rezzedRootPos = fakeImportSession.recordedTransforms[completed.localIds[0]]!!.first!!
+        val rezzedChild1Pos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        val rezzedChild1RotXyz = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.second!!
+        val rezzedChild2Pos = fakeImportSession.recordedTransforms[completed.localIds[2]]!!.first!!
+        val rezzedChild2RotXyz = fakeImportSession.recordedTransforms[completed.localIds[2]]!!.second!!
+
+        assertVec3Near(importAnchor, rezzedRootPos, 0.01f)
+        assertVec3Near(rootRot.rotate(child1LocalPos), rezzedChild1Pos - rezzedRootPos, 0.01f)
+        assertVec3Near(rootRot.rotate(child2LocalPos), rezzedChild2Pos - rezzedRootPos, 0.01f)
+        assertQuatEquivalent(
+            expectedChild1WorldRot,
+            Quat.fromPacked(rezzedChild1RotXyz.x, rezzedChild1RotXyz.y, rezzedChild1RotXyz.z),
+            0.002f,
+        )
+        assertQuatEquivalent(
+            expectedChild2WorldRot,
+            Quat.fromPacked(rezzedChild2RotXyz.x, rezzedChild2RotXyz.y, rezzedChild2RotXyz.z),
+            0.002f,
+        )
+    }
+
+    @Test
+    fun `export falls back to composing against audited root when intermediate parent is missing`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val childFullId = UUID.randomUUID()
+        val rootPos = Vec3(120f, 130f, 28f)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val childLocalPos = Vec3(3f, -1f, 0.5f)
+        val childLocalRot = Quat.aroundZ((Math.PI / 6.0).toFloat())
+
+        val rootObj = SimObject(
+            localId = 300L,
+            fullId = rootFullId,
+            pcode = PCode.PRIM,
+            parentId = 0L,
+            position = rootPos,
+            rotation = rootRot,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val orphanedChildObj = SimObject(
+            localId = 301L,
+            fullId = childFullId,
+            pcode = PCode.PRIM,
+            parentId = 9999L, // Missing intermediate parent -> SceneStore.worldTransform returns null
+            position = childLocalPos,
+            rotation = childLocalRot,
+            scale = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        val audit = OxpExportAuditReport(
+            rootName = "Fallback Build",
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            gridName = "TestGrid",
+            primEntries = listOf(
+                OxpPrimAuditEntry(
+                    prim = rootObj,
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    properties = ObjectInspectInfo(objectId = rootFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Root"),
+                    eligibility = ObjectPermissionsLogic.ExportEligibility(allowed = true),
+                ),
+                OxpPrimAuditEntry(
+                    prim = orphanedChildObj,
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Orphaned Child",
+                    properties = ObjectInspectInfo(objectId = childFullId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL, name = "Orphaned Child"),
+                    eligibility = ObjectPermissionsLogic.ExportEligibility(allowed = true),
+                ),
+            ),
+            assetEntries = emptyList(),
+            contentEntries = emptyList(),
+        )
+        val fakeExportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(emptyMap()),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(InventoryState()),
+        )
+
+        val out = ByteArrayOutputStream()
+        val outcome = OxpExportCoordinator(fakeExportSession).exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(outcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(2, decoded.linkset.size)
+        assertVec3Near(rootPos + rootRot.rotate(childLocalPos), decoded.linkset[1].position, 0.01f)
+        assertQuatEquivalent((rootRot * childLocalRot).normalized(), decoded.linkset[1].rotation, 0.002f)
+    }
+
+    @Test
+    fun `legacy unmarked Linkpoint archive with parent-local children recovers cleanly on import`() = runTest {
+        val rootPos = Vec3(128f, 128f, 30f)
+        val rootRot = Quat.aroundZ((Math.PI / 2.0).toFloat())
+        val childLocalPos = Vec3(2f, 0f, 1f)
+        val childLocalRot = Quat.aroundZ((Math.PI / 4.0).toFloat())
+
+        val legacyArchive = OxpArchive(
+            name = "Legacy Linkpoint Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = rootPos,
+                    rotation = rootRot,
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = childLocalPos,
+                    rotation = childLocalRot,
+                ),
+            ),
+        )
+
+        assertTrue(detectLegacyParentLocalOxpArchive(legacyArchive))
+
+        val anchor = Vec3(100f, 100f, 25f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(
+            archive = legacyArchive,
+            uploadBundledAssets = false,
+            anchorOverride = anchor,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertTrue(completed.linked)
+
+        val rezzedRootPos = fakeImportSession.recordedTransforms[completed.localIds[0]]!!.first!!
+        val rezzedChildPos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        val rezzedChildRotXyz = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.second!!
+
+        assertVec3Near(anchor, rezzedRootPos, 0.01f)
+        assertVec3Near(anchor + rootRot.rotate(childLocalPos), rezzedChildPos, 0.01f)
+        assertQuatEquivalent(
+            (rootRot * childLocalRot).normalized(),
+            Quat.fromPacked(rezzedChildRotXyz.x, rezzedChildRotXyz.y, rezzedChildRotXyz.z),
+            0.002f,
+        )
+    }
+
+    @Test
+    fun `firestorm marked Linkpoint and near-origin archives do not trigger legacy recovery`() = runTest {
+        val firestormArchive = OxpArchive(
+            name = "Firestorm Build",
+            client = "Firestorm",
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(linkNumber = 1, isRoot = true, name = "Root", position = Vec3(128f, 128f, 30f)),
+                OxpPrim(linkNumber = 2, isRoot = false, name = "Far Child", position = Vec3(1f, 0f, 0f)),
+            ),
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(firestormArchive))
+
+        val unknownClientArchive = firestormArchive.copy(client = "")
+        assertFalse(detectLegacyParentLocalOxpArchive(unknownClientArchive))
+
+        val markedLinkpointArchive = firestormArchive.copy(
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = OxpArchiveCodec.COORDINATE_SPACE_REGION,
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(markedLinkpointArchive))
+
+        val nearOriginArchive = OxpArchive(
+            name = "Near Origin Build",
+            client = OxpArchiveCodec.DEFAULT_CLIENT_NAME,
+            coordinateSpace = null,
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root",
+                    position = Vec3(2f, 2f, 20f),
+                    rotation = Quat.aroundZ((Math.PI / 2.0).toFloat()),
+                ),
+                OxpPrim(
+                    linkNumber = 2,
+                    isRoot = false,
+                    name = "Child",
+                    position = Vec3(4f, 3f, 21f),
+                    rotation = Quat.IDENTITY,
+                ),
+            ),
+        )
+        assertFalse(detectLegacyParentLocalOxpArchive(nearOriginArchive))
+
+        val anchor = Vec3(150f, 150f, 40f)
+        val fakeImportSession = FakeOxpImportSession(selfId = creatorId)
+        val coordinator = OxpImportCoordinator(fakeImportSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(
+            archive = nearOriginArchive,
+            uploadBundledAssets = false,
+            anchorOverride = anchor,
+        )
+        assertTrue(outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        val rezzedChildPos = fakeImportSession.recordedTransforms[completed.localIds[1]]!!.first!!
+        // Region-space offset is (4-2, 3-2, 21-20) = (2, 1, 1)
+        assertVec3Near(anchor + Vec3(2f, 1f, 1f), rezzedChildPos, 0.01f)
+    }
+
+    @Test
     fun `import applies remapped sculpt map and flags for sculpted prims and skips mesh sculpt records`() = runTest {
         val sculptTexId = UUID.fromString("88888888-8888-8888-8888-888888888888")
         val meshAssetId = UUID.fromString("99999999-9999-9999-9999-999999999999")
@@ -1841,6 +2164,7 @@ class OxpExportImportCoordinatorTest {
         val eventLog = mutableListOf<String>()
         val uploadLog = mutableListOf<String>()
         var linkedLocalIds: List<Long> = emptyList()
+        val recordedTransforms = LinkedHashMap<Long, Pair<Vec3?, Vec3?>>()
         val rezFlags = mutableListOf<Long>()
         val deselectedLocalIds = mutableListOf<Long>()
         val transformEdits = mutableListOf<TransformEdit>()
@@ -1962,6 +2286,7 @@ class OxpExportImportCoordinatorTest {
         }
         override fun updateObjectShape(localId: Long, params: PrimParams) {}
         override fun editObjectTransform(localId: Long, position: Vec3?, rotationXyz: Vec3?, scale: Vec3?) {
+            recordedTransforms[localId] = position to rotationXyz
             transformEdits += TransformEdit(localId, position, rotationXyz, scale)
             sentTransforms += localId to position
         }

@@ -861,6 +861,19 @@ internal class AndroidBackgroundKeepaliveAlarmBackend(
 }
 
 /**
+ * Live exact-alarm capability and armed scheduling mode reported by [BackgroundKeepaliveScheduler].
+ */
+data class BackgroundKeepaliveExactAlarmState(
+    val canScheduleExactAlarms: Boolean = true,
+    val isArmed: Boolean = false,
+    val armedWithExactAlarm: Boolean = false,
+) {
+    /** True when a keepalive or reconnect alarm is armed using the inexact Doze-throttled fallback. */
+    val isDegradedToInexact: Boolean
+        get() = isArmed && !armedWithExactAlarm
+}
+
+/**
  * Schedules one-shot `AlarmManager.ELAPSED_REALTIME_WAKEUP` heartbeats while a session is
  * background-paused and online, and deadline-matched wakeup alarms while a backgrounded
  * session is waiting in [AutoReconnectState.Scheduled], so UDP `AgentUpdate` /
@@ -895,6 +908,7 @@ internal class BackgroundKeepaliveScheduler(
     private data class ScheduleTarget(
         val mode: ScheduleMode,
         val delayMs: Long,
+        val exact: Boolean,
     )
 
     private val lock = Any()
@@ -904,8 +918,32 @@ internal class BackgroundKeepaliveScheduler(
     @Volatile private var stopped = false
     private var activeHeartbeatJob: Job? = null
 
+    private val _exactAlarmState = MutableStateFlow(
+        BackgroundKeepaliveExactAlarmState(
+            canScheduleExactAlarms = canScheduleExactLocked(),
+            isArmed = false,
+            armedWithExactAlarm = false,
+        ),
+    )
+
+    /** Live exact-alarm capability and armed scheduling mode. */
+    val exactAlarmState: StateFlow<BackgroundKeepaliveExactAlarmState> = _exactAlarmState.asStateFlow()
+
     val isArmed: Boolean
         get() = synchronized(lock) { armed }
+
+    private fun canScheduleExactLocked(): Boolean {
+        val sdkInt = sdkIntProvider()
+        return sdkInt < Build.VERSION_CODES.S || alarmBackend.canScheduleExactAlarms(sdkInt)
+    }
+
+    private fun publishExactAlarmStateLocked(canScheduleExact: Boolean) {
+        _exactAlarmState.value = BackgroundKeepaliveExactAlarmState(
+            canScheduleExactAlarms = canScheduleExact,
+            isArmed = armed,
+            armedWithExactAlarm = armed && armedTarget?.exact == true,
+        )
+    }
 
     private fun resolveScheduleTarget(
         state: ConnectionState,
@@ -913,6 +951,7 @@ internal class BackgroundKeepaliveScheduler(
         online: Boolean,
         autoReconnectState: AutoReconnectState,
         inForeground: Boolean,
+        exact: Boolean,
     ): ScheduleTarget? {
         if (stopped || !online || inForeground || state == ConnectionState.LOGGING_OUT) {
             return null
@@ -921,18 +960,21 @@ internal class BackgroundKeepaliveScheduler(
             return ScheduleTarget(
                 mode = ScheduleMode.RECONNECT_BACKOFF,
                 delayMs = autoReconnectState.delayMs.coerceAtLeast(0L),
+                exact = exact,
             )
         }
         if (state == ConnectionState.CONNECTED && !agentPaused) {
             return ScheduleTarget(
                 mode = ScheduleMode.PAUSE_TRANSITION,
                 delayMs = pauseTransitionDelayMs.coerceAtLeast(0L),
+                exact = exact,
             )
         }
         if (state == ConnectionState.RECONNECTING || (state == ConnectionState.CONNECTED && agentPaused)) {
             return ScheduleTarget(
                 mode = ScheduleMode.KEEPALIVE,
                 delayMs = intervalMs,
+                exact = exact,
             )
         }
         return null
@@ -950,12 +992,14 @@ internal class BackgroundKeepaliveScheduler(
         online = online,
         autoReconnectState = autoReconnectState,
         inForeground = inForeground,
+        exact = canScheduleExactLocked(),
     ) != null
 
     /**
      * Synchronizes the pending alarm with the current session, pause, foreground, reconnect,
-     * and connectivity state. Arms or reschedules a one-shot alarm when eligible and either
-     * unarmed or the active mode / target delay changed; cancels immediately otherwise.
+     * connectivity, and exact-alarm permission state. Arms or reschedules a one-shot alarm when
+     * eligible and either unarmed or the active mode / target delay / exactness changed; cancels
+     * immediately otherwise.
      */
     fun sync(
         state: ConnectionState = connectionStateProvider(),
@@ -965,19 +1009,24 @@ internal class BackgroundKeepaliveScheduler(
         inForeground: Boolean = isInForegroundProvider(),
     ) {
         synchronized(lock) {
+            val canScheduleExact = canScheduleExactLocked()
             val target = resolveScheduleTarget(
                 state = state,
                 agentPaused = agentPaused,
                 online = online,
                 autoReconnectState = autoReconnectState,
                 inForeground = inForeground,
+                exact = canScheduleExact,
             )
             if (target != null) {
                 if (activeHeartbeatJob?.isActive != true && (!armed || armedTarget != target)) {
-                    val _ = scheduleOneShotLocked(target)
+                    val scheduledExact = scheduleOneShotLocked(target)
+                    publishExactAlarmStateLocked(canScheduleExact = scheduledExact)
+                } else {
+                    publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
                 }
             } else {
-                cancelLocked()
+                cancelLocked(canScheduleExact = canScheduleExact)
             }
         }
     }
@@ -999,20 +1048,24 @@ internal class BackgroundKeepaliveScheduler(
         val jobToStart: Job? = synchronized(lock) {
             armed = false
             armedTarget = null
+            val canScheduleExact = canScheduleExactLocked()
             val initialTarget = resolveScheduleTarget(
                 state = connectionStateProvider(),
                 agentPaused = isAgentPausedProvider(),
                 online = isOnlineProvider(),
                 autoReconnectState = autoReconnectStateProvider(),
                 inForeground = isInForegroundProvider(),
+                exact = canScheduleExact,
             )
             if (stopped || initialTarget == null) {
-                cancelLocked()
+                cancelLocked(canScheduleExact = canScheduleExact)
                 null
             } else if (activeHeartbeatJob?.isActive == true) {
                 // Coalesce overlapping alarm deliveries so duplicate heartbeats cannot stack.
+                publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
                 null
             } else {
+                publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
                 lateinit var launched: Job
                 launched = scope.launch(start = CoroutineStart.LAZY) {
                     try {
@@ -1044,17 +1097,20 @@ internal class BackgroundKeepaliveScheduler(
                             if (activeHeartbeatJob === launched) {
                                 activeHeartbeatJob = null
                             }
+                            val nextCanScheduleExact = canScheduleExactLocked()
                             val nextTarget = resolveScheduleTarget(
                                 state = connectionStateProvider(),
                                 agentPaused = isAgentPausedProvider(),
                                 online = isOnlineProvider(),
                                 autoReconnectState = autoReconnectStateProvider(),
                                 inForeground = isInForegroundProvider(),
+                                exact = nextCanScheduleExact,
                             )
                             if (nextTarget != null) {
-                                val _ = scheduleOneShotLocked(nextTarget)
+                                val scheduledExact = scheduleOneShotLocked(nextTarget)
+                                publishExactAlarmStateLocked(canScheduleExact = scheduledExact)
                             } else {
-                                cancelLocked()
+                                cancelLocked(canScheduleExact = nextCanScheduleExact)
                             }
                         }
                         finish()
@@ -1074,7 +1130,7 @@ internal class BackgroundKeepaliveScheduler(
     /** Cancels any pending alarm while allowing future eligible transitions to arm again. */
     fun cancel() {
         synchronized(lock) {
-            cancelLocked()
+            cancelLocked(canScheduleExact = canScheduleExactLocked())
         }
     }
 
@@ -1085,16 +1141,14 @@ internal class BackgroundKeepaliveScheduler(
             stopped = true
             jobToCancel = activeHeartbeatJob
             activeHeartbeatJob = null
-            cancelLocked()
+            cancelLocked(canScheduleExact = canScheduleExactLocked())
         }
         jobToCancel?.cancel()
     }
 
     private fun scheduleOneShotLocked(target: ScheduleTarget): Boolean {
         val triggerAtMs = elapsedRealtimeMs() + target.delayMs
-        val sdkInt = sdkIntProvider()
-        val useExact = sdkInt < Build.VERSION_CODES.S || alarmBackend.canScheduleExactAlarms(sdkInt)
-        if (useExact) {
+        if (target.exact) {
             try {
                 alarmBackend.setExactAndAllowWhileIdle(triggerAtMs)
                 armed = true
@@ -1106,14 +1160,15 @@ internal class BackgroundKeepaliveScheduler(
         }
         alarmBackend.setAndAllowWhileIdle(triggerAtMs)
         armed = true
-        armedTarget = target
+        armedTarget = target.copy(exact = false)
         return false
     }
 
-    private fun cancelLocked() {
+    private fun cancelLocked(canScheduleExact: Boolean = canScheduleExactLocked()) {
         armed = false
         armedTarget = null
         alarmBackend.cancel()
+        publishExactAlarmStateLocked(canScheduleExact = canScheduleExact)
     }
 
     companion object {

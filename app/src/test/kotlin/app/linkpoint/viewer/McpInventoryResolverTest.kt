@@ -213,6 +213,261 @@ class McpInventoryResolverTest {
     }
 
     @Test
+    fun `resolveDetachItemByQuery includes non-folder-link COF items, prefers worn COF over unworn personal, and prefers personal over COF when tied`() {
+        val trashItemId = UUID.fromString("00000000-0000-0000-0000-000000000411")
+        val cofTrashLinkId = UUID.fromString("00000000-0000-0000-0000-000000000412")
+        val cofFolderLinkId = UUID.fromString("00000000-0000-0000-0000-000000000413")
+        val cofItemLinkId = UUID.fromString("00000000-0000-0000-0000-000000000414")
+        val wornTargetId = UUID.fromString("00000000-0000-0000-0000-000000000415")
+        val unwornPersonalId = UUID.fromString("00000000-0000-0000-0000-000000000416")
+        val libraryItemId = UUID.fromString("00000000-0000-0000-0000-000000000417")
+        val outfitFolderId = UUID.fromString("00000000-0000-0000-0000-000000000418")
+
+        val folders = baseFolders().toMutableMap().apply {
+            put(outfitFolderId, folder(outfitFolderId, myOutfitsId, "Jacket", typeDefault = 47))
+        }
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = linkedMapOf(
+                trashId to listOf(item(trashItemId, trashId, "Jacket")),
+                libraryRootId to listOf(item(libraryItemId, libraryRootId, "Jacket", ownerId = libraryOwnerId)),
+                cofId to listOf(
+                    item(cofTrashLinkId, cofId, "Jacket", assetType = ViewerSession.AT_LINK, assetId = trashItemId),
+                    item(cofFolderLinkId, cofId, "Jacket", assetType = ViewerSession.AT_LINK_FOLDER, assetId = outfitFolderId),
+                    item(cofItemLinkId, cofId, "Jacket", assetType = ViewerSession.AT_LINK, assetId = wornTargetId),
+                ),
+                clothingId to listOf(
+                    item(unwornPersonalId, clothingId, "Jacket"),
+                ),
+            ),
+            loaded = setOf(cofId, clothingId),
+            libraryRootId = libraryRootId,
+            libraryOwnerId = libraryOwnerId,
+        )
+
+        // Worn COF link wins over unworn personal item with the same exact name.
+        val wornCofPick = McpSessionBridgeImpl.resolveDetachItemByQuery(
+            inv = inv,
+            query = "Jacket",
+            preferredWornItemIds = setOf(wornTargetId),
+        )
+        assertEquals(cofItemLinkId, wornCofPick?.id)
+
+        // When both personal item and COF link are worn (or tied), personal item wins for stable selection.
+        val personalPreferred = McpSessionBridgeImpl.resolveDetachItemByQuery(
+            inv = inv,
+            query = "Jacket",
+            preferredWornItemIds = setOf(unwornPersonalId, wornTargetId),
+        )
+        assertEquals(unwornPersonalId, personalPreferred?.id)
+
+        // AT_LINK_FOLDER entries inside COF never match detach item queries.
+        val folderOnlyInv = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = linkedMapOf(
+                cofId to listOf(
+                    item(cofFolderLinkId, cofId, "Base Outfit", assetType = ViewerSession.AT_LINK_FOLDER, assetId = outfitFolderId),
+                ),
+            ),
+            loaded = setOf(cofId),
+        )
+        assertNull(McpSessionBridgeImpl.resolveDetachItemByQuery(folderOnlyInv, "Base Outfit"))
+    }
+
+    @Test
+    fun `detach_item resolves COF-only worn item on cold start while wear_item keeps excluding COF`() = runBlocking {
+        val cofLinkId = UUID.fromString("00000000-0000-0000-0000-000000000421")
+        val wornTargetId = UUID.fromString("00000000-0000-0000-0000-000000000422")
+        val cofLink = item(cofLinkId, cofId, "Cyber Visor", assetType = ViewerSession.AT_LINK, assetId = wornTargetId)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(cofId to listOf(cofLink)),
+            loaded = setOf(cofId),
+        )
+        val detachedItems = mutableListOf<InventoryItem>()
+        val fetched = mutableListOf<UUID>()
+
+        val detachRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "detach_item")
+                put("query", "Visor")
+            },
+            isConnected = { true },
+            inventory = { inv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { setOf(wornTargetId) },
+            fetchFolder = { fetched += it },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = { OutfitActionResult.Success() },
+            takeOffOrDetachItem = {
+                detachedItems += it
+                OutfitActionResult.Success()
+            },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertFalse(detachRes.isError)
+        assertEquals(listOf(cofLink), detachedItems)
+        assertTrue("Loaded COF should not be refetched", fetched.isEmpty())
+        assertTrue(detachRes.text.contains("Cyber Visor"))
+
+        val wearRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "wear_item")
+                put("query", "Visor")
+            },
+            isConnected = { true },
+            inventory = { inv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { setOf(wornTargetId) },
+            fetchFolder = { fetched += it },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = { OutfitActionResult.Success() },
+            takeOffOrDetachItem = { OutfitActionResult.Success() },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertTrue("wear_item must remain scoped to non-COF personal inventory", wearRes.isError)
+    }
+
+    @Test
+    fun `detach_item prefetches unloaded COF on demand when no worn item matches`() = runBlocking {
+        val unwornPersonalId = UUID.fromString("00000000-0000-0000-0000-000000000431")
+        val cofLinkId = UUID.fromString("00000000-0000-0000-0000-000000000432")
+        val wornTargetId = UUID.fromString("00000000-0000-0000-0000-000000000433")
+        val cofLink = item(cofLinkId, cofId, "Sneakers", assetType = ViewerSession.AT_LINK, assetId = wornTargetId)
+
+        // Scenario 1: Personal folders are completely unloaded and COF is unloaded.
+        var emptyInv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            loaded = emptySet(),
+        )
+        val fetchedCold = mutableListOf<UUID>()
+        val detachedCold = mutableListOf<InventoryItem>()
+        val coldRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "detach_item")
+                put("query", "Sneakers")
+            },
+            isConnected = { true },
+            inventory = { emptyInv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { setOf(wornTargetId) },
+            fetchFolder = { id ->
+                fetchedCold += id
+                emptyInv = emptyInv.copy(
+                    items = emptyInv.items + (cofId to listOf(cofLink)),
+                    loaded = emptyInv.loaded + id,
+                )
+            },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = { OutfitActionResult.Success() },
+            takeOffOrDetachItem = {
+                detachedCold += it
+                OutfitActionResult.Success()
+            },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertFalse(coldRes.isError)
+        assertEquals(listOf(cofId), fetchedCold)
+        assertEquals(listOf(cofLink), detachedCold)
+
+        // Scenario 2: An unworn personal item matches, but COF is unloaded and contains the worn item.
+        var personalInv = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            items = linkedMapOf(clothingId to listOf(item(unwornPersonalId, clothingId, "Sneakers"))),
+            loaded = setOf(clothingId),
+        )
+        val fetchedMixed = mutableListOf<UUID>()
+        val detachedMixed = mutableListOf<InventoryItem>()
+        val mixedRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "detach_item")
+                put("query", "Sneakers")
+            },
+            isConnected = { true },
+            inventory = { personalInv },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { setOf(wornTargetId) },
+            fetchFolder = { id ->
+                fetchedMixed += id
+                personalInv = personalInv.copy(
+                    items = personalInv.items + (cofId to listOf(cofLink)),
+                    loaded = personalInv.loaded + id,
+                )
+            },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = { OutfitActionResult.Success() },
+            takeOffOrDetachItem = {
+                detachedMixed += it
+                OutfitActionResult.Success()
+            },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertFalse(mixedRes.isError)
+        assertEquals(listOf(cofId), fetchedMixed)
+        assertEquals(listOf(cofLink), detachedMixed)
+    }
+
+    @Test
+    fun `detach_item propagates CancellationException during COF prefetch and falls back cleanly on fetch errors`() = runBlocking {
+        val invUnloaded = InventoryState(
+            rootId = rootId,
+            folders = baseFolders(),
+            loaded = emptySet(),
+        )
+
+        var fetchCancelled = false
+        try {
+            val _ = McpSessionBridgeImpl.executeWearOrDetachInventory(
+                arguments = buildJsonObject {
+                    put("action", "detach_item")
+                    put("query", "Jacket")
+                },
+                isConnected = { true },
+                inventory = { invUnloaded },
+                myOutfitsFolderId = { myOutfitsId },
+                wornItemIds = { emptySet() },
+                fetchFolder = { throw CancellationException("cancelled cof fetch") },
+                wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+                attachItem = { OutfitActionResult.Success() },
+                takeOffOrDetachItem = { OutfitActionResult.Success() },
+                resolveAttachmentPointName = { null },
+                detachItemById = { _, _ -> OutfitActionResult.Success() },
+            )
+        } catch (_: CancellationException) {
+            fetchCancelled = true
+        }
+        assertTrue("CancellationException during COF fetch must propagate", fetchCancelled)
+
+        val errorRes = McpSessionBridgeImpl.executeWearOrDetachInventory(
+            arguments = buildJsonObject {
+                put("action", "detach_item")
+                put("query", "Jacket")
+            },
+            isConnected = { true },
+            inventory = { invUnloaded },
+            myOutfitsFolderId = { myOutfitsId },
+            wornItemIds = { emptySet() },
+            fetchFolder = { throw IllegalStateException("COF timed out") },
+            wearOutfitFolder = { _, _ -> OutfitActionResult.Success() },
+            attachItem = { OutfitActionResult.Success() },
+            takeOffOrDetachItem = { OutfitActionResult.Success() },
+            resolveAttachmentPointName = { null },
+            detachItemById = { _, _ -> OutfitActionResult.Success() },
+        )
+        assertTrue(errorRes.isError)
+        assertEquals("COF timed out", errorRes.text)
+    }
+
+    @Test
     fun `wear_outfit cold-start with folderUuid fetches My Outfits on demand and delegates to wearOutfitFolderResult`() = runBlocking {
         val outfitId = UUID.fromString("00000000-0000-0000-0000-000000000501")
         var currentInv = InventoryState(
