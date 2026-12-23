@@ -983,6 +983,7 @@ internal fun Main(
                     inventoryShareTarget != null ||
                     abuseReportTarget != null ||
                     teleportSession != null
+                val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                 val backdropLook = LocalLinkpointLook.current
                 val backdropGlassEnabled = LocalGlassEffectsEnabled.current
                 val backdropBlurAllowed = LocalBackdropBlurEnabled.current
@@ -992,14 +993,18 @@ internal fun Main(
                     Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { keyEvent ->
+                            val effectiveDestination = resolveEffectiveSplitDestination(
+                                destination = currentDestination,
+                                activeMoreSubscreen = shellActiveMore,
+                            )
                             val persistentRadarMapVisible =
                                 (
-                                    !currentDestination.isDetailSplitDestination() ||
-                                        currentDestination == NavDestination.RADAR ||
-                                        currentDestination == NavDestination.MAP
+                                    !effectiveDestination.isDetailSplitDestination() ||
+                                        effectiveDestination == NavDestination.RADAR ||
+                                        effectiveDestination == NavDestination.MAP
                                     ) &&
                                     isSwitchableSecondaryPaneVisible(
-                                        destination = currentDestination,
+                                        destination = effectiveDestination,
                                         availWidthDp = currentWindowClassForKeys.widthDp,
                                         posture = currentWindowClassForKeys.posture,
                                         sidePaneVisible = sidePaneVisible,
@@ -1058,7 +1063,6 @@ internal fun Main(
                         if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
                             LovenseConsentBanner(host)
                         }
-                        val shellActiveMore by host.activeMoreSubscreen.collectAsStateWithLifecycle()
                         val shellActiveWorldTool by host.activeWorldToolName.collectAsStateWithLifecycle()
                         val shellActivePeopleHubTab by host.activePeopleHubTab.collectAsStateWithLifecycle()
                         val shellSubViewKey = resolveSubViewKey(
@@ -1213,6 +1217,7 @@ internal fun Main(
                                         onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
                                         selectionState = splitSelectionState,
                                         hasExplicitPaneMode = explicitSidePaneModeDestination == currentDestination,
+                                        activeMoreSubscreen = shellActiveMore,
                                         primaryContent = destinationBody,
                                     )
                                 } else {
