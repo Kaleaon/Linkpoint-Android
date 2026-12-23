@@ -1901,8 +1901,11 @@ required_ci_tasks = %w[
   :app:testNativeTexcomp
   :app:testNativeJ2k
   :app:testNativeVorbis
+  :world:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
+  :world:lintDebug
+  :world:lintRelease
 ]
 required_ci_tasks.each do |task|
   unless ci_run_scripts.include?(task)
