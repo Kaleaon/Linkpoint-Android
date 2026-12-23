@@ -20,7 +20,9 @@ import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -255,6 +257,134 @@ class OfflineInventoryHubTest {
 
         host.removeSavedAccount(profile)
 
+        assertNull(host.offlineInventorySnapshotStore.loadSnapshot(scope))
+        assertTrue(host.offlineInventorySnapshotStore.loadCachedNotecards(scope).isEmpty())
+    }
+
+    @Test
+    fun editedNotecardRendersWithoutDuplicateKeyCrashAndPreservesHypergridHopLink() {
+        val profile = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Hypergrid Reader")
+        val _ = host.prefs.upsertSavedAccount(profile)
+        host.savedAccounts.value = listOf(profile)
+        val scope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val sharedItemId = UUID.randomUUID()
+        val oldAssetId = UUID.randomUUID()
+        val newAssetId = UUID.randomUUID()
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "Notecards", 7, 1),
+            ),
+            items = mapOf(
+                folderId to listOf(
+                    InventoryItem(
+                        id = sharedItemId,
+                        parentId = folderId,
+                        name = "Hypergrid Directory",
+                        assetType = 7,
+                        invType = 7,
+                        description = "Cross-grid destinations",
+                        assetId = newAssetId,
+                    ),
+                ),
+            ),
+            loaded = setOf(rootId, folderId),
+        )
+        assertTrue(host.offlineInventorySnapshotStore.saveSnapshot(scope, inventory, savedAtMs = 1_700_000_000_000L))
+
+        val bodyText = "Visit OSGrid Plaza: hop://hg.osgrid.org:80/Wright%20Plaza/128/128/25"
+        host.caches.meshesAssets.put("notecard_$oldAssetId", buildNotecardBytes("Old version"))
+        host.caches.meshesAssets.put("notecard_$newAssetId", buildNotecardBytes(bodyText))
+
+        // Record stale older assetId first (simulating an edited notecard where cache index still had old asset).
+        assertTrue(
+            host.offlineInventorySnapshotStore.recordCachedNotecard(
+                scope,
+                CachedNotecardIndexEntry(
+                    itemId = sharedItemId.toString(),
+                    assetId = oldAssetId.toString(),
+                    title = "Hypergrid Directory",
+                    folderPath = "Notecards",
+                    lastReadAtMs = 1_700_000_000_000L,
+                ),
+            ),
+        )
+
+        var teleportedDest: OfflineLandmarkItem? = null
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("dark")) {
+                OfflineCompanionHubScreen(
+                    host = host,
+                    currentGridKey = profile.gridKey,
+                    currentResidentName = profile.residentName,
+                    onConnectAndTeleport = { _, item -> teleportedDest = item },
+                    initialTab = OfflineHubTab.INVENTORY,
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("offline_hub_inventory_freshness").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Switching to Notecards filter must not crash with duplicate LazyColumn keys and must show 1 row.
+        composeRule.onNodeWithTag("offline_hub_inventory_filter_notecards").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("offline_hub_inventory_item_$sharedItemId").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithTag("offline_hub_inventory_item_$sharedItemId").fetchSemanticsNodes().size,
+        )
+
+        // Opening the notecard shows the hop:// link and passes gridHost on Connect & Teleport.
+        composeRule.onNodeWithTag("offline_hub_inventory_item_$sharedItemId").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("offline_notecard_slurl_card_0").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            composeRule.onAllNodesWithText("hop://hg.osgrid.org:80/Wright%20Plaza/128/128/25", substring = true)
+                .fetchSemanticsNodes()
+                .size >= 2,
+        )
+
+        composeRule.onNodeWithTag("offline_notecard_slurl_teleport_0").performClick()
+        composeRule.waitForIdle()
+        val resolvedTeleport = teleportedDest
+        assertNotNull(resolvedTeleport)
+        assertEquals("Wright Plaza", resolvedTeleport!!.regionName)
+        assertEquals("hg.osgrid.org:80", resolvedTeleport.destination.gridHost)
+        assertEquals("hop://hg.osgrid.org:80/Wright%20Plaza/128/128/25", resolvedTeleport.slurl)
+    }
+
+    @Test
+    fun pendingAsyncWritesDoNotRecreateRemovedAccountData() {
+        val profile = SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Async Race Resident")
+        val _ = host.prefs.upsertSavedAccount(profile)
+        val scope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+
+        val rootId = UUID.randomUUID()
+        val state = InventoryState(
+            rootId = rootId,
+            folders = mapOf(rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+            loaded = setOf(rootId),
+        )
+        val snapJob = host.persistInventorySnapshotAsync(state, accountScope = scope)
+        val ncJob = host.recordCachedNotecardAsync(UUID.randomUUID(), accountScope = scope)
+
+        host.removeSavedAccount(profile)
+
+        runBlocking {
+            snapJob?.join()
+            ncJob?.join()
+        }
+
+        assertFalse(host.offlineInventorySnapshotStore.hasOfflineData(scope))
         assertNull(host.offlineInventorySnapshotStore.loadSnapshot(scope))
         assertTrue(host.offlineInventorySnapshotStore.loadCachedNotecards(scope).isEmpty())
     }
