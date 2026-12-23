@@ -273,7 +273,7 @@ fun BomLayerManagerTab(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(12.dp).withShellOverlayBottom(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
     ) {
         item(key = "bom_manager_header") {

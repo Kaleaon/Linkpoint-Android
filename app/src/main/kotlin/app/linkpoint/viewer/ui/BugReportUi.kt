@@ -638,6 +638,7 @@ fun DiagnosticsAndBugReportsContent(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("diagnostics_bug_list"),
             maxWidth = 780.dp,
+            applyShellOverlayBottomPadding = true,
         ) {
             item(key = "live_sim_telemetry") {
                 val telemetryCopiedMsg = stringResource(R.string.diagnostics_telemetry_copied)

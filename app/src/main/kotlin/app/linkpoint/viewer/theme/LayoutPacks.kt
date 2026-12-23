@@ -474,7 +474,46 @@ object LayoutPacks {
     val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
     val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL
     val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT
-    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
+    private val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 6.dp,
+            controlRadius = 4.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.08f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 6.dp,
+            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 4.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 4.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 6.dp,
+            buttonRadius = 4.dp,
+            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 4.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
+        desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
+    )
     val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
     val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
@@ -606,6 +645,7 @@ object LayoutPacks {
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
+            STARGATE.key -> STARGATE
             LCARS.key -> LCARS
             FRUTIGER_AERO.key -> FRUTIGER_AERO
             else -> pack

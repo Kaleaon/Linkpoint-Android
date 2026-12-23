@@ -1365,6 +1365,7 @@ private fun NotificationHubContent(
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_hub_list"),
+        contentPadding = if (fullScreen) PaddingValues().withShellOverlayBottom() else PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
         item(key = "notification_summary_banner") {

@@ -519,7 +519,7 @@ internal fun AppearanceEditorTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("appearance_editor_list"),
-            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+            contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Horizontal Wearable Slot Chips

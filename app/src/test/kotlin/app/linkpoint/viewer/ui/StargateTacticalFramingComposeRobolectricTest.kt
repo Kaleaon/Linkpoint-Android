@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +16,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -39,6 +44,8 @@ import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -50,6 +57,10 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.panelChromeStyle
+import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
@@ -842,6 +853,216 @@ class StargateTacticalFramingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("more_item_settings")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(64.dp)
+    }
+
+    @Test
+    fun stargateFloaterFrameOmitsOuterBorderAndMeetsTopNotchContrastAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, lp)
+
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(false, true)) {
+                    val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                    assertTrue(
+                        "STARGATE floater must enable isStargateTacticalFrame (${palette.key})",
+                        chrome.isStargateTacticalFrame,
+                    )
+                    assertNull(
+                        "STARGATE floater must omit duplicate chrome.border (${palette.key}, active=$isActive, shaded=$isShaded)",
+                        resolveFloaterSurfaceBorder(chrome = chrome, isGlossChrome = false),
+                    )
+
+                    val accent = if (isActive) cs.primary else cs.outlineVariant
+                    val titleBarBg = chrome.titleBarBackground.copy(alpha = 1f)
+                    val bottomBg = if (isShaded) titleBarBg else chrome.windowSurface.copy(alpha = 1f)
+                    val frameColors = resolveStargateTacticalFrameColors(
+                        accentColor = accent,
+                        containerColor = bottomBg,
+                        colorScheme = cs,
+                        topSurfaceColor = chrome.titleBarBackground,
+                    )
+
+                    val topBorderRatio = ColorContrast.contrastRatio(frameColors.topBorderColor, titleBarBg)
+                    val chevronRatio = ColorContrast.contrastRatio(frameColors.chevronColor, titleBarBg)
+                    val bottomBorderRatio = ColorContrast.contrastRatio(frameColors.bottomBorderColor, bottomBg)
+                    assertTrue(
+                        "STARGATE floater top bracket contrast $topBorderRatio < 3.0:1 (${palette.key}, active=$isActive, shaded=$isShaded)",
+                        topBorderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "STARGATE floater top chevron contrast $chevronRatio < 3.0:1 (${palette.key}, active=$isActive, shaded=$isShaded)",
+                        chevronRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                    assertTrue(
+                        "STARGATE floater bottom bracket contrast $bottomBorderRatio < 3.0:1 (${palette.key}, active=$isActive, shaded=$isShaded)",
+                        bottomBorderRatio >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+
+            // Non-Stargate packs (e.g. Cyberpunk) must retain their outer floater border.
+            val cyberCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val cyberLp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val cyberChrome = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberCs, cyberLp)
+                .resolveFloaterChrome(isActive = true, isShaded = false)
+            assertNotNull(
+                "CYBERPUNK floater must retain chrome.border (${palette.key})",
+                resolveFloaterSurfaceBorder(chrome = cyberChrome, isGlossChrome = false),
+            )
+        }
+
+        // Verify Stargate FloaterWindowFrame composes cleanly in active/inactive and expanded/shaded states.
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "telemetry",
+                        title = "Telemetry",
+                        rect = LpRect(20, 20, 320, 260),
+                        viewport = LpViewport(411, 891),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { isShaded = !isShaded },
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Gate Diagnostics")
+                    }
+                }
+            }
+        }
+
+        for (focused in listOf(true, false)) {
+            for (shaded in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    isFocused = focused
+                    isShaded = shaded
+                }
+                composeRule.waitForIdle()
+                val _ = composeRule.onNodeWithTag("desktop_floater_telemetry").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("floater_close_telemetry")
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun stargatePanelsAndDialogsOmitOuterBorderWhileCyberpunkRetains125DpBorder() {
+        val typography = Typography()
+        assertEquals(
+            "STARGATE panelShape must match 8.dp chamfer geometry",
+            CutCornerShape(8.dp),
+            LookResolver.panelShapeFor(LayoutPacks.STARGATE),
+        )
+
+        for (palette in Palettes.ALL) {
+            val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+            val stargateLp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+            val stargateLook = LookResolver.resolve(LayoutPacks.STARGATE, stargateCs, stargateLp)
+            val fallbackBorder = BorderStroke(1.25.dp, stargateCs.primary)
+
+            for (glassEnabled in listOf(true, false)) {
+                val stargatePanel = panelChromeStyle(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = stargateCs.primary,
+                    colorScheme = stargateCs,
+                    typography = typography,
+                    extra = stargateLp,
+                    resolvedLook = stargateLook,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "STARGATE panelChromeStyle must omit outer border (${palette.key}, glass=$glassEnabled)",
+                    stargatePanel.border,
+                )
+                assertNull(
+                    "STARGATE resolveChromeSurfaceBorder must omit outer border (${palette.key}, glass=$glassEnabled)",
+                    resolveChromeSurfaceBorder(
+                        pack = LayoutPacks.STARGATE,
+                        border = fallbackBorder,
+                        glassEnabled = glassEnabled,
+                    ),
+                )
+                val stargateModal = modalChromeTokens(
+                    pack = LayoutPacks.STARGATE,
+                    accentColor = stargateCs.primary,
+                    colorScheme = stargateCs,
+                    typography = typography,
+                    extra = stargateLp,
+                    resolvedLook = stargateLook,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "STARGATE modalChromeTokens must omit outer border (${palette.key}, glass=$glassEnabled)",
+                    stargateModal.border,
+                )
+            }
+
+            val cyberCs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val cyberLp = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val cyberLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberCs, cyberLp)
+            val cyberPanel = panelChromeStyle(
+                pack = LayoutPacks.CYBERPUNK,
+                accentColor = cyberCs.primary,
+                colorScheme = cyberCs,
+                typography = typography,
+                extra = cyberLp,
+                resolvedLook = cyberLook,
+            )
+            assertNotNull("CYBERPUNK panelChromeStyle must retain outer border (${palette.key})", cyberPanel.border)
+            assertEquals(1.25.dp, cyberPanel.border?.width)
+            assertEquals(
+                "CYBERPUNK resolveChromeSurfaceBorder must preserve fallback border (${palette.key})",
+                fallbackBorder,
+                resolveChromeSurfaceBorder(
+                    pack = LayoutPacks.CYBERPUNK,
+                    border = fallbackBorder,
+                ),
+            )
+            val cyberModal = modalChromeTokens(
+                pack = LayoutPacks.CYBERPUNK,
+                accentColor = cyberCs.primary,
+                colorScheme = cyberCs,
+                typography = typography,
+                extra = cyberLp,
+                resolvedLook = cyberLook,
+            )
+            assertNotNull("CYBERPUNK modalChromeTokens must retain outer border (${palette.key})", cyberModal.border)
+            assertEquals(1.25.dp, cyberModal.border?.width)
+        }
+    }
+
+    @Test
+    fun touchCockpitHeaderUsesCutCorner6DpWithoutBorderInStargateAndPreservesFallbackOtherwise() {
+        val fallbackBorder = BorderStroke(1.dp, Color.Cyan)
+        val stargateStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = true,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(CutCornerShape(6.dp), stargateStyle.shape)
+        assertNull("STARGATE TouchCockpitHeader must omit viewportOverlayBorder", stargateStyle.border)
+        assertEquals(6.dp, stargateStyle.chamferSize)
+
+        val defaultStyle = resolveTouchCockpitHeaderFrameStyle(
+            isStargate = false,
+            fallbackBorder = fallbackBorder,
+        )
+        assertEquals(RectangleShape, defaultStyle.shape)
+        assertEquals(fallbackBorder, defaultStyle.border)
+        assertEquals(0.dp, defaultStyle.chamferSize)
     }
 
     @Test
