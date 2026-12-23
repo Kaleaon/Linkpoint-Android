@@ -24,14 +24,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -103,6 +101,7 @@ import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -2304,7 +2303,7 @@ private fun AutomationRuleEditorSheet(
                                     .testTag("rule_guard_remove_$idx"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.automation_guards_remove_cd),
                                 )
                             }
@@ -2880,7 +2879,7 @@ private fun CrowdThresholdEditor(
                         .testTag("${tagPrefix}_minus"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
+                        imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = stringResource(R.string.automation_crowd_decrease_cd),
                     )
                 }
@@ -2901,7 +2900,7 @@ private fun CrowdThresholdEditor(
                         .testTag("${tagPrefix}_plus"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = LinkpointIcons.Action.Add,
                         contentDescription = stringResource(R.string.automation_crowd_increase_cd),
                     )
                 }
