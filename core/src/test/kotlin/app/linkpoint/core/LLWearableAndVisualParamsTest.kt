@@ -819,13 +819,13 @@ class LLWearableAndVisualParamsTest {
             )
         }
 
-        // Curated UI slider catalog must remain unchanged (83 shape + 67 non-shape, 0 socks).
+        // Curated UI slider catalog (83 shape + 71 non-shape, including 4 socks sliders).
         assertEquals(83, VisualParams.slidersFor(WearableType.SHAPE).size)
         val curatedNonShapeCount = WearableType.entries
             .filter { it != WearableType.SHAPE }
             .sumOf { VisualParams.slidersFor(it).size }
-        assertEquals(67, curatedNonShapeCount)
-        assertEquals(0, VisualParams.slidersFor(WearableType.SOCKS).size)
+        assertEquals(71, curatedNonShapeCount)
+        assertEquals(4, VisualParams.slidersFor(WearableType.SOCKS).size)
     }
 
     @Test
@@ -875,5 +875,21 @@ class LLWearableAndVisualParamsTest {
         val tattooWearable = LLWearable(name = "Sleeve Tattoo", typeCode = WearableType.TATTOO.code)
         assertTrue(VisualParams.extractWireParams(WearableType.TATTOO, baseParams).isEmpty())
         assertEquals(tattooWearable, tattooWearable.withSlotVisualParams(baseParams, WearableType.TATTOO))
+    }
+
+    @Test
+    fun createDefaultSocksPopulatesCanonicalLengthAndTintParams() {
+        val socksSliders = VisualParams.slidersFor(WearableType.SOCKS)
+        assertEquals(listOf(617, 818, 819, 820), socksSliders.map { it.id })
+        assertEquals(listOf("Socks Length", "Tint Red", "Tint Green", "Tint Blue"), socksSliders.map { it.label })
+        assertEquals(listOf("Socks Fit", "Color Tint", "Color Tint", "Color Tint"), socksSliders.map { it.category })
+
+        val defaultSocks = LLWearable.createDefault(WearableType.SOCKS)
+        assertEquals(WearableType.SOCKS.code, defaultSocks.typeCode)
+        assertEquals(setOf(617, 818, 819, 820), defaultSocks.parameters.keys)
+        assertEquals(0.35f, defaultSocks.parameters[617]!!, 1e-4f)
+        assertEquals(1.0f, defaultSocks.parameters[818]!!, 1e-4f)
+        assertEquals(1.0f, defaultSocks.parameters[819]!!, 1e-4f)
+        assertEquals(1.0f, defaultSocks.parameters[820]!!, 1e-4f)
     }
 }
