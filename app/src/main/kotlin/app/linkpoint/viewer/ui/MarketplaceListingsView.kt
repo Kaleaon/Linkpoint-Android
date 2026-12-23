@@ -59,10 +59,8 @@ import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -434,9 +432,8 @@ private fun MarketplaceErrorBanner(
     enabled: Boolean,
     onRetry: () -> Unit,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
+        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
         modifier = Modifier
             .fillMaxWidth()
@@ -448,7 +445,7 @@ private fun MarketplaceErrorBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = message,
@@ -782,7 +779,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         )
 
         MarketplaceListingStatus.INACTIVE -> Triple(
-            MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.TERTIARY),
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.22f),
             MaterialTheme.colorScheme.tertiary,
             R.string.inventory_marketplace_status_inactive,
         )
@@ -806,7 +803,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .clip(LocalLinkpointLook.current.badgeShape)
+                    .clip(LocalLinkpointLook.current.statusDotShape)
                     .background(fgColor),
             )
             Text(

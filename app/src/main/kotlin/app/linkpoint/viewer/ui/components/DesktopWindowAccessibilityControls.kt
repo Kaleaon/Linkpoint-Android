@@ -235,10 +235,7 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = look.borderStroke(
-                color = look.controlBorder,
-                width = look.controlBorderWidth.coerceAtLeast(1.dp),
-            ),
+            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
@@ -253,11 +250,9 @@ internal fun DesktopWindowGeometryPopover(
                 }
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
-            val densityTokens = look.densityTokens
-            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = if (look.uppercaseLabels) popoverTitle.uppercase() else popoverTitle,
@@ -281,9 +276,9 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = compactGap,
-                    verticalSpacing = compactGap,
-                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -351,9 +346,9 @@ internal fun DesktopWindowGeometryPopover(
                 )
                 ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = compactGap,
-                    verticalSpacing = compactGap,
-                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedIconButton(
@@ -418,7 +413,7 @@ internal fun DesktopWindowGeometryPopover(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(

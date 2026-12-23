@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,10 +90,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -114,6 +113,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -307,12 +307,12 @@ internal fun PipBoyInventoryCommandBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         if (canNavigateBack) {
                             PipBoyCommandBackButton(
@@ -332,7 +332,7 @@ internal fun PipBoyInventoryCommandBar(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
                             modifier = Modifier
@@ -340,7 +340,7 @@ internal fun PipBoyInventoryCommandBar(
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("inventory_pipboy_command_actions"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             PipBoyCommandActionButtons(
                                 findLabel = findLabel,
@@ -385,7 +385,7 @@ internal fun PipBoyInventoryCommandBar(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (canNavigateBack) {
                         PipBoyCommandBackButton(
@@ -652,7 +652,7 @@ private fun PipBoyBreadcrumbRow(
                 contentDescription = "$displayPath, $countAnnouncement"
             },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = displayPath,
@@ -899,17 +899,8 @@ private fun PipBoyCommandButton(
     val look = LocalLinkpointLook.current
     val bg = if (active) cs.primary else Color.Transparent
     val fg = if (active) cs.onPrimary else cs.primary
-    val border = look.borderStroke(
-        color = if (active) cs.primary else cs.primary.copy(alpha = 0.55f),
-        width = look.panelBorder?.width ?: 1.dp,
-    )
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.buttonShape,
-        containerColor = bg,
-        contentColor = fg,
-        border = border,
-        applySurfaceTreatment = false,
+    val border = LocalLinkpointLook.current.borderStroke(color = if (active) cs.primary else cs.primary.copy(alpha = 0.55f), width = look.panelBorder?.width ?: 1.dp)
+    Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .audioClickable(
@@ -919,23 +910,22 @@ private fun PipBoyCommandButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .background(bg)
+            .themedBorder(border = border, shape = RectangleShape)
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "[$label]",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
+        Text(
+            text = "[$label]",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+        )
     }
 }
 
@@ -1015,7 +1005,7 @@ internal fun PipBoyInventoryInspectorPane(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("inventory_pipboy_inspector_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = if (target != null) "> $headerTitle" else headerTitle,
@@ -1162,7 +1152,7 @@ internal fun PipBoyInventoryInspectorPane(
 
                 Column(
                     modifier = detailsModifier.testTag("inventory_pipboy_inspector_fields"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     PipBoyTelemetryFieldRow(
                         label = stringResource(R.string.inventory_pipboy_inspector_field_type),
@@ -1219,7 +1209,7 @@ internal fun PipBoyInventoryInspectorPane(
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("inventory_pipboy_inspector_actions"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when (target) {
@@ -1463,7 +1453,7 @@ private fun PipBoyTelemetryFieldRow(
             .fillMaxWidth()
             .testTag(tag),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = "$label:",
@@ -1499,16 +1489,7 @@ private fun PipBoyInspectorActionButton(
     val look = LocalLinkpointLook.current
     val bg = if (primary) cs.primary else Color.Transparent
     val fg = if (primary) cs.onPrimary else cs.primary
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.buttonShape,
-        containerColor = bg,
-        contentColor = fg,
-        border = look.borderStroke(
-            color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),
-            width = look.panelBorder?.width ?: 1.dp,
-        ),
-        applySurfaceTreatment = false,
+    Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .linkpointBringIntoViewOnFocus()
@@ -1526,23 +1507,22 @@ private fun PipBoyInspectorActionButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .alpha(if (enabled) 1f else 0.45f),
+            .background(bg)
+            .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f), width = look.panelBorder?.width ?: 1.dp), shape = RectangleShape)
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false,
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false,
+        )
     }
 }
 
@@ -1573,7 +1553,7 @@ internal fun PipBoyInventoryThumbTabs(
                 .horizontalScroll(scrollState)
                 .selectableGroup()
                 .padding(horizontal = 6.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             entries.forEach { entry ->
@@ -1594,10 +1574,7 @@ internal fun PipBoyInventoryThumbTabs(
                     shape = look.navIndicatorShape,
                     containerColor = if (selected) cs.primary else Color.Transparent,
                     contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = look.borderStroke(
-                        color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f),
-                        width = ruleWidth,
-                    ),
+                    border = LocalLinkpointLook.current.borderStroke(color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f), width = ruleWidth),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
                         .linkpointBringIntoViewOnFocus()
@@ -1613,7 +1590,7 @@ internal fun PipBoyInventoryThumbTabs(
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = if (selected) "> $label" else label,
@@ -1825,6 +1802,7 @@ internal fun PipBoyInventoryTerminalBody(
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
     onClearClipboard: () -> Unit,
     triggerManualRefresh: (UUID) -> Unit,
+    onRetryInventoryLoad: () -> Unit,
     triggerUnloadedFoldersRefresh: (List<UUID>) -> Unit,
     runBulkOperation: (String, String, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     handlePrimaryItemTap: (InventoryItem) -> Unit,
@@ -2120,7 +2098,6 @@ internal fun PipBoyInventoryTerminalBody(
                         filterState = filterState,
                         clearActiveSelection = clearActiveSelection,
                         clearSearchAndFilters = clearSearchAndFilters,
-                        current = current,
                         visible = visible,
                         tabContext = tabContext,
                         items = items,
@@ -2128,7 +2105,7 @@ internal fun PipBoyInventoryTerminalBody(
                         onPasteClipboard = onPasteClipboard,
                         onPasteClipboardAsLink = onPasteClipboardAsLink,
                         onClearClipboard = onClearClipboard,
-                        triggerManualRefresh = triggerManualRefresh,
+                        onRetryInventoryLoad = onRetryInventoryLoad,
                         triggerUnloadedFoldersRefresh = triggerUnloadedFoldersRefresh,
                         showSearchAndUtility = false,
                     )
@@ -2178,6 +2155,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryRoot = libraryRoot,
                                     clearActiveSelection = clearActiveSelection,
                                     clearSearchAndFilters = clearSearchAndFilters,
+                                    onRetryInventoryLoad = onRetryInventoryLoad,
                                     selectedTargets = selectedTargets,
                                     bulkCaps = bulkCaps,
                                     runBulkOperation = runBulkOperation,
@@ -2247,6 +2225,7 @@ internal fun PipBoyInventoryTerminalBody(
                                     libraryRoot = libraryRoot,
                                     clearActiveSelection = clearActiveSelection,
                                     clearSearchAndFilters = clearSearchAndFilters,
+                                    onRetryInventoryLoad = onRetryInventoryLoad,
                                     selectedTargets = selectedTargets,
                                     bulkCaps = bulkCaps,
                                     runBulkOperation = runBulkOperation,
@@ -2603,7 +2582,7 @@ internal fun PipBoyFolderRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2688,7 +2667,7 @@ internal fun PipBoyItemRow(
         leadingContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = if (isPipBoyInverted) ">" else " ",
@@ -2716,13 +2695,13 @@ internal fun PipBoyItemRow(
             {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (isAttached && !hasWornWearable) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.primaryContainer.copy(alpha = 0.15f),
                             borderColor = if (isPipBoyInverted) cs.onPrimary else cs.primaryContainer.copy(alpha = 0.4f),
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {

@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -61,11 +62,9 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -82,6 +81,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -582,10 +582,9 @@ internal fun BulkUploadActionBar(
     onAddFiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedButton(
             onClick = onAddPhotos,
@@ -685,11 +684,9 @@ internal fun BulkUploadQueueSection(
         }
 
         ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
             shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
-            useDefaultBorder = false,
+            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -757,9 +754,9 @@ private fun BulkUploadQueueRow(
     val canEdit = !busy && !isUploaded && item.skipReason == null && item.kind != null && item.kind != UploadAssetKind.MESH
 
     val rowBackground = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.16f)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR, alpha = 0.18f)
-        isUploaded -> cs.subtleContainerTint(ContainerTone.SECONDARY, alpha = 0.10f)
+        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.16f)
+        isFailed -> cs.errorContainer.copy(alpha = 0.18f)
+        isUploaded -> lp.ok.copy(alpha = 0.10f)
         else -> cs.surfaceContainerLow
     }
 
@@ -913,66 +910,60 @@ private fun BulkQueueItemThumbnail(
         else -> cs.outlineVariant
     }
     val boxBg = when {
-        isSkipped -> cs.subtleContainerTint(ContainerTone.TERTIARY)
-        isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
+        isSkipped -> cs.tertiaryContainer.copy(alpha = 0.25f)
+        isFailed -> cs.errorContainer.copy(alpha = 0.25f)
         else -> cs.surfaceContainerHigh
     }
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = shape,
-        containerColor = boxBg,
-        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
-        useDefaultBorder = false,
-        applySurfaceTreatment = false,
-        modifier = Modifier.size(44.dp),
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(shape)
+            .background(boxBg)
+            .themedBorder(color = borderColor, shape = shape),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                isSkipped -> Icon(
-                    imageVector = LinkpointIcons.Status.Warning,
-                    contentDescription = null,
-                    tint = cs.tertiary,
-                    modifier = Modifier.size(22.dp),
+        when {
+            isSkipped -> Icon(
+                imageVector = LinkpointIcons.Status.Warning,
+                contentDescription = null,
+                tint = cs.tertiary,
+                modifier = Modifier.size(22.dp),
+            )
+
+            isFailed -> Icon(
+                imageVector = LinkpointIcons.Status.Warning,
+                contentDescription = null,
+                tint = cs.error,
+                modifier = Modifier.size(22.dp),
+            )
+
+            thumbnail != null && !thumbnail.isRecycled -> {
+                Image(
+                    bitmap = thumbnail.asImageBitmap(),
+                    contentDescription = item.assetName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-
-                isFailed -> Icon(
-                    imageVector = LinkpointIcons.Status.Warning,
-                    contentDescription = null,
-                    tint = cs.error,
-                    modifier = Modifier.size(22.dp),
-                )
-
-                thumbnail != null && !thumbnail.isRecycled -> {
-                    Image(
-                        bitmap = thumbnail.asImageBitmap(),
-                        contentDescription = item.assetName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (isUploaded) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
-                            tint = lp.ok,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(2.dp)
-                                .size(16.dp),
-                        )
-                    }
-                }
-
-                else -> {
+                if (isUploaded) {
                     Icon(
-                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
-                        contentDescription = null,
-                        tint = if (isUploaded) lp.ok else cs.primary,
-                        modifier = Modifier.size(22.dp),
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
+                        tint = lp.ok,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .size(16.dp),
                     )
                 }
+            }
+
+            else -> {
+                Icon(
+                    imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                    contentDescription = null,
+                    tint = if (isUploaded) lp.ok else cs.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }
@@ -1053,11 +1044,9 @@ internal fun BulkUploadSharedSettingsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant, 1.dp),
-        useDefaultBorder = false,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),

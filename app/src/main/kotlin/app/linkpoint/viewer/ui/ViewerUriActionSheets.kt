@@ -179,7 +179,7 @@ internal fun UriAgentActionConfirmSheet(
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight title/subtitle stack micro-gap
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Text(
                             text = targetName,
@@ -210,7 +210,7 @@ internal fun UriAgentActionConfirmSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -315,7 +315,7 @@ internal fun UriObjectImInfoSheet(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (info.groupOwned) {
                 ThemedChip(
@@ -356,7 +356,7 @@ internal fun UriObjectImInfoSheet(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight title/subtitle stack micro-gap
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.uri_object_im_owner_label),
@@ -406,7 +406,7 @@ internal fun UriObjectImInfoSheet(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight title/subtitle stack micro-gap
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = stringResource(R.string.uri_object_im_location_label),
@@ -499,8 +499,7 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_experience_inspector_sheet"),
             ) {
-                val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
-                Column(verticalArrangement = Arrangement.spacedBy(sectionSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     if (summary.description.isNotBlank()) {
                         Text(
                             text = summary.description,
@@ -510,7 +509,7 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissExperienceInspector,
@@ -584,8 +583,7 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_classified_inspector_sheet"),
             ) {
-                val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
-                Column(verticalArrangement = Arrangement.spacedBy(sectionSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     if (detail.description.isNotBlank()) {
                         Text(
                             text = detail.description,
@@ -595,7 +593,7 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissClassifiedInspector,
@@ -671,8 +669,7 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                 archetype = AdaptiveSheetArchetype.CONTENT_READER,
                 modifier = Modifier.testTag("uri_event_inspector_sheet"),
             ) {
-                val sectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
-                Column(verticalArrangement = Arrangement.spacedBy(sectionSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     if (info.description.isNotBlank()) {
                         Text(
                             text = info.description,
@@ -682,7 +679,7 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedButton(
                             onClick = host::dismissEventInspector,

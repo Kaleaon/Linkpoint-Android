@@ -79,7 +79,7 @@ internal fun LocalTypingIndicatorRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Icon(

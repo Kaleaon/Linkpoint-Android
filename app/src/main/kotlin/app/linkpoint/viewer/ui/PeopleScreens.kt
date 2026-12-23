@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -144,7 +142,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SegStyle
-import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -191,6 +188,7 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -564,7 +562,7 @@ internal fun PeopleSubScreenFilterStrip(
     val selectedBg = if (isPipBoy) {
         cs.primary
     } else {
-        cs.subtleContainerTint(ContainerTone.PRIMARY)
+        cs.primaryContainer.copy(alpha = 0.18f).compositeOver(trackColor)
     }
     val selectedFg = when {
         isPipBoy -> ColorContrast.ensureMinContrast(
@@ -645,9 +643,7 @@ internal fun PeopleSubScreenFilterStrip(
             }
             Row(
                 modifier = rowModifier,
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (isPivot) densityTokens.listSpacing else (densityTokens.listSpacing / 2).coerceAtMost(4.dp),
-                ),
+                horizontalArrangement = Arrangement.spacedBy(if (isPivot) densityTokens.listSpacing else densityTokens.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 entries.forEach { entry ->
@@ -675,40 +671,35 @@ internal fun PeopleSubScreenFilterStrip(
                             .weight(1f)
                             .defaultMinSize(minHeight = minTouchHeight)
                     }
-                    val activePivotModifier = if (selected && isPivot && !isPipBoy) {
-                        Modifier.drawBehind {
-                            val barPx = 2.dp.toPx()
-                            drawRect(
-                                color = selectedFg,
-                                topLeft = Offset(0f, size.height - barPx),
-                                size = Size(size.width, barPx),
-                            )
+                    val activeModifier = if (selected) {
+                        if (isPivot && !isPipBoy) {
+                            Modifier.drawBehind {
+                                val barPx = 2.dp.toPx()
+                                drawRect(
+                                    color = selectedFg,
+                                    topLeft = Offset(0f, size.height - barPx),
+                                    size = Size(size.width, barPx),
+                                )
+                            }
+                        } else {
+                            Modifier
+                                .background(selectedBg, segmentShape)
+                                .themedBorder(
+                                    border = look.borderStroke(
+                                        color = selectedBorderColor,
+                                        width = if (isPipBoy) pipBoyRuleWidth else 1.dp,
+                                    ),
+                                    shape = segmentShape,
+                                )
                         }
                     } else {
                         Modifier
                     }
-                    val showSelectedPill = selected && (!isPivot || isPipBoy)
                     CompositionLocalProvider(LocalFocusRingShape provides segmentShape) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.BADGE,
-                            shape = segmentShape,
-                            containerColor = if (showSelectedPill) selectedBg else Color.Transparent,
-                            contentColor = if (selected) selectedFg else inactiveFg,
-                            border = if (showSelectedPill) {
-                                look.borderStroke(
-                                    color = selectedBorderColor,
-                                    width = if (isPipBoy) pipBoyRuleWidth else 1.dp,
-                                )
-                            } else {
-                                null
-                            },
-                            useDefaultBorder = false,
-                            applySurfaceTreatment = false,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
+                        Box(
                             modifier = itemBaseModifier
                                 .clip(segmentShape)
-                                .then(activePivotModifier)
+                                .then(activeModifier)
                                 .audioSelectable(
                                     selected = selected,
                                     interactionSource = interactionSource,
@@ -717,28 +708,24 @@ internal fun PeopleSubScreenFilterStrip(
                                     sound = UiInteractionSound.TAB_SWITCH,
                                     onClick = { host.subViews.select(screenKey, entry.id) },
                                 )
+                                .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp)
                                 .testTag(peopleSubScreenFilterTabTag(screenKey, entry.id)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = densityTokens.menuItemHorizontalPadding, vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = displayLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) {
-                                        if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Medium
-                                    },
-                                    letterSpacing = if (isPipBoy) 0.8.sp else MaterialTheme.typography.labelMedium.letterSpacing,
-                                    color = if (selected) selectedFg else inactiveFg,
-                                    maxLines = 1,
-                                    softWrap = !useScroll,
-                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text(
+                                text = displayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) {
+                                    if (isPipBoy) FontWeight.Bold else FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Medium
+                                },
+                                letterSpacing = if (isPipBoy) 0.8.sp else MaterialTheme.typography.labelMedium.letterSpacing,
+                                color = if (selected) selectedFg else inactiveFg,
+                                maxLines = 1,
+                                softWrap = !useScroll,
+                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -2295,6 +2282,7 @@ internal fun RadarScreenContent(
                     }
                 } else {
                     val isCompactHeight = availH < 460.dp
+                    val portraitFontScale = LocalDensity.current.fontScale
                     var portraitPlotExpanded by rememberSaveable(isCompactHeight) { mutableStateOf(!isCompactHeight) }
                     val showPortraitPlot = portraitPlotExpanded
                     val radarTitle = stringResource(R.string.tab_radar)
@@ -2303,10 +2291,23 @@ internal fun RadarScreenContent(
                     )
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (showPortraitPlot) {
-                            val plotHeight = if (isCompactHeight) {
-                                minOf(availH, 160.dp)
+                            val maxPortraitPlotHeight = if (portraitFontScale > 1.25f) {
+                                160.dp * portraitFontScale.coerceIn(1f, 1.48f)
                             } else {
-                                minOf(availH * 0.26f, 160.dp)
+                                160.dp
+                            }
+                            val portraitHeightFraction = if (portraitFontScale > 1.25f) 0.44f else 0.26f
+                            val plotHeight = if (isCompactHeight) {
+                                minOf(availH, maxPortraitPlotHeight)
+                            } else if (portraitFontScale > 1.25f) {
+                                minOf(
+                                    availW,
+                                    availH * portraitHeightFraction,
+                                    maxPortraitPlotHeight,
+                                    (availH - 76.dp).coerceAtLeast(120.dp),
+                                )
+                            } else {
+                                minOf(availH * portraitHeightFraction, maxPortraitPlotHeight)
                             }
                             val plotModifier = Modifier.fillMaxWidth().height(plotHeight)
                             Box(
@@ -2583,11 +2584,14 @@ private fun RadarPlotPanel(
         }
 
         BoxWithConstraints(modifier = mod) {
+            val fontScale = LocalDensity.current.fontScale
             val hPad = if (compactLayout) 8.dp else 10.dp
             val vPad = if (compactLayout) 4.dp else 6.dp
             val innerW = (maxWidth - hPad * 2).coerceAtLeast(0.dp)
             val innerH = (maxHeight - vPad * 2).coerceAtLeast(0.dp)
-            val useSidecarRow = compactLayout || maxWidth >= maxHeight * 1.1f
+            val useSidecarRow = compactLayout ||
+                maxWidth >= maxHeight * 1.1f ||
+                maxHeight < (220.dp * fontScale.coerceAtLeast(1f))
             val panelGap = if (useSidecarRow) minOf(listSpacing, 6.dp) else listSpacing
             val metadataGap = minOf(listSpacing, 4.dp)
 
@@ -2655,7 +2659,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_nearest_readout"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         Text(
@@ -2673,7 +2677,7 @@ private fun RadarPlotPanel(
                             .fillMaxWidth()
                             .testTag("radar_ring_legend"),
                         shape = MaterialTheme.shapes.small,
-                        containerColor = cs.hudOverlaySurface(),
+                        containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
                         borderColor = cs.outlineVariant.copy(alpha = 0.6f),
                     ) {
                         FlowRow(
@@ -4628,7 +4632,7 @@ private fun RadarAvatarCard(
                         } else {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = CircleShape,
+                                shape = LocalLinkpointLook.current.badgeShape,
                                 containerColor = markerTint.copy(alpha = 0.14f),
                                 borderColor = markerTint.copy(alpha = 0.45f),
                                 modifier = Modifier.size(36.dp),
