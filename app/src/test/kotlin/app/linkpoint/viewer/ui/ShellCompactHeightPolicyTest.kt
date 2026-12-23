@@ -108,6 +108,60 @@ class ShellCompactHeightPolicyTest {
     }
 
     @Test
+    fun keypadActive_keepsBottomTabsAcrossCompactLandscapeAndWideViewports() {
+        val narrowLandscape = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 640.dp,
+            keypadActive = true,
+        )
+        assertEquals(
+            ShellCompactHeightPolicy(
+                isCompactHeight = true,
+                useStartRail = false,
+                hideBottomBar = false,
+                collapseHeaderToSingleLine = true,
+                mergeHeaderIntoRail = false,
+            ),
+            narrowLandscape,
+        )
+
+        val wideLandscape = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 800.dp,
+            keypadActive = true,
+        )
+        assertEquals(
+            ShellCompactHeightPolicy(
+                isCompactHeight = true,
+                useStartRail = false,
+                hideBottomBar = false,
+                collapseHeaderToSingleLine = true,
+                mergeHeaderIntoRail = false,
+            ),
+            wideLandscape,
+        )
+
+        val tablet = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = false,
+            windowWidthDp = 1024.dp,
+            keypadActive = true,
+        )
+        assertEquals(
+            ShellCompactHeightPolicy(
+                isCompactHeight = false,
+                useStartRail = false,
+                hideBottomBar = false,
+                collapseHeaderToSingleLine = false,
+                mergeHeaderIntoRail = false,
+            ),
+            tablet,
+        )
+    }
+
+    @Test
     fun winampTitlebarHelper_unifiesOnIsCompactHeightFlag() {
         assertFalse(shouldShowWinampTitlebar(isWide = false, isCompactHeight = false, selectedDestination = NavDestination.CHAT))
         assertFalse(shouldShowWinampTitlebar(isWide = true, isCompactHeight = true, selectedDestination = NavDestination.CHAT))

@@ -754,7 +754,6 @@ internal fun Main(
     val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsStateWithLifecycle()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     val desktopCameraHudVisible by host.desktopCameraHudVisible.collectAsStateWithLifecycle()
-    val floaterKeyboardController = remember { FloaterKeyboardController() }
     var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
         val isWorld = destination == NavDestination.WORLD
@@ -997,19 +996,7 @@ internal fun Main(
                                     dispatchDesktopMenuAction(desktopShortcut)
                                     true
                                 } else {
-                                    floaterKeyboardController.updateWorkspaceBounds(
-                                        DesktopWorkspaceBounds(
-                                            widthDp = currentWindowClassForKeys.widthDp,
-                                            heightDp = currentWindowClassForKeys.heightDp,
-                                        ),
-                                    )
-                                    floaterKeyboardController.handleKeyEvent(
-                                        key = keyEvent.key,
-                                        type = keyEvent.type,
-                                        isShiftPressed = keyEvent.isShiftPressed,
-                                        textInputFocused = host.worldInput.textInputFocused,
-                                        hasOpenModal = hasOpenModal,
-                                    )
+                                    false
                                 }
                             }
                         },
@@ -1239,7 +1226,6 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
-        LocalFloaterKeyboardController provides floaterKeyboardController,
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
@@ -1294,11 +1280,17 @@ internal fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val isWide = classifyLinkpointWindowClass(
+                    val shellWindowClass = classifyLinkpointWindowClass(
                         widthDp = maxWidth.value,
                         heightDp = maxHeight.value,
                         posture = windowClass.posture,
-                    ).useWideRail
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
+                    val isWide = shellWindowClass.useWideRail
+                    val shellSplitMode = resolveSplitCockpitMode(
+                        windowClass = shellWindowClass,
+                        desktopFloatersEnabled = desktopFloatersEnabled,
+                    )
                     val shellHeight = maxHeight
                     val isCompactHeight = shellHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
                     val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
@@ -1333,7 +1325,7 @@ internal fun Main(
                     val isSeatedNow by session.isSeated.collectAsStateWithLifecycle()
                     val isGroundSittingNow by session.isGroundSitting.collectAsStateWithLifecycle()
                     val aoProfileNow by host.aoProfile.collectAsStateWithLifecycle()
-                    val desktopModeEnabled = isWide && desktopFloatersEnabled
+                    val desktopModeEnabled = shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     var desktopClockText by remember {
                         mutableStateOf(formatDesktopClockTime())
                     }
@@ -1428,6 +1420,7 @@ internal fun Main(
                             packGeometry = packGeometry,
                             telemetry = shellTelemetry,
                             desktopChrome = desktopChrome,
+                            splitMode = shellSplitMode,
                             viewportWidthDp = maxWidth,
                             desktopCameraHudVisible = desktopCameraHudVisible,
                             onToggleDesktopCameraHud = if (
@@ -2158,129 +2151,6 @@ private fun UriRoutineTriggerConfirmDialog(host: ViewerHost) {
 }
 
 @Composable
-internal fun UriRoutineTriggerConfirmDialogContent(
-    trigger: app.linkpoint.viewer.PendingRoutineTrigger,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val sourceLabel = LocalizedQuickRoutines.localizedTriggerSource(context, trigger.triggerSource)
-    val isKnownRoutine = !trigger.routineName.isNullOrBlank()
-    val displayName = if (isKnownRoutine) {
-        val rawName = trigger.routineName.orEmpty()
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedName(context, trigger.routineId, rawName)
-        } else {
-            rawName
-        }
-    } else {
-        trigger.routineId
-    }
-    val displaySummary = trigger.routineSummary?.takeIf { it.isNotBlank() }?.let { rawSummary ->
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedSummary(context, trigger.routineId, rawSummary)
-        } else {
-            rawSummary
-        }
-    }
-    val displaySteps = trigger.stepSummaries.mapIndexed { index, rawLabel ->
-        if (trigger.isBuiltIn) {
-            LocalizedQuickRoutines.localizedStepLabelByIndex(
-                context = context,
-                routineId = trigger.routineId,
-                zeroBasedStepIndex = index,
-                fallbackLabel = rawLabel,
-            )
-        } else {
-            rawLabel
-        }
-    }
-
-    ThemedDialog(
-        title = stringResource(R.string.uri_routine_confirm_title),
-        subtitle = stringResource(R.string.uri_routine_confirm_subtitle, sourceLabel),
-        accentColor = cs.primary,
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("uri_routine_trigger_confirm_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_cancel"),
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = onConfirm,
-                enabled = isKnownRoutine,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("uri_routine_trigger_confirm"),
-            ) {
-                Text(stringResource(R.string.uri_routine_confirm_run))
-            }
-        },
-    ) {
-        if (isKnownRoutine) {
-            Text(
-                text = stringResource(R.string.uri_routine_confirm_body, sourceLabel),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedSurface(
-                shape = LocalLinkpointLook.current.cardShape,
-                containerColor = cs.surfaceContainerLowest,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                    )
-                    displaySummary?.let { summary ->
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    if (displaySteps.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.uri_routine_confirm_steps_header, displaySteps.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                        displaySteps.forEachIndexed { index, stepLabel ->
-                            Text(
-                                text = "${index + 1}. $stepLabel",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Text(
-                text = stringResource(
-                    R.string.uri_routine_confirm_unknown_body,
-                    trigger.routineId,
-                    sourceLabel,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ExternalLocalRegionPairingDialog(host: ViewerHost) {
     val pending by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val payload = pending ?: return
@@ -2347,135 +2217,6 @@ private fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurface,
         )
-    }
-}
-
-@Composable
-private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
-    val pending by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
-    val dest = pending ?: return
-    val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val canTeleportLocation = remember(rlvaEnabled, rlvaRestrictions) {
-        !rlvaEnabled || host.session.rlva.canTeleportLocation()
-    }
-    val canTeleport = PlacesUiLogic.canExecuteLocationTeleport(
-        connectionState = sessionState,
-        rlvaEnabled = rlvaEnabled,
-        canTeleportLocation = canTeleportLocation,
-    )
-    var savedToRecent by remember(dest) { mutableStateOf(false) }
-
-    ThemedDialog(
-        title = stringResource(R.string.shell_root_teleport_to_slurl),
-        subtitle =
-        dest.gridHost?.let {
-            stringResource(R.string.shell_root_external_link_host, it)
-        } ?: stringResource(R.string.shell_root_external_link),
-        accentColor = cs.primary,
-        onDismissRequest = host::dismissPendingTeleport,
-        modifier = Modifier.testTag("external_teleport_confirm_dialog"),
-        dismissButton = {
-            ThemedButton(
-                onClick = host::dismissPendingTeleport,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_cancel"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(R.string.shell_login_cancel))
-            }
-        },
-        confirmButton = {
-            ThemedButton(
-                onClick = host::confirmPendingTeleport,
-                enabled = canTeleport,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
-            ) {
-                Text(stringResource(R.string.shell_root_teleport))
-            }
-        },
-    ) {
-        Text(
-            text = dest.toDisplayLabel(),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = cs.primary,
-        )
-        if (!dest.gridHost.isNullOrBlank()) {
-            Text(
-                text = stringResource(R.string.shell_root_grid_host, dest.gridHost.orEmpty()),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        Text(
-            text = stringResource(R.string.shell_root_an_external_link_requested_an),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        if (!isConnected) {
-            Text(
-                text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier.testTag("external_teleport_blocked_reason"),
-            )
-        } else if (!canTeleportLocation) {
-            Text(
-                text = stringResource(R.string.shell_root_teleport_blocked_rlva),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                modifier = Modifier.testTag("external_teleport_blocked_reason"),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ThemedButton(
-                onClick = {
-                    host.dismissPendingTeleport()
-                    host.openLocationOnMap(dest)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_open_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(R.string.shell_root_teleport_open_map),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    host.saveLandmarkDestination(dest)
-                    savedToRecent = true
-                },
-                enabled = !savedToRecent,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("external_teleport_save_recent"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(
-                    text = stringResource(
-                        if (savedToRecent) {
-                            R.string.shell_root_teleport_saved_recent
-                        } else {
-                            R.string.shell_root_teleport_save_recent
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 
@@ -2696,6 +2437,7 @@ internal fun HeaderActionIcons(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.primary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -4445,6 +4187,7 @@ private fun LcarsSplitFrameShell(
                                             fontWeight = FontWeight.Bold,
                                             color = codeColor,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                                     }
@@ -4550,6 +4293,7 @@ private fun LcarsSplitFrameShell(
                                                         fontWeight = FontWeight.Bold,
                                                         color = segColors.badgeForeground,
                                                         maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             }
@@ -4560,6 +4304,7 @@ private fun LcarsSplitFrameShell(
                                                     fontWeight = FontWeight.Bold,
                                                     color = segCodeColor,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         }

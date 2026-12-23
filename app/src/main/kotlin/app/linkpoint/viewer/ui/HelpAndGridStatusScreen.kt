@@ -19,7 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
@@ -162,10 +162,10 @@ fun HelpAndGridStatusScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val session = host.session
-    val connState by session.state.collectAsState()
-    val region by session.region.collectAsState()
-    val caps by session.capabilities.collectAsState()
-    val customGrids by host.customGrids.collectAsState()
+    val connState by session.state.collectAsStateWithLifecycle()
+    val region by session.region.collectAsStateWithLifecycle()
+    val caps by session.capabilities.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
 
     val activeGrid = remember(host.prefs.gridKey, customGrids) {
         Grid.byKey(host.prefs.gridKey, customGrids)

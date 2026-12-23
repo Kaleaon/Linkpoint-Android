@@ -51,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -522,11 +521,11 @@ fun AssetUploadScreen(
     val lp = LocalLinkpoint.current
     val audioTranscoder: AudioUploadTranscoder = remember { AndroidVorbisAudioTranscoder() }
 
-    val connState by host.session.state.collectAsState()
-    val caps by host.session.capabilities.collectAsState()
-    val inventory by host.session.inventory.collectAsState()
-    val balanceLinden by host.session.balance.collectAsState()
-    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val caps by host.session.capabilities.collectAsStateWithLifecycle()
+    val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val balanceLinden by host.session.balance.collectAsStateWithLifecycle()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsStateWithLifecycle()
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
 

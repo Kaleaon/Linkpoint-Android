@@ -48,16 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +64,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -146,6 +135,7 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_HALO_WIDTH
 import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
@@ -710,7 +700,7 @@ private fun AdaptiveNavBarOverflowOverlay(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    imageVector = LinkpointIcons.Nav.ChevronLeft,
                     contentDescription = null,
                     tint = chevronTint,
                     modifier = Modifier.size(16.dp),
@@ -728,7 +718,7 @@ private fun AdaptiveNavBarOverflowOverlay(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    imageVector = LinkpointIcons.Nav.ChevronRight,
                     contentDescription = null,
                     tint = chevronTint,
                     modifier = Modifier.size(16.dp),
@@ -955,15 +945,18 @@ internal data class ShellCompactHeightPolicy(
  * - Wide landscape phones (`isWide = true, isCompactHeight = true`) keep the start rail, fold
  *   header actions into the rail, and omit the top bar.
  * - Tablets (`isWide = true, isCompactHeight = false`) keep their standard wide rail and top bar.
+ * - Keypad / flip-phone mode (`keypadActive = true`) always retains bottom-tab navigation and
+ *   suppresses rail switching while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
     isCompactHeight: Boolean,
     windowWidthDp: Dp,
+    keypadActive: Boolean = false,
 ): ShellCompactHeightPolicy {
-    val compactLandscapeRail = isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
-    val useStartRail = isWide || compactLandscapeRail
-    val mergeHeaderIntoRail = isWide && isCompactHeight
+    val compactLandscapeRail = !keypadActive && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
+    val useStartRail = !keypadActive && (isWide || compactLandscapeRail)
+    val mergeHeaderIntoRail = !keypadActive && isWide && isCompactHeight
     return ShellCompactHeightPolicy(
         isCompactHeight = isCompactHeight,
         useStartRail = useStartRail,
@@ -976,10 +969,12 @@ internal fun resolveShellCompactHeightPolicy(
 @Composable
 internal fun rememberShellCompactHeightPolicy(state: ShellChromeState): ShellCompactHeightPolicy {
     val resolvedWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     return resolveShellCompactHeightPolicy(
         isWide = state.isWide,
         isCompactHeight = state.isCompactHeight,
         windowWidthDp = resolvedWidth,
+        keypadActive = keypadActive,
     )
 }
 
@@ -1177,11 +1172,13 @@ internal data class ShellChromeState(
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
     val telemetry: ShellTelemetrySummary? = null,
     val desktopChrome: DesktopChromeState = DesktopChromeState(),
+    val splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
     val viewportWidthDp: Dp? = null,
     val desktopCameraHudVisible: Boolean = true,
     val onToggleDesktopCameraHud: (() -> Unit)? = null,
 ) {
-    val isDesktopMode: Boolean get() = isWide && desktopChrome.enabled
+    val isDesktopMode: Boolean
+        get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled
     val isUltraCompact: Boolean
         get() = isUltraCompactWidth || isCompactHeight
 
@@ -1209,9 +1206,9 @@ internal fun resolveShellDestinationBadges(
  */
 @Composable
 internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDestination, Int> {
-    val chatUnread by session.chatUnreadState.collectAsState()
-    val unreadNotices by session.unreadNoticeCount.collectAsState()
-    val pendingOffers by session.offers.collectAsState()
+    val chatUnread by session.chatUnreadState.collectAsStateWithLifecycle()
+    val unreadNotices by session.unreadNoticeCount.collectAsStateWithLifecycle()
+    val pendingOffers by session.offers.collectAsStateWithLifecycle()
     return remember(chatUnread.totalCount, unreadNotices, pendingOffers.size) {
         resolveShellDestinationBadges(
             chatUnread = chatUnread,
@@ -1450,6 +1447,7 @@ internal fun ShellTabBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1983,7 +1981,7 @@ private fun AdaptiveRailOverflowOverlay(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = null,
                     tint = chevronTint,
                     modifier = Modifier.size(16.dp),
@@ -2004,7 +2002,7 @@ private fun AdaptiveRailOverflowOverlay(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = null,
                     tint = chevronTint,
                     modifier = Modifier.size(16.dp),
@@ -2436,31 +2434,31 @@ internal fun ShellCompactRailHeaderSection(
     val railHeaderActions = listOf(
         OverflowMenuAction(
             label = state.balance,
-            icon = Icons.Filled.AccountBalanceWallet,
+            icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
         ),
         OverflowMenuAction(
             label = notificationsLabel,
-            icon = Icons.Filled.Notifications,
+            icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
-            icon = Icons.Filled.Palette,
+            icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
-            icon = Icons.Filled.AccountCircle,
+            icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
-            icon = Icons.AutoMirrored.Filled.Logout,
+            icon = LinkpointIcons.System.Logout,
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
@@ -2565,7 +2563,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = SHELL_STACKED_WORDMARK_LINE_BOTTOM,
@@ -2574,7 +2572,7 @@ internal fun ShellStackedRailWordmark(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -2811,6 +2809,7 @@ internal fun MetroCompactPivotTab(
                 letterSpacing = if (compactPhoneMode) (-0.25).sp else (-0.5).sp,
                 color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             LinkpointBadge(
                 count = badgeCount,
@@ -2854,7 +2853,7 @@ internal fun metroOverflowMenuActions(
             add(
                 OverflowMenuAction(
                     label = balanceLabel,
-                    icon = Icons.Filled.AccountBalanceWallet,
+                    icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
                 ),
@@ -2862,7 +2861,7 @@ internal fun metroOverflowMenuActions(
             add(
                 OverflowMenuAction(
                     label = profileLabel,
-                    icon = Icons.Filled.AccountCircle,
+                    icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
                 ),
@@ -2870,7 +2869,7 @@ internal fun metroOverflowMenuActions(
             add(
                 OverflowMenuAction(
                     label = appearanceLabel,
-                    icon = Icons.Filled.Palette,
+                    icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
                 ),
@@ -2878,7 +2877,7 @@ internal fun metroOverflowMenuActions(
             add(
                 OverflowMenuAction(
                     label = logoutLabel,
-                    icon = Icons.AutoMirrored.Filled.Logout,
+                    icon = LinkpointIcons.System.Logout,
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
