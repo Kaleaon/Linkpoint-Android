@@ -44,10 +44,10 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -159,8 +159,9 @@ internal fun ProfileTexturePreview(
     }
 
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerHighest,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier,
     ) {
         val bmp = imageBitmap

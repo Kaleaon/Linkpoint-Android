@@ -53,6 +53,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -70,7 +71,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -283,8 +283,9 @@ fun EstateCovenantViewer(
         when (state) {
             CovenantLoadState.Loading -> {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -338,8 +339,9 @@ fun EstateCovenantViewer(
 
             is CovenantLoadState.Loaded -> {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 84.dp, max = maxHeight)
@@ -465,13 +467,14 @@ fun BuyLandModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surfaceContainerLow,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -615,7 +618,7 @@ fun BuyLandModal(
             )
 
             // 3. Estate Covenant section
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -668,7 +671,7 @@ fun BuyLandModal(
                             .padding(horizontal = 4.dp)
                             .testTag("buy_land_covenant_checkbox"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         SkinCheckboxIndicator(
                             checked = covenantAccepted,

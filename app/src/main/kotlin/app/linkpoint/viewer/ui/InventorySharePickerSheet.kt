@@ -44,6 +44,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -57,7 +58,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1117,7 +1117,7 @@ internal fun InventoryPickerBrowserContent(
                     Modifier
                 },
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (showHeader) {
             Row(
@@ -1210,7 +1210,7 @@ internal fun InventoryPickerBrowserContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (activeFolderId != inv.rootId) {
                     ThemedIconButton(
@@ -1286,8 +1286,9 @@ internal fun InventoryPickerBrowserContent(
             (searching || asyncSearchVisible == null || trimmedQuery != lastSearchQuery)
         if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder && !searchPending && activeFolderLoadError == null) {
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
+                shape = MaterialTheme.shapes.small,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -1305,15 +1306,16 @@ internal fun InventoryPickerBrowserContent(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("${testTagPrefix}_list"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 items(visible.folders, key = { "folder_${it.id}" }) { folder ->
                     val folderAction = remember(inv, folder, folderActionFor) {
                         folderActionFor?.invoke(folder)
                     }
                     ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
                         containerColor = cs.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.small,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -1329,7 +1331,7 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = 4.dp,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1340,7 +1342,7 @@ internal fun InventoryPickerBrowserContent(
                                         searchQuery = ""
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Folder,
@@ -1398,8 +1400,9 @@ internal fun InventoryPickerBrowserContent(
                     }
                     val actionable = itemEval.isEligible && itemActionEnabled
                     ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
                         containerColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.small,
+                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = if (itemEval.isEligible) 0.45f else 0.25f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)

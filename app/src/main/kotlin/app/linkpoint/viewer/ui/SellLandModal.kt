@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -56,10 +56,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -260,7 +260,7 @@ fun SellLandModal(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Compact Parcel Summary Strip
             Text(
@@ -298,7 +298,7 @@ fun SellLandModal(
             )
 
             // 3. Authorized Buyer scope chips
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedSectionTitle(
                     title = stringResource(R.string.settings_sell_land_authorized_buyer),
                     fillMaxWidth = true,
@@ -328,9 +328,9 @@ fun SellLandModal(
             // Inline warning when listing for L$ 0 to Anyone
             if (showFreePublicWarning) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                    borderColor = cs.error.copy(alpha = 0.6f),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus()
@@ -341,7 +341,7 @@ fun SellLandModal(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.WarningAmber,
@@ -360,7 +360,7 @@ fun SellLandModal(
 
             // 4. Specific Resident search, suggestions, and UUID fallback
             if (sellToSpecificResident) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     ThemedTextField(
                         value = residentQuery,
                         onValueChange = { residentQuery = it },
@@ -381,8 +381,9 @@ fun SellLandModal(
 
                     if (suggestions.isNotEmpty()) {
                         ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
+                            shape = MaterialTheme.shapes.small,
                             containerColor = cs.surfaceContainerLow,
+                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -591,7 +592,7 @@ private fun BuyerScopeChip(
             .defaultMinSize(minHeight = 48.dp)
             .clip(chipShape)
             .background(containerColor)
-            .border(width = 1.dp, color = borderColor, shape = chipShape)
+            .themedBorder(color = borderColor, shape = chipShape)
             .audioSelectable(
                 selected = selected,
                 role = Role.RadioButton,

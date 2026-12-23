@@ -123,7 +123,6 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -132,7 +131,7 @@ import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -2095,7 +2094,7 @@ private fun LslScriptEditorDialogContent(
                 ) {
                     statusText?.let { status ->
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (hasErrorStatus) {
@@ -2229,7 +2228,7 @@ private fun LslScriptEditorDialogContent(
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                                     .testTag("lsl_compile_error_row_$index"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Text(
                                     text = err,
@@ -2258,7 +2257,7 @@ private fun LslScriptEditorDialogContent(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedFlowActionRow(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
                 if (objectId != null) {
                     ThemedButton(
@@ -2388,7 +2387,7 @@ private fun ScriptTargetSelectorChip(
             label = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(vmLabel)
                     Icon(
@@ -2488,7 +2487,7 @@ private fun LslSearchAndReplaceToolbar(
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             LslFindSection(
                 host = host,
@@ -2523,7 +2522,7 @@ private fun LslSearchAndReplaceToolbar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 ThemedTextField(
                     value = goToLineInput,
@@ -2694,13 +2693,13 @@ private fun LslFindSection(
     if (stackRow) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             findInput(Modifier.fillMaxWidth())
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 findActions()
@@ -2710,7 +2709,7 @@ private fun LslFindSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             findInput(Modifier.weight(1f))
             findActions()
@@ -2777,7 +2776,7 @@ private fun LslReplaceSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("lsl_replace_row"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             replaceInput(Modifier.fillMaxWidth())
             ThemedFlowActionRow(
@@ -2793,7 +2792,7 @@ private fun LslReplaceSection(
                 .fillMaxWidth()
                 .testTag("lsl_replace_row"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             replaceInput(Modifier.weight(1f))
             replaceActions()
@@ -2842,7 +2841,7 @@ internal fun ScriptEditorToolbar(
             .background(cs.surfaceContainerLow)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Text(
             text = activeLanguageLabel,
@@ -2858,9 +2857,9 @@ internal fun ScriptEditorToolbar(
             ThemedFlowActionRow(
                 modifier = Modifier.weight(1f),
                 fillMaxWidth = false,
-                horizontalSpacing = 2.dp,
-                verticalSpacing = 2.dp,
-                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScriptLintStatusBadge(
@@ -3073,7 +3072,7 @@ private fun ScriptSymbolAccessoryBar(
             .background(cs.surfaceContainerLow)
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("lsl_symbol_bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item(key = "indent") {
@@ -3112,11 +3111,19 @@ private fun SymbolAccessoryKey(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedClickableSurface(
-        onClick = onClick,
-        role = ThemedSurfaceRole.TILE,
-        color = cs.surfaceContainerHigh,
+    ThemedSurface(
+        containerColor = cs.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.small,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
+        useDefaultBorder = false,
         modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .audioClickable(
+                role = Role.Button,
+                onClickLabel = contentDesc,
+                onClick = onClick,
+            )
             .semantics { contentDescription = contentDesc }
             .testTag(testTag),
     ) {

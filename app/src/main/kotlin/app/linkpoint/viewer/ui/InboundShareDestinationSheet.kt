@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
 
@@ -244,12 +243,13 @@ internal fun InboundShareDestinationSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             // Elevated quoted shared text preview card
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+                shape = look.cardShape,
                 containerColor = cs.surfaceContainer,
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inbound_share_preview_card"),
@@ -258,7 +258,7 @@ internal fun InboundShareDestinationSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.inbound_share_preview_quoted, share.text),
@@ -285,7 +285,7 @@ internal fun InboundShareDestinationSheetContent(
             // Destination rows
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ShareDestinationRow(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
@@ -405,14 +405,14 @@ private fun ShareDestinationRow(
             .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(look.badgeShape)
                 .background(badgeBackground)
-                .border(1.dp, badgeBorder, look.badgeShape),
+                .themedBorder(color = badgeBorder, shape = look.badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             badgeContent()

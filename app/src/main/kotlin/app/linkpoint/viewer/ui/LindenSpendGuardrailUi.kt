@@ -66,7 +66,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -100,9 +99,9 @@ internal fun SpendGuardrailBanner(
     val borderColor = if (isHardBlock) cs.error else cs.tertiary
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.small,
         containerColor = containerColor,
-        borderColor = borderColor.copy(alpha = 0.7f),
+        border = LocalLinkpointLook.current.borderStroke(color = borderColor.copy(alpha = 0.7f)),
         modifier = modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -110,11 +109,11 @@ internal fun SpendGuardrailBanner(
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Status.Warning,
@@ -341,7 +340,7 @@ internal fun SpendGuardrailsConfigDialog(
             // scrollable inside it measures with infinite height.
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = dailyCapText,
@@ -540,11 +539,11 @@ internal fun TransactionLedgerCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -564,7 +563,7 @@ internal fun TransactionLedgerCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = counterpartyName,
@@ -584,7 +583,7 @@ internal fun TransactionLedgerCard(
                 }
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     Text(
                         text = signedAmount,
@@ -629,7 +628,7 @@ internal fun TransactionLedgerCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -713,7 +712,7 @@ internal fun TransactionsInsightsSection(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier
@@ -723,7 +722,7 @@ internal fun TransactionsInsightsSection(
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
                     .testTag("transactions_insights_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.transactions_insights_title),
@@ -769,17 +768,17 @@ internal fun TransactionsInsightsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         ThemedCard(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.weight(1f).testTag("transactions_today_outflow_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                                 Text(
                                     text = stringResource(R.string.transactions_today_outflow),
                                     style = MaterialTheme.typography.labelSmall,
@@ -803,7 +802,7 @@ internal fun TransactionsInsightsSection(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.weight(1f).testTag("transactions_7d_outflow_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                                 Text(
                                     text = stringResource(R.string.transactions_7d_outflow),
                                     style = MaterialTheme.typography.labelSmall,
@@ -832,7 +831,7 @@ internal fun TransactionsInsightsSection(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -874,7 +873,7 @@ internal fun TransactionsInsightsSection(
                             contentPadding = compactCardPadding,
                             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                                 Text(
                                     text = stringResource(R.string.transactions_top_recipients_title),
                                     style = MaterialTheme.typography.labelSmall,

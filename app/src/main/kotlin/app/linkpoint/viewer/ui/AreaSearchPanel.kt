@@ -126,7 +126,6 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -975,9 +974,8 @@ fun AreaSearchPanel(
                                     Text(stringResource(R.string.commerce_grid_search_filters))
                                     if (activeFilterCount > 0) {
                                         ThemedSurface(
-                                            role = ThemedSurfaceRole.BADGE,
+                                            shape = MaterialTheme.shapes.small,
                                             containerColor = cs.primary,
-                                            useDefaultBorder = false,
                                             modifier = Modifier.testTag("area_search_filter_badge"),
                                         ) {
                                             Text(
@@ -2311,8 +2309,9 @@ private fun AreaSearchBulkActionBar(
             .fillMaxWidth()
             .shellOverlayBottomPadding()
             .testTag("area_search_bulk_action_bar"),
-        role = ThemedSurfaceRole.TILE,
+        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerHigh,
+        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         LazyRow(
             modifier = Modifier
@@ -2902,17 +2901,19 @@ private fun AreaSearchResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("area_search_row_${item.localId}"),
-        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.small,
         containerColor = when {
             isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
             isBeaconActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
             else -> cs.surfaceContainerLow
         },
-        borderColor = when {
-            isSelected -> cs.secondary
-            isBeaconActive -> cs.primary
-            else -> null
-        },
+        border = LocalLinkpointLook.current.borderStroke(
+            color = when {
+                isSelected -> cs.secondary
+                isBeaconActive -> cs.primary
+                else -> cs.outlineVariant.copy(alpha = 0.5f)
+            },
+        ),
     ) {
         Column(
             modifier = Modifier

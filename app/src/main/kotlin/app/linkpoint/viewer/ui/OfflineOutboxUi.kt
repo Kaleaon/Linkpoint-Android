@@ -82,7 +82,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -222,12 +221,12 @@ internal fun OfflineOutboxTab(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_outbox_tab"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -316,7 +315,7 @@ internal fun OfflineOutboxTab(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         contentPadding = PaddingValues(bottom = 12.dp),
                     ) {
                         items(items, key = { it.id }) { item ->
@@ -581,15 +580,14 @@ internal fun OfflineOutboxItemCard(
 
             if (isStale) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = cs.tertiaryContainer,
-                    useDefaultBorder = false,
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Schedule,
@@ -700,9 +698,8 @@ private fun OfflineOutboxStatusBadge(status: OfflineOutboxItemStatus) {
         OfflineOutboxItemStatus.FAILED -> Triple(cs.errorContainer, cs.onErrorContainer, R.string.offline_outbox_status_failed)
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
+        shape = LocalLinkpointLook.current.badgeShape,
         containerColor = bg,
-        useDefaultBorder = false,
     ) {
         Text(
             text = stringResource(labelRes),
@@ -807,7 +804,7 @@ internal fun OfflineOutboxImReplyDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = stringResource(R.string.offline_outbox_im_dialog_recipient, recipientName),
                 style = MaterialTheme.typography.labelLarge,
@@ -896,7 +893,7 @@ internal fun OfflineOutboxNotecardDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             ThemedTextField(
                 value = title,
                 onValueChange = {
@@ -1015,7 +1012,7 @@ internal fun OfflineOutboxOutfitEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = outfitTitle,
                 style = MaterialTheme.typography.titleSmall,
@@ -1109,7 +1106,7 @@ internal fun OfflineOutboxStudioBuildEditDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
             Text(
                 text = payload.projectName,
                 style = MaterialTheme.typography.titleSmall,
@@ -1298,7 +1295,7 @@ internal fun OfflineOutboxReviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             syncNotice?.let { notice ->
                 Text(
@@ -1316,7 +1313,7 @@ internal fun OfflineOutboxReviewSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("offline_outbox_review_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 items(items, key = { it.id }) { item ->
@@ -1337,7 +1334,7 @@ internal fun OfflineOutboxReviewSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(

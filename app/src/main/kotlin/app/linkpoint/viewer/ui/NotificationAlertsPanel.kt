@@ -62,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -307,7 +306,7 @@ internal fun NotificationDndRotationGuardDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.sound_notif_dnd_rotation_guard_body, req.channelTitle),
@@ -882,9 +881,9 @@ internal fun NotificationAlertsAndTonesPanel(
                 put(Prefs.APP_UPDATES_TONE_CHANNEL_ID, appUpdatesTitle)
             }
             ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sound_notif_dnd_reenable_notice"),
@@ -893,7 +892,7 @@ internal fun NotificationAlertsAndTonesPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.sound_notif_dnd_reenable_title),
@@ -1135,7 +1134,7 @@ private fun VipDndOverrideStatusSection(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (channelLabel != null) {
             Text(

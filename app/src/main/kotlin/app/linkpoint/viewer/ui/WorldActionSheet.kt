@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -117,7 +116,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -142,7 +140,7 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -209,7 +207,7 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, headerBorder),
+            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -241,9 +239,8 @@ internal fun WorldActionAccordionSection(
                 )
                 if (count != null && count > 0) {
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
                         containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
-                        useDefaultBorder = false,
+                        shape = MaterialTheme.shapes.extraSmall,
                     ) {
                         Text(
                             text = count.toString(),
@@ -1587,6 +1584,7 @@ fun WorldActionSheet(
                     onStatus = { msg, _ ->
                         statusMsg = msg
                     },
+                    deviceTierDefaults = host.prefs.deviceTierDefaults,
                 )
             }
 
@@ -1594,8 +1592,8 @@ fun WorldActionSheet(
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
                     containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
                 ) {
                     Column(

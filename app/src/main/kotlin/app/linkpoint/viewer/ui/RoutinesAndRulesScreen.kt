@@ -407,7 +407,7 @@ fun RoutinesAndRulesContent(
                 if (showTopBar) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         ThemedIconButton(
                             onClick = onBack,
@@ -489,7 +489,8 @@ fun RoutinesAndRulesContent(
                 val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
                 ThemedSurface(
                     containerColor = errorColors.container,
-                    borderColor = cs.error.copy(alpha = 0.5f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -500,7 +501,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = stringResource(R.string.quick_routines_kill_switch_notice),
@@ -693,7 +694,8 @@ fun RoutinesAndRulesContent(
                 )
                 ThemedSurface(
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    borderColor = cs.primary.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
@@ -703,7 +705,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = runningText,
@@ -731,7 +733,8 @@ fun RoutinesAndRulesContent(
             } else if (bannerState != null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerHigh,
-                    borderColor = cs.primary.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.medium,
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(bannerState.message)
@@ -742,7 +745,7 @@ fun RoutinesAndRulesContent(
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Text(
                             text = bannerState.message,
@@ -1390,7 +1393,7 @@ private fun RoutineBuilderSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = name,
@@ -1760,7 +1763,7 @@ private fun RoutineBuilderSheet(
             if (editingStepIndex != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1814,7 +1817,7 @@ private fun RoutineBuilderSheet(
                             .testTag("routine_step_card_$idx"),
                     ) {
                         AdaptiveContentActionRow(
-                            horizontalSpacing = 4.dp,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             content = {
                                 Text(
                                     text = "${idx + 1}. ${step.localizedLabel(initialRoutine?.id, idx)}",
@@ -1911,7 +1914,7 @@ private fun RoutineBuilderSheet(
             val defaultRoutineName = stringResource(R.string.automation_custom_routine_default_name)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -2155,7 +2158,7 @@ private fun AutomationRuleEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = name,
@@ -2266,7 +2269,7 @@ private fun AutomationRuleEditorSheet(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     conditions.forEachIndexed { idx, condition ->
                         Row(
@@ -2305,7 +2308,7 @@ private fun AutomationRuleEditorSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("rule_guard_composer"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedFlowActionRow(horizontalSpacing = 6.dp) {
                                 for (condType in GUARD_COMPOSER_TYPES) {
@@ -2335,7 +2338,7 @@ private fun AutomationRuleEditorSheet(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedButton(
                                     onClick = { showGuardComposer = false },
@@ -2603,7 +2606,7 @@ private fun AutomationRuleEditorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -2842,7 +2845,7 @@ private fun CrowdThresholdEditor(
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2857,7 +2860,7 @@ private fun CrowdThresholdEditor(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ThemedIconButton(
                     onClick = {
@@ -2932,7 +2935,7 @@ private fun FriendOrContactSetEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         ThemedFlowActionRow(horizontalSpacing = 6.dp) {
             ThemedChip(
@@ -3022,7 +3025,7 @@ private fun MaturityTierPicker(
     val selectedTiers = AutomationMaturityMatcher.parseTiers(matchValue)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Text(
             text = stringResource(R.string.automation_maturity_tiers_label),
@@ -3087,11 +3090,11 @@ private fun ScheduleWindowEditor(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedTextField(
                 value = startText,
@@ -3555,7 +3558,7 @@ private fun RoutineNfcWriteDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_nfc_write_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
                     text = stringResource(
                         R.string.automation_nfc_write_dialog_summary,

@@ -210,6 +210,7 @@ internal fun AvatarRenderSettingsScreen(
                 ThemedTextField(
                     value = search,
                     onValueChange = { search = it },
+                    accessibilityLabel = stringResource(R.string.avatar_render_settings_search_placeholder),
                     placeholder = { Text(stringResource(R.string.avatar_render_settings_search_placeholder)) },
                     leadingIcon = {
                         Icon(
@@ -538,11 +539,14 @@ private fun AvatarRenderSegmentButton(
 
     val shape = MaterialTheme.shapes.small
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
         shape = shape,
         containerColor = containerColor,
         contentColor = textColor,
-        borderColor = if (selected) borderColor else null,
+        border = LocalLinkpointLook.current.borderStroke(
+            color = borderColor,
+            width = LocalLinkpointLook.current.controlBorderWidth,
+        ),
+        useDefaultBorder = false,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
