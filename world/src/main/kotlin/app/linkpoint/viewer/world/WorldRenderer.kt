@@ -13784,6 +13784,7 @@ class WorldRenderer(
             val startResult = bridge.ensureStartedBounded(
                 initialWidth = viewportWidth,
                 initialHeight = viewportHeight,
+                lightEstimationEnabled = arCoreLiveLightMatchRequested,
             )
             if (startResult is ArCoreBridgeStepResult.Failed) {
                 teardownArCorePassthroughResources()
@@ -13958,15 +13959,20 @@ class WorldRenderer(
             appliedSunShadowCaster = nextShadowCaster
             appliedSunIntensity = estimate.intensityLux
         }
-        val _ = ibl.updateReflections(
-            engine = engine,
-            scene = scene,
-            reflections = activeLocalProbeTexture ?: reflections.reflections,
-            shOverride = estimate.shCoefficients,
-            transitionSeconds = 0f,
-            dtSeconds = dtSeconds,
-            minRebuildIntervalSeconds = IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS,
-        )
+        if (effectiveDynamicSkyIbl && currentPowerLoadPolicy().allowDynamicIblRebuilds) {
+            if (ibl.updateReflections(
+                    engine = engine,
+                    scene = scene,
+                    reflections = activeLocalProbeTexture ?: reflections.reflections,
+                    shOverride = estimate.shCoefficients,
+                    transitionSeconds = IndirectLightState.ARCORE_HDR_TRANSITION_DURATION_SECONDS,
+                    dtSeconds = dtSeconds,
+                    minRebuildIntervalSeconds = IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS,
+                )
+            ) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
+        }
         arCoreLightingOverrideActive = true
     }
 
@@ -15081,6 +15087,16 @@ class WorldRenderer(
         destroyCategoryBeaconResources()
         destroyParticleBatches()
         weatherRenderer.destroy()
+        val _ = trimArCorePassthroughResources(
+            tier = tier,
+            arCoreSessionActive = arCoreSessionActive,
+            hasSceneLayer = arCoreSceneLayer != null,
+            deactivateActiveSession = ::teardownArCorePassthroughResources,
+            destroySceneLayer = {
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+            },
+        )
         reflections.trimMemory(engine, aggressive)
         gpuTextures.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         terrain.trimMemory(tier)
@@ -17009,6 +17025,29 @@ inline fun disarmArmedReplayOnDeviceTierChange(
         recordBlockReason(VideoPolicyBlockReason.CONSTRAINED_DEVICE)
         disarmReplay(VideoStopReason.POWER_OR_THERMAL_POLICY)
     }
+}
+
+/**
+ * Pure-Kotlin memory-trim teardown helper for ARCore passthrough GPU resources executed by
+ * [WorldRenderer.drainPendingTrim]. Always destroys the scene layer when passthrough is inactive
+ * (`!arCoreSessionActive`), and under [MemoryTrimTier.AGGRESSIVE] deactivates an active session
+ * before releasing the layer so OES textures, materials, and geometry buffers are reclaimed.
+ */
+internal inline fun trimArCorePassthroughResources(
+    tier: MemoryTrimTier,
+    arCoreSessionActive: Boolean,
+    hasSceneLayer: Boolean,
+    deactivateActiveSession: () -> Unit,
+    destroySceneLayer: () -> Unit,
+): Boolean {
+    if (tier.isAggressive && arCoreSessionActive) {
+        deactivateActiveSession()
+    }
+    val shouldDestroyLayer = hasSceneLayer && (!arCoreSessionActive || tier.isAggressive)
+    if (shouldDestroyLayer) {
+        destroySceneLayer()
+    }
+    return shouldDestroyLayer
 }
 
 /**
