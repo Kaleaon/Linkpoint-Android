@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.app.SearchManager
 import android.app.Service
@@ -1292,6 +1293,153 @@ class ParcelAudioMediaLibraryServiceTest {
             warmHost.parcelAudio.release()
             shadowOf(Looper.getMainLooper()).idle()
             nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun onStartCommandHandlesForegroundPromotionExceptionsWithoutCrashingOrStoppingForeground() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val failures: List<Pair<String, RuntimeException>> = listOf(
+            "ForegroundServiceStartNotAllowedException" to ForegroundServiceStartNotAllowedException(
+                "Background mediaPlayback FGS start not allowed",
+            ),
+            "IllegalStateException" to IllegalStateException("Foreground service start failed"),
+            "SecurityException" to SecurityException("Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK permission"),
+        )
+
+        for ((label, failure) in failures) {
+            nm.cancelAll()
+            val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+            try {
+                val service = controller.get()
+                val librarySession = service.librarySession!!
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = librarySession,
+                    metadata = ParcelMediaDisplayMetadata(title = "Existing Stream", artist = "Radio", subtitle = null),
+                    isPlaying = true,
+                    masterMuted = false,
+                )
+                assertNotNull(
+                    "$label precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+
+                service.startForegroundCompat = { _, _, _ -> throw failure }
+
+                val startResult = service.onStartCommand(Intent(app, ParcelAudioMediaLibraryService::class.java), 0, 77)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val shadowService = shadowOf(service)
+                assertEquals("$label: onStartCommand must return START_NOT_STICKY", Service.START_NOT_STICKY, startResult)
+                assertNull(
+                    "$label: failed promotion must not record lastTransientForegroundNotification",
+                    service.lastTransientForegroundNotification,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundNotificationId",
+                    0,
+                    service.lastTransientForegroundNotificationId,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundServiceType",
+                    0,
+                    service.lastTransientForegroundServiceType,
+                )
+                assertFalse(
+                    "$label: stopForeground must be skipped when promotion fails",
+                    shadowService.isForegroundStopped,
+                )
+                assertTrue(
+                    "$label: stopSelf(startId) must still run when promotion fails",
+                    shadowService.isStoppedBySelf,
+                )
+                assertNotNull(
+                    "$label: ViewerService MEDIA_NOTIFICATION_ID = 4 must stay active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+                assertNull(
+                    "$label: Media3 default notification ID 1001 must never be posted",
+                    shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+                )
+            } finally {
+                val _ = controller.destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+                nm.cancelAll()
+            }
+        }
+    }
+
+    @Test
+    fun onUpdateNotificationHandlesForegroundPromotionExceptionsWithoutCrashingOrStoppingForeground() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val failures: List<Pair<String, RuntimeException>> = listOf(
+            "ForegroundServiceStartNotAllowedException" to ForegroundServiceStartNotAllowedException(
+                "Background mediaPlayback FGS start not allowed",
+            ),
+            "IllegalStateException" to IllegalStateException("Foreground service start failed"),
+            "SecurityException" to SecurityException("Missing FOREGROUND_SERVICE_MEDIA_PLAYBACK permission"),
+        )
+
+        for ((label, failure) in failures) {
+            nm.cancelAll()
+            val serviceController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+                .create()
+                .bind()
+            try {
+                val service = serviceController.get()
+                val librarySession = service.librarySession!!
+                ViewerService.syncMediaNotification(
+                    context = app,
+                    mediaSession = librarySession,
+                    metadata = ParcelMediaDisplayMetadata(title = "Club Neon Live", artist = "Neon FM", subtitle = null),
+                    isPlaying = true,
+                    masterMuted = false,
+                )
+                assertNotNull(
+                    "$label precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+
+                service.startForegroundCompat = { _, _, _ -> throw failure }
+
+                service.onUpdateNotification(librarySession, true)
+                shadowOf(Looper.getMainLooper()).idle()
+
+                val shadowService = shadowOf(service)
+                assertNull(
+                    "$label: failed promotion must not record lastTransientForegroundNotification",
+                    service.lastTransientForegroundNotification,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundNotificationId",
+                    0,
+                    service.lastTransientForegroundNotificationId,
+                )
+                assertEquals(
+                    "$label: failed promotion must not record lastTransientForegroundServiceType",
+                    0,
+                    service.lastTransientForegroundServiceType,
+                )
+                assertFalse(
+                    "$label: stopForeground must be skipped when promotion fails",
+                    shadowService.isForegroundStopped,
+                )
+                assertNotNull(
+                    "$label: ViewerService MEDIA_NOTIFICATION_ID = 4 must stay active",
+                    shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+                )
+                assertNull(
+                    "$label: Media3 default notification ID 1001 must never be posted",
+                    shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+                )
+            } finally {
+                val _ = serviceController.unbind().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+                nm.cancelAll()
+            }
         }
     }
 

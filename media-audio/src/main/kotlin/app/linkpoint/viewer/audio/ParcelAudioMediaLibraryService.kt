@@ -1,16 +1,20 @@
 package app.linkpoint.viewer.audio
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
@@ -718,6 +722,11 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         MediaAudioHostBridge.dispatchBackgroundHeadsetPttMediaButton(applicationContext, intent)
     }
 
+    @VisibleForTesting
+    var startForegroundCompat: (Int, Notification, Int) -> Unit = { id, notification, fgsType ->
+        ServiceCompat.startForeground(this, id, notification, fgsType)
+    }
+
     var librarySession: MediaLibrarySession? = null
         private set
 
@@ -842,11 +851,14 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         // contract without triggering Media3's duplicate media-button dispatch or
         // long-lived notification ownership (handled by routeStartIntent below).
         val _ = super.onStartCommand(null, flags, startId)
-        promoteTransientForeground()
+        var promoted = false
         try {
+            promoted = promoteTransientForeground()
             routeStartIntent(intent)
         } finally {
-            releaseTransientForeground()
+            if (promoted) {
+                releaseTransientForeground()
+            }
             stopSelf(startId)
         }
         return START_NOT_STICKY
@@ -863,8 +875,9 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
             // long-lived owner of MEDIA_NOTIFICATION_ID = 4 and Media3 never posts ID 1001.
             return
         }
-        promoteTransientForeground(session)
-        releaseTransientForeground()
+        if (promoteTransientForeground(session)) {
+            releaseTransientForeground()
+        }
     }
 
     override fun onDestroy() {
@@ -889,17 +902,30 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private fun promoteTransientForeground(session: MediaSession? = librarySession) {
+    private fun promoteTransientForeground(session: MediaSession? = librarySession): Boolean {
         val notification = buildTransientForegroundNotification(session)
-        lastTransientForegroundNotification = notification
-        lastTransientForegroundNotificationId = TRANSIENT_MEDIA_NOTIFICATION_ID
-        lastTransientForegroundServiceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        ServiceCompat.startForeground(
-            this,
-            TRANSIENT_MEDIA_NOTIFICATION_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-        )
+        val fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        return try {
+            startForegroundCompat(
+                TRANSIENT_MEDIA_NOTIFICATION_ID,
+                notification,
+                fgsType,
+            )
+            lastTransientForegroundNotification = notification
+            lastTransientForegroundNotificationId = TRANSIENT_MEDIA_NOTIFICATION_ID
+            lastTransientForegroundServiceType = fgsType
+            true
+        } catch (e: SecurityException) {
+            val _ = Log.w(TAG, "Transient startForeground rejected for type=$fgsType", e)
+            false
+        } catch (e: IllegalStateException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                val _ = Log.w(TAG, "Transient startForeground not allowed from background for type=$fgsType", e)
+            } else {
+                val _ = Log.w(TAG, "Transient startForeground failed with IllegalStateException for type=$fgsType", e)
+            }
+            false
+        }
     }
 
     private fun releaseTransientForeground() {
@@ -1265,6 +1291,7 @@ class ParcelAudioMediaLibraryService : MediaLibraryService() {
     }
 
     companion object {
+        private const val TAG = "ParcelAudioLibrary"
         private const val REQ_SESSION_ACTIVITY = 4002
         const val TRANSIENT_MEDIA_NOTIFICATION_ID = 5
     }
