@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -171,9 +173,19 @@ internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
 )
 
 /**
+ * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [DesktopAdaptationCameraHudTokens] while preserving chamfer handling for [CardStyle.CHAMFER]
+ * and strict `0.dp` sharp corners when [DesktopAdaptationCameraHudTokens.buttonRadius] is `<= 0.dp`.
+ */
+internal fun resolveDesktopCameraHudButtonShape(
+    layout: LayoutPack,
+    cameraHud: DesktopAdaptationCameraHudTokens,
+): CornerBasedShape = layout.cameraHudButtonShape(cameraHud)
+
+/**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
- * taskbar. Uses [LayoutPack.cameraHud] tokens (`panelRadius`, `buttonRadius`, `shadow`) and
- * renders a 3x2 grid:
+ * taskbar. Uses [ResolvedLook.desktopAdaptation] `cameraHud` tokens (`panelRadius`, `buttonRadius`,
+ * `shadow`) and renders a 3x2 grid:
  * - Row 1: Orbit Up, `ORB`/`LOOK` mode toggle, Orbit Down
  * - Row 2: Orbit Left, Reset View, Orbit Right
  */
@@ -185,8 +197,9 @@ internal fun DesktopCameraHud(
     modifier: Modifier = Modifier,
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val buttonShape: Shape = layout.cameraHudButtonShape()
+    val buttonShape: Shape = resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
@@ -409,8 +422,9 @@ internal fun DesktopCameraHudTaskbarToggle(
     testTag: String = "desktop_taskbar_cam_hud_toggle",
 ) {
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
-    val buttonShape = layout.cameraHudButtonShape()
+    val buttonShape = resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     val toggleCd = stringResource(R.string.desktop_taskbar_cam_hud_cd)
     val label = stringResource(R.string.desktop_taskbar_cam_hud)
 

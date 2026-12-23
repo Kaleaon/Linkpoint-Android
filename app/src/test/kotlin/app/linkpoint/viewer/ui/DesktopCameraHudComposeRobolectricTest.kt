@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +45,11 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.resolveBevel3DColors
@@ -442,6 +447,91 @@ class DesktopCameraHudComposeRobolectricTest {
         )
         assertEquals(LayoutPacks.POLISHED.displayFontFamily, polishedStyle.fontFamily)
         assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun artDecoCameraHudAndTaskbarToggleResolveZeroDpSharpButtonShapesAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolved = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve 0.dp cameraHud.buttonRadius",
+                0.dp,
+                resolved.desktopAdaptation.cameraHud.buttonRadius,
+            )
+            assertEquals(
+                "${palette.key} + RULE_RAIL must resolve sharp 0.dp Camera HUD button shape",
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, resolved.desktopAdaptation.cameraHud),
+            )
+        }
+
+        // Preserve chamfer handling for CardStyle.CHAMFER packs (e.g. Stargate)
+        val stargateShape = resolveDesktopCameraHudButtonShape(
+            LayoutPacks.STARGATE,
+            LayoutPacks.STARGATE.desktopAdaptation.cameraHud,
+        )
+        assertTrue(
+            "Chamfer layout must preserve CutCornerShape for Camera HUD buttons",
+            stargateShape is CutCornerShape,
+        )
+
+        val palettesToRender = listOf(
+            Palettes.byKey("deco"),
+            Palettes.byKey("ink"),
+            Palettes.byKey("aero"),
+        )
+        var currentPalette by mutableStateOf(palettesToRender.first())
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = artDecoPack) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.fillMaxSize()) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+
+        val controlTags = listOf(
+            "desktop_camera_hud_close",
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+            "desktop_taskbar_cam_hud_toggle",
+        )
+        for (palette in palettesToRender) {
+            composeRule.runOnIdle { currentPalette = palette }
+            composeRule.waitForIdle()
+            val look = requireNotNull(capturedLook)
+            assertEquals(0.dp, look.desktopAdaptation.cameraHud.buttonRadius)
+            assertEquals(
+                RoundedCornerShape(0.dp),
+                resolveDesktopCameraHudButtonShape(artDecoPack, look.desktopAdaptation.cameraHud),
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
     }
 
     private fun readTextStyle(

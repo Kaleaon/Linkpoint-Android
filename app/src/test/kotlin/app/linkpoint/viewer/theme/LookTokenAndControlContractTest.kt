@@ -4019,6 +4019,76 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun artDecoResolvesSteppedDesktopAdaptationAndSharpFloaterChromeAcrossAll64Palettes() {
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val canonicalDecoAdaptation = requireNotNull(Palettes.byKey("deco").desktopAdaptation)
+        assertEquals(canonicalDecoAdaptation, artDecoPack.desktopAdaptation)
+        assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, artDecoPack.desktopAdaptation.windowChrome.headerStyle)
+        assertEquals(DesktopCornerStyle.SHARP, artDecoPack.desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.windowChrome.controlRadius)
+        assertEquals(0.18f, artDecoPack.desktopAdaptation.menuBar.letterSpacingEm, 0.0001f)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.buttonRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.panelRadius)
+        assertEquals(0.dp, artDecoPack.desktopAdaptation.cameraHud.buttonRadius)
+        assertFalse(artDecoPack.desktopAdaptation.sweep.showElbowBar)
+        assertTrue("LayoutPacks.ALL must expose overridden RULE_RAIL", artDecoPack in LayoutPacks.ALL)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, artDecoPack)
+            val extra = buildLinkpointExtraColors(palette, artDecoPack, scheme)
+            val resolvedLook = LookResolver.resolve(artDecoPack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            assertEquals(
+                "${palette.key} must preserve pack-owned Art Deco desktopAdaptation",
+                artDecoPack.desktopAdaptation,
+                resolvedLook.desktopAdaptation,
+            )
+
+            val allFourStates = listOf(
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = true, isShaded = true),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = false),
+                resolvedLook.resolveFloaterChrome(isActive = false, isShaded = true),
+            )
+            for (chrome in allFourStates) {
+                val stateTag = "${palette.key} active=${chrome.isActive} shaded=${chrome.isShaded}"
+                assertTrue("$stateTag must enable isGeometricStepped", chrome.isGeometricStepped)
+                assertFalse("$stateTag must disable isGlassChrome", chrome.isGlassChrome)
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertMinContrast(
+                    "$stateTag titleBarForeground on titleBarBackground",
+                    chrome.titleBarForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "$stateTag actionButtonForeground on titleBarBackground",
+                    chrome.actionButtonForeground,
+                    chrome.titleBarBackground,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+        }
+
+        // Direct resolveFloaterChrome call with a glass desktopAdaptation still guards Art Deco
+        val aeroPalette = Palettes.byKey("aero")
+        val aeroScheme = buildLinkpointColorScheme(aeroPalette, artDecoPack)
+        val directGlassOverride = LookResolver.resolveFloaterChrome(
+            layout = artDecoPack,
+            colorScheme = aeroScheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = requireNotNull(aeroPalette.desktopAdaptation),
+        )
+        assertTrue("Direct resolveFloaterChrome on RULE_RAIL must keep isGeometricStepped", directGlassOverride.isGeometricStepped)
+        assertFalse("Direct resolveFloaterChrome on RULE_RAIL must suppress isGlassChrome", directGlassOverride.isGlassChrome)
+        assertEquals(RectangleShape, directGlassOverride.shape)
+    }
+
+    @Test
     fun stargateCommandFloaterChromeResolvesCutCornerShapesAndTacticalFrameFlag() {
         val scheme = buildLinkpointColorScheme(Palettes.byKey("ink"), LayoutPacks.STARGATE)
         val extra = buildLinkpointExtraColors(Palettes.byKey("ink"), LayoutPacks.STARGATE, scheme)

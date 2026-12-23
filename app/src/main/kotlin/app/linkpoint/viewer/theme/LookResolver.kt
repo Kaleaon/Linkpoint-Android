@@ -1689,18 +1689,21 @@ object LookResolver {
         val windowSurface = colorScheme.surface
         val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
         val isGlossTreatment = surfaceTreatmentFor(layout) == SurfaceTreatment.GLOSS
-        val isGlassChrome = !isBevelFrame &&
-            !isSweepDesk &&
-            !isTitlebarChrome &&
-            (desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
         val isChamferFrame = layout.look.card == CardStyle.CHAMFER
         val isStargateTacticalFrame = layout.navChrome == NavChrome.STARGATE_COMMAND
-        val headerStyle = desktopAdaptation.windowChrome.headerStyle
-        val isGeometricStepped = headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED &&
+        val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
+        val rawHeaderStyle = desktopAdaptation.windowChrome.headerStyle
+        val isGeometricStepped = (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
             !isSweepDesk &&
             !isStargateTacticalFrame
+        val headerStyle = if (isGeometricStepped) DesktopHeaderStyle.GEOMETRIC_STEPPED else rawHeaderStyle
+        val isGlassChrome = !isBevelFrame &&
+            !isSweepDesk &&
+            !isTitlebarChrome &&
+            !isGeometricStepped &&
+            (headerStyle == DesktopHeaderStyle.GLASS || isGlossTreatment)
 
         val shape: Shape = when {
             isBevelFrame -> RectangleShape
@@ -1983,7 +1986,11 @@ object LookResolver {
         paletteEffects: PaletteEffects? = null,
         paletteDesktopAdaptation: DesktopAdaptation? = null,
     ): ResolvedLook {
-        val resolvedDesktopAdaptation = paletteDesktopAdaptation ?: layout.desktopAdaptation
+        val resolvedDesktopAdaptation = if (layout.desktopAdaptation != DesktopAdaptation.DEFAULT) {
+            layout.desktopAdaptation
+        } else {
+            paletteDesktopAdaptation ?: layout.desktopAdaptation
+        }
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
