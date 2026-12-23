@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
@@ -23,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -112,6 +117,130 @@ class OfflineBuildStudioRendererTest {
         )
         assertFalse(glesBackendPrefDecision.isFilamentSupported)
         assertEquals(RenderEngineBackend.OPENGL_ES, glesBackendPrefDecision.activeBackend)
+
+        val verifiedVulkanOk = vulkanOk.copy(gpuRenderer = "Adreno (TM) 740")
+        val initLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_DEVICE_LOST",
+        )
+        val unlatchedAutoDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = false,
+            vulkanRuntimeFallbackLatch = null,
+        )
+        assertTrue(unlatchedAutoDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, unlatchedAutoDecision.activeFilamentApi)
+        assertNull(unlatchedAutoDecision.fallbackReason)
+
+        val latchedInitDecision = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(latchedInitDecision.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, latchedInitDecision.activeFilamentApi)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed("VK_ERROR_DEVICE_LOST"),
+            latchedInitDecision.fallbackReason,
+        )
+
+        val explicitVulkanBypass = evaluateBuildStudioPreFlight(
+            vulkanCapability = verifiedVulkanOk,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initLatch,
+        )
+        assertTrue(explicitVulkanBypass.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBypass.activeFilamentApi)
+        assertNull(explicitVulkanBypass.fallbackReason)
+    }
+
+    @Test
+    fun recordVulkanInitFailureAutoFallbackLatchesSanitizedDetailOnlyInAutoMode() {
+        val prefs = object : RenderBackendPrefs {
+            override var cachedGpuRenderer: String = ""
+            override var cachedGpuRendererFingerprint: String = ""
+            override var vulkanAutoFallbackFingerprint: String = ""
+            override var vulkanAutoFallbackAppVersion: String = ""
+            override var vulkanAutoFallbackReason: String = ""
+            override var vulkanAutoFallbackDetail: String = ""
+
+            override fun setVulkanAutoFallbackLatch(
+                fingerprint: String,
+                appVersion: String,
+                reason: String,
+                detail: String,
+            ) {
+                vulkanAutoFallbackFingerprint = fingerprint
+                vulkanAutoFallbackAppVersion = appVersion
+                vulkanAutoFallbackReason = reason
+                vulkanAutoFallbackDetail = detail
+            }
+
+            override fun clearVulkanAutoFallbackLatch() {
+                vulkanAutoFallbackFingerprint = ""
+                vulkanAutoFallbackAppVersion = ""
+                vulkanAutoFallbackReason = ""
+                vulkanAutoFallbackDetail = ""
+            }
+        }
+        val fp = "brand/device/device:14/UQ1A.240105.004/1:user/release-keys"
+        val appVer = "2.0.0:100"
+
+        // Explicit VULKAN must not write the Auto-mode latch.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER"),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        assertNull(RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer))
+
+        // AUTO writes sanitized INIT_FAILURE metadata.
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = IllegalStateException("VK_ERROR_INCOMPATIBLE_DRIVER\tat /vendor/lib64/libvulkan.so\ninit"),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        val latch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer)
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "VK_ERROR_INCOMPATIBLE_DRIVER at [path] init",
+            ),
+            latch,
+        )
+
+        // Blank message falls back to exception class name.
+        prefs.clearVulkanAutoFallbackLatch()
+        RenderBackendProbe.recordVulkanInitFailureAutoFallback(
+            prefs = prefs,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            error = UnsatisfiedLinkError("  \n\t "),
+            currentFingerprint = fp,
+            currentAppVersion = appVer,
+        )
+        assertEquals(
+            VulkanAutoFallbackLatch(
+                category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+                detail = "UnsatisfiedLinkError",
+            ),
+            RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, fp, appVer),
+        )
     }
 
     @Test
@@ -761,5 +890,591 @@ class OfflineBuildStudioRendererTest {
             eye = cameraState.eyePosition(),
             target = cameraState.targetPosition(),
         )
+    }
+
+    @Test
+    fun textureBudgetControllerEnforcesCumulativeCountByteCeilingAndEvictsUnreferenced() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val constrainedCap = maxOfflineGpuTexturesForTier(DeviceTier.CONSTRAINED)
+        assertEquals(16, constrainedCap)
+
+        // Pass 1: upload 10 textures (16x16 RGBA = 1024 bytes each).
+        val scene = SceneStore()
+        val pass1Ids = List(10) { UUID.randomUUID() }
+        val pass2Ids = List(10) { UUID.randomUUID() }
+        val allIds = pass1Ids + pass2Ids
+        allIds.forEachIndexed { idx, texId ->
+            scene.putObject(
+                SimObject(
+                    localId = (idx + 1).toLong(),
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(idx.toFloat(), 0f, 0.5f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(1f, 1f, 1f),
+                    params = PrimParams(),
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = texId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                ),
+            )
+        }
+
+        fun fakeTextureData(dim: Int): TextureData = TextureData(
+            width = dim,
+            height = dim,
+            hasAlpha = false,
+            levels = listOf(ByteArray(dim * dim * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val pass1Decoded = pass1Ids.associateWith { fakeTextureData(16) }
+        val pass1Uploaded = controller.commitDecodedTextures(pass1Decoded, DeviceTier.CONSTRAINED) { _, _ -> "tex-pass1" }
+        assertEquals(10, pass1Uploaded)
+        assertEquals(10, controller.residentCount)
+        assertEquals(10L * 1024L, controller.residentBytes)
+
+        // Pass 2: attempt 10 more textures; cumulative cap (16) allows only 6.
+        val pass2Decoded = pass2Ids.associateWith { fakeTextureData(16) }
+        val pass2Uploaded = controller.commitDecodedTextures(pass2Decoded, DeviceTier.CONSTRAINED) { _, _ -> "tex-pass2" }
+        assertEquals(6, pass2Uploaded)
+        assertEquals(constrainedCap, controller.residentCount)
+        assertEquals(16L * 1024L, controller.residentBytes)
+        // Remaining 4 textures were cap-skipped, not marked as permanently attempted.
+        assertTrue(controller.selectMissingIdsToLoad(collectActiveBuildStudioTextureIds(scene.snapshot()), DeviceTier.CONSTRAINED).isEmpty())
+        for (skippedId in pass2Ids.drop(6)) {
+            assertFalse("Cap-skipped texture must not be marked attempted", skippedId in controller.attemptedTextureIds)
+        }
+
+        // Remove the first 4 prims from SceneStore and evict unreferenced textures.
+        for (idx in 0 until 4) {
+            val _ = scene.removeObjectLocal((idx + 1).toLong())
+        }
+        val events = ArrayList<String>()
+        val evicted = controller.evictUnreferenced(
+            activeTextureIds = collectActiveBuildStudioTextureIds(scene.snapshot()),
+            flushAndWait = { val _ = events.add("flush") },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(4, evicted)
+        assertEquals(12, controller.residentCount)
+        assertEquals(12L * 1024L, controller.residentBytes)
+        assertEquals("flush", events.first())
+        // Every unbind must happen immediately before its destroy.
+        for (i in 1 until events.size step 2) {
+            assertTrue(events[i].startsWith("unbind:"))
+            assertTrue(events[i + 1].startsWith("destroy:"))
+        }
+        for (removedId in pass1Ids.take(4)) {
+            assertNull(controller.colorTexture(removedId))
+            assertNull(controller.metadataFor(removedId))
+            assertFalse(removedId in controller.attemptedTextureIds)
+        }
+
+        // Now the 4 previously cap-skipped textures can be loaded in a subsequent pass.
+        val remainingMissing = controller.selectMissingIdsToLoad(
+            activeTextureIds = collectActiveBuildStudioTextureIds(scene.snapshot()),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(pass2Ids.drop(6), remainingMissing)
+
+        // Separate cumulative decoded byte ceiling check across multiple passes.
+        val byteCache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val byteController = BuildStudioTextureBudgetController(byteCache)
+        val maxBytes = DressingRoomTextureBudget.forDeviceTier(DeviceTier.CONSTRAINED).maxDecodedBytes
+        val halfPlusOneByteTex = TextureData(
+            width = 1024,
+            height = 1024,
+            hasAlpha = false,
+            levels = listOf(ByteArray(((maxBytes / 2L) + 4L).toInt())),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val b1 = UUID.randomUUID()
+        val b2 = UUID.randomUUID()
+        assertEquals(
+            1,
+            byteController.commitDecodedTextures(mapOf(b1 to halfPlusOneByteTex), DeviceTier.CONSTRAINED) { _, _ -> "big-1" },
+        )
+        // Second pass must respect cumulative residentBytes and reject b2 since b1 + b2 > maxBytes.
+        assertEquals(
+            0,
+            byteController.commitDecodedTextures(mapOf(b2 to halfPlusOneByteTex), DeviceTier.CONSTRAINED) { _, _ -> "big-2" },
+        )
+        assertEquals(1, byteController.residentCount)
+        assertTrue(byteController.residentBytes <= maxBytes)
+    }
+
+    @Test
+    fun stagingBufferPoolReusesBuffersOnUploadAndClearsOrClosesOnTrimAndDestroy() {
+        val pool = DressingRoomStagingBufferPool(maxBuffers = 4, maxTotalBytes = 64L * 1024L)
+        val payload = ByteArray(1024) { it.toByte() }
+
+        // Upload 1: acquire direct buffer, fill, and release via completion callback.
+        val firstBuf = pool.acquire(payload.size)
+        assertTrue(firstBuf.isDirect)
+        val _ = firstBuf.put(payload)
+        val _ = firstBuf.flip()
+        assertEquals(0, pool.pooledCount)
+        pool.release(firstBuf)
+        assertEquals(1, pool.pooledCount)
+        assertEquals(1024L, pool.pooledBytes)
+
+        // Upload 2: reuses the exact same direct buffer without re-allocating.
+        val secondBuf = pool.acquire(payload.size)
+        assertSame(firstBuf, secondBuf)
+        assertEquals(1L, pool.hitCount)
+        pool.release(secondBuf)
+
+        // Normal trim clears idle buffers while keeping pool usable.
+        pool.clear()
+        assertFalse(pool.isClosed)
+        assertEquals(0, pool.pooledCount)
+        assertEquals(0L, pool.pooledBytes)
+
+        // Destroy closes pool and rejects late completion callbacks.
+        val inFlight = pool.acquire(512)
+        pool.close()
+        assertTrue(pool.isClosed)
+        pool.release(inFlight)
+        assertEquals(0, pool.pooledCount)
+        assertEquals(0L, pool.pooledBytes)
+    }
+
+    @Test
+    fun normalTrimEvictsGpuTexturesClearsCachesAndReloadsOnlyOnValidSwapChain() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val trimCoordinator = BuildStudioTrimCoordinator(controller)
+        val stagingPool = DressingRoomStagingBufferPool(maxBuffers = 4, maxTotalBytes = 32L * 1024L)
+        val session = OfflineBuildStudioSession()
+
+        val texId1 = UUID.randomUUID()
+        val texId2 = UUID.randomUUID()
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = true,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            2,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId1 to texData, texId2 to texData),
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { _, _ -> "gpu-tex" },
+        )
+        val pooledBuf = stagingPool.acquire(1024)
+        stagingPool.release(pooledBuf)
+        assertEquals(1, stagingPool.pooledCount)
+
+        val events = ArrayList<String>()
+        val result = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = { val _ = events.add("cancelLoad") },
+            clearPrimScene = { val _ = events.add("clearPrimScene") },
+            flushAndWait = {
+                val _ = events.add("flush")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            clearStagingPool = {
+                stagingPool.clear()
+                val _ = events.add("clearStagingPool")
+            },
+            clearSessionCaches = {
+                session.clearCaches()
+                val _ = events.add("clearSessionCaches")
+            },
+            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
+            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
+            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
+        )
+
+        assertTrue(result.completed)
+        assertEquals(2, result.evictedTextures)
+        assertEquals(0, controller.residentCount)
+        assertEquals(0L, controller.residentBytes)
+        assertTrue(controller.textureMetadata.isEmpty())
+        assertFalse(texId1 in controller.attemptedTextureIds)
+        assertFalse(texId2 in controller.attemptedTextureIds)
+        assertEquals(0, stagingPool.pooledCount)
+        assertTrue(trimCoordinator.texturesEvictedByTrim)
+
+        // Verify flush happened before unbind and unbind happened before destroy.
+        val flushIdx = events.indexOf("flush")
+        val firstUnbindIdx = events.indexOfFirst { it.startsWith("unbind:") }
+        val firstDestroyIdx = events.indexOfFirst { it.startsWith("destroy:") }
+        assertTrue(flushIdx in 0 until firstUnbindIdx)
+        assertTrue(firstUnbindIdx < firstDestroyIdx)
+        assertTrue("clearStagingPool" in events)
+        assertTrue("clearSessionCaches" in events)
+        assertTrue("releaseScratchBuffers" in events)
+
+        // Reload must NOT trigger without a valid swap chain or while a load is already running.
+        var reloadCalls = 0
+        assertFalse(
+            trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = false,
+                isLoadRunning = false,
+                startTextureLoad = { reloadCalls++ },
+            ),
+        )
+        assertFalse(
+            trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = true,
+                startTextureLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(0, reloadCalls)
+        assertTrue(trimCoordinator.texturesEvictedByTrim)
+
+        // Once rendering resumes on a valid swap chain, reload triggers exactly once.
+        assertTrue(
+            trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = false,
+                startTextureLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(1, reloadCalls)
+        assertFalse(trimCoordinator.texturesEvictedByTrim)
+        assertFalse(
+            trimCoordinator.reloadEvictedTexturesIfNeeded(
+                hasValidSwapChain = true,
+                isLoadRunning = false,
+                startTextureLoad = { reloadCalls++ },
+            ),
+        )
+        assertEquals(1, reloadCalls)
+    }
+
+    @Test
+    fun normalTrimFlushTimeoutSkipsNativeTeardownPreservesTexturesAndRearmsPendingTrim() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val trimCoordinator = BuildStudioTrimCoordinator(controller)
+        val stagingPool = DressingRoomStagingBufferPool(maxBuffers = 4, maxTotalBytes = 32L * 1024L)
+        val pendingTrim = PendingTrimSignal()
+        pendingTrim.request(MemoryTrimTier.NORMAL)
+
+        val texId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.CONSTRAINED,
+            ) { _, _ -> "gpu-tex" },
+        )
+        val pooledBuf = stagingPool.acquire(1024)
+        stagingPool.release(pooledBuf)
+        assertEquals(1, stagingPool.pooledCount)
+
+        val consumedTier = pendingTrim.consumeTier()!!
+        val events = ArrayList<String>()
+        val timedOutResult = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = { val _ = events.add("cancelLoad") },
+            clearPrimScene = { val _ = events.add("clearPrimScene") },
+            flushAndWait = {
+                val _ = events.add("flush:false")
+                false
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            clearStagingPool = {
+                stagingPool.clear()
+                val _ = events.add("clearStagingPool")
+            },
+            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
+            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
+            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
+            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
+        )
+        if (!timedOutResult.completed) {
+            pendingTrim.request(consumedTier)
+        }
+
+        assertFalse(timedOutResult.completed)
+        assertEquals(0, timedOutResult.evictedTextures)
+        assertEquals(1, controller.residentCount)
+        assertNotNull(controller.colorTexture(texId))
+        assertFalse(trimCoordinator.texturesEvictedByTrim)
+        assertEquals(0, stagingPool.pooledCount)
+        assertEquals(
+            listOf(
+                "cancelLoad",
+                "flush:false",
+                "clearStagingPool",
+                "clearSessionCaches",
+                "releaseScratchBuffers",
+            ),
+            events,
+        )
+        assertTrue(pendingTrim.isPending)
+
+        // Retry once flush succeeds: scene is cleared, texture is evicted, and materials are reclaimed.
+        events.clear()
+        val retryTier = pendingTrim.consumeTier()!!
+        assertEquals(MemoryTrimTier.NORMAL, retryTier)
+        val retryResult = trimCoordinator.executeNormalTrim(
+            cancelTextureLoad = { val _ = events.add("cancelLoad") },
+            clearPrimScene = { val _ = events.add("clearPrimScene") },
+            flushAndWait = {
+                val _ = events.add("flush:true")
+                true
+            },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+            trimMaterials = { val _ = events.add("trimMaterials") },
+            reclaimRetiredMaterials = { val _ = events.add("reclaimRetired") },
+            clearStagingPool = { val _ = events.add("clearStagingPool") },
+            clearSessionCaches = { val _ = events.add("clearSessionCaches") },
+            releaseScratchBuffers = { val _ = events.add("releaseScratchBuffers") },
+            markSceneGeometryDirty = { val _ = events.add("markSceneGeometryDirty") },
+            requestActiveFrameIfVisible = { val _ = events.add("requestActiveFrameIfVisible") },
+        )
+
+        assertTrue(retryResult.completed)
+        assertEquals(1, retryResult.evictedTextures)
+        assertEquals(0, controller.residentCount)
+        assertNull(controller.colorTexture(texId))
+        assertTrue(trimCoordinator.texturesEvictedByTrim)
+        assertFalse(pendingTrim.isPending)
+        val flushIdx = events.indexOf("flush:true")
+        val clearIdx = events.indexOf("clearPrimScene")
+        val destroyIdx = events.indexOfFirst { it.startsWith("destroy:") }
+        val reclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(flushIdx in 0 until clearIdx)
+        assertTrue(clearIdx < destroyIdx)
+        assertTrue(destroyIdx < reclaimIdx)
+    }
+
+    @Test
+    fun textureBudgetControllerEnforcesCapOnRuntimeTierDowngradeAndRetriesOnUpgrade() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        val ids = List(24) { UUID.randomUUID() }
+        assertEquals(
+            24,
+            controller.commitDecodedTextures(ids.associateWith { texData }, DeviceTier.STANDARD) { _, _ -> "std-tex" },
+        )
+        assertEquals(24, controller.residentCount)
+
+        // Downgrade to CONSTRAINED (16 max) evicts 8 oldest textures with flush + unbind + destroy.
+        val events = ArrayList<String>()
+        val evicted = controller.enforceTierCap(
+            deviceTier = DeviceTier.CONSTRAINED,
+            flushAndWait = { val _ = events.add("flush") },
+            onBeforeDestroyTexture = { tex -> val _ = events.add("unbind:$tex") },
+            destroyTexture = { tex -> val _ = events.add("destroy:$tex") },
+        )
+        assertEquals(8, evicted)
+        assertEquals(16, controller.residentCount)
+        assertEquals("flush", events.first())
+        for (evictedId in ids.take(8)) {
+            assertNull(controller.colorTexture(evictedId))
+            assertFalse(evictedId in controller.attemptedTextureIds)
+        }
+
+        // Mark a non-resident miss, then verify upgrade clears only unresident attempts.
+        val missedId = UUID.randomUUID()
+        controller.markAttempted(missedId)
+        assertTrue(missedId in controller.attemptedTextureIds)
+        controller.clearUnresidentAttempts()
+        assertFalse(missedId in controller.attemptedTextureIds)
+        assertEquals(16, controller.attemptedTextureIds.size)
+    }
+
+    @Test
+    fun selectBuildStudioPrimsForUploadCapsConstrainedAt350WhileRetainingSelectedPrimsAndLinksets() {
+        val scene = SceneStore()
+        // Populate 1,000 prims placed at x = 1..1000m from origin.
+        for (i in 1..1000) {
+            scene.putObject(
+                SimObject(
+                    localId = i.toLong(),
+                    fullId = UUID.randomUUID(),
+                    pcode = PCode.PRIM,
+                    position = Vec3(i.toFloat(), 0f, 0.5f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.5f, 0.5f, 0.5f),
+                    params = PrimParams(),
+                ),
+            )
+        }
+        // Make prim 900 a linkset root with far-away children 901 and 902.
+        scene.putObject(
+            SimObject(
+                localId = 901L,
+                fullId = UUID.randomUUID(),
+                parentId = 900L,
+                pcode = PCode.PRIM,
+                position = Vec3(1f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 902L,
+                fullId = UUID.randomUUID(),
+                parentId = 900L,
+                pcode = PCode.PRIM,
+                position = Vec3(2f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+                params = PrimParams(),
+            ),
+        )
+
+        val selectedIds = listOf(900L, 999L)
+        val cameraTarget = Vec3(0f, 0f, 0.5f)
+        val selectedForUpload = selectBuildStudioPrimsForUpload(
+            scene = scene,
+            selectedLocalIds = selectedIds,
+            cameraTarget = cameraTarget,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+
+        val expectedCap = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED).maxDrawnObjects
+        assertEquals(350, expectedCap)
+        assertEquals(expectedCap, selectedForUpload.size)
+
+        val uploadedIds = selectedForUpload.map { it.localId }
+        // Directly selected prims (900, 999) come first, followed by linkset members (901, 902).
+        assertEquals(listOf(900L, 999L), uploadedIds.take(2))
+        assertTrue(901L in uploadedIds.take(4))
+        assertTrue(902L in uploadedIds.take(4))
+
+        // Remaining 346 slots are filled with the nearest prims (1..346) to cameraTarget.
+        val nearestRemaining = uploadedIds.drop(4)
+        assertEquals((1L..346L).toList(), nearestRemaining)
+    }
+
+    @Test
+    fun textureLoadQueueDrainsOverlappingBatchesWithoutStrandingEarlierUuids() {
+        val queue = BuildStudioTextureLoadQueue()
+        val texA = UUID.randomUUID()
+        val texB = UUID.randomUUID()
+        val texC = UUID.randomUUID()
+
+        // First edit schedules [texA, texB] and starts batch 1.
+        assertTrue(queue.enqueue(listOf(texA, texB)))
+        assertEquals(setOf(texA, texB), queue.pendingTextureIds)
+        val batch1 = queue.startNextBatch()
+        assertNotNull(batch1)
+        assertEquals(listOf(texA, texB), batch1!!.ids)
+        assertTrue(queue.isBatchRunning)
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertEquals(setOf(texA, texB), queue.inFlightTextureIds)
+        assertTrue(queue.attemptedTextureIds.isEmpty())
+
+        // Overlapping edit schedules [texA, texB, texC] while batch 1 is still decoding:
+        // in-flight UUIDs are neither duplicated nor cancelled, and texC queues in pending.
+        assertTrue(queue.enqueue(listOf(texA, texB, texC)))
+        assertEquals(setOf(texC), queue.pendingTextureIds)
+        assertEquals(setOf(texA, texB), queue.inFlightTextureIds)
+        assertNull("Must not start a second batch while batch 1 is in flight", queue.startNextBatch())
+
+        // Batch 1 completes: texA and texB move to attempted, then pending texC drains as batch 2.
+        assertTrue(queue.completeBatch(batch1, completedIds = listOf(texA, texB)))
+        assertFalse(queue.isBatchRunning)
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertEquals(setOf(texA, texB), queue.attemptedTextureIds)
+        assertTrue(queue.hasPending)
+
+        val batch2 = queue.startNextBatch()
+        assertNotNull(batch2)
+        assertEquals(listOf(texC), batch2!!.ids)
+        assertEquals(setOf(texC), queue.inFlightTextureIds)
+        assertTrue(queue.pendingTextureIds.isEmpty())
+
+        assertTrue(queue.completeBatch(batch2, completedIds = listOf(texC)))
+        assertFalse(queue.isBatchRunning)
+        assertFalse(queue.hasPending)
+        assertEquals(setOf(texA, texB, texC), queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun textureLoadQueueReleasesCancelledAndBudgetSkippedUuidsWhileSkippingCacheMisses() {
+        val queue = BuildStudioTextureLoadQueue()
+        val texA = UUID.randomUUID()
+        val texMiss = UUID.randomUUID()
+        val texBudgetSkipped = UUID.randomUUID()
+
+        // Cancelled batch releases unfinished UUIDs from inFlight without marking them attempted.
+        assertTrue(queue.enqueue(listOf(texA, texMiss)))
+        val cancelledBatch = queue.startNextBatch()!!
+        assertEquals(setOf(texA, texMiss), queue.inFlightTextureIds)
+        queue.releaseBatch(cancelledBatch)
+        assertFalse(queue.isBatchRunning)
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertTrue(queue.attemptedTextureIds.isEmpty())
+
+        // Cancelled UUIDs remain retryable on the next schedule call.
+        assertTrue(queue.enqueue(listOf(texA, texMiss, texBudgetSkipped)))
+        val retryBatch = queue.startNextBatch()!!
+        assertEquals(listOf(texA, texMiss, texBudgetSkipped), retryBatch.ids)
+
+        // Stale release from the earlier cancelled batch must not affect the newer active batch.
+        queue.releaseBatch(cancelledBatch)
+        assertTrue(queue.isActiveBatch(retryBatch))
+        assertEquals(setOf(texA, texMiss, texBudgetSkipped), queue.inFlightTextureIds)
+
+        // texA uploaded and texMiss was a cache miss (both completed); texBudgetSkipped was skipped due to budget.
+        assertTrue(queue.completeBatch(retryBatch, completedIds = listOf(texA, texMiss)))
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertEquals(setOf(texA, texMiss), queue.attemptedTextureIds)
+
+        // Cache miss (and uploaded texA) must not be retried, while budget-skipped UUID remains eligible.
+        assertFalse(queue.enqueue(listOf(texA, texMiss)))
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertTrue(queue.enqueue(listOf(texMiss, texBudgetSkipped)))
+        assertEquals(setOf(texBudgetSkipped), queue.pendingTextureIds)
+
+        // Teardown clear resets pending, in-flight, and attempted sets.
+        val finalBatch = queue.startNextBatch()!!
+        assertEquals(setOf(texBudgetSkipped), queue.inFlightTextureIds)
+        queue.clear()
+        assertFalse(queue.isBatchRunning)
+        assertFalse(queue.hasPending)
+        assertFalse(queue.isActiveBatch(finalBatch))
+        assertTrue(queue.pendingTextureIds.isEmpty())
+        assertTrue(queue.inFlightTextureIds.isEmpty())
+        assertTrue(queue.attemptedTextureIds.isEmpty())
     }
 }

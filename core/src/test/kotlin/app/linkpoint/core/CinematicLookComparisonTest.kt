@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookCodec
 import app.linkpoint.core.scene.CinematicLookComparisonState
@@ -163,6 +164,147 @@ class CinematicLookComparisonTest {
         )
         assertFalse(pano.available)
         assertEquals(LiveSplitWipeFallbackReason.PANORAMA_CAPTURE, pano.fallbackReason)
+
+        val postFxUnsupported = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            postProcessingSupported = false,
+        )
+        assertFalse(postFxUnsupported.available)
+        assertEquals(LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED, postFxUnsupported.fallbackReason)
+
+        val constrained = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse(constrained.available)
+        assertEquals(LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE, constrained.fallbackReason)
+
+        val highEnd = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(highEnd.available)
+        assertNull(highEnd.fallbackReason)
+
+        val gpuOverload = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            gpuOverloadedOrConserve = true,
+        )
+        assertFalse(gpuOverload.available)
+        assertEquals(LiveSplitWipeFallbackReason.GPU_OVERLOADED, gpuOverload.fallbackReason)
+
+        // Fallback precedence: power/thermal/backend/post-FX/tier gates take precedence over dynamic GPU load.
+        val batteryOverGpu = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = true,
+            thermalThrottling = true,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = false,
+        )
+        assertEquals(LiveSplitWipeFallbackReason.BATTERY_SAVER, batteryOverGpu.fallbackReason)
+
+        val thermalOverTierAndGpu = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = true,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = false,
+        )
+        assertEquals(LiveSplitWipeFallbackReason.THERMAL_THROTTLING, thermalOverTierAndGpu.fallbackReason)
+
+        val glesOverPostFx = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = false,
+        )
+        assertEquals(LiveSplitWipeFallbackReason.GLES_BACKEND, glesOverPostFx.fallbackReason)
+
+        val postFxOverTierAndGpu = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = false,
+        )
+        assertEquals(LiveSplitWipeFallbackReason.POST_PROCESSING_UNSUPPORTED, postFxOverTierAndGpu.fallbackReason)
+
+        val constrainedOverGpu = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = true,
+            deviceTier = DeviceTier.CONSTRAINED,
+            gpuOverloadedOrConserve = true,
+            postProcessingSupported = true,
+        )
+        assertEquals(LiveSplitWipeFallbackReason.CONSTRAINED_DEVICE, constrainedOverGpu.fallbackReason)
+
+        // OpenGL ES 3.0 post-processing qualifies for live split-wipe.
+        val gles3 = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            capturingPanorama = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertTrue(gles3.available)
+        assertNull(gles3.fallbackReason)
+
+        // OpenGL ES 2.0 direct mode still returns GLES_BACKEND fallback.
+        val gles2 = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            capturingPanorama = false,
+            isGles3PostProcessSupported = false,
+        )
+        assertFalse(gles2.available)
+        assertEquals(LiveSplitWipeFallbackReason.GLES_BACKEND, gles2.fallbackReason)
+
+        // Guardrail fallbacks still take precedence over ES 3.0 post-processing.
+        val gles3Battery = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = true,
+            thermalThrottling = false,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertFalse(gles3Battery.available)
+        assertEquals(LiveSplitWipeFallbackReason.BATTERY_SAVER, gles3Battery.fallbackReason)
+
+        val gles3Thermal = CinematicLook.resolveLiveSplitWipeAvailability(
+            batterySaverEnabled = false,
+            thermalThrottling = true,
+            stereoPreviewEnabled = false,
+            isFilamentBackend = false,
+            isGles3PostProcessSupported = true,
+        )
+        assertFalse(gles3Thermal.available)
+        assertEquals(LiveSplitWipeFallbackReason.THERMAL_THROTTLING, gles3Thermal.fallbackReason)
     }
 
     @Test

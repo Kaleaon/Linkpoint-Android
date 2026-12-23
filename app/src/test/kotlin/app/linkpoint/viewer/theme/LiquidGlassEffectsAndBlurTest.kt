@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.resolveBackdropBlurRadiusPx
 import org.junit.Assert.assertEquals
@@ -284,6 +285,177 @@ class LiquidGlassEffectsAndBlurTest {
         assertEquals(
             41,
             SliderTrackStyle.entries.size + LoginHeaderStyle.entries.size + PreviewCardChrome.entries.size,
+        )
+    }
+
+    @Test
+    fun all64PalettesMeetWcagContrastAgainstRuntimeCompositedLiquidGlassEnvelopes() {
+        val layout = LayoutPacks.LIQUID_GLASS
+        val darkScreenOverlayPalettes = mapOf(
+            "aurora" to (Color(0xFF8CCBFF) to 0.18f),
+            "stargate_atlantis" to (Color(0xFF6FCFE8) to 0.18f),
+            "liquid_glass_dark" to (Color(0xFF5CB8FF) to 0.16f),
+            "aero_aurora" to (Color(0xFF56DCFF) to 0.16f),
+        )
+
+        fun runtimeEnvelope(
+            look: ResolvedLook,
+            extra: LinkpointColors,
+            baseSurface: Color,
+            alpha: Float,
+            refractionStrength: Float,
+        ): List<Color> {
+            val rawBaseTint = if (look.paletteOverlayEnabled) {
+                applyLiquidGlassOverlayTint(
+                    tint = baseSurface,
+                    overlayColor = look.paletteOverlayColor,
+                    overlayOpacity = look.paletteOverlayOpacity,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                )
+            } else {
+                baseSurface
+            }
+            val resolvedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = rawBaseTint,
+                alpha = alpha,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+            return listOf(baseSurface.copy(alpha = 1f)) + ColorContrast.liquidGlassCompositeEnvelope(
+                tint = resolvedTint,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                refractionStrength = refractionStrength,
+            )
+        }
+
+        fun assertMinContrast(
+            paletteKey: String,
+            tokenName: String,
+            fg: Color,
+            surfaces: List<Color>,
+            minRatio: Double,
+        ) {
+            val worst = surfaces.minOf { ColorContrast.contrastRatio(fg, it) }
+            assertTrue(
+                "$paletteKey $tokenName worst-case contrast ${"%.2f".format(worst)}:1 < $minRatio:1",
+                worst >= minRatio - 0.01,
+            )
+        }
+
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val look = LookResolver.resolve(layout, scheme, extra, palette.effects)
+
+            darkScreenOverlayPalettes[palette.key]?.let { (expectedColor, expectedOpacity) ->
+                assertTrue("${palette.key} must keep overlay enabled", look.paletteOverlayEnabled)
+                assertEquals("${palette.key} overlay color must remain unchanged", expectedColor, look.paletteOverlayColor)
+                assertEquals("${palette.key} overlay opacity must remain unchanged", expectedOpacity, look.paletteOverlayOpacity, 0.0001f)
+                assertEquals("${palette.key} overlay blendMode must remain screen", "screen", look.paletteOverlayBlendMode)
+            }
+
+            val chromeEnvelope = buildList {
+                addAll(
+                    runtimeEnvelope(
+                        look = look,
+                        extra = extra,
+                        baseSurface = scheme.surfaceContainerHigh,
+                        alpha = ColorContrast.LIQUID_GLASS_RAIL_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_RAIL_REFRACTION,
+                    ),
+                )
+                addAll(
+                    runtimeEnvelope(
+                        look = look,
+                        extra = extra,
+                        baseSurface = scheme.surfaceContainerHigh,
+                        alpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                    ),
+                )
+                addAll(
+                    runtimeEnvelope(
+                        look = look,
+                        extra = extra,
+                        baseSurface = scheme.surfaceContainerHigh,
+                        alpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+                    ),
+                )
+            }
+            assertMinContrast(palette.key, "liquidGlassForeground", look.liquidGlassForeground, chromeEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(
+                palette.key,
+                "liquidGlassSecondaryForeground",
+                look.liquidGlassSecondaryForeground,
+                chromeEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(palette.key, "liquidGlassRimBorder", look.liquidGlassRimBorder, chromeEnvelope, ColorContrast.WCAG_AA_CHROME)
+
+            val frostedCardEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = look.cardContrastSurface,
+                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            )
+            assertMinContrast(palette.key, "cardContentColor", look.cardContentColor, frostedCardEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(palette.key, "textButtonContent", look.textButtonContent, frostedCardEnvelope, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(
+                palette.key,
+                "chipInactiveContent",
+                look.chipInactiveContent,
+                listOf(look.chipInactiveContainer) + frostedCardEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            val cardBorderColor = (look.cardBorder?.brush as? SolidColor)?.value
+            assertTrue("${palette.key} frosted card must have solid cardBorder", cardBorderColor != null)
+            assertMinContrast(palette.key, "cardBorder", cardBorderColor!!, frostedCardEnvelope, ColorContrast.WCAG_AA_CHROME)
+
+            val outlinedButtonEnvelope = runtimeEnvelope(
+                look = look,
+                extra = extra,
+                baseSurface = scheme.surfaceContainerHigh,
+                alpha = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_OUTLINED_BUTTON_REFRACTION,
+            )
+            assertMinContrast(
+                palette.key,
+                "outlinedButtonContent",
+                look.outlinedButtonContent,
+                outlinedButtonEnvelope,
+                ColorContrast.WCAG_AA_TEXT,
+            )
+            assertMinContrast(
+                palette.key,
+                "outlinedButtonBorder",
+                look.outlinedButtonBorder,
+                outlinedButtonEnvelope,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+        }
+    }
+
+    @Test
+    fun nonFrostedLayoutPackPreservesOpaqueSecondaryControlClamping() {
+        val layout = LayoutPacks.SWISS
+        val palette = Palettes.byKey("liquid_glass_dark")
+        val scheme = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val look = LookResolver.resolve(layout, scheme, extra, palette.effects)
+
+        assertEquals(
+            ColorContrast.ensureMinContrast(scheme.primary, look.cardContrastSurface, ColorContrast.WCAG_AA_TEXT),
+            look.textButtonContent,
+        )
+        assertEquals(
+            ColorContrast.ensureMinContrast(scheme.onSurface, look.chipInactiveContainer, ColorContrast.WCAG_AA_TEXT),
+            look.chipInactiveContent,
         )
     }
 }

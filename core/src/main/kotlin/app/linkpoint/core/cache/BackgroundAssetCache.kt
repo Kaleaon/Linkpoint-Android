@@ -7,7 +7,6 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -677,14 +676,7 @@ class BackgroundAssetCacheEngine(
                 md.update(salt.toByteArray(Charsets.UTF_8))
                 md.update(0)
             }
-            val digest = md.digest(payload)
-            val sb = StringBuilder(digest.size * 2)
-            for (b in digest) {
-                val i = b.toInt() and 0xFF
-                if (i < 16) sb.append('0')
-                sb.append(i.toString(16))
-            }
-            return sb.toString()
+            return md.digest(payload).toHexString()
         }
     }
 }

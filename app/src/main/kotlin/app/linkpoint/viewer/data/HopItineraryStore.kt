@@ -440,7 +440,7 @@ class HopItineraryStore(
     internal fun legacyFileForScope(accountScope: String): File {
         val normalized = accountScope.trim().lowercase(Locale.US).ifEmpty { "default" }
         val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }.take(24)
+        val hex = digest.toHexString(0, 12)
         return File(storageDir, "$LEGACY_FILE_PREFIX$hex$LEGACY_FILE_SUFFIX")
     }
 
@@ -579,7 +579,7 @@ class HopItineraryStore(
         internal fun accountDirName(accountScope: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(accountScope.trim().lowercase(Locale.US).toByteArray(Charsets.UTF_8))
-            return digest.joinToString("") { byte -> "%02x".format(byte) }.take(32)
+            return digest.toHexString(0, 16)
         }
 
         /** Returns true if [accountScope] belongs to [gridCacheKey]. */

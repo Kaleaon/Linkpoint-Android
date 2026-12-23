@@ -7,11 +7,11 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,16 +19,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.AttachFile
@@ -52,12 +48,14 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -102,9 +101,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.ContrastSafeContainerColors
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -123,6 +127,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -132,7 +137,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
@@ -148,7 +152,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
-import androidx.compose.material.icons.outlined.Person as OutlinedPerson
 
 /** Filter tabs for [NotificationCenterDrawer], matching the approved Stitch layout. */
 enum class NotificationFilterTab(val label: String, @param:StringRes val labelRes: Int) {
@@ -228,12 +231,12 @@ fun NotificationBellButton(
     }
 
     if (tonalFloating) {
-        val cautionColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+        val floatingColors = resolveNotificationBellFloatingColors(cs, hasCaution)
         ThemedFilledTonalIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (hasCaution) cautionColors.container else cs.surface.copy(alpha = 0.78f),
-                contentColor = if (hasCaution) cautionColors.content else cs.onSurface,
+                containerColor = floatingColors.container,
+                contentColor = floatingColors.content,
             ),
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -251,6 +254,18 @@ fun NotificationBellButton(
             content = iconContent,
         )
     }
+}
+
+internal fun resolveNotificationBellFloatingColors(
+    colorScheme: ColorScheme,
+    hasCaution: Boolean,
+): ContrastSafeContainerColors = if (hasCaution) {
+    colorScheme.opaqueContainerColors(ContainerTone.ERROR)
+} else {
+    ContrastSafeContainerColors(
+        container = colorScheme.hudOverlaySurface(),
+        content = colorScheme.onSurface,
+    )
 }
 
 /**
@@ -517,7 +532,7 @@ fun AlertToastHost(
             }
             val toastIcon = when {
                 isGroupNotice -> Icons.Filled.Campaign
-                isFriendPresence -> if (isFriendOnline) Icons.Filled.Person else Icons.Outlined.OutlinedPerson
+                isFriendPresence -> LinkpointIcons.Avatar.Profile
                 else -> Icons.Filled.Notifications
             }
             val toastIconTint = when {
@@ -1104,7 +1119,7 @@ fun NotificationCenterDrawer(
 }
 
 @Composable
-private fun NotificationHubSummaryBanner(
+internal fun NotificationHubSummaryBanner(
     unreadCount: Int,
     totalCount: Int,
     hasClearableNotifications: Boolean,
@@ -1187,10 +1202,12 @@ private fun NotificationHubSummaryBanner(
                 }
 
                 // Utility action row: Mark All Read & Clear Read
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onMarkAllRead,
@@ -1512,6 +1529,71 @@ private fun NotificationCardTitleRow(
     }
 }
 
+@Immutable
+internal data class NotificationCardSurfaceStyle(
+    val containerColor: Color,
+    val border: BorderStroke?,
+    val accentBarColor: Color?,
+)
+
+internal fun resolveNotificationCardSurfaceStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isActive: Boolean,
+    isUnread: Boolean,
+    isCautionCard: Boolean,
+    alertSeverity: NotificationAlertSeverity?,
+): NotificationCardSurfaceStyle {
+    val severityAccentColor = when (alertSeverity) {
+        NotificationAlertSeverity.CRITICAL -> colorScheme.error
+        NotificationAlertSeverity.WARNING -> colorScheme.tertiary
+        NotificationAlertSeverity.INFO -> colorScheme.primary
+        null -> null
+    }
+    if (look.look.card == CardStyle.QUIET) {
+        val quietRuleAccent = when {
+            isCautionCard && isActive -> colorScheme.error
+            severityAccentColor != null && isActive -> severityAccentColor
+            isUnread -> colorScheme.primary
+            else -> null
+        }
+        return NotificationCardSurfaceStyle(
+            containerColor = Color.Transparent,
+            border = null,
+            accentBarColor = quietRuleAccent,
+        )
+    }
+    val cardBg = when {
+        (isCautionCard || alertSeverity == NotificationAlertSeverity.CRITICAL) && isActive -> {
+            colorScheme.subtleContainerTint(ContainerTone.ERROR)
+        }
+
+        alertSeverity == NotificationAlertSeverity.WARNING && isActive -> {
+            colorScheme.subtleContainerTint(ContainerTone.TERTIARY)
+        }
+
+        alertSeverity == NotificationAlertSeverity.INFO && isActive -> {
+            colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        }
+
+        !isActive -> colorScheme.surfaceContainerLow
+
+        else -> colorScheme.surfaceContainerHigh
+    }
+    val cardBorderWidth = if (isActive) 1.dp else 0.5.dp
+    val cardBorder = when {
+        isCautionCard && isActive -> colorScheme.error
+        severityAccentColor != null && isActive -> severityAccentColor.copy(alpha = 0.6f)
+        isUnread -> colorScheme.primary.copy(alpha = 0.4f)
+        else -> colorScheme.outlineVariant
+    }
+    return NotificationCardSurfaceStyle(
+        containerColor = cardBg,
+        border = BorderStroke(cardBorderWidth, cardBorder),
+        accentBarColor = null,
+    )
+}
+
 @Composable
 private fun NotificationCard(
     host: ViewerHost,
@@ -1523,6 +1605,7 @@ private fun NotificationCard(
     liveGroupNotices: List<GroupNotice>,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val alertSeverity = resolveNotificationAlertSeverity(item)
     val severityAccentColor = when (alertSeverity) {
@@ -1531,30 +1614,15 @@ private fun NotificationCard(
         NotificationAlertSeverity.INFO -> cs.primary
         null -> null
     }
-    val cardBg = when {
-        (isCautionCard || alertSeverity == NotificationAlertSeverity.CRITICAL) && item.isActive -> {
-            cs.subtleContainerTint(ContainerTone.ERROR)
-        }
-
-        alertSeverity == NotificationAlertSeverity.WARNING && item.isActive -> {
-            cs.subtleContainerTint(ContainerTone.TERTIARY)
-        }
-
-        alertSeverity == NotificationAlertSeverity.INFO && item.isActive -> {
-            cs.subtleContainerTint(ContainerTone.PRIMARY)
-        }
-
-        !item.isActive -> cs.surfaceContainerLow
-
-        else -> cs.surfaceContainerHigh
-    }
-    val cardBorderWidth = if (item.isActive) 1.dp else 0.5.dp
-    val cardBorder = when {
-        isCautionCard && item.isActive -> cs.error
-        severityAccentColor != null && item.isActive -> severityAccentColor.copy(alpha = 0.6f)
-        item.status == NotificationStatus.UNREAD -> cs.primary.copy(alpha = 0.4f)
-        else -> cs.outlineVariant
-    }
+    val isUnread = item.status == NotificationStatus.UNREAD
+    val cardSurfaceStyle = resolveNotificationCardSurfaceStyle(
+        look = look,
+        colorScheme = cs,
+        isActive = item.isActive,
+        isUnread = isUnread,
+        isCautionCard = isCautionCard,
+        alertSeverity = alertSeverity,
+    )
 
     val livePermission = remember(item.referenceId, livePermissions) {
         if (item.kind == NotificationKind.SCRIPT_PERMISSION && item.referenceId != null) {
@@ -1604,14 +1672,14 @@ private fun NotificationCard(
     }
     val onDisconnected: (String) -> Unit = { reconnectingNotice = it }
 
-    val isUnread = item.status == NotificationStatus.UNREAD
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cardBg,
-        border = BorderStroke(cardBorderWidth, cardBorder),
+    ThemedCard(
+        containerColor = cardSurfaceStyle.containerColor,
+        border = cardSurfaceStyle.border,
+        accentBarColor = cardSurfaceStyle.accentBarColor,
+        contentPadding = PaddingValues(look.densityTokens.cardPadding),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(LocalLinkpointLook.current.cardShape)
+            .clip(look.cardShape)
             .then(
                 if (isUnread) {
                     Modifier.audioClickable(role = Role.Button) { host.session.markNotificationRead(item.id) }
@@ -1622,8 +1690,7 @@ private fun NotificationCard(
             .testTag("notification_card_${item.kind.name.lowercase()}"),
     ) {
         Row(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             verticalAlignment = Alignment.Top,
         ) {
             if (severityAccentColor != null) {

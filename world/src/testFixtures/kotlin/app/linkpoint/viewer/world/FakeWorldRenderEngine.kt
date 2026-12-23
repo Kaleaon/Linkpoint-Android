@@ -102,7 +102,12 @@ open class FakeWorldRenderEngine(
     override val hudOffsetY: Float = 0f
 
     override fun setVramBudgetMb(mb: Int) = Unit
-    override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
+    override fun setAvatarComplexitySettings(
+        maxArc: Int,
+        overrides: Map<UUID, AvatarRenderOverride>,
+        alwaysShowFriends: Boolean,
+        friendIds: Set<UUID>,
+    ) = Unit
     override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
     override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
     override var onSelfComplexityUpdated: ((AvatarComplexityReport?) -> Unit)? = null
