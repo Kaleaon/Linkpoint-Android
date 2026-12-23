@@ -59,6 +59,7 @@ import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.FrustumCuller
@@ -261,7 +262,6 @@ class GlesWorldRenderer(
     private var planarMirrorPass: GlesPlanarMirrorPass? = null
     private var activeLocalProbeTexId: Int = 0
     private var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
-    private val mirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val mirrorOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
     private val sceneCullerScratch = SharedSceneCuller.Scratch()
     private var offscreenReflectionPassActive: Boolean = false
@@ -871,6 +871,7 @@ class GlesWorldRenderer(
     private var frameUiPhaseNs: Long = 0L
     private val frameCounters = GlesFrameCounters()
     private val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
+    internal val skipFrameStats = GlesSkipFrameStatsTracker()
     private val gpuMemoryBreakdown = GlesGpuMemoryBreakdown()
     private val ownedDrawnGeometryTracker = GlesOwnedGeometryTracker()
     private var godRaysExecutedThisFrame: Boolean = false
@@ -1378,6 +1379,10 @@ class GlesWorldRenderer(
                 renderDebugFilter.showSky && renderDebugFilter.showSkyAurora && auroraSettings.skyAuroraEnabled,
                 shaderVariantsWarmed = shaders?.warmedVariantCount ?: 0,
                 shaderVariantsScheduled = shaders?.scheduledWarmupCount ?: 0,
+                skipFrameIdleCount = skipFrameStats.idleCount,
+                skipFrameSpuriousCount = skipFrameStats.spuriousCount,
+                skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
+                skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,
@@ -1952,6 +1957,8 @@ class GlesWorldRenderer(
                         GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
                     }
                 }
+            } else {
+                skipFrameStats.recordIdle()
             }
             return
         }
@@ -1967,6 +1974,7 @@ class GlesWorldRenderer(
                 capturingCubemap = capturingCubemap,
             )
         ) {
+            skipFrameStats.recordSpurious()
             return
         }
         framePacing.lastRenderedFrameNanos = frameTimeNanos
@@ -1982,6 +1990,7 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.SURFACE_ERROR -> {
+                skipFrameStats.recordDisplayStuffed()
                 val _ = recordGlesSurfaceErrorSkippedFrame(
                     status = makeCurrentStatus,
                     frameTelemetry = frameTelemetry,
@@ -1993,6 +2002,7 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.NOT_READY -> {
+                skipFrameStats.recordDisplayStuffed()
                 val _ = recordGlesSurfaceErrorSkippedFrame(
                     status = makeCurrentStatus,
                     frameTelemetry = frameTelemetry,
@@ -2055,6 +2065,7 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.SURFACE_ERROR -> {
+                skipFrameStats.recordDisplayStuffed()
                 val _ = recordGlesSurfaceErrorSkippedFrame(
                     status = swapStatus,
                     frameTelemetry = frameTelemetry,
@@ -2066,6 +2077,7 @@ class GlesWorldRenderer(
             }
 
             GlesEglStatus.NOT_READY -> {
+                skipFrameStats.recordDisplayStuffed()
                 val _ = recordGlesSurfaceErrorSkippedFrame(
                     status = swapStatus,
                     frameTelemetry = frameTelemetry,
@@ -2172,6 +2184,10 @@ class GlesWorldRenderer(
             texBytesUsed = (tex?.textureBytesUsed ?: 0L) + (tex?.mediaTextureBytesUsed ?: 0L),
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
+            skipFrameIdleCount = skipFrameStats.idleCount,
+            skipFrameSpuriousCount = skipFrameStats.spuriousCount,
+            skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
+            skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
         )
     }
 
@@ -2365,9 +2381,10 @@ class GlesWorldRenderer(
         val safeAspectSync = aspect.coerceAtLeast(0.1f)
         val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoActiveForFrame, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
         reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
-        val localProbeEligible = localProbeCapturePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
+        val localProbePass = localProbeCapturePass
+        val localProbeEligible = localProbePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
             isEs3 = useEs3Pipeline,
-            fboBroken = postBloomPass?.isFboBroken == true || localProbeCapturePass?.isBroken == true,
+            fboBroken = postBloomPass?.isFboBroken == true || localProbePass.isBroken,
             optionalPostAllowed = allowPostSync,
             dynamicSkyIbl = dynamicSkyIbl,
             pictureInPictureMode = pictureInPictureMode,
@@ -2377,13 +2394,21 @@ class GlesWorldRenderer(
             deviceTier = deviceTier,
             allowLocalProbeCaptureBudget = currentBudget.allowLocalProbeCapture,
         )
-        val enclosingProbeTransform = if (localProbeEligible && enclosingProbe != null && enclosingProbe.reflectionProbe?.isMirror != true) {
+        val localProbeWillCaptureFace = localProbeEligible && localProbePass.willCaptureFace(
+            probeLocalId = enclosingProbe?.localId,
+            probe = enclosingProbe?.reflectionProbe,
+            structuralVersion = session.scene.structuralVersion,
+            moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
+            allowCapture = true,
+            allowDynamicRecapture = !effectiveBatterySaver,
+        )
+        val enclosingProbeTransform = if (localProbeWillCaptureFace && enclosingProbe != null) {
             session.scene.worldTransform(enclosingProbe)
         } else {
             null
         }
         reflectionCulling.updateLocalProbeVolume(
-            eligible = localProbeEligible,
+            eligible = localProbeWillCaptureFace,
             probeLocalId = enclosingProbe?.localId,
             probeCenter = enclosingProbeTransform?.first,
             probeScale = enclosingProbe?.scale,
@@ -3045,10 +3070,16 @@ class GlesWorldRenderer(
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
         }
+        val secondaryBudget = if (reflCuller != null || localProbeVol != null || mirrorCuller != null) {
+            SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
+        } else {
+            0
+        }
         val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
             candidates = candidates,
             maxDrawnObjects = maxObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            maxSecondaryReflectionObjects = secondaryBudget,
         )
         reflectionCulling.recordReflectionOnlyCandidates(budgetedCandidates)
         val avatarsCount = culling.avatarsCount
@@ -3066,8 +3097,9 @@ class GlesWorldRenderer(
         val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
         val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
 
+        val totalKeepLimit = maxObjects + secondaryBudget
         for (c in budgetedCandidates) {
-            if (keep.size >= maxObjects) break
+            if (keep.size >= totalKeepLimit) break
             val o = c.obj
             val attachRoot = c.attachRoot
             val ownerAv = c.ownerAvatar
@@ -4746,6 +4778,7 @@ class GlesWorldRenderer(
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = false,
             )
+            val cubemapViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
             lastPostPassTelemetry.update(
                 usePostComposite = false,
                 toneMapper = grade.toneMapper,
@@ -4755,6 +4788,9 @@ class GlesWorldRenderer(
                 godRaysActive = godRaysExecutedThisFrame,
                 godRaysStrength = aurora.godRaysStrength,
                 refractionPassActive = refractionCapturedThisFrame,
+                bloomHighlightClamp = 0f,
+                viewFogEnabled = cubemapViewFogEnabled,
+                viewFogIblColor = cubemapViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f,
             )
         } else if (isEffectiveStereoPreviewActive()) {
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -4814,6 +4850,7 @@ class GlesWorldRenderer(
                 categoryBeacons = frameCategoryBeacons,
                 allowScreenSpaceOverlays = false,
             )
+            val stereoViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
             lastPostPassTelemetry.update(
                 usePostComposite = false,
                 toneMapper = grade.toneMapper,
@@ -4823,6 +4860,9 @@ class GlesWorldRenderer(
                 godRaysActive = godRaysExecutedThisFrame,
                 godRaysStrength = aurora.godRaysStrength,
                 refractionPassActive = refractionCapturedThisFrame,
+                bloomHighlightClamp = 0f,
+                viewFogEnabled = stereoViewFogEnabled,
+                viewFogIblColor = stereoViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f,
             )
         } else {
             if (lastStereoEyes != null) {
@@ -5054,16 +5094,22 @@ class GlesWorldRenderer(
                     viewportHeight = viewportHeight,
                 )
             }
+            val glesViewFogEnabled = aurora.skyFogDensity > 0f || lighting.fogDensity > 0f
+            val glesViewFogIblColor = glesViewFogEnabled && dynamicSkyIbl && aurora.skyFogDensity > 0f
             val livePostCompositeActive = usePostComposite && post.lastCompositeExecuted
+            val liveBloomActive = livePostCompositeActive && post.lastBloomExecuted
             lastPostPassTelemetry.update(
                 usePostComposite = livePostCompositeActive,
                 toneMapper = grade.toneMapper,
-                runBloom = livePostCompositeActive && post.lastBloomExecuted,
+                runBloom = liveBloomActive,
                 appliedBloomStrength = if (livePostCompositeActive) post.lastAppliedBloomStrength else 0f,
                 bloomLevels = if (livePostCompositeActive) post.lastBloomLevels else 0,
                 godRaysActive = godRaysExecutedThisFrame,
                 godRaysStrength = aurora.godRaysStrength,
                 refractionPassActive = refractionCapturedThisFrame,
+                bloomHighlightClamp = if (liveBloomActive) FilamentRenderPolicy.MAX_BLOOM_HIGHLIGHT_CLAMP else 0f,
+                viewFogEnabled = glesViewFogEnabled,
+                viewFogIblColor = glesViewFogIblColor,
             )
             if (!pictureInPictureMode && hudControls.canShowHud()) {
                 val hudDrawStartNs = System.nanoTime()
@@ -5454,11 +5500,7 @@ class GlesWorldRenderer(
                         GLES20.glDepthMask(true)
                         GLES20.glEnable(GLES20.GL_CULL_FACE)
                         GLES20.glCullFace(GLES20.GL_BACK)
-                        val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
-                            buckets.opaque,
-                            mirrorOpaqueScratch,
-                            probeVolume = reflectionCulling.localProbeCullingVolume,
-                        )
+                        val probeOpaque = reflectionCulling.filterLocalProbeOpaque(buckets.opaque)
                         offscreenReflectionPassActive = true
                         try {
                             drawBucket(
@@ -5671,11 +5713,7 @@ class GlesWorldRenderer(
                             GLES20.glDepthMask(true)
                             GLES20.glEnable(GLES20.GL_CULL_FACE)
                             GLES20.glCullFace(GLES20.GL_BACK)
-                            val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
-                                buckets.opaque,
-                                mirrorOpaqueScratch,
-                                frustumCuller = reflectionCulling.planarMirrorFrustumCuller,
-                            )
+                            val mirrorOpaque = reflectionCulling.filterPlanarMirrorOpaque(buckets.opaque)
                             val mirrorOpaqueBatches = GlesDrawListPlanner.planOpaqueInstanceBatchesInto(
                                 opaqueItems = mirrorOpaque,
                                 scratch = mirrorOpaqueBatchScratch,

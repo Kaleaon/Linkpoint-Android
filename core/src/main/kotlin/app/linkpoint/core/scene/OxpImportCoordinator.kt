@@ -14,6 +14,8 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -285,7 +287,16 @@ class ViewerSessionOxpImportAdapter(
 class OxpImportCoordinator(
     private val session: OxpImportSession,
     private val rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
 ) {
+    init {
+        require(assetBatchConcurrency >= 1) {
+            "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
+        }
+    }
+
+    private class PhaseDisconnectedException(val reason: String) : RuntimeException(reason)
+
     /** Evaluate current parcel eligibility and remaining prim capacity for [archive]. */
     fun evaluatePreflight(archive: OxpArchive): StudioPlanPreflightResult = evaluateOxpImportPreflight(
         connectionState = session.state.value,
@@ -314,12 +325,12 @@ class OxpImportCoordinator(
             )
         }
         val candidates = selectAssetsForUpload(archive, restoreScriptsAndNotecards)
-        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
-        var totalPrice = 0
-        var skipped = 0
         val description = "Imported from ${archive.name}"
 
-        for (asset in candidates) {
+        val quotedPairs = mapBoundedParallel(
+            items = candidates,
+            maxConcurrency = assetBatchConcurrency,
+        ) { _, asset ->
             currentCoroutineContext().ensureActive()
             val name = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
             val quote = when (asset.assetType) {
@@ -337,7 +348,6 @@ class OxpImportCoordinator(
                 -> if (isUploadableOggSound(asset.bytes)) {
                     session.requestSoundUploadQuote(name, description)
                 } else {
-                    skipped++
                     null
                 }
 
@@ -347,14 +357,20 @@ class OxpImportCoordinator(
 
                 OxpArchiveCodec.ASSET_TYPE_LSL_TEXT -> session.requestScriptUploadQuote(name, description)
 
-                else -> {
-                    skipped++
-                    null
-                }
+                else -> null
             }
+            asset.assetId to quote
+        }
+
+        val quotes = LinkedHashMap<UUID, AssetUploadQuote>()
+        var totalPrice = 0
+        var skipped = 0
+        for ((assetId, quote) in quotedPairs) {
             if (quote != null) {
-                quotes[asset.assetId] = quote
+                quotes[assetId] = quote
                 totalPrice += quote.uploadPrice
+            } else {
+                skipped++
             }
         }
 
@@ -376,6 +392,7 @@ class OxpImportCoordinator(
         restoreScriptsAndNotecards: Boolean = true,
         prequotedUploads: Map<UUID, AssetUploadQuote> = emptyMap(),
         anchorOverride: Vec3? = null,
+        useLegacyParentLocalRecovery: Boolean = detectLegacyParentLocalOxpArchive(archive),
         onProgress: (OxpImportProgress) -> Unit = {},
     ): OxpImportOutcome {
         val preflight = evaluatePreflight(archive)
@@ -409,7 +426,9 @@ class OxpImportCoordinator(
         val linkStep = if (archive.linkset.size >= 2) 1 else 0
         val totalSteps = (uploadQueue.size + archive.linkset.size + totalContentItems + linkStep).coerceAtLeast(1)
 
+        val stateLock = Any()
         var completedSteps = 0
+        var lastReportedStep = 0
         var uploadedAssetsCount = 0
         var restoredItemsCount = 0
         var skippedItemsCount = 0
@@ -420,93 +439,121 @@ class OxpImportCoordinator(
         val rezzedLocalIds = ArrayList<Long>(archive.linkset.size)
         val deferredFlagFinalizations = ArrayList<Pair<Long, StudioPlanFlags>>()
 
+        fun emitUploadProgressLocked(activeLabel: String, forCompletion: Boolean = false) {
+            val rawStep = if (forCompletion) completedSteps else completedSteps + 1
+            val step = rawStep.coerceAtLeast(lastReportedStep).coerceIn(1, totalSteps)
+            lastReportedStep = step
+            onProgress(
+                OxpImportProgress(
+                    phase = OxpImportPhase.UPLOADING_ASSETS,
+                    currentStep = step,
+                    totalSteps = totalSteps,
+                    uploadedAssetsCount = uploadedAssetsCount,
+                    totalAssetsCount = uploadQueue.size,
+                    rezzedPrimsCount = rezzedLocalIds.size,
+                    totalPrimsCount = archive.linkset.size,
+                    restoredItemsCount = restoredItemsCount,
+                    totalItemsCount = totalContentItems,
+                    activeLabel = activeLabel,
+                ),
+            )
+        }
+
         return try {
-            // Phase 1: Upload bundled assets for cross-grid use (textures before PBR materials).
+            // Phase 1: Upload bundled assets for cross-grid use with bounded concurrency per dependency tier
+            // (Tier 0 textures -> Tier 1 PBR materials referencing remapped textures -> Tier 2 remaining assets).
             val uploadDesc = "Imported from ${archive.name}"
-            for (asset in uploadQueue) {
-                currentCoroutineContext().ensureActive()
-                if (session.state.value != ConnectionState.CONNECTED) {
-                    return OxpImportOutcome.Interrupted(
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        restoredItemsCount = restoredItemsCount,
-                        localIds = rezzedLocalIds.toList(),
-                        reason = "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
-                        skippedItemsCount = skippedItemsCount,
+            val tieredUploadQueues = uploadQueue.groupBy { uploadOrderTier(it.assetType) }
+            for (tier in listOf(0, 1, 2)) {
+                val tierAssets = tieredUploadQueues[tier].orEmpty()
+                if (tierAssets.isEmpty()) continue
+                val remappedTexturesSnapshot = if (tier == 1) remappedAssetIds.toMap() else emptyMap()
+                val uploadResults = mapBoundedParallel(
+                    items = tierAssets,
+                    maxConcurrency = assetBatchConcurrency,
+                ) { _, asset ->
+                    currentCoroutineContext().ensureActive()
+                    if (session.state.value != ConnectionState.CONNECTED) {
+                        throw PhaseDisconnectedException(
+                            "Disconnected before uploading ${asset.name.ifBlank { asset.assetId.toString() }}",
+                        )
+                    }
+                    val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
+                    synchronized(stateLock) {
+                        emitUploadProgressLocked(assetName)
+                    }
+                    val quote = if (isSupportedUploadAsset(asset)) {
+                        prequotedUploads[asset.assetId]
+                            ?: throw IllegalStateException(
+                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
+                            )
+                    } else {
+                        null
+                    }
+                    var skippedUnsupported = false
+                    var warning: String? = null
+                    val result = when (asset.assetType) {
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                        OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
+                        OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
+                        -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
+                            val preparedBytes = rewriteMaterialAssetTextureUuids(asset.bytes, remappedTexturesSnapshot)
+                            session.uploadMaterialAsset(assetName, preparedBytes, uploadDesc, quote)
+                        }
+
+                        OxpArchiveCodec.ASSET_TYPE_SOUND,
+                        OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
+                        -> if (isUploadableOggSound(asset.bytes)) {
+                            session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
+                        } else {
+                            skippedUnsupported = true
+                            warning = "Skipped unsupported audio asset '$assetName' (requires 44.1 kHz Ogg Vorbis <= 30s)."
+                            null
+                        }
+
+                        OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
+                            session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
+                            session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
+                            session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
+
+                        else -> {
+                            skippedUnsupported = true
+                            null
+                        }
+                    }
+                    synchronized(stateLock) {
+                        if (result != null) {
+                            uploadedAssetsCount++
+                        }
+                        completedSteps++
+                        emitUploadProgressLocked(assetName, forCompletion = true)
+                    }
+                    PhaseUploadOutcome(
+                        originalAssetId = asset.assetId,
+                        result = result,
+                        skippedUnsupported = skippedUnsupported,
+                        warning = warning,
                     )
                 }
-                val assetName = asset.name.ifBlank { "Asset ${asset.assetId.toString().take(8)}" }.take(63)
-                onProgress(
-                    OxpImportProgress(
-                        phase = OxpImportPhase.UPLOADING_ASSETS,
-                        currentStep = completedSteps + 1,
-                        totalSteps = totalSteps,
-                        uploadedAssetsCount = uploadedAssetsCount,
-                        totalAssetsCount = uploadQueue.size,
-                        rezzedPrimsCount = rezzedLocalIds.size,
-                        totalPrimsCount = archive.linkset.size,
-                        restoredItemsCount = restoredItemsCount,
-                        totalItemsCount = totalContentItems,
-                        activeLabel = assetName,
-                    ),
-                )
-                val quote = if (isSupportedUploadAsset(asset)) {
-                    prequotedUploads[asset.assetId]
-                        ?: return OxpImportOutcome.Failed(
-                            rezzedPrimsCount = rezzedLocalIds.size,
-                            uploadedAssetsCount = uploadedAssetsCount,
-                            restoredItemsCount = restoredItemsCount,
-                            localIds = rezzedLocalIds.toList(),
-                            cause = IllegalStateException(
-                                "Missing confirmed upload quote for asset $assetName (${asset.assetId})",
-                            ),
-                        )
-                } else {
-                    null
-                }
-                val result = when (asset.assetType) {
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE,
-                    OxpArchiveCodec.ASSET_TYPE_TEXTURE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_SNAPSHOT,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_TGA,
-                    OxpArchiveCodec.ASSET_TYPE_IMAGE_JPEG,
-                    -> session.uploadTexture(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_MATERIAL -> {
-                        val preparedBytes = rewriteMaterialAssetTextureUuids(asset.bytes, remappedAssetIds)
-                        session.uploadMaterialAsset(assetName, preparedBytes, uploadDesc, quote)
+                for (entry in uploadResults) {
+                    val result = entry.result
+                    if (result != null) {
+                        uploadedByOriginalId[entry.originalAssetId] = result
+                        remappedAssetIds[entry.originalAssetId] = result.assetId
                     }
-
-                    OxpArchiveCodec.ASSET_TYPE_SOUND,
-                    OxpArchiveCodec.ASSET_TYPE_SOUND_WAV,
-                    -> if (isUploadableOggSound(asset.bytes)) {
-                        session.uploadSoundAsset(assetName, asset.bytes, uploadDesc, quote)
-                    } else {
+                    if (entry.skippedUnsupported) {
                         skippedUnsupportedAssetsCount++
-                        warnings += "Skipped unsupported audio asset '$assetName' (requires 44.1 kHz Ogg Vorbis <= 30s)."
-                        null
                     }
-
-                    OxpArchiveCodec.ASSET_TYPE_ANIMATION ->
-                        session.uploadAnimationAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_NOTECARD ->
-                        session.uploadNotecardAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    OxpArchiveCodec.ASSET_TYPE_LSL_TEXT ->
-                        session.uploadScriptAsset(assetName, asset.bytes, uploadDesc, quote)
-
-                    else -> {
-                        skippedUnsupportedAssetsCount++
-                        null
-                    }
+                    entry.warning?.let { warnings += it }
                 }
-                if (result != null) {
-                    uploadedByOriginalId[asset.assetId] = result
-                    remappedAssetIds[asset.assetId] = result.assetId
-                    uploadedAssetsCount++
-                }
-                completedSteps++
             }
 
             // Phase 2: Sequential prim rezzing and property/texture/material application.
@@ -518,7 +565,10 @@ class OxpImportCoordinator(
                 y = basePos.y.coerceIn(0f, maxY),
                 z = basePos.z.coerceIn(0f, 4096f),
             )
-            val rootSourcePos = archive.linkset.getOrNull(archive.rootIndex)?.position ?: Vec3.ZERO
+            val rootSource = archive.linkset.getOrNull(archive.rootIndex)
+            val rootSourcePos = rootSource?.position ?: Vec3.ZERO
+            val rootSourceRot = (rootSource?.rotation ?: Quat.IDENTITY).normalized()
+            val applyLegacyParentLocal = useLegacyParentLocalRecovery && isEligibleForLegacyParentLocalRecovery(archive)
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
@@ -591,6 +641,8 @@ class OxpImportCoordinator(
 
                 val worldOffset = if (index == archive.rootIndex) {
                     Vec3.ZERO
+                } else if (applyLegacyParentLocal) {
+                    rootSourceRot.rotate(prim.position)
                 } else {
                     Vec3(
                         prim.position.x - rootSourcePos.x,
@@ -603,7 +655,11 @@ class OxpImportCoordinator(
                     y = (rootAnchor.y + worldOffset.y).coerceIn(0f, maxY),
                     z = (rootAnchor.z + worldOffset.z).coerceIn(0f, 4096f),
                 )
-                val targetRotation = prim.rotation.normalized()
+                val targetRotation = if (index == archive.rootIndex || !applyLegacyParentLocal) {
+                    prim.rotation.normalized()
+                } else {
+                    (rootSourceRot * prim.rotation).normalized()
+                }
 
                 session.updateObjectShape(assignedLocalId, prim.params)
                 session.editObjectTransform(
@@ -819,6 +875,15 @@ class OxpImportCoordinator(
                 skippedUnsupportedAssetsCount = skippedUnsupportedAssetsCount,
                 warnings = warnings.toList(),
             )
+        } catch (e: PhaseDisconnectedException) {
+            OxpImportOutcome.Interrupted(
+                rezzedPrimsCount = rezzedLocalIds.size,
+                uploadedAssetsCount = uploadedAssetsCount,
+                restoredItemsCount = restoredItemsCount,
+                localIds = rezzedLocalIds.toList(),
+                reason = e.reason,
+                skippedItemsCount = skippedItemsCount,
+            )
         } catch (_: CancellationException) {
             OxpImportOutcome.Cancelled(
                 rezzedPrimsCount = rezzedLocalIds.size,
@@ -948,6 +1013,13 @@ class OxpImportCoordinator(
                 it.assetType == OxpArchiveCodec.ASSET_TYPE_NOTECARD
         }
     }
+
+    private data class PhaseUploadOutcome(
+        val originalAssetId: UUID,
+        val result: UploadedAssetResult?,
+        val skippedUnsupported: Boolean,
+        val warning: String?,
+    )
 
     private data class MatchedRezzedPrim(
         val localId: Long,
@@ -1156,6 +1228,46 @@ class OxpImportCoordinator(
     companion object {
         const val MAX_LINKSET_PRIMS: Int = 255
     }
+}
+
+/** Maximum Second Life linkset span in meters used to detect legacy parent-local `.oxp` archives. */
+const val OXP_MAX_LINK_DISTANCE_METERS: Float = 54f
+
+/**
+ * Returns `true` when [archive] is an unmarked Linkpoint-Android multi-prim archive eligible
+ * for legacy parent-local coordinate recovery. Firestorm archives and archives declaring
+ * `coordinate_space = "region"` are always excluded.
+ */
+internal fun isEligibleForLegacyParentLocalRecovery(archive: OxpArchive): Boolean = archive.linkset.size >= 2 &&
+    archive.client.equals(OxpArchiveCodec.DEFAULT_CLIENT_NAME, ignoreCase = true) &&
+    !archive.hasRegionCoordinateSpace
+
+/**
+ * Detects unmarked Linkpoint-Android `.oxp` archives whose child prims were exported with
+ * parent-local coordinates instead of region-space transforms.
+ *
+ * Triggers only when [archive] is eligible via [isEligibleForLegacyParentLocalRecovery], at least
+ * one child prim exceeds the 54 m link limit under region-space subtraction, and every child prim
+ * fits within 54 m under parent-local composition against the root prim.
+ */
+fun detectLegacyParentLocalOxpArchive(archive: OxpArchive): Boolean {
+    if (!isEligibleForLegacyParentLocalRecovery(archive)) return false
+    val rootIndex = archive.rootIndex
+    val root = archive.linkset.getOrNull(rootIndex) ?: return false
+    val rootPos = root.position
+    val rootRot = root.rotation.normalized()
+    var anyExceedsRegionLimit = false
+    for ((index, prim) in archive.linkset.withIndex()) {
+        if (index == rootIndex) continue
+        val regionDist = (prim.position - rootPos).length()
+        val localDist = rootRot.rotate(prim.position).length()
+        if (!regionDist.isFinite() || !localDist.isFinite()) return false
+        if (localDist > OXP_MAX_LINK_DISTANCE_METERS) return false
+        if (regionDist > OXP_MAX_LINK_DISTANCE_METERS) {
+            anyExceedsRegionLimit = true
+        }
+    }
+    return anyExceedsRegionLimit
 }
 
 /**
