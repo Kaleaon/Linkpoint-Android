@@ -802,7 +802,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

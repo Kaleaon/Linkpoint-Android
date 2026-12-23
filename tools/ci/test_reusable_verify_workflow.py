@@ -656,6 +656,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                         config_save_if,
                         f"{job_id}: config cache save must allow PR-branch saves",
                     )
+                    if job_id == "app-lint-debug":
+                        self.assertIn(
+                            "github.event.pull_request.head.repo.full_name == github.repository",
+                            config_save_if,
+                            "app-lint-debug: config cache save must gate on same-repo pull requests",
+                        )
                 else:
                     self.assertIn(
                         "github.event_name != 'pull_request'",
