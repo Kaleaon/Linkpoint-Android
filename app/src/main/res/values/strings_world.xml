@@ -2829,7 +2829,7 @@
     <string name="world_media_filter_action_always_block">Always Block Domain</string>
     <string name="world_media_filter_action_deny_once">Deny Once</string>
     <string name="world_media_filter_clear_session_decisions">Clear Session Decisions</string>
-    <string name="world_media_filter_counts_summary">%1$d allowed, %2$d blocked</string>
+    <string name="world_media_filter_counts_summary" tools:ignore="PluralsCandidate">%1$d allowed, %2$d blocked</string>
     <string name="world_media_filter_domain_input_label">Domain</string>
     <string name="world_media_filter_domain_input_placeholder" translatable="false">stream.somafm.com</string>
     <string name="world_media_filter_empty_allowed">No allowed media domains yet.</string>

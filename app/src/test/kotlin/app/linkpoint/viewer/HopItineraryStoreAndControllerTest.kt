@@ -4,16 +4,21 @@ import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.tools.DecodedHopTour
+import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
+import app.linkpoint.viewer.data.HopItineraryReducer
+import app.linkpoint.viewer.data.HopItinerarySnapshot
 import app.linkpoint.viewer.data.HopItineraryStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class HopItineraryStoreAndControllerTest {
 
@@ -252,5 +257,201 @@ class HopItineraryStoreAndControllerTest {
         controller.confirmCrossGridStopTeleport()
         assertEquals(listOf("Wright Plaza"), launched)
         assertNull(controller.state.value.pendingCrossGridStop)
+    }
+
+    @Test
+    fun storePartitionsCanonicalScopesMigratesLegacyFlatFilesAndAccountsBytes() {
+        val dir = tempFolder.newFolder("hop_canonical")
+        val store = HopItineraryStore(dir)
+        val aliceHash = "a".repeat(64)
+        val bobHash = "b".repeat(64)
+        val agniAlice = "agni_$aliceHash"
+        val agniBob = "agni_$bobHash"
+        val osgridAlice = "osgrid_$aliceHash"
+
+        val tourA = HopItinerary(
+            id = "tour-a",
+            name = "Agni Alice Tour",
+            stops = listOf(HopItineraryStop(id = "s1", title = "Hub", regionName = "Welcome Hub")),
+            createdAtMs = 100L,
+            updatedAtMs = 100L,
+        )
+        val tourB = HopItinerary(
+            id = "tour-b",
+            name = "Agni Bob Tour",
+            stops = listOf(HopItineraryStop(id = "s2", title = "Plaza", regionName = "Main Plaza")),
+            createdAtMs = 200L,
+            updatedAtMs = 200L,
+        )
+        val legacyTour = HopItinerary(
+            id = "tour-legacy",
+            name = "Legacy OSGrid Tour",
+            stops = listOf(HopItineraryStop(id = "s3", title = "Wright", regionName = "Wright Plaza")),
+            createdAtMs = 300L,
+            updatedAtMs = 300L,
+        )
+
+        // Canonical saves land under <storageDir>/<gridCacheKey>/<accountHash>/itineraries.json.
+        store.save(agniAlice, HopItinerarySnapshot(itineraries = listOf(tourA)))
+        store.save(agniBob, HopItinerarySnapshot(itineraries = listOf(tourB)))
+        val agniAliceFile = File(File(File(dir, "agni"), aliceHash), HopItineraryStore.ITINERARIES_FILENAME)
+        val agniBobFile = File(File(File(dir, "agni"), bobHash), HopItineraryStore.ITINERARIES_FILENAME)
+        assertTrue(agniAliceFile.isFile)
+        assertTrue(agniBobFile.isFile)
+
+        // Seed an unmigrated legacy flat file for osgridAlice.
+        val legacyFile = store.legacyFileForScope(osgridAlice)
+        legacyFile.writeText(HopItineraryStore.encode(HopItinerarySnapshot(itineraries = listOf(legacyTour))), Charsets.UTF_8)
+        val legacyBytes = legacyFile.length()
+        assertTrue(legacyBytes > 0L)
+        assertEquals(legacyBytes, store.sharedLegacyBytesOnDisk())
+        assertEquals(
+            agniAliceFile.length() + agniBobFile.length(),
+            store.perGridBytesOnDisk()["agni"],
+        )
+        assertFalse(store.perGridBytesOnDisk().containsKey("osgrid"))
+        assertEquals(
+            agniAliceFile.length() + agniBobFile.length() + legacyBytes,
+            store.totalBytesOnDisk(),
+        )
+
+        // Loading lazily migrates legacy flat file into canonical path and deletes legacy file.
+        val migrated = store.load(osgridAlice)
+        assertEquals(listOf("Legacy OSGrid Tour"), migrated.itineraries.map { it.name })
+        val osgridAliceFile = File(File(File(dir, "osgrid"), aliceHash), HopItineraryStore.ITINERARIES_FILENAME)
+        assertTrue(osgridAliceFile.isFile)
+        assertFalse(legacyFile.exists())
+        assertEquals(0L, store.sharedLegacyBytesOnDisk())
+        assertEquals(osgridAliceFile.length(), store.perGridBytesOnDisk()["osgrid"])
+
+        // Blank grid key must be rejected by clearGrid so default/existing grids are never purged.
+        store.clearGrid("")
+        store.clearGrid("   ")
+        assertTrue(agniAliceFile.isFile)
+        assertTrue(osgridAliceFile.isFile)
+
+        // clearAccount removes only the target account and prunes empty parent directories.
+        store.clearAccount(osgridAlice)
+        assertFalse(osgridAliceFile.exists())
+        assertFalse(File(dir, "osgrid").exists())
+        assertTrue(agniAliceFile.isFile)
+        assertTrue(agniBobFile.isFile)
+
+        // clearGrid removes all accounts under that grid.
+        store.clearGrid("agni")
+        assertFalse(File(dir, "agni").exists())
+        assertTrue(store.perGridBytesOnDisk().isEmpty())
+        assertEquals(0L, store.totalBytesOnDisk())
+
+        // clearAllGrids wipes both canonical and legacy files.
+        store.save(agniAlice, HopItinerarySnapshot(itineraries = listOf(tourA)))
+        legacyFile.writeText(HopItineraryStore.encode(HopItinerarySnapshot(itineraries = listOf(legacyTour))), Charsets.UTF_8)
+        assertTrue(store.totalBytesOnDisk() > 0L)
+        store.clearAllGrids()
+        assertEquals(0L, store.totalBytesOnDisk())
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun controllerResetGuardsUnboundMutationsAndStagesPreLoginToursForNextBind() {
+        val dir = tempFolder.newFolder("hop_prelogin_staging")
+        val store = HopItineraryStore(dir)
+        val accountA = "agni_${"1".repeat(64)}"
+        val accountB = "osgrid_${"2".repeat(64)}"
+        var now = 10_000L
+
+        val controller = HopItineraryController(
+            store = store,
+            activeGridScopeProvider = { "agni" },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+            clock = { now++ },
+        )
+
+        // Starts unbound: mutations must not write anything to disk.
+        assertFalse(controller.isAccountBound)
+        val _ = controller.createItinerary("Ignored Unbound Tour")
+        val _ = controller.addStop(
+            null,
+            HopItineraryStop(id = "s-unbound", title = "Nowhere", regionName = "Void"),
+        )
+        assertEquals(0L, store.totalBytesOnDisk())
+        assertTrue(controller.state.value.itineraries.isEmpty())
+
+        // Bind account A and create a tour.
+        controller.bindAccount(accountA)
+        assertTrue(controller.isAccountBound)
+        val _ = controller.createItinerary("Alice Agni Tour")
+        assertEquals(1, store.load(accountA).itineraries.size)
+
+        // Logout / disconnect resets state and clears boundAccountScope.
+        controller.reset()
+        assertFalse(controller.isAccountBound)
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertNull(controller.state.value.activeItineraryId)
+
+        // Unbound mutations after logout must NOT touch account A on disk.
+        val _ = controller.createItinerary("Should Not Persist")
+        assertEquals(listOf("Alice Agni Tour"), store.load(accountA).itineraries.map { it.name })
+
+        // Pre-login QR tour imports while logged out are staged in memory without touching disk.
+        val staged1 = controller.importTourWithResult(
+            DecodedHopTour(
+                name = "Pre-Login Tour 1",
+                stops = listOf(HopItineraryStop(id = "p1", title = "Stop 1", regionName = "Region One")),
+            ),
+        )
+        val staged2 = controller.importTourWithResult(
+            DecodedHopTour(
+                name = "Pre-Login Tour 2",
+                stops = listOf(HopItineraryStop(id = "p2", title = "Stop 2", regionName = "Region Two")),
+            ),
+        )
+        assertTrue(staged1.stagedForNextLogin)
+        assertTrue(staged2.stagedForNextLogin)
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertEquals(listOf("Alice Agni Tour"), store.load(accountA).itineraries.map { it.name })
+        assertTrue(store.load(accountB).itineraries.isEmpty())
+
+        // Next bindAccount flushes staged tours into account B without touching account A.
+        controller.bindAccount(accountB)
+        assertTrue(controller.isAccountBound)
+        assertEquals(
+            listOf("Pre-Login Tour 2", "Pre-Login Tour 1"),
+            controller.state.value.itineraries.map { it.name },
+        )
+        assertEquals(
+            listOf("Pre-Login Tour 2", "Pre-Login Tour 1"),
+            store.load(accountB).itineraries.map { it.name },
+        )
+        assertEquals(listOf("Alice Agni Tour"), store.load(accountA).itineraries.map { it.name })
+
+        // clearAccount on active account resets controller and deletes disk data.
+        controller.clearAccount(accountB)
+        assertFalse(controller.isAccountBound)
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertTrue(store.load(accountB).itineraries.isEmpty())
+
+        // clearGrid on active grid resets controller and purges grid files.
+        controller.bindAccount(accountA)
+        assertEquals(1, controller.state.value.itineraries.size)
+        controller.clearGrid("agni")
+        assertFalse(controller.isAccountBound)
+        assertTrue(controller.state.value.itineraries.isEmpty())
+        assertTrue(store.load(accountA).itineraries.isEmpty())
+
+        // Pre-login queue is bounded to MAX_ITINERARIES.
+        for (i in 1..(HopItineraryReducer.MAX_ITINERARIES + 5)) {
+            val res = controller.importTourWithResult(
+                DecodedHopTour(
+                    name = "Queued #$i",
+                    stops = listOf(HopItineraryStop(id = "q-$i", title = "S$i", regionName = "R$i")),
+                ),
+            )
+            assertTrue(res.stagedForNextLogin)
+        }
+        controller.bindAccount(accountB)
+        assertEquals(HopItineraryReducer.MAX_ITINERARIES, controller.state.value.itineraries.size)
+        assertEquals("Queued #${HopItineraryReducer.MAX_ITINERARIES + 5}", controller.state.value.itineraries.first().name)
     }
 }
