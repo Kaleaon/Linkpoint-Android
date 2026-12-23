@@ -35,7 +35,7 @@ data class SculptInfo(val assetId: UUID, val type: Int) {
     /** Sculpt type 5 marks a mesh asset; 1-4 are sculpt maps. */
     val kind: SculptKind get() = if ((type and 7) == 5) SculptKind.MESH else SculptKind.SCULPT
 
-    /** Encode the 17-byte `PARAMS_SCULPT` payload (16-byte big-endian UUID + 1-byte sculpt type/flags). */
+    /** Encode this sculpt parameter block as a 17-byte `PARAMS_SCULPT` (`0x30`) payload (16-byte big-endian UUID + 1-byte type). */
     fun encode(): ByteArray {
         val out = ByteArray(17)
         val msb = assetId.mostSignificantBits
@@ -46,6 +46,10 @@ data class SculptInfo(val assetId: UUID, val type: Int) {
         }
         out[16] = (type and 0xFF).toByte()
         return out
+    }
+
+    companion object {
+        const val EXTRA_PARAM_SCULPT: Int = PARAMS_SCULPT
     }
 }
 

@@ -30770,6 +30770,34 @@ class ViewerSession(
     }
 
     /**
+     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
+     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
+     *
+     * Mesh records ([SculptKind.MESH]) are ignored because mesh geometry cannot be applied via
+     * `PARAMS_SCULPT`.
+     */
+    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) return
+        requireConnected()
+        val active = sculpt?.takeIf {
+            it.kind == SculptKind.SCULPT &&
+                (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
+        }
+        val payload = active?.encode() ?: ByteArray(0)
+        circuit!!.send(
+            Messages.objectExtraParams(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = localId,
+                paramType = SculptInfo.EXTRA_PARAM_SCULPT,
+                paramInUse = active != null,
+                paramData = payload,
+            ),
+        )
+        scene.updateObjectLocal(localId) { it.copy(sculpt = active) }
+    }
+
+    /**
      * Enable, update, or clear an object's flexible path (`ObjectExtraParams`, Low 99,
      * `PARAMS_FLEXIBLE = 0x10`) and optimistically update [SceneStore].
      */
@@ -30792,30 +30820,6 @@ class ViewerSession(
                 flexible = params,
             )
         }
-    }
-
-    /**
-     * Enable, update, or clear an object's sculpted prim parameters (`ObjectExtraParams`, Low 99,
-     * `PARAMS_SCULPT = 0x30`) and optimistically update [SceneStore].
-     *
-     * Mesh records ([SculptKind.MESH]) are ignored because mesh geometry cannot be applied via
-     * `PARAMS_SCULPT`.
-     */
-    fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
-        if (sculpt != null && sculpt.kind == SculptKind.MESH) return
-        requireConnected()
-        val payload = sculpt?.encode() ?: ByteArray(0)
-        circuit!!.send(
-            Messages.objectExtraParams(
-                agentId = agentId,
-                sessionId = sessionId,
-                localId = localId,
-                paramType = PARAMS_SCULPT,
-                paramInUse = sculpt != null,
-                paramData = payload,
-            ),
-        )
-        scene.updateObjectLocal(localId) { it.copy(sculpt = sculpt) }
     }
 
     /**
