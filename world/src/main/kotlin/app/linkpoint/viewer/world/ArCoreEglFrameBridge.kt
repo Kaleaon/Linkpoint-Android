@@ -204,6 +204,7 @@ internal class ArCoreEglFrameBridge(
     fun ensureStartedBounded(
         initialWidth: Int,
         initialHeight: Int,
+        lightEstimationEnabled: Boolean = true,
         initTimeoutMs: Long = DEFAULT_INIT_WAIT_TIMEOUT_MS,
     ): ArCoreBridgeStepResult {
         if (released.get()) {
@@ -223,7 +224,7 @@ internal class ArCoreEglFrameBridge(
             val latch = CountDownLatch(1)
             val posted = handler.post {
                 try {
-                    initializeOnEglThread(targetW, targetH)
+                    initializeOnEglThread(targetW, targetH, lightEstimationEnabled)
                 } finally {
                     initInFlight.set(false)
                     latch.countDown()
@@ -264,7 +265,11 @@ internal class ArCoreEglFrameBridge(
         }
         fatalFailure.get()?.let { return it }
         if (!initialized.get()) {
-            return ensureStartedBounded(viewportWidth, viewportHeight)
+            return ensureStartedBounded(
+                initialWidth = viewportWidth,
+                initialHeight = viewportHeight,
+                lightEstimationEnabled = extractLightEstimate,
+            )
         }
         val handler = workerHandler ?: return ArCoreBridgeStepResult.Failed("ARCore EGL worker unavailable")
 
@@ -385,7 +390,11 @@ internal class ArCoreEglFrameBridge(
         }.getOrNull()
     }
 
-    private fun initializeOnEglThread(initialWidth: Int, initialHeight: Int) {
+    private fun initializeOnEglThread(
+        initialWidth: Int,
+        initialHeight: Int,
+        lightEstimationEnabled: Boolean,
+    ) {
         if (released.get()) return
         try {
             if (!createEglContextOnEglThread()) {
@@ -406,7 +415,10 @@ internal class ArCoreEglFrameBridge(
             }
 
             val session = ArCorePassthroughSession(context)
-            val resumeErr = session.resume(oesTextureId)
+            val resumeErr = session.resume(
+                cameraTextureId = oesTextureId,
+                lightEstimationEnabled = lightEstimationEnabled,
+            )
             if (resumeErr != null) {
                 session.close()
                 failAndTeardownOnEglThread(resumeErr)
@@ -451,6 +463,7 @@ internal class ArCoreEglFrameBridge(
         if (tapX.isFinite() && tapY.isFinite()) {
             val _ = session.hitTestAndAnchor(tapX, tapY)
         }
+        session.setLightEstimationEnabled(extractLightEstimate)
 
         when (
             val result = session.updateFrame(
@@ -469,6 +482,15 @@ internal class ArCoreEglFrameBridge(
 
             is ArCoreFrameUpdateResult.Failed -> {
                 failAndTeardownOnEglThread(result.message, result.cause)
+                return
+            }
+
+            is ArCoreFrameUpdateResult.Error -> {
+                if (result.unrecoverable) {
+                    failAndTeardownOnEglThread(result.message)
+                } else {
+                    transientSkip.set(ArCoreBridgeStepResult.TransientSkip(result.message))
+                }
                 return
             }
 
