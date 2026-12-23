@@ -195,13 +195,12 @@ internal fun PipBoyConsoleShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.5.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
-    val isWorldDestination = state.selectedDestination == NavDestination.WORLD
     val isCompactWorldMode = isPipBoyCompactWorldMode(
         useStartRail = compactPolicy.useStartRail,
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    val dockTelemetryInRail = compactPolicy.useStartRail && (compactPolicy.isCompactHeight || isWorldDestination)
+    val dockTelemetryInRail = compactPolicy.useStartRail
     val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -316,7 +315,7 @@ internal fun PipBoyConsoleShell(
                 state = state,
                 modifier = Modifier.weight(1f),
                 containerColor = cs.background,
-                hideBottomBarOnWide = state.isCompactHeight || isWorldDestination,
+                hideBottomBarOnWide = compactPolicy.useStartRail,
                 topBar = {
                     ShellTopBarFrame(
                         host = state.host,
@@ -1865,6 +1864,12 @@ internal fun LiquidGlassShell(
                             titleLetterSpacing = layout.headerLetterSpacing.sp,
                             subtitleColor = look.liquidGlassSecondaryForeground,
                             collapseToSingleLine = collapseHeader,
+                            trailingActions = {
+                                HeaderActionIcons(
+                                    state = state,
+                                    forceCollapseSecondary = state.isWide,
+                                )
+                            },
                             modifier = Modifier.padding(
                                 start = if (state.isUltraCompactWidth) 12.dp else 16.dp,
                                 end = if (state.isUltraCompactWidth) 4.dp else 6.dp,

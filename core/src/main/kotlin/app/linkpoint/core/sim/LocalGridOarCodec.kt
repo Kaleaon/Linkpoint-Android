@@ -68,6 +68,39 @@ data class OarExportResult(
     val bytesWritten: Long,
 )
 
+/** Limit category exceeded while importing an `.oar` archive. */
+enum class OarLimitType {
+    MAX_ENTRIES,
+    MAX_ENTRY_BYTES,
+    MAX_TOTAL_DECOMPRESSED_BYTES,
+    MAX_PRIMS,
+}
+
+/**
+ * Thrown by [LocalGridOarCodec.importOar] when an `.oar` archive exceeds a configured
+ * [OarReadLimits] bound. Extends [IllegalArgumentException] for caller compatibility.
+ */
+class OarLimitExceededException(
+    val limitType: OarLimitType,
+    val limitValue: Long,
+    message: String,
+) : IllegalArgumentException(message)
+
+/** Decompression safety bounds enforced when reading `.oar` archives. */
+data class OarReadLimits(
+    val maxEntries: Int = LocalGridOarCodec.MAX_TAR_ENTRIES,
+    val maxEntryBytes: Long = LocalGridOarCodec.MAX_ENTRY_BYTES,
+    val maxTotalDecompressedBytes: Long = LocalGridOarCodec.MAX_TOTAL_DECOMPRESSED_BYTES,
+    val maxPrims: Int = LocalGridOarCodec.MAX_IMPORT_PRIMS,
+) {
+    init {
+        require(maxEntries > 0) { "maxEntries must be positive" }
+        require(maxEntryBytes > 0L) { "maxEntryBytes must be positive" }
+        require(maxTotalDecompressedBytes > 0L) { "maxTotalDecompressedBytes must be positive" }
+        require(maxPrims > 0) { "maxPrims must be positive" }
+    }
+}
+
 /**
  * Pure-JVM OpenSim Region Archive (`.oar`, gzip-compressed POSIX ustar tar) exporter and importer
  * for [LocalGridServer].
@@ -124,23 +157,29 @@ object LocalGridOarCodec {
         return OarExportResult(primCount = prims.size, bytesWritten = payload.size.toLong())
     }
 
-    fun importOar(input: InputStream): OarImportResult {
+    fun importOar(
+        input: InputStream,
+        limits: OarReadLimits = OarReadLimits(),
+    ): OarImportResult {
         val prims = ArrayList<LocalScenePrim>()
         var assetCount = 0
         var regionName: String? = null
         var nextLocalId = 100L
         var entryCount = 0
+        val skipScratch = ByteArray(4096)
 
-        BoundedInputStream(GZIPInputStream(input), MAX_TOTAL_DECOMPRESSED_BYTES).use { bounded ->
+        BoundedInputStream(GZIPInputStream(input), limits.maxTotalDecompressedBytes).use { bounded ->
             val header = ByteArray(512)
             while (true) {
                 val read = readFully(bounded, header)
                 if (read < 512 || header.all { it.toInt() == 0 }) break
 
                 entryCount++
-                if (entryCount > MAX_TAR_ENTRIES) {
-                    throw IllegalArgumentException(
-                        "OAR archive exceeds maximum tar entry count ($MAX_TAR_ENTRIES)",
+                if (entryCount > limits.maxEntries) {
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_ENTRIES,
+                        limitValue = limits.maxEntries.toLong(),
+                        message = "OAR archive exceeds maximum tar entry count (${limits.maxEntries})",
                     )
                 }
 
@@ -148,30 +187,56 @@ object LocalGridOarCodec {
                 val sizeOctal = extractString(header, 124, 12).trim()
                 val size = parseTarSize(sizeOctal, entryName)
                 val pad = (512L - (size % 512L)) % 512L
-                val remainingBudget = MAX_TOTAL_DECOMPRESSED_BYTES - bounded.totalBytesRead
+                val remainingBudget = limits.maxTotalDecompressedBytes - bounded.totalBytesRead
                 if (size > remainingBudget || pad > remainingBudget - size) {
-                    throw IllegalArgumentException(
-                        "OAR archive exceeds maximum decompressed size ($MAX_TOTAL_DECOMPRESSED_BYTES bytes)",
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
+                        limitValue = limits.maxTotalDecompressedBytes,
+                        message = "OAR archive exceeds maximum decompressed size (${limits.maxTotalDecompressedBytes} bytes)",
                     )
                 }
 
-                val data = if (size > 0L && size <= MAX_ENTRY_BYTES) {
+                val lower = entryName.lowercase(Locale.ROOT)
+                val isAssetEntry = lower.startsWith("assets/") && !lower.endsWith("/")
+                val isSettingsXml = lower.startsWith("settings/") && lower.endsWith(".xml")
+                val isObjectXml = lower.startsWith("objects/") && lower.endsWith(".xml")
+
+                if (isAssetEntry || (!isSettingsXml && !isObjectXml)) {
+                    if (size > 0L) skipFully(bounded, size, skipScratch)
+                    if (pad > 0L) skipFully(bounded, pad, skipScratch)
+                    if (isAssetEntry) {
+                        assetCount++
+                    }
+                    continue
+                }
+
+                if (isObjectXml && size > 0L && prims.size >= limits.maxPrims) {
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_PRIMS,
+                        limitValue = limits.maxPrims.toLong(),
+                        message = "OAR archive exceeds maximum prim count (${limits.maxPrims})",
+                    )
+                }
+
+                if (size > limits.maxEntryBytes) {
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_ENTRY_BYTES,
+                        limitValue = limits.maxEntryBytes,
+                        message = "OAR archive entry '$entryName' exceeds maximum entry size (${limits.maxEntryBytes} bytes)",
+                    )
+                }
+
+                val data = if (size > 0L) {
                     val buf = ByteArray(size.toInt())
                     val _ = readFully(bounded, buf)
                     buf
                 } else {
-                    if (size > 0L) skipFully(bounded, size)
                     ByteArray(0)
                 }
-                if (pad > 0L) skipFully(bounded, pad)
+                if (pad > 0L) skipFully(bounded, pad, skipScratch)
 
-                val lower = entryName.lowercase()
                 when {
-                    lower.startsWith("assets/") && !lower.endsWith("/") -> {
-                        assetCount++
-                    }
-
-                    lower.startsWith("settings/") && lower.endsWith(".xml") -> {
+                    isSettingsXml && data.isNotEmpty() -> {
                         val xml = String(data, Charsets.UTF_8)
                         val match = Regex("""<RegionName>([^<]+)</RegionName>""").find(xml)
                         if (match != null) {
@@ -179,12 +244,7 @@ object LocalGridOarCodec {
                         }
                     }
 
-                    lower.startsWith("objects/") && lower.endsWith(".xml") && data.isNotEmpty() -> {
-                        if (prims.size >= MAX_IMPORT_PRIMS) {
-                            throw IllegalArgumentException(
-                                "OAR archive exceeds maximum prim count ($MAX_IMPORT_PRIMS)",
-                            )
-                        }
+                    isObjectXml && data.isNotEmpty() -> {
                         val xml = String(data, Charsets.UTF_8)
                         val name = NAME_REGEX.find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
                             ?: entryName.substringAfterLast('/').substringBeforeLast('.')
@@ -217,10 +277,10 @@ object LocalGridOarCodec {
         )
     }
 
-    internal const val MAX_ENTRY_BYTES = 16L * 1024L * 1024L
-    internal const val MAX_TOTAL_DECOMPRESSED_BYTES = 64L * 1024L * 1024L
-    internal const val MAX_TAR_ENTRIES = 10_000
-    internal const val MAX_IMPORT_PRIMS = 4_096
+    const val MAX_ENTRY_BYTES = 16L * 1024L * 1024L
+    const val MAX_TOTAL_DECOMPRESSED_BYTES = 64L * 1024L * 1024L
+    const val MAX_TAR_ENTRIES = 10_000
+    const val MAX_IMPORT_PRIMS = 4_096
 
     private fun parseTarSize(sizeOctal: String, entryName: String): Long {
         if (sizeOctal.isEmpty()) return 0L
@@ -246,8 +306,10 @@ object LocalGridOarCodec {
             if (value >= 0) {
                 totalBytesRead += 1L
                 if (totalBytesRead > maxBytes) {
-                    throw IllegalArgumentException(
-                        "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
+                        limitValue = maxBytes,
+                        message = "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
                     )
                 }
             }
@@ -262,8 +324,10 @@ object LocalGridOarCodec {
             if (n > 0) {
                 totalBytesRead += n.toLong()
                 if (totalBytesRead > maxBytes) {
-                    throw IllegalArgumentException(
-                        "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
+                    throw OarLimitExceededException(
+                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
+                        limitValue = maxBytes,
+                        message = "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
                     )
                 }
             }
@@ -300,9 +364,8 @@ object LocalGridOarCodec {
         return total
     }
 
-    private fun skipFully(input: InputStream, count: Long) {
+    private fun skipFully(input: InputStream, count: Long, scratch: ByteArray) {
         var remaining = count
-        val scratch = ByteArray(4096)
         while (remaining > 0L) {
             val n = input.read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
             if (n < 0) break
