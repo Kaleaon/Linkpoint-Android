@@ -154,6 +154,7 @@ internal fun GroupListCard(
     onToggleActiveTag: () -> Unit,
     onOpenRoles: () -> Unit,
     onToggleNotices: () -> Unit,
+    memberCount: Int? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -217,8 +218,15 @@ internal fun GroupListCard(
                     } else {
                         ""
                     }
+                    val memberCountText = memberCount?.takeIf { it > 0 }?.let { count ->
+                        pluralStringResource(R.plurals.social_profile_group_members, count, count)
+                    }
                     val sub = buildString {
                         if (isTagActive) append(activeTagPrefix)
+                        if (memberCountText != null) {
+                            append(memberCountText)
+                            append(" · ")
+                        }
                         append(noticesStatus)
                         if (isChatActive) append(chatActiveSuffix)
                         append(noticeCountText)

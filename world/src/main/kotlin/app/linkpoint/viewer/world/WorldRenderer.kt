@@ -92,6 +92,7 @@ import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
+import app.linkpoint.viewer.world.shared.WorldFrameTrace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import com.google.android.filament.*
 import kotlinx.coroutines.Dispatchers
@@ -4204,61 +4205,62 @@ class WorldRenderer(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
-            try {
-                update(dt, frameTimeNanos)
-                runPreViewFramePasses(renderer)
-                view.viewport = Viewport(0, 0, extW, extH)
-                camera.setProjection(
-                    fovDegrees.toDouble(),
-                    extAspect,
-                    CAMERA_NEAR.toDouble(),
-                    CAMERA_FAR.toDouble(),
-                    Camera.Fov.VERTICAL,
-                )
-                lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
-                setScreenOverlayLayerEnabled(true)
-                renderMonoOffscreenPassesAndMainView(
-                    renderer = renderer,
-                    activeWidth = extW,
-                    activeHeight = extH,
-                    activeAspect = extAspect,
-                )
-                if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                    val uiRenderStartNs = System.nanoTime()
-                    hudRenderer.setViewport(extW, extH)
-                    hudRenderer.render(renderer)
-                    if (viewportWidth > 0 && viewportHeight > 0) {
-                        hudRenderer.setViewport(viewportWidth, viewportHeight)
-                    }
-                    frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
-                }
-                val hdrRequest = pendingHdrCapture.getAndSet(null)
-                if (hdrRequest != null) {
-                    executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
-                }
-            } finally {
-                val swapStartNs = System.nanoTime()
-                val submissionRecorded = if (useNativeCompletionCallback) {
-                    gpuCompletionTracker.recordSubmission(swapStartNs)
-                } else {
-                    false
-                }
-                var endFrameSucceeded = false
+            WorldFrameTrace.frame {
                 try {
-                    Trace.beginSection("Linkpoint.GpuSubmitSwap")
-                    try {
-                        renderer.endFrame()
-                        endFrameSucceeded = true
-                    } finally {
-                        Trace.endSection()
+                    update(dt, frameTimeNanos)
+                    runPreViewFramePasses(renderer)
+                    view.viewport = Viewport(0, 0, extW, extH)
+                    camera.setProjection(
+                        fovDegrees.toDouble(),
+                        extAspect,
+                        CAMERA_NEAR.toDouble(),
+                        CAMERA_FAR.toDouble(),
+                        Camera.Fov.VERTICAL,
+                    )
+                    lastAppliedFov = -1.0 // force primary viewport/projection restore when returning to single-screen
+                    setScreenOverlayLayerEnabled(true)
+                    WorldFrameTrace.render {
+                        renderMonoOffscreenPassesAndMainView(
+                            renderer = renderer,
+                            activeWidth = extW,
+                            activeHeight = extH,
+                            activeAspect = extAspect,
+                        )
+                    }
+                    if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
+                        val uiRenderStartNs = System.nanoTime()
+                        hudRenderer.setViewport(extW, extH)
+                        hudRenderer.render(renderer)
+                        if (viewportWidth > 0 && viewportHeight > 0) {
+                            hudRenderer.setViewport(viewportWidth, viewportHeight)
+                        }
+                        frameUiPhaseNs += (System.nanoTime() - uiRenderStartNs).coerceAtLeast(0L)
+                    }
+                    val hdrRequest = pendingHdrCapture.getAndSet(null)
+                    if (hdrRequest != null) {
+                        executeOffscreenHdrCapturePass(hdrRequest, extW, extH)
                     }
                 } finally {
-                    if (submissionRecorded && !endFrameSucceeded) {
-                        val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
+                    val swapStartNs = System.nanoTime()
+                    val submissionRecorded = if (useNativeCompletionCallback) {
+                        gpuCompletionTracker.recordSubmission(swapStartNs)
+                    } else {
+                        false
                     }
+                    var endFrameSucceeded = false
+                    try {
+                        WorldFrameTrace.swapAndSubmit {
+                            renderer.endFrame()
+                        }
+                        endFrameSucceeded = true
+                    } finally {
+                        if (submissionRecorded && !endFrameSucceeded) {
+                            val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
+                        }
+                    }
+                    val submitEndNs = System.nanoTime()
+                    frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                 }
-                val submitEndNs = System.nanoTime()
-                frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalSubmitEndNs = System.nanoTime()
@@ -4980,17 +4982,14 @@ class WorldRenderer(
     }
 
     private fun updateFpsStatsWindow(frameTimeNanos: Long) {
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        val sample = app.linkpoint.viewer.world.shared.FpsWindowRollover.evaluate(
+            frames = frames,
+            fpsClockNanos = fpsClock,
+            frameTimeNanos = frameTimeNanos,
+        ) ?: return
+        publishFrameTelemetryStats(sample.normalizedFps, sample.avgFrameMs, frameTimeNanos)
+        frames = 0
+        fpsClock = frameTimeNanos
     }
 
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
@@ -5330,7 +5329,7 @@ class WorldRenderer(
             val frameCubemapToken = cubemapCapture.beginFrame()
             activeFrameCubemapToken = frameCubemapToken
             var cubemapRenderedThisFrame = false
-            CoreTrace.section("Linkpoint.Frame") {
+            WorldFrameTrace.frame {
                 try {
                     update(dt, frameTimeNanos)
                     runPreViewFramePasses(renderer)
@@ -5550,7 +5549,7 @@ class WorldRenderer(
                                 attachedSurface?.invalidateVirtualNodes()
                             }
                         }
-                        CoreTrace.section("Linkpoint.Render") {
+                        WorldFrameTrace.render {
                             renderMonoOffscreenPassesAndMainView(
                                 renderer = renderer,
                                 activeWidth = viewportWidth,
@@ -5579,7 +5578,7 @@ class WorldRenderer(
                     }
                     var endFrameSucceeded = false
                     try {
-                        CoreTrace.section("Linkpoint.Swap") {
+                        WorldFrameTrace.swapAndSubmit {
                             renderer.endFrame()
                         }
                         endFrameSucceeded = true
@@ -5679,17 +5678,7 @@ class WorldRenderer(
             )
             applyPostFrameGovernorResult(frameResult)
         }
-        val windowNanos = frameTimeNanos - fpsClock
-        if (windowNanos > 1_000_000_000L) {
-            val avgFrameMs = if (fpsClock > 0L && frames > 0) {
-                (windowNanos / (frames * 1_000_000f)).coerceAtLeast(0f)
-            } else {
-                0f
-            }
-            publishFrameTelemetryStats(frames, avgFrameMs, frameTimeNanos)
-            frames = 0
-            fpsClock = frameTimeNanos
-        }
+        updateFpsStatsWindow(frameTimeNanos)
     }
 
     private fun applyPostFrameGovernorResult(
