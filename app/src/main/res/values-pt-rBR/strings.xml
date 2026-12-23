@@ -176,6 +176,7 @@
     <string name="core_login_update_required">Esta grade exige uma versão mais recente do visualizador</string>
     <string name="core_login_xmlrpc_fault">Falha XML-RPC do servidor de login: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">A pasta %1$s contém a pasta protegida %2$s e não pode ser modificada.</string>
+    <string name="core_notice_ancestor_contains_worn_item">A pasta %1$s contém o item vestido %2$s e não pode ser movida para a Lixeira. Remova-o ou desanexe-o primeiro.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">%1$d link quebrado ignorado no traje.</item>
         <item quantity="many">%1$d links quebrados ignorados no traje.</item>
@@ -400,6 +401,8 @@
     <string name="core_notice_user_folder_cannot_empty">A pasta protegida %1$s não pode ser esvaziada. Remova a proteção primeiro.</string>
     <string name="core_notice_user_folder_protected">A pasta protegida %1$s não pode ser modificada. Remova a proteção primeiro.</string>
     <string name="core_notice_wearables_syncing">Os vestíveis ainda estão sincronizando com o servidor. Tente novamente em instantes.</string>
+    <string name="core_notice_worn_item_cannot_trash">%1$s está vestido no momento e não pode ser movido para a Lixeira. Remova-o ou desanexe-o primeiro.</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">Itens vestidos não podem ser movidos para a Lixeira. Remova-os ou desanexe-os primeiro.</string>
     <string name="core_recovery_attempts_progress">Tentativa %1$d de %2$d</string>
     <string name="core_recovery_custom_error">Erro de recuperação (%1$s) após atingir o limite de tentativas (%2$d)</string>
     <string name="core_recovery_hide_technical_details">Ocultar detalhes técnicos</string>

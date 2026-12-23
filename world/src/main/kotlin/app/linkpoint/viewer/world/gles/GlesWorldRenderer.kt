@@ -8198,19 +8198,26 @@ class GlesWorldRenderer(
     }
 
     private fun evictInactiveCachesOnRegionChange() {
-        val activeBuffers = collectActiveMeshBuffers()
-        primCache.trim(aggressive = true, activeFaces = activeBuffers)
-        foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
-        meshCache.trim(aggressive = true, activeFaces = activeBuffers)
-        riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
-        sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
-        primCache.sweepPending(activeBuffers) { it.destroy() }
-        foliageCache.sweepPending(activeBuffers) { it.destroy() }
-        meshCache.sweepPending(activeBuffers) { it.destroy() }
-        riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
-        sculptCache.sweepPending(activeBuffers) { it.destroy() }
-        pickingSupport.clearSculptFaceCache()
-        textures?.evictInactiveOnRegionChange()
+        runGlesRegionChangeCacheEviction(
+            trimAndSweepGeometry = {
+                val activeBuffers = collectActiveMeshBuffers()
+                primCache.trim(aggressive = true, activeFaces = activeBuffers)
+                foliageCache.trim(aggressive = true, activeFaces = activeBuffers)
+                meshCache.trim(aggressive = true, activeFaces = activeBuffers)
+                riggedMeshCache.trim(aggressive = true, activeFaces = activeBuffers)
+                sculptCache.trim(aggressive = true, activeFaces = activeBuffers)
+                primCache.sweepPending(activeBuffers) { it.destroy() }
+                foliageCache.sweepPending(activeBuffers) { it.destroy() }
+                meshCache.sweepPending(activeBuffers) { it.destroy() }
+                riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+                sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            },
+            clearSculptFaceCache = { pickingSupport.clearSculptFaceCache() },
+            evictInactiveTextures = { textures?.evictInactiveOnRegionChange() },
+            releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
+            releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
+            releaseGeometryScratchBuffers = { GlesGeometryBuilder.releaseScratchBuffers() },
+        )
     }
 
     private fun collectActiveMeshBuffers(): Set<GlesMeshBuffer> {

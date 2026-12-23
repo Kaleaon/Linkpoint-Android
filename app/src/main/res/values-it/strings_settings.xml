@@ -546,6 +546,8 @@
         <item quantity="other">%1$s archiviati su %2$d grid</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">Grid in cache</string>
+    <string name="settings_cache_chart_active_grid_external_label">Dati della griglia attiva</string>
+    <string name="settings_cache_chart_inactive_grids_label">Altre griglie</string>
     <string name="settings_cache_confirm_clear_bucket_message">Elimina tutti i file nella cache di %1$s. Le risorse verranno riscaricate al bisogno.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Svuotare la cache %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Cambia ed elimina</string>
@@ -636,6 +638,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
+    <string name="settings_cache_shared_track_journal_label">Registro delle tracce</string>
     <string name="settings_cache_shared_translation_models_label">Pacchetti lingua di traduzione offline (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">Altro spazio dell\'app</string>
     <string name="settings_cache_shared_webview_overhead_label">Spazio WebView condiviso</string>
@@ -643,9 +646,9 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · %2$s usati di %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="one">%1$s · %2$s usati di %3$s (%4$s su %5$d griglia)</item>
-        <item quantity="many">%1$s · %2$s usati di %3$s (%4$s su %5$d griglie)</item>
-        <item quantity="other">%1$s · %2$s usati di %3$s (%4$s su %5$d griglie)</item>
+        <item quantity="one">%1$s (%4$s) · %2$s usati di %3$s (%5$d griglia)</item>
+        <item quantity="many">%1$s (%4$s) · %2$s usati di %3$s (%5$d griglie)</item>
+        <item quantity="other">%1$s (%4$s) · %2$s usati di %3$s (%5$d griglie)</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">Archiviazione, cache (fino a 100 GB) e credenziali</string>
     <string name="settings_cache_switch_root_target_external">archiviazione esterna privata dell\'app</string>

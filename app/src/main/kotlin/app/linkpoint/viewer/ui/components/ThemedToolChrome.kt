@@ -88,6 +88,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -1065,6 +1066,236 @@ fun StargateChevronTelemetryAccent(
             drawPath(path = chevronPath, color = color)
         }
     }
+}
+
+/**
+ * WCAG 2.2 AA contrast-verified color set for Pip-Boy CRT telemetry framing and segmented
+ * phosphor gauges across both dark phosphor and daylight (`pipboy_manual`) palettes.
+ */
+@Immutable
+data class PipBoyTelemetryColors(
+    val border: Color,
+    val segmentFilled: Color,
+    val segmentEmpty: Color,
+)
+
+/**
+ * Computes WCAG 2.2 AA (`>= 3.0:1` non-text contrast) colors for Pip-Boy CRT borders and
+ * segmented phosphor gauges against [surfaceBackground].
+ */
+fun pipBoyTelemetryColors(
+    colorScheme: ColorScheme,
+    accentColor: Color = colorScheme.primary,
+    surfaceBackground: Color = colorScheme.surfaceContainerLow,
+): PipBoyTelemetryColors {
+    val bg = surfaceBackground.copy(alpha = 1f)
+    val contrastedAccent = ColorContrast.ensureMinContrast(
+        fg = accentColor,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return PipBoyTelemetryColors(
+        border = contrastedAccent,
+        segmentFilled = contrastedAccent,
+        segmentEmpty = contrastedAccent.copy(alpha = 0.20f),
+    )
+}
+
+/**
+ * Maps a normalized `[0f, 1f]` telemetry ratio to `[0, segmentCount]` filled phosphor segments.
+ */
+fun resolvePipBoyTelemetrySegments(
+    fraction: Float,
+    segmentCount: Int = 8,
+): Int {
+    if (segmentCount <= 0 || !fraction.isFinite() || fraction <= 0f) return 0
+    return kotlin.math.round(fraction.coerceIn(0f, 1f) * segmentCount).toInt().coerceIn(0, segmentCount)
+}
+
+/**
+ * Maps live frame rate against [targetFps] to `[0, segmentCount]` filled phosphor segments.
+ * Unmeasured FPS (`<= 0`) returns `0` segments so unmeasured telemetry never shows false-positive health.
+ */
+fun resolvePipBoyFpsGaugeSegments(
+    fps: Int,
+    targetFps: Int,
+    segmentCount: Int = 8,
+): Int {
+    if (fps <= 0 || segmentCount <= 0) return 0
+    val safeTarget = targetFps.coerceAtLeast(1)
+    return resolvePipBoyTelemetrySegments(fps.toFloat() / safeTarget.toFloat(), segmentCount)
+        .coerceAtLeast(1)
+}
+
+/**
+ * Shared Pip-Boy CRT segmented phosphor gauge primitive modeled on `PipBoyLinkGaugeCell` and
+ * [StargateChevronTelemetryAccent]. Uses [pipBoyTelemetryColors] so filled segments meet
+ * WCAG 2.2 AA non-text contrast (`>= 3.0:1`) across all five Pip-Boy phosphor palettes.
+ */
+@Composable
+fun PipBoySegmentedPhosphorGauge(
+    filledSegments: Int,
+    modifier: Modifier = Modifier,
+    segmentCount: Int = 8,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    segmentGap: Dp = 2.dp,
+    segmentTestTagPrefix: String? = null,
+) {
+    if (segmentCount <= 0) return
+    val cs = MaterialTheme.colorScheme
+    val colors = pipBoyTelemetryColors(
+        colorScheme = cs,
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+    )
+    val clampedFilled = filledSegments.coerceIn(0, segmentCount)
+    Row(
+        modifier = modifier.defaultMinSize(minHeight = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(segmentGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until segmentCount) {
+            val filled = i < clampedFilled
+            val segModifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(if (filled) colors.segmentFilled else colors.segmentEmpty)
+                .let { base ->
+                    if (segmentTestTagPrefix != null) {
+                        base.testTag(
+                            if (filled) {
+                                "${segmentTestTagPrefix}_filled_$i"
+                            } else {
+                                "${segmentTestTagPrefix}_empty_$i"
+                            },
+                        )
+                    } else {
+                        base
+                    }
+                }
+            Box(modifier = segModifier)
+        }
+    }
+}
+
+/**
+ * Shared telemetry card container that resolves [LocalLinkpointLook] shapes (`cardShape` or
+ * `badgeShape`), applies [LocalLinkpointLayout.current.borderWidth], and adds CRT phosphor
+ * corner-bracket framing when `pack.navChrome == NavChrome.PIP_BOY`.
+ */
+@Composable
+fun ThemedTelemetryCard(
+    modifier: Modifier = Modifier,
+    useBadgeShape: Boolean = false,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = Color.Unspecified,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    borderColor: Color? = null,
+    showBorder: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
+    val shape = if (useBadgeShape) look.badgeShape else look.cardShape
+    val resolvedBorderWidth = pack.borderWidth.coerceAtLeast(1.dp)
+    val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+
+    val pipBoyBorderColor = if (isPipBoy) {
+        val bg = containerColor.copy(alpha = 1f)
+        if (borderColor != null) {
+            ColorContrast.ensureMinContrast(
+                fg = borderColor,
+                bg = bg,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
+        } else {
+            pipBoyTelemetryColors(
+                colorScheme = cs,
+                accentColor = accentColor,
+                surfaceBackground = bg,
+            ).border
+        }
+    } else {
+        null
+    }
+
+    val resolvedBorder = when {
+        !showBorder && !isPipBoy -> null
+
+        pipBoyBorderColor != null -> look.borderStroke(
+            color = pipBoyBorderColor,
+            width = resolvedBorderWidth,
+        )
+
+        else -> look.borderStroke(
+            color = borderColor ?: cs.outlineVariant.copy(alpha = 0.4f),
+            width = resolvedBorderWidth,
+        )
+    }
+
+    val surfaceModifier = if (pipBoyBorderColor != null) {
+        modifier.pipBoyCornerBrackets(
+            color = pipBoyBorderColor,
+            armLength = 6.dp,
+            strokeWidth = resolvedBorderWidth,
+        )
+    } else {
+        modifier
+    }
+
+    ThemedSurface(
+        modifier = surfaceModifier,
+        role = if (useBadgeShape) ThemedSurfaceRole.BADGE else ThemedSurfaceRole.CARD,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = resolvedContentColor,
+        border = resolvedBorder,
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
+        content = content,
+    )
+}
+
+/**
+ * Applies [LocalLinkpointLook.current.monoFontFamily] and tabular numerals (`tnum`) so live
+ * numeric telemetry readouts maintain steady character widths during updates.
+ */
+@Composable
+fun TextStyle.withTelemetryTabularMono(): TextStyle = copy(
+    fontFamily = LocalLinkpointLook.current.monoFontFamily,
+    fontFeatureSettings = "tnum",
+)
+
+/**
+ * Shared telemetry text helper applying [withTelemetryTabularMono] to live numeric values.
+ */
+@Composable
+fun ThemedTelemetryText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val telemetryStyle = style.withTelemetryTabularMono()
+    Text(
+        text = text,
+        modifier = modifier,
+        style = if (fontWeight != null) telemetryStyle.copy(fontWeight = fontWeight) else telemetryStyle,
+        color = color,
+        textAlign = textAlign,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+    )
 }
 
 internal data class HudSurfaceBorderPolicy(

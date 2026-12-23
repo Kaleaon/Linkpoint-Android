@@ -688,8 +688,9 @@ class ViewportVideoAudioTest {
     private class FakeSwapChainHandle : VideoSwapChainHandle {
         override val filamentSwapChain: com.google.android.filament.SwapChain? = null
         val destroyCalls = AtomicInteger(0)
-        override fun destroy(flushAfter: Boolean) {
+        override fun destroy(flushAfter: Boolean): Boolean {
             val _ = destroyCalls.incrementAndGet()
+            return true
         }
     }
 

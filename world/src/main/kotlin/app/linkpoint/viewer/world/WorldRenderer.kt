@@ -15024,7 +15024,7 @@ class WorldRenderer(
         firstFrameGate.markDestroyed()
         trimDispatcher.cancel()
         cancelPendingMaterialWarmups()
-        videoRecorder?.destroy()
+        val recorder = videoRecorder
         videoRecorder = null
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
@@ -15057,6 +15057,7 @@ class WorldRenderer(
                 )
             },
             destroySceneResources = {
+                recorder?.destroy()
                 for (d in drawn.values) destroyDrawn(d)
                 drawn.clear()
                 preparedStaticCandidateCache.clear()
@@ -15174,6 +15175,7 @@ class WorldRenderer(
                 }
             },
             abandonResourcesCpuOnly = {
+                recorder?.destroy(abandonSwapChain = true)
                 abandonStalledEngineOnDestroy()
             },
             flushAllTextures = { textureDestroyer.flushAll() },

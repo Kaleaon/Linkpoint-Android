@@ -518,6 +518,8 @@
         <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
     </plurals>
     <string name="settings_cache_cached_grids_title">已缓存的网格</string>
+    <string name="settings_cache_chart_active_grid_external_label">当前网格数据</string>
+    <string name="settings_cache_chart_inactive_grids_label">其他网格</string>
     <string name="settings_cache_confirm_clear_bucket_message">删除 %1$s 中的所有缓存文件。 资产将视需要重新下载 。</string>
     <string name="settings_cache_confirm_clear_bucket_title">清除 %1$s 缓存?</string>
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
@@ -602,6 +604,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
+    <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
@@ -609,7 +612,7 @@
     <string name="settings_cache_size_mb">%1$d MB</string>
     <string name="settings_cache_storage_panel_subtitle">%1$s · 已用 %2$s / %3$s</string>
     <plurals name="settings_cache_storage_panel_subtitle_multigrid">
-        <item quantity="other">%1$s · 已用 %2$s / %3$s（%5$d 个网格共 %4$s）</item>
+        <item quantity="other">%1$s（%4$s）· 已用 %2$s / %3$s（%5$d 个网格）</item>
     </plurals>
     <string name="settings_cache_storage_panel_title">存储、缓存（最高 100 GB）与凭据</string>
     <string name="settings_cache_switch_root_target_external">应用私有外部存储</string>
