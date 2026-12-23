@@ -108,6 +108,7 @@ object UiErrorMappingScanner {
         "InventoryShoppingToolsUi.kt" to 2,
         "LandExperiencesPanel.kt" to 3,
         "LslScriptEditorDialog.kt" to 4,
+        "MeshAssetIntegrityScannerPanel.kt" to 1,
         "MyEnvironmentsPickerSheet.kt" to 1,
         "NotecardReaderSheet.kt" to 2,
         "NotificationCenterUi.kt" to 2,

@@ -372,7 +372,8 @@ class EditorDirtyGuardsTest {
         val notecardSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt")
         val dialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InventoryDialogs.kt")
         val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
-        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt") + "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt") +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt")
         val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
         // Requirement 1: NotecardEditorDialog dirty guard & interactive embedded attachments section
@@ -413,7 +414,7 @@ class EditorDirtyGuardsTest {
         )
         val discardFn = outfitsSrc.substringAfter("fun discardCurrentSlot()").substringBefore("val groupedSliders")
         assertTrue("discardCurrentSlot must delegate to discardAppearanceEditorSlot", discardFn.contains("discardAppearanceEditorSlot("))
-        val discardHelper = outfitsSrc.substringAfter("private fun discardAppearanceEditorSlot(")
+        val discardHelper = outfitsSrc.substringAfter("internal fun discardAppearanceEditorSlot(")
         assertTrue(
             "discardAppearanceEditorSlot must show undo snackbar and restore via restoreSlotSnapshot",
             listOf("showUndoSnackbar(", "restoreSlotSnapshot(").all { discardHelper.contains(it) },

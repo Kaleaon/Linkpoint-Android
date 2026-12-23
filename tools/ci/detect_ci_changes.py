@@ -661,7 +661,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
     elif job == "import-build-compile":
         if not flags["import_build"]:
             lines.append(
-                "No import-build manifest, budget, exporter, native C++, debug source, Android manifest/resource, "
+                "No import-build manifest, exporter, native C++, debug source, Android manifest/resource, "
                 "core resource, shader source, material tooling, Gradle build, or Android SDK tooling changes "
                 "detected; skipping slim import-build debug APK check."
             )

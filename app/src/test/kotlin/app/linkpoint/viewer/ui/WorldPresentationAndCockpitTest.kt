@@ -630,6 +630,7 @@ class WorldPresentationAndCockpitTest {
             externalSurfaceReady = true,
         )
 
+        var groundSitClicks = 0
         composeRule.setContent {
             MaterialTheme {
                 WorldTouchCockpit(
@@ -643,11 +644,15 @@ class WorldPresentationAndCockpitTest {
                     inventoryContent = { Text("Mock Inventory Pane") },
                     phototoolsContent = { Text("Mock Phototools Pane") },
                     driveState = driveState,
+                    driveCallbacks = TouchCockpitDriveCallbacks(
+                        onSitOnGround = { groundSitClicks++ },
+                    ),
                 )
             }
         }
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rlvaLockedState = app.getString(R.string.world_rlva_locked_state)
 
         // Parcel disallows fly -> Fly stays enabled with parcel-restricted accessibility cue so
         // ViewerSession.setFlying and the simulator remain authoritative; RLVa-blocked actions stay disabled.
@@ -655,32 +660,97 @@ class WorldPresentationAndCockpitTest {
             .assertIsEnabled()
             .assertContentDescriptionEquals(app.getString(R.string.world_fly_parcel_restricted_cd))
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_always_run_toggle").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
+        val lockedSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsNotEnabled()
+        assertEquals(
+            rlvaLockedState,
+            lockedSitNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
 
         // If parcel allows fly but RLVa blocks fly while grounded, Fly is disabled.
         driveState = driveState.copy(parcelAllowsFly = true, rlvaCanFly = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
 
-        // If avatar is already flying, Fly remains enabled so the user can land.
+        // If avatar is already flying, Fly remains enabled so the user can land, and Sit is hidden.
         driveState = driveState.copy(isFlying = true, parcelAllowsFly = false, rlvaCanFly = false)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsEnabled()
+        composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertDoesNotExist()
 
         // When disconnected, Fly is disabled regardless of flight or RLVa state.
         driveState = driveState.copy(isConnected = false, isFlying = true, parcelAllowsFly = true, rlvaCanFly = true)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_fly_toggle").assertIsNotEnabled()
 
-        // When seated and RLVa blocks unsit, Stand is displayed but disabled; allowing unsit enables it.
-        driveState = driveState.copy(isConnected = true, isSeated = true, isFlying = false, rlvaCanUnsit = false)
+        // When seated on an object and RLVa blocks unsit, Stand and Sit are displayed but disabled with RLVa locked state.
+        driveState = driveState.copy(
+            isConnected = true,
+            isSeated = true,
+            isGroundSitting = false,
+            isFlying = false,
+            rlvaCanSitGround = true,
+            rlvaCanUnsit = false,
+        )
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsNotEnabled()
+        val unsitLockedSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        assertEquals(
+            rlvaLockedState,
+            unsitLockedSitNode.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
 
+        // Allowing unsit while seated on an object enables both Stand and direct Sit-on-ground.
         driveState = driveState.copy(rlvaCanUnsit = true)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("world_touch_cockpit_stand_button").assertIsEnabled()
+        val objectSeatedSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        assertFalse(SemanticsProperties.StateDescription in objectSeatedSitNode.fetchSemanticsNode().config)
+        val _ = objectSeatedSitNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, groundSitClicks)
+
+        // When already ground sitting, the Sit chip is hidden.
+        driveState = driveState.copy(isGroundSitting = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertDoesNotExist()
+
+        // Airborne locomotion flags disable Sit without reporting an RLVa lock.
+        val groundedBase = driveState.copy(
+            isConnected = true,
+            isSeated = false,
+            isGroundSitting = false,
+            isFlying = false,
+            isLocomotionFlying = false,
+            isFlyingSlow = false,
+            isFalling = false,
+            isJumping = false,
+            rlvaCanSitGround = true,
+            rlvaCanUnsit = true,
+        )
+        val airborneCases = listOf(
+            groundedBase.copy(isLocomotionFlying = true),
+            groundedBase.copy(isFlyingSlow = true),
+            groundedBase.copy(isFalling = true),
+            groundedBase.copy(isJumping = true),
+        )
+        for (airborneState in airborneCases) {
+            driveState = airborneState
+            composeRule.waitForIdle()
+            val airborneSitNode = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            assertFalse(SemanticsProperties.StateDescription in airborneSitNode.fetchSemanticsNode().config)
+        }
+
+        // Clearing airborne flags re-enables Sit.
+        driveState = groundedBase
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_touch_cockpit_sit_ground").assertIsEnabled()
     }
 
     @Test

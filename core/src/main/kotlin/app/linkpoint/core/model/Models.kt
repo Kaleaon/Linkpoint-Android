@@ -1699,6 +1699,18 @@ data class InventoryState(
         inTrash
     }
 
+    private val trashDescendantCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val trashId = trashFolderIdCached ?: return@lazy 0
+        var total = 0
+        for (folderId in trashSubtreeIds) {
+            if (folderId != trashId && !isSystemProtectedFolder(folderId)) {
+                total++
+            }
+            total += items[folderId]?.size ?: 0
+        }
+        total
+    }
+
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy 0
         var total = 0
@@ -1928,6 +1940,12 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /**
+     * Total number of non-system subfolders and loaded items residing inside Trash
+     * (directly in Trash or inside any subfolder under Trash), excluding the Trash root itself.
+     */
+    fun trashDescendantCount(): Int = trashDescendantCountCached
 
     /** Returns the Lost And Found system folder (`FT_LOST_AND_FOUND = 16`), if present in the folder skeleton. */
     fun lostAndFoundFolderId(): UUID? = lostAndFoundFolderIdCached
