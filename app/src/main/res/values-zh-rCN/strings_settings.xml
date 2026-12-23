@@ -637,6 +637,7 @@
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
     <string name="settings_cache_shared_build_studio_projects_label">构建工作室项目</string>
     <string name="settings_cache_shared_chat_logs_label">旧版聊天记录</string>
+    <string name="settings_cache_shared_exports_label">共享导出文件</string>
     <string name="settings_cache_shared_filamat_cache_label">已编译着色器材质</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
@@ -652,7 +653,9 @@
     <string name="settings_cache_shared_studio_local_textures_label">构建工作室本地纹理</string>
     <string name="settings_cache_shared_track_journal_label">曲目日志</string>
     <string name="settings_cache_shared_translation_models_label">离线翻译语言包 (ML Kit)</string>
+    <string name="settings_cache_shared_ui_sounds_label">界面音效缓存</string>
     <string name="settings_cache_shared_unknown_contributor_label">其他应用存储</string>
+    <string name="settings_cache_shared_update_apks_label">应用更新安装包</string>
     <string name="settings_cache_shared_webview_overhead_label">共享 WebView 开销</string>
     <string name="settings_cache_size_gb">%1$d GB</string>
     <string name="settings_cache_size_mb">%1$d MB</string>
