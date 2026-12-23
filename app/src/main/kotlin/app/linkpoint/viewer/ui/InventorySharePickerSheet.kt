@@ -348,11 +348,15 @@ internal fun InventorySharePickerSheet(
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.inventory_share_picker_title, target.recipientName)
+    val closeCd = stringResource(R.string.inventory_share_picker_close_cd)
 
     ThemedBottomSheet(
+        title = title,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = title,
+        onClose = onDismiss,
+        closeTestTag = "inventory_share_picker_close",
+        closeContentDescription = closeCd,
         modifier = modifier.testTag("inventory_share_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -384,6 +388,7 @@ internal fun InventorySharePickerSheet(
             onDismiss = onDismiss,
             searchFieldModifier = Modifier.worldTextInputFocus(host.worldInput),
             isCrawling = crawlProgress.isCrawling,
+            showHeader = false,
         )
     }
 }
@@ -412,11 +417,15 @@ internal fun GroupNoticeAttachmentPickerSheet(
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val title = stringResource(R.string.group_notice_attachment_picker_title)
+    val closeCd = stringResource(R.string.group_notice_attachment_picker_close_cd)
 
     ThemedBottomSheet(
+        title = title,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        paneTitleText = title,
+        onClose = onDismiss,
+        closeTestTag = "group_notice_attachment_picker_close",
+        closeContentDescription = closeCd,
         modifier = modifier.testTag("group_notice_attachment_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -431,6 +440,7 @@ internal fun GroupNoticeAttachmentPickerSheet(
             rlvaInventoryLocked = rlvaInventoryLocked,
             onRlvaEmergencyClear = { session.clearRlvaRestrictions() },
             onRlvaDisable = { host.setRlvaEnabled(false) },
+            showHeader = false,
         )
     }
 }
@@ -448,6 +458,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
+    showHeader: Boolean = true,
 ) {
     var inlineFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     val title = stringResource(R.string.group_notice_attachment_picker_title)
@@ -461,6 +472,7 @@ internal fun GroupNoticeAttachmentPickerSheetContent(
         title = title,
         closeContentDescription = closeCd,
         testTagPrefix = "group_notice_attachment_picker",
+        showHeader = showHeader,
         guardMessage = null,
         inlineFeedback = inlineFeedback,
         onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },
@@ -515,6 +527,7 @@ internal fun InventorySharePickerSheetContent(
     rlvaInventoryLocked: Boolean = false,
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
+    showHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -843,6 +856,7 @@ internal fun InventorySharePickerSheetContent(
         title = title,
         closeContentDescription = closeCd,
         testTagPrefix = "inventory_share_picker",
+        showHeader = showHeader,
         guardMessage = guardMessage,
         inlineFeedback = inlineFeedback,
         onDismissInlineFeedback = { inlineFeedback = AsyncActionFeedback.Idle },
@@ -960,6 +974,7 @@ internal fun InventoryPickerBrowserContent(
     onRlvaEmergencyClear: () -> Unit = {},
     onRlvaDisable: () -> Unit = {},
     itemFilter: ((InventoryItem) -> Boolean)? = null,
+    showHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val folderLoadFailedMsg = stringResource(R.string.inventory_share_picker_folder_load_failed)
@@ -1079,36 +1094,45 @@ internal fun InventoryPickerBrowserContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 20.dp),
+            .then(
+                if (showHeader) {
+                    Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 20.dp)
+                } else {
+                    Modifier
+                },
+            ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointHeading(),
-            )
-            ThemedIconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("${testTagPrefix}_close"),
+        if (showHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = closeContentDescription,
-                    tint = cs.onSurfaceVariant,
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointHeading(),
                 )
+                ThemedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${testTagPrefix}_close"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = closeContentDescription,
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
             }
         }
 

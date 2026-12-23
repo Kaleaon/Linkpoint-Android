@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,6 +32,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -168,7 +167,7 @@ internal fun EstateCovenantTabContent(
                     .testTag("estate_admin_covenant_choose_btn"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Description,
+                    imageVector = LinkpointIcons.Inventory.Notecard,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

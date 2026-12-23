@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.mock.Wire
 import com.sun.management.ThreadMXBean
@@ -92,14 +93,21 @@ class ParticlesBenchmarkTest {
         }
 
         val samplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0.0
         for (s in 0 until sampleCount) {
             val t0 = System.nanoTime()
-            checksum += simulatePass()
+            val sample = simulatePass()
+            blackhole.consume(sample)
+            checksum += sample
             samplesNs[s] = System.nanoTime() - t0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive particle checksum", checksum.isFinite() && checksum > 0.0)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "ParticlesBenchmarkTest",
@@ -113,6 +121,8 @@ class ParticlesBenchmarkTest {
     fun benchmarkBurstExpiryIsLinearAtMaxLive400() {
         val origin = Vec3(10f, 20f, 30f)
         val rot = Quat.IDENTITY
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         fun measureExpiryNanos(maxLive: Int, iterations: Int): Long {
             val params = ParticleParams(
@@ -149,6 +159,7 @@ class ParticlesBenchmarkTest {
                 // Advance past partMaxAge without triggering a new burst (0.06f < 0.1f): all maxLive expire.
                 val t0 = System.nanoTime()
                 emitter.step(0.06f, origin, rot)
+                blackhole.consume(emitter.count)
                 totalNs += System.nanoTime() - t0
                 assertEquals(0, emitter.count)
             }
@@ -164,6 +175,9 @@ class ParticlesBenchmarkTest {
         // Linear O(L) scaling expects ~4x ratio; quadratic O(L^2) would be ~16x. Allow generous
         // headroom for JIT noise while still catching quadratic regressions.
         val ratio = ns400.toDouble() / ns100.coerceAtLeast(1L).toDouble()
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
         assertTrue(
             "Expected linear O(L) burst expiry at maxLive=400 (ratio=$ratio, ns100=$ns100, ns400=$ns400)",
             ratio < 10.0,
@@ -177,6 +191,8 @@ class ParticlesBenchmarkTest {
             ?.takeIf { it.isThreadAllocatedMemorySupported && it.isThreadAllocatedMemoryEnabled }
         val rot = Quat.IDENTITY
         val dt = 1f / 60f
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
 
         for (budget in budgets) {
             val emitterCount = 8
@@ -247,6 +263,7 @@ class ParticlesBenchmarkTest {
                 val allocBefore = allocBean?.currentThreadAllocatedBytes ?: -1L
                 repeat(30) {
                     packed = runSteadyFrame()
+                    blackhole.consume(packed)
                 }
                 val allocAfter = allocBean?.currentThreadAllocatedBytes ?: -1L
                 if (allocBefore >= 0L && allocAfter >= 0L) {
@@ -267,5 +284,8 @@ class ParticlesBenchmarkTest {
                 }
             }
         }
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
     }
 }

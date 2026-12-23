@@ -13,6 +13,7 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.model.TerrainInfo
@@ -420,6 +421,7 @@ class GlesEnvironmentPasses(
     private var waterTerrainHeightMinZ = 0f
     private var waterTerrainHeightSpanZ = 1f
     private var waterTerrainHeightBuf: ByteBuffer? = null
+    private val waterRippleField = GlesWaterRippleField()
     private val waterModelMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     // ---- Particles + Sky Beacon (lazily allocated on first active draw) ----
@@ -554,12 +556,15 @@ class GlesEnvironmentPasses(
         }
     val lightViewProjMatrix: FloatArray get() = shadowLightViewProj
 
-    // ---- Primary Spot Projector Shadow Map (ES 3.0, 512x512) ----
+    // ---- Dual-Slot Spot Projector Shadow Atlas (ES 3.0, 2 * slotSize x slotSize) ----
     private val projectorShadowPass = GlesProjectorShadowPass(isEs3 = isEs3)
     val projectorShadowActiveThisFrame: Boolean get() = projectorShadowPass.activeThisFrame
     val projectorShadowRedrawnThisFrame: Boolean get() = projectorShadowPass.redrawnThisFrame
     val projectorShadowMapTexId: Int get() = projectorShadowPass.mapTexId
     val projectorShadowMapSize: Int get() = projectorShadowPass.mapSize
+    val projectorShadowAtlasWidth: Int get() = projectorShadowPass.atlasWidth
+    val projectorShadowAtlasHeight: Int get() = projectorShadowPass.atlasHeight
+    val projectorShadowActiveSlotCount: Int get() = projectorShadowPass.activeSlotCount
     val projectorShadowViewProjMatrix: FloatArray get() = projectorShadowPass.viewProjMatrix
 
     val isTerrainReady: Boolean get() = terrainChunkUpdater.isReady
@@ -1539,6 +1544,8 @@ class GlesEnvironmentPasses(
         riggedDepthProgram: GlesProgram?,
         maskedDepthProgram: GlesProgram? = null,
         maskedRiggedDepthProgram: GlesProgram? = null,
+        depthInstancedProgram: GlesProgram? = null,
+        maskedDepthInstancedProgram: GlesProgram? = null,
         whiteTextureId: Int = 0,
         elapsedSeconds: Float = 0f,
         nowNanos: Long = 0L,
@@ -1546,7 +1553,9 @@ class GlesEnvironmentPasses(
         uboReady: Boolean,
         opaqueItems: List<GlesDrawItem<GlesMeshBuffer>>,
         primaryProjector: SpotProjector?,
+        secondaryProjector: SpotProjector? = null,
         shadowDetail: Int,
+        shadowResolutionScale: Float = 1f,
         batterySaverEnabled: Boolean,
         renderTerrain: Boolean,
         sunCascadeReduction: Int = 0,
@@ -1561,6 +1570,8 @@ class GlesEnvironmentPasses(
             riggedDepthProgram = riggedDepthProgram,
             maskedDepthProgram = maskedDepthProgram,
             maskedRiggedDepthProgram = maskedRiggedDepthProgram,
+            depthInstancedProgram = depthInstancedProgram,
+            maskedDepthInstancedProgram = maskedDepthInstancedProgram,
             whiteTextureId = whiteTextureId,
             elapsedSeconds = elapsedSeconds,
             nowNanos = nowNanos,
@@ -1568,7 +1579,9 @@ class GlesEnvironmentPasses(
             uboReady = uboReady,
             opaqueItems = opaqueItems,
             primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
             shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
             batterySaverEnabled = batterySaverEnabled,
             renderTerrain = renderTerrain,
             isTerrainReady = isTerrainReady,
@@ -1578,6 +1591,7 @@ class GlesEnvironmentPasses(
             sunShadowDrawState = sunShadowDrawState,
             shadowUvScratch = shadowUvScratch,
             shadowCastersScratch = shadowCastersScratch,
+            shadowBatchScratch = shadowBatchScratch,
             sunCascadeReduction = sunCascadeReduction,
             gpuOverloaded = gpuOverloaded,
             deviceTier = deviceTier,
@@ -1656,6 +1670,24 @@ class GlesEnvironmentPasses(
         shadowDepthBytesPerPixel = 0
         shadowActiveThisFrame = false
         invalidateShadowCache()
+    }
+
+    fun updateWaterRipples(
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        waterHeight: Float,
+        dtSeconds: Float,
+        config: WaterRippleTierConfig,
+    ) {
+        val _ = waterRippleField.update(
+            avatarX = avatarX,
+            avatarY = avatarY,
+            avatarZ = avatarZ,
+            waterHeight = waterHeight,
+            dtSeconds = dtSeconds,
+            config = config,
+        )
     }
 
     fun drawWater(
@@ -1808,7 +1840,57 @@ class GlesEnvironmentPasses(
                     regionRefractPlan.eta ?: 0f,
                 )
             }
+            val lvpLoc = program.uniform("uLightViewProj")
+            if (lvpLoc >= 0) {
+                GLES20.glUniformMatrix4fv(lvpLoc, 1, false, shadowLightViewProj, 0)
+            }
+            val shadowMapLoc = program.uniform("uShadowMap")
+            if (shadowMapLoc >= 0) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE6)
+                GLES20.glBindTexture(
+                    GLES20.GL_TEXTURE_2D,
+                    if (shadowActiveThisFrame && shadowDepthTex != 0) shadowDepthTex else textures.whiteTextureId,
+                )
+                GLES20.glUniform1i(shadowMapLoc, 6)
+            }
+            val shadowParamsLoc = program.uniform("uShadowParams")
+            if (shadowParamsLoc >= 0) {
+                val texel = if (shadowSize > 0) 1f / shadowSize.toFloat() else 0.001f
+                GLES20.glUniform4f(
+                    shadowParamsLoc,
+                    if (shadowActiveThisFrame && shadowDepthTex != 0) 1f else 0f,
+                    texel,
+                    0.0025f,
+                    0.68f,
+                )
+            }
         }
+
+        val rippleUnit = if (isEs3) 5 else 2
+        val rippleActive = waterRippleField.isActive && waterRippleField.activeTextureId != 0
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + rippleUnit)
+        GLES20.glBindTexture(
+            GLES20.GL_TEXTURE_2D,
+            if (rippleActive) waterRippleField.activeTextureId else textures.whiteTextureId,
+        )
+        val uRippleMapLoc = program.uniform("uRippleMap")
+        if (uRippleMapLoc >= 0) GLES20.glUniform1i(uRippleMapLoc, rippleUnit)
+        val uRippleBoundsLoc = program.uniform("uRippleBounds")
+        if (uRippleBoundsLoc >= 0) {
+            if (rippleActive) {
+                GLES20.glUniform4f(
+                    uRippleBoundsLoc,
+                    waterRippleField.centerX,
+                    waterRippleField.centerY,
+                    waterRippleField.invWorldSize,
+                    waterRippleField.normalStrength,
+                )
+            } else {
+                GLES20.glUniform4f(uRippleBoundsLoc, 0f, 0f, 0f, 0f)
+            }
+        }
+        val uUseRippleMapLoc = program.uniform("uUseRippleMap")
+        if (uUseRippleMapLoc >= 0) GLES20.glUniform1f(uUseRippleMapLoc, if (rippleActive) 1f else 0f)
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -2637,6 +2719,7 @@ class GlesEnvironmentPasses(
         waterTerrainHeightMinZ = 0f
         waterTerrainHeightSpanZ = 1f
         waterTerrainHeightBuf = null
+        waterRippleField.handleContextLost()
         shadowFbo = 0
         shadowDepthTex = 0
         shadowSize = 0
@@ -2695,6 +2778,7 @@ class GlesEnvironmentPasses(
         waterNormalGlId = 0
         waterNormalFlipY = false
         releaseWaterTerrainHeightTexture()
+        waterRippleField.destroy()
         releaseParticleBuffers()
         releaseWeatherBuffers()
         val bufs =
@@ -4898,12 +4982,24 @@ internal const val MAX_GL_ERROR_DRAIN_ITERATIONS: Int = 8
 
 internal fun computeGlesShadowTargetBytes(
     hasShadowDepthTexture: Boolean,
-    shadowSize: Int,
+    width: Int,
+    height: Int,
     depthBytesPerPixel: Int,
 ): Long {
-    if (!hasShadowDepthTexture || shadowSize <= 0 || depthBytesPerPixel <= 0) return 0L
-    return shadowSize.toLong() * shadowSize.toLong() * depthBytesPerPixel.toLong()
+    if (!hasShadowDepthTexture || width <= 0 || height <= 0 || depthBytesPerPixel <= 0) return 0L
+    return width.toLong() * height.toLong() * depthBytesPerPixel.toLong()
 }
+
+internal fun computeGlesShadowTargetBytes(
+    hasShadowDepthTexture: Boolean,
+    shadowSize: Int,
+    depthBytesPerPixel: Int,
+): Long = computeGlesShadowTargetBytes(
+    hasShadowDepthTexture = hasShadowDepthTexture,
+    width = shadowSize,
+    height = shadowSize,
+    depthBytesPerPixel = depthBytesPerPixel,
+)
 
 internal fun computeGlesEnvironmentGeometryBytes(
     skyBytes: Long,

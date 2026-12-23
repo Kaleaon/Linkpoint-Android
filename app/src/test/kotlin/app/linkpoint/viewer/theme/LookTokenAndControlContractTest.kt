@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
+import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.ui.previewCardUsesEditorialInkRules
 import app.linkpoint.viewer.ui.previewCardUsesShaderBackdrop
 import app.linkpoint.viewer.ui.resolveOrbitalCanopySubtitleColor
 import app.linkpoint.viewer.ui.wireframeOuterCornerRadius
+import app.linkpoint.viewer.ui.worldDockedViewportHostShapeFor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -2450,13 +2453,85 @@ class LookTokenAndControlContractTest {
                 0.dp,
                 resolveSheetShaderBottomCornerRadius(pack, topShape),
             )
+            val topRadii = resolveSheetShaderCornerRadii(pack, topShape)
+            assertEquals(
+                "${pack.key} bottom sheet shader bottomStart must be 0.dp",
+                0.dp,
+                topRadii.bottomStart,
+            )
+            assertEquals(
+                "${pack.key} bottom sheet shader bottomEnd must be 0.dp",
+                0.dp,
+                topRadii.bottomEnd,
+            )
+
+            val sideShape = sheetLeadingEdgeShapeFor(pack)
+            val sideRadii = resolveSheetShaderCornerRadii(pack, sideShape)
+            assertEquals(
+                "${pack.key} trailing side sheet shader topEnd must be 0.dp",
+                0.dp,
+                sideRadii.topEnd,
+            )
+            assertEquals(
+                "${pack.key} trailing side sheet shader bottomEnd must be 0.dp",
+                0.dp,
+                sideRadii.bottomEnd,
+            )
+            if (pack.look.card == CardStyle.CAP) {
+                assertEquals(
+                    "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
+                    SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                    sideRadii,
+                )
+            } else {
+                assertEquals(
+                    "${pack.key} trailing side sheet shader topStart must match bottomStart",
+                    sideRadii.topStart,
+                    sideRadii.bottomStart,
+                )
+            }
+
+            val palette = Palettes.ALL.first()
+            val look = LookResolver.resolve(
+                pack,
+                buildLinkpointColorScheme(palette, pack),
+                buildLinkpointExtraColors(palette, pack),
+            )
+            assertEquals(
+                "${pack.key} floating world drawer must use pack panelShape",
+                look.panelShape,
+                worldDockedViewportHostShapeFor(
+                    pack = pack,
+                    panelShape = look.panelShape,
+                    dockedTrailingDrawerActive = true,
+                ),
+            )
+            assertEquals(
+                "${pack.key} bottom-docked world drawer must keep sheetTopShapeFor(pack)",
+                topShape,
+                worldDockedViewportHostShapeFor(
+                    pack = pack,
+                    panelShape = look.panelShape,
+                    dockedTrailingDrawerActive = false,
+                ),
+            )
         }
+        assertEquals(
+            "RectangleShape must resolve to SurfaceCornerRadii.Zero",
+            SurfaceCornerRadii.Zero,
+            resolveSheetShaderCornerRadii(LayoutPacks.POLISHED, RectangleShape),
+        )
         for (pack in shaderPacks) {
             val modalShape = RoundedCornerShape(pack.cornerLarge)
             assertEquals(
                 "${pack.key} centered modal shape must preserve rounded bottomCornerRadius",
                 pack.cornerLarge,
                 resolveSheetShaderBottomCornerRadius(pack, modalShape),
+            )
+            assertEquals(
+                "${pack.key} centered modal shape must preserve all four rounded corners",
+                SurfaceCornerRadii.all(pack.cornerLarge),
+                resolveSheetShaderCornerRadii(pack, modalShape),
             )
         }
 
@@ -3061,25 +3136,52 @@ class LookTokenAndControlContractTest {
                 )
                 assertEquals("$tag ThemedCard accented ruleColor", expectedAccentedColor, accentedCardRule.ruleColor)
 
-                // 3. ThemedCard default contentPadding in CardStyle.RULE vs non-RULE
+                // 3. ThemedCard default contentPadding in CardStyle.RULE and CardStyle.QUIET vs other card styles
                 val resolvedPadding = resolveThemedCardContentPadding(look = look, contentPadding = null)
-                if (pack.look.card == CardStyle.RULE) {
-                    assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
-                    assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
-                    assertEquals(
-                        look.densityTokens.cardContentPadding.calculateTopPadding(),
-                        resolvedPadding.calculateTopPadding(),
-                    )
-                    assertEquals(
-                        look.densityTokens.cardContentPadding.calculateBottomPadding(),
-                        resolvedPadding.calculateBottomPadding(),
-                    )
-                } else {
-                    assertEquals(
-                        "$tag non-RULE card padding must stay unchanged",
-                        look.densityTokens.cardContentPadding,
-                        resolvedPadding,
-                    )
+                when (pack.look.card) {
+                    CardStyle.RULE -> {
+                        assertEquals(2.dp, resolvedPadding.calculateStartPadding(LayoutDirection.Ltr))
+                        assertEquals(2.dp, resolvedPadding.calculateEndPadding(LayoutDirection.Ltr))
+                        assertEquals(
+                            look.densityTokens.cardContentPadding.calculateTopPadding(),
+                            resolvedPadding.calculateTopPadding(),
+                        )
+                        assertEquals(
+                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                            resolvedPadding.calculateBottomPadding(),
+                        )
+                    }
+
+                    CardStyle.QUIET -> {
+                        assertEquals(
+                            "$tag CardStyle.QUIET start padding must be flush 0.dp",
+                            0.dp,
+                            resolvedPadding.calculateStartPadding(LayoutDirection.Ltr),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET end padding must be flush 0.dp",
+                            0.dp,
+                            resolvedPadding.calculateEndPadding(LayoutDirection.Ltr),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET top padding must be 4.dp",
+                            4.dp,
+                            resolvedPadding.calculateTopPadding(),
+                        )
+                        assertEquals(
+                            "$tag CardStyle.QUIET bottom padding must match density cardContentPadding",
+                            look.densityTokens.cardContentPadding.calculateBottomPadding(),
+                            resolvedPadding.calculateBottomPadding(),
+                        )
+                    }
+
+                    else -> {
+                        assertEquals(
+                            "$tag non-RULE/non-QUIET card padding must stay unchanged",
+                            look.densityTokens.cardContentPadding,
+                            resolvedPadding,
+                        )
+                    }
                 }
                 val explicitPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 assertEquals(

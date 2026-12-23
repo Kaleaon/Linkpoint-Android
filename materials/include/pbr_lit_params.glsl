@@ -89,10 +89,10 @@
         // holds (1/atlasWidth, 1/atlasHeight, atlasWidth, atlasHeight).
         { type : float,  name : uProjShadow },
         { type : float,  name : uUseProjShadowMap },
-        { type : float4, name : uProjShadowTexelSize },
-        { type : mat4,   name : uProjLightSpaceMatrix },
-        { type : mat4,   name : uProjLightSpaceMatrix1 },
-        { type : sampler2d, name : uProjShadowMap },
+        { type : float4, name : uProjShadowTexelSize, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
+        { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
         // Second bound textured spotlight projector (slot 1 in uProjShadowMap;
         // shares uProjMap when both slots use the same gobo, or uses smooth

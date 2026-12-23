@@ -459,4 +459,42 @@ class McpSessionBridgeWireStatusTest {
             host.unregisterActiveWorldRenderEngine(engine)
         }
     }
+
+    @Test
+    fun renderStatsFallbackPreservesWorldStatsSkipFrameCountsWithoutInventingPipelineFlags() {
+        val (host, bridge) = newBridgeWithHost()
+        host.latestWorldStats.value = WorldStats(
+            engineLabel = "Filament",
+            maxRenderScalePercent = 85,
+            skipFrameIdleCount = 12L,
+            skipFrameSpuriousCount = 3L,
+            skipFrameDisplayStuffedCount = 7L,
+            skipFrameReclaimMemoryCount = 2L,
+        )
+
+        val result = runBlocking { bridge.readResource("linkpoint://app/render-stats") }
+        assertFalse("Expected fallback render-stats resource to succeed", result.isError)
+        val json = Json.parseToJsonElement(result.text).jsonObject
+
+        val pipeline = json["pipeline"]?.jsonObject
+            ?: error("Expected fallback pipeline object in render-stats JSON")
+        assertEquals("Filament", pipeline["backendLabel"]?.jsonPrimitive?.content)
+        assertEquals(85, pipeline["maxRenderScalePercent"]?.jsonPrimitive?.int)
+        assertEquals(12L, pipeline["skipFrameIdleCount"]?.jsonPrimitive?.content?.toLong())
+        assertEquals(3L, pipeline["skipFrameSpuriousCount"]?.jsonPrimitive?.content?.toLong())
+        assertEquals(7L, pipeline["skipFrameDisplayStuffedCount"]?.jsonPrimitive?.content?.toLong())
+        assertEquals(2L, pipeline["skipFrameReclaimMemoryCount"]?.jsonPrimitive?.content?.toLong())
+
+        // Unmeasured pipeline toggles must remain null rather than fabricating booleans/numbers.
+        assertTrue(pipeline["postProcessingEnabled"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["toneMapping"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["bloomEnabled"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["viewFogEnabled"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["dynamicResolutionEnabled"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["auroraSkyActive"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["godRaysActive"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["refractionPassActive"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["shaderVariantsWarmed"] is kotlinx.serialization.json.JsonNull)
+        assertTrue(pipeline["shaderVariantsScheduled"] is kotlinx.serialization.json.JsonNull)
+    }
 }
