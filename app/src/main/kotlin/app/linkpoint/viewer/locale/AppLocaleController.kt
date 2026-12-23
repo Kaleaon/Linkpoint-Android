@@ -457,7 +457,11 @@ object AppLocaleController {
             return
         }
         val _ = writeStoredTag(appContext, normalized)
-        applyAppLocaleAndRefresh(appContext, normalized)
+        applyAppLocaleAndRefresh(
+            context = appContext,
+            languageTag = normalized,
+            onRefresh = app?.let { it::enqueueLocaleRefresh } ?: LocaleRefreshCoordinator::refresh,
+        )
     }
 
     internal fun consumePendingConfigRefresh(): Boolean {

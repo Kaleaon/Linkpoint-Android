@@ -168,6 +168,7 @@
     <string name="core_login_update_required">このグリッドには新しいバージョンのビューアーが必要です</string>
     <string name="core_login_xmlrpc_fault">ログインサーバーの XML-RPC エラー: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">フォルダー「%1$s」には保護されたフォルダー「%2$s」が含まれているため変更できません。</string>
+    <string name="core_notice_ancestor_contains_worn_item">フォルダー「%1$s」には装着中のアイテム「%2$s」が含まれているためゴミ箱に移動できません。先に外してください。</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="other">アウトフィット内の破損したリンク %1$d 件をスキップしました。</item>
     </plurals>
@@ -372,6 +373,8 @@
     <string name="core_notice_user_folder_cannot_empty">保護されたフォルダー「%1$s」は空にできません。先に保護を解除してください。</string>
     <string name="core_notice_user_folder_protected">保護されたフォルダー「%1$s」は変更できません。先に保護を解除してください。</string>
     <string name="core_notice_wearables_syncing">着用アイテムをサーバーと同期中です。しばらくしてからもう一度お試しください。</string>
+    <string name="core_notice_worn_item_cannot_trash">「%1$s」は装着中のためゴミ箱に移動できません。先に外してください。</string>
+    <string name="core_notice_worn_item_cannot_trash_generic">装着中のアイテムはゴミ箱に移動できません。先に外してください。</string>
     <string name="core_recovery_attempts_progress">試行 %1$d / %2$d</string>
     <string name="core_recovery_custom_error">再試行上限 (%2$d) に達した後に回復エラー (%1$s) が発生しました</string>
     <string name="core_recovery_hide_technical_details">技術詳細を隠す</string>
@@ -882,6 +885,7 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="other">%1$d件のアイテム</item>
     </plurals>
+    <string name="inventory_clipboard_open_folder_hint">貼り付けるにはフォルダを開いてください</string>
     <string name="inventory_clipboard_paste_as_link_failed">リンクとして貼り付けできませんでした</string>
     <string name="inventory_clipboard_paste_cd">%1$sを%2$sに貼り付け</string>
     <string name="inventory_clipboard_paste_failed">貼り付けできませんでした</string>
@@ -1395,6 +1399,48 @@
     <string name="offline_grid_status_online_pill">オンライン</string>
     <string name="offline_grid_status_starting_pill">起動中</string>
     <string name="offline_grid_stop_grid_btn">グリッドを停止</string>
+    <string name="offline_hub_inventory_badge_cached">キャッシュ済み</string>
+    <string name="offline_hub_inventory_badge_metadata_only">メタデータのみ</string>
+    <string name="offline_hub_inventory_clear_search_cd">インベントリ検索をクリア</string>
+    <string name="offline_hub_inventory_empty">キャッシュされたインベントリスナップショットはまだありません。一度接続すると、オフライン閲覧用の読み取り専用コピーが保存されます。</string>
+    <string name="offline_hub_inventory_empty_search">検索に一致するキャッシュ済みインベントリアイテムはありません。</string>
+    <string name="offline_hub_inventory_filter_all">すべて</string>
+    <string name="offline_hub_inventory_filter_landmarks">ランドマーク</string>
+    <string name="offline_hub_inventory_filter_notecards">ノートカード</string>
+    <string name="offline_hub_inventory_filter_objects">オブジェクト</string>
+    <string name="offline_hub_inventory_filter_outfits">アウトフィット</string>
+    <string name="offline_hub_inventory_filter_scripts">スクリプト</string>
+    <string name="offline_hub_inventory_filter_textures">テクスチャ</string>
+    <string name="offline_hub_inventory_folder_empty">このフォルダにはキャッシュ済みアイテムがありません。</string>
+    <string name="offline_hub_inventory_notecard_draft_saved">「%1$s」を送信トレイのノートカード下書きとして保存しました。</string>
+    <string name="offline_hub_inventory_notecard_uncached_notice">「%1$s」はメタデータのみです。次回オンラインで開いたときに本文が自動でキャッシュされます。</string>
+    <string name="offline_hub_inventory_readonly_item_notice">「%1$s」はオフラインでは読み取り専用です。編集・移動・使用するには接続してください。</string>
+    <plurals name="offline_hub_inventory_result_count">
+        <item quantity="other">%1$d件の一致アイテム</item>
+    </plurals>
+    <string name="offline_hub_inventory_root_label">マイインベントリ</string>
+    <string name="offline_hub_inventory_search_label">インベントリを検索</string>
+    <string name="offline_hub_inventory_search_placeholder">キャッシュ済みインベントリを検索</string>
+    <string name="offline_hub_inventory_snapshot_saved_at">オフラインモード · スナップショット保存: %1$s</string>
+    <string name="offline_hub_inventory_type_item">アイテム</string>
+    <string name="offline_hub_inventory_type_landmark">ランドマーク</string>
+    <string name="offline_hub_inventory_type_notecard">ノートカード</string>
+    <string name="offline_hub_inventory_type_object">オブジェクト</string>
+    <string name="offline_hub_inventory_type_outfit">アウトフィット</string>
+    <string name="offline_hub_inventory_type_script">スクリプト</string>
+    <string name="offline_hub_inventory_type_texture">テクスチャ</string>
+    <string name="offline_hub_notecard_close_cd">ノートカードを閉じる</string>
+    <string name="offline_hub_notecard_copy_slurl">SLURLをコピー</string>
+    <string name="offline_hub_notecard_copy_text">本文をコピー</string>
+    <string name="offline_hub_notecard_empty_body">（空のノートカード）</string>
+    <string name="offline_hub_notecard_queue_teleport">ログイン時にテレポート</string>
+    <string name="offline_hub_notecard_save_as_draft">送信トレイに下書き保存</string>
+    <string name="offline_hub_notecard_sheet_subtitle">オフラインキャッシュ済み</string>
+    <string name="offline_hub_notecard_sheet_subtitle_with_path">%1$s · オフラインキャッシュ済み</string>
+    <string name="offline_hub_notecard_slurl_copied">SLURLをクリップボードにコピーしました</string>
+    <string name="offline_hub_notecard_slurls_heading">このノートカードのSLURL</string>
+    <string name="offline_hub_notecard_text_copied">ノートカードの本文をクリップボードにコピーしました</string>
+    <string name="offline_hub_tab_inventory">インベントリ</string>
     <string name="outfits_action_add_count">追加 (%1$d)</string>
     <string name="outfits_action_blocked_by_rlva">操作は RLVa により制限されています。</string>
     <string name="outfits_action_edit_tags">タグを編集</string>
@@ -1708,6 +1754,7 @@
     <string name="settings_backup_security_note">保存済みパスワード、MFAデバイスハッシュ、MCPトークン、デバイスID、利用規約フラグ、およびセキュリティ設定（生体認証、支出制限、RLVaとLovenseの信頼設定、MCP、バグ送信エンドポイント）はデバイス内にのみ保持され、エクスポート、上書き、リセットされることはありません。</string>
     <string name="settings_backup_select_all">すべて選択</string>
     <string name="settings_backup_select_none">選択を解除</string>
+    <string name="settings_cache_shared_inventory_snapshots_label">オフラインインベントリスナップショット</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
     <string name="settings_local_region_clipboard_invite_code_label">ローカルリージョンの招待コード</string>
