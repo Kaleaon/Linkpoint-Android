@@ -269,6 +269,7 @@ internal class GlesGpuMemoryBreakdown {
             cachedTextureBytes: Long,
             mediaTextureBytes: Long,
             legacyBumpTextureBytes: Long,
+            skyIblTextureBytes: Long = 0L,
             sharedGeometryCacheBytes: Long,
             ownedDrawnGeometryBytes: Long,
             environmentGeometryBytes: Long,
@@ -283,7 +284,8 @@ internal class GlesGpuMemoryBreakdown {
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
                 mediaTextureBytes.coerceAtLeast(0L) +
-                legacyBumpTextureBytes.coerceAtLeast(0L),
+                legacyBumpTextureBytes.coerceAtLeast(0L) +
+                skyIblTextureBytes.coerceAtLeast(0L),
             geometryBytes =
             sharedGeometryCacheBytes.coerceAtLeast(0L) +
                 ownedDrawnGeometryBytes.coerceAtLeast(0L) +
@@ -566,6 +568,7 @@ internal fun runGlesMemoryTrim(
     clearSculptFaceCache: () -> Unit,
     releasePostTargets: () -> Unit,
     releaseShadowTargets: () -> Unit,
+    trimSkyIbl: (Boolean) -> Unit = {},
     refreshGpuMemoryStats: () -> Unit = {},
 ) {
     val aggressive = tier.isAggressive
@@ -575,6 +578,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers()
     releaseTerrainStagingBuffers()
     releaseGeometryScratchBuffers()
+    trimSkyIbl(aggressive)
     if (aggressive) {
         clearSculptFaceCache()
         releasePostTargets()
