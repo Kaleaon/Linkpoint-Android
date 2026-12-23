@@ -2347,6 +2347,15 @@
     <string name="sound_notif_channel_world_alerts_desc">传送邀请、好友请求与对话框</string>
     <string name="sound_notif_channel_world_alerts_title">世界提醒</string>
     <string name="sound_notif_choose_tone">选择提示音</string>
+    <string name="sound_notif_dnd_reenable_body">恢复通知铃声时已轮换以下通知渠道，并重置了 Android 的“忽略勿扰模式”设置。请在 Android 设置中打开各渠道以重新开启。</string>
+    <string name="sound_notif_dnd_reenable_dismiss">忽略</string>
+    <string name="sound_notif_dnd_reenable_open_channel">打开%1$s</string>
+    <string name="sound_notif_dnd_reenable_title">重新开启忽略勿扰模式</string>
+    <string name="sound_notif_dnd_rotation_guard_body">在 Linkpoint 中更改%1$s的铃声会创建新的 Android 通知渠道，并重置其“忽略勿扰模式”设置。若要保留该设置，请改在 Android 通知渠道设置中更改铃声。</string>
+    <string name="sound_notif_dnd_rotation_guard_cancel">取消</string>
+    <string name="sound_notif_dnd_rotation_guard_continue">仍然更改铃声</string>
+    <string name="sound_notif_dnd_rotation_guard_open_settings">打开渠道设置</string>
+    <string name="sound_notif_dnd_rotation_guard_title">忽略勿扰模式将被重置</string>
     <string name="sound_notif_os_settings">系统设置</string>
     <string name="sound_notif_panel_subtitle">5 个统一的 Android 渠道</string>
     <string name="sound_notif_panel_title">通知提醒与提示音</string>
@@ -2355,6 +2364,9 @@
     <string name="sound_notif_preview_cd">试听 %1$s</string>
     <string name="sound_notif_tone_default">系统默认</string>
     <string name="sound_notif_tone_silent">静音</string>
+    <string name="sound_notif_vip_dnd_open_settings">允许忽略勿扰模式</string>
+    <string name="sound_notif_vip_dnd_status_off">忽略勿扰模式：关闭 — 请在 Android 通知渠道设置中开启</string>
+    <string name="sound_notif_vip_dnd_status_on">忽略勿扰模式：已开启</string>
     <string name="sound_ui_categories_section">音效类别</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_category_camera_title">相机与界面</string>
