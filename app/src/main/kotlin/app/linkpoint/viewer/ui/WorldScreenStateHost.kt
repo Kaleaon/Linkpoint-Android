@@ -261,6 +261,7 @@ internal class WorldScreenState(
     val activeDrawerFocusRequester = FocusRequester()
     val quickPrefsTriggerFocusRequester = FocusRequester()
     val toolsMenuTriggerFocusRequester = FocusRequester()
+    val targetPickerTriggerFocusRequester = FocusRequester()
     val mcpKillChipFocusRequester = FocusRequester()
     val liveCaptionHeightPxState = mutableIntStateOf(0)
     val chatInputBarHeightPxState = mutableIntStateOf(0)
@@ -481,6 +482,7 @@ internal class WorldScreenState(
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var thermalThrottlingActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.thermalThrottling)
     var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
     var severeAdaptiveBudgetActive by mutableStateOf(isSevereAdaptiveFrameBudget(host.latestWorldStats.value))
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
@@ -704,6 +706,8 @@ internal class WorldScreenState(
             isSevereAdaptiveBudget = severeAdaptiveBudgetActive,
             rendererSupportsArCore = renderer.supportsArCorePassthrough,
             stereoPreviewEnabled = stereoEnabled,
+            batterySaver = effectiveBatterySaver,
+            isThermalThrottling = thermalThrottlingActive,
         )
     val cameraPassthroughNotice: String?
         get() = passthroughCameraError
@@ -1741,6 +1745,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.avatarPoseState = avatarPoseState
     this.cinematicLook = cinematicLook
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    this.thermalThrottlingActive = displayPowerTelemetry.powerState.thermalThrottling
     this.thermalProtectionActive = displayPowerTelemetry.powerState.isThermalProtectionActive
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {

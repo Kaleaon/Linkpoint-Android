@@ -5558,6 +5558,148 @@ class InventoryActionLogicTest {
     }
 
     @Test
+    fun dateFilterSupportsSinceLogoffFallbackNewerOlderHoursDaysCombinedSearchAndActiveCount() {
+        val now = 1_700_200_000L
+        val lastLogoff = now - 3_600L // 1 hour ago
+        val loginEpoch = now - 600L // 10 minutes ago
+        val base = sampleState()
+
+        val veryOldItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000001"),
+            parentId = customFolderId,
+            name = "Ancient Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 10L * 86_400L).toInt(), // 10 days ago
+        )
+        val midItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000002"),
+            parentId = customFolderId,
+            name = "Recent Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 1_800L).toInt(), // 30 minutes ago (after logoff, before login)
+        )
+        val brandNewItem = InventoryItem(
+            id = UUID.fromString("71000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Brand New Jacket",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = (now - 120L).toInt(), // 2 minutes ago (after login)
+        )
+        val state = base.copy(
+            items = mapOf(
+                customFolderId to listOf(veryOldItem, midItem),
+                nestedCustomId to listOf(brandNewItem),
+            ),
+            loaded = base.loaded + customFolderId + nestedCustomId,
+        )
+
+        // Inactive date filter preserves direct-folder browse mode and 0 active count.
+        val inactiveFilter = InventoryFilterState(tab = InventoryTab.ALL)
+        assertFalse(inactiveFilter.hasActiveItemFilter)
+        assertTrue(InventoryActionLogic.isBrowseMode("", inactiveFilter))
+        assertEquals(0, InventoryChipFilterSelection(inactiveFilter).activeFilterCount)
+
+        // Since logoff with persisted lastLogoffEpochSec returns items created at/after lastLogoff.
+        val sinceLogoffFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(sinceLogoff = true),
+        )
+        assertTrue(sinceLogoffFilter.hasActiveItemFilter)
+        assertFalse(InventoryActionLogic.isBrowseMode("", sinceLogoffFilter))
+        assertEquals(1, InventoryChipFilterSelection(sinceLogoffFilter).activeFilterCount)
+
+        val sinceLogoffVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = sinceLogoffFilter,
+            nowEpochSec = now,
+            lastLogoffEpochSec = lastLogoff,
+            loginEpochSec = loginEpoch,
+        )
+        assertTrue(sinceLogoffVisible.isGlobalSearch)
+        assertTrue(sinceLogoffVisible.folders.isEmpty())
+        assertEquals(
+            listOf("Brand New Jacket", "Recent Jacket"),
+            sinceLogoffVisible.items.map { it.name },
+        )
+
+        // First-session fallback when lastLogoffEpochSec is null falls back to loginEpochSec.
+        val fallbackVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = sinceLogoffFilter,
+            nowEpochSec = now,
+            lastLogoffEpochSec = null,
+            loginEpochSec = loginEpoch,
+        )
+        assertEquals(listOf("Brand New Jacket"), fallbackVisible.items.map { it.name })
+
+        // Newer than 2 hours includes midItem and brandNewItem, excludes veryOldItem.
+        val newerFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(
+                direction = InventoryDateDirection.NEWER_THAN,
+                hoursAgo = 2,
+                daysAgo = 0,
+            ),
+        )
+        val newerVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = newerFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Brand New Jacket", "Recent Jacket"), newerVisible.items.map { it.name })
+
+        // Older than 1 day + 12 hours includes only veryOldItem.
+        val olderFilter = InventoryFilterState(
+            tab = InventoryTab.ALL,
+            dateFilter = InventoryDateFilter(
+                direction = InventoryDateDirection.OLDER_THAN,
+                hoursAgo = 12,
+                daysAgo = 1,
+            ),
+        )
+        val olderVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = olderFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Ancient Jacket"), olderVisible.items.map { it.name })
+
+        // Combined search query + date filter on InventoryTab.ALL narrows search results.
+        val combinedVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "jacket",
+            filter = olderFilter,
+            nowEpochSec = now,
+        )
+        assertEquals(listOf("Ancient Jacket"), combinedVisible.items.map { it.name })
+
+        // Negative or non-numeric inputs clamp to 0.
+        assertEquals(0, InventoryDateFilter.parseAgeInput("-5"))
+        assertEquals(0, InventoryDateFilter.parseAgeInput("abc"))
+        assertEquals(0, InventoryDateFilter.parseAgeInput(""))
+        assertEquals(6, InventoryDateFilter.parseAgeInput(" 6 "))
+        assertFalse(InventoryDateFilter(hoursAgo = -3, daysAgo = -1).isActive)
+    }
+
+    @Test
     fun isBrowseModeRequiresClearingAllNonQueryFiltersAfterOpeningFolderFromNonAllTab() {
         // Clearing only query while non-query filters remain active keeps isBrowseMode false.
         assertFalse(

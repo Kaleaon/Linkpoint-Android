@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -960,7 +961,8 @@ internal fun chromeSurfaceUsesShaderBackdrop(
  * Resolves the `Surface` container color for a chrome surface using [chromeSurfaceUsesShaderBackdrop],
  * returning [Color.Transparent] whenever an `onDrawBehind` shader owns the container fill and
  * falling back to [fallbackContainerColor] otherwise (promoted to opaque `alpha = 1f` for disabled
- * [SurfaceTreatment.FROSTED] surfaces without an explicit override so elevated shadows never bleed through).
+ * [SurfaceTreatment.FROSTED] surfaces with any non-transparent fallback color so elevated shadows
+ * and backdrops never bleed through).
  */
 internal fun resolveChromeSurfaceContainerColor(
     pack: LayoutPack,
@@ -975,7 +977,6 @@ internal fun resolveChromeSurfaceContainerColor(
     ) -> Color.Transparent
 
     !glassEnabled &&
-        !hasContainerColorOverride &&
         LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
         fallbackContainerColor != Color.Transparent ->
         fallbackContainerColor.copy(alpha = 1f)
@@ -2861,6 +2862,123 @@ internal fun resolveHudFloatingButtonBorderColor(
         bg1 = colorScheme.surface,
         bg2 = matchingExtremeBackdrop,
         minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+}
+
+internal data class HudIconButtonTokens(
+    val containerColor: Color,
+    val contentColor: Color,
+    val borderColor: Color,
+    val borderWidth: Dp,
+    val drawExplicitBorder: Boolean,
+    val shape: Shape,
+)
+
+internal fun shouldDrawHudIconButtonExplicitBorder(
+    surfaceTreatment: SurfaceTreatment,
+    glassEnabled: Boolean,
+): Boolean = !(surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled)
+
+internal fun resolveHudIconButtonTokens(
+    active: Boolean,
+    accent: Color,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    glassEnabled: Boolean = true,
+): HudIconButtonTokens {
+    val containerColor = when {
+        active -> colorScheme.primaryContainer
+        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled -> colorScheme.surface.copy(alpha = 1f)
+        else -> colorScheme.surface.copy(alpha = look.hudOverlaySurfaceAlpha)
+    }
+    val contentColor = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurface
+    val baseBorder = resolveHudFloatingButtonBorderColor(
+        active = active,
+        accent = accent,
+        navChrome = look.navChrome,
+        colorScheme = if (active) {
+            colorScheme.copy(surface = containerColor.copy(alpha = 1f))
+        } else {
+            colorScheme
+        },
+    )
+    val containerOpaque = containerColor.copy(alpha = 1f)
+    // Geometric contrast midpoint between pure black and pure white is luminance ~0.18:
+    // L >= 0.18 already exceeds 3.0:1 vs Black (so border must contrast vs White),
+    // while L < 0.18 already exceeds 3.0:1 vs White (so border must contrast vs Black).
+    val extremeBackdrop = if (ColorContrast.relativeLuminance(containerOpaque) >= 0.18) {
+        Color(red = 1f, green = 1f, blue = 1f)
+    } else {
+        Color(red = 0f, green = 0f, blue = 0f)
+    }
+    val borderColor = ColorContrast.ensureMinContrastAgainstBoth(
+        fg = baseBorder,
+        bg1 = containerOpaque,
+        bg2 = extremeBackdrop,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return HudIconButtonTokens(
+        containerColor = containerColor,
+        contentColor = contentColor,
+        borderColor = borderColor,
+        borderWidth = look.hudOverlayBorderWidth,
+        drawExplicitBorder = shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = glassEnabled,
+        ),
+        shape = look.buttonShape,
+    )
+}
+
+/**
+ * Shared floating 3D HUD icon button primitive that enforces 48.dp minimum touch targets,
+ * pack-native [ResolvedLook.buttonShape], active/inactive overlay fills, and WCAG 2.2 AA
+ * (`>= 3.0:1`) edge separation over bright and dark 3D viewports while delegating rim rendering
+ * to frosted glass when active.
+ */
+@Composable
+fun ThemedHudIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val tokens = resolveHudIconButtonTokens(
+        active = active,
+        accent = accent,
+        look = look,
+        colorScheme = cs,
+        glassEnabled = glassEnabled,
+    )
+    val borderModifier = if (tokens.drawExplicitBorder) {
+        Modifier.border(tokens.borderWidth, tokens.borderColor, tokens.shape)
+    } else {
+        Modifier
+    }
+    ThemedFilledTonalIconButton(
+        onClick = onClick,
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            )
+            .then(borderModifier),
+        enabled = enabled,
+        shape = tokens.shape,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = tokens.containerColor,
+            contentColor = tokens.contentColor,
+        ),
+        interactionSource = interactionSource,
+        playInteractionSound = playInteractionSound,
+        content = content,
     )
 }
 

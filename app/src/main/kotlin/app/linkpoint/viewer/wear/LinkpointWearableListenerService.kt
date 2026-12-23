@@ -53,6 +53,8 @@ internal object WearCommandCoordinator {
         onStopQuickRoutine: () -> Boolean = { false },
         onCaptureSnapshot: (countdownSeconds: Int) -> Boolean = { false },
         onTriggerHudMacro: (macroId: String) -> Boolean = { false },
+        onRespondToOffer: (offerId: String, accept: Boolean) -> Boolean = { _, _ -> false },
+        onWearSavedOutfit: (folderId: String, replace: Boolean) -> Boolean = { _, _ -> false },
         onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
         },
@@ -167,6 +169,26 @@ internal object WearCommandCoordinator {
                 }.getOrDefault(false)
                 WearCommandResult(executed = succeeded, publishedSnapshot = current)
             }
+
+            is WearCommand.RespondToOffer -> {
+                val succeeded = runCatching {
+                    onRespondToOffer(command.offerId, command.accept)
+                }.getOrDefault(false)
+                if (succeeded) {
+                    onForceCompanionSync(context)
+                }
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.WearSavedOutfit -> {
+                val succeeded = runCatching {
+                    onWearSavedOutfit(command.folderId, command.replace)
+                }.getOrDefault(false)
+                if (succeeded) {
+                    onForceCompanionSync(context)
+                }
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
         }
     }
 
@@ -248,7 +270,61 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 val activeHost = host ?: return@execute false
                 activeHost.triggerHudTapMacroById(macroId).succeeded
             },
+            onRespondToOffer = { offerId, accept ->
+                val session = host?.session ?: return@execute false
+                val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return@execute false
+                val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return@execute false
+                val succeeded = runCatching {
+                    if (accept) {
+                        session.acceptOffer(offer)
+                    } else {
+                        session.declineOffer(offer)
+                    }
+                }.isSuccess
+                if (succeeded) {
+                    val appContext = applicationContext ?: this
+                    val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
+                        connectionState = session.state.value,
+                        offers = session.offers.value,
+                    )
+                    val _ = WearCompanionPublisher.publishPendingOffers(
+                        context = appContext,
+                        snapshot = updatedOffers,
+                        forceImmediate = true,
+                    )
+                }
+                succeeded
+            },
+            onWearSavedOutfit = { folderId, replace ->
+                val activeHost = host ?: return@execute false
+                val targetUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return@execute false
+                triggerRemoteWearOutfit(activeHost, targetUuid, replace)
+                true
+            },
         )
+    }
+
+    private fun triggerRemoteWearOutfit(host: ViewerHost, folderId: UUID, replace: Boolean) {
+        val appContext = applicationContext ?: this
+        val _ = host.scope.launch {
+            try {
+                val _ = host.session.wearOutfitFolderResult(folderId = folderId, replace = replace)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Safety errors are surfaced via ViewerSession notices; always resync outfits below.
+            } finally {
+                val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
+                    connectionState = host.session.state.value,
+                    snapshot = host.session.outfitsInventorySnapshot.value,
+                )
+                val _ = WearCompanionPublisher.publishSavedOutfits(
+                    context = appContext,
+                    snapshot = updatedOutfits,
+                    forceImmediate = true,
+                )
+            }
+        }
     }
 
     private fun triggerRemoteSnapshotCapture(host: ViewerHost, countdownSeconds: Int) {

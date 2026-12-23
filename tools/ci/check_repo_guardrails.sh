@@ -3739,6 +3739,14 @@ errors: list[str] = []
 verified_modules: list[tuple[str, str]] = []
 skipped_modules: list[tuple[str, str]] = []
 
+convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+convention_plugin_path = repo_root / convention_plugin_rel
+convention_plugin_stripped = (
+    strip_gradle_comments(convention_plugin_path.read_text(encoding="utf-8"))
+    if convention_plugin_path.is_file()
+    else None
+)
+
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
     if not gradle_file.is_file():
@@ -3767,11 +3775,32 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                 f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
             )
 
-    for token, label in required_tokens:
-        if f"\"{token}\"" not in stripped:
+    uses_android_lib_convention = re.search(
+        r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped
+    ) is not None
+
+    if uses_android_lib_convention:
+        if convention_plugin_stripped is None:
             errors.append(
-                f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
             )
+        else:
+            for token, label in required_tokens:
+                plugin_token = re.sub(
+                    r"^linkpoint\.[A-Za-z0-9]+(TestMaxParallelForks|TestMaxHeapSize)$",
+                    r"linkpoint.${camelModuleName}\1",
+                    token,
+                )
+                if f"\"{token}\"" not in stripped and f"\"{plugin_token}\"" not in convention_plugin_stripped:
+                    errors.append(
+                        f"check_repo_guardrails error: {rel_path} (via {convention_plugin_rel}): missing required {label}."
+                    )
+    else:
+        for token, label in required_tokens:
+            if f"\"{token}\"" not in stripped:
+                errors.append(
+                    f"check_repo_guardrails error: {rel_path}: missing required {label}."
+                )
 
     verified_modules.append((module_name, rel_path))
 
