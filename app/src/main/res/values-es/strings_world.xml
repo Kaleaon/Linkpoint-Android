@@ -343,6 +343,11 @@
     <string name="hud_layout_edit_2d_reset_undo">Posiciones de grupos del HUD 2D restablecidas a valores predeterminados</string>
     <string name="hud_layout_global_scale_label">Escala global de HUD</string>
     <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala por pellizco individual.</string>
+    <string name="hud_layout_one_handed_label">Arco de pulgar con una mano</string>
+    <string name="hud_layout_one_handed_left">Pulgar izquierdo</string>
+    <string name="hud_layout_one_handed_off">Desactivado</string>
+    <string name="hud_layout_one_handed_right">Pulgar derecho</string>
+    <string name="hud_layout_one_handed_summary">Acopla movimiento, acciones, utilidades y avisos en una esquina inferior en teléfonos verticales</string>
     <string name="hud_layout_padding_bottom_label">Relleno inferior</string>
     <string name="hud_layout_padding_custom_badge">Personalizado</string>
     <string name="hud_layout_padding_horizontal_label">Relleno horizontal</string>
@@ -2299,6 +2304,10 @@
     <string name="world_hud_live_face_active_cd">Cámara de rostro en vivo activa, toca para detener</string>
     <string name="world_hud_live_face_inactive_cd">Iniciar animación facial en vivo con cámara</string>
     <string name="world_hud_live_face_on">Rostro vivo · CÁM</string>
+    <string name="world_hud_lower_offset_active_state">Bajado al alcance del pulgar</string>
+    <string name="world_hud_lower_offset_cd">Bajar los HUD 3D puestos para alcanzarlos con una mano</string>
+    <string name="world_hud_lower_offset_chip">HUD 3D</string>
+    <string name="world_hud_lower_offset_normal_state">Posición estándar</string>
     <string name="world_hud_menu_scale_padding">Escala global y relleno…</string>
     <string name="world_hud_mouselook_hidden_notice">Los HUD puestos están ocultos en vista subjetiva. Sal de la vista subjetiva o activa Mostrar HUD en vista subjetiva en los ajustes de controles.</string>
     <string name="world_hud_pan_down_cd">Mueva HUD hacia abajo</string>
@@ -2806,6 +2815,8 @@
     <string name="world_object_weights_server">Servidor</string>
     <string name="world_object_weights_title">Pesos del objeto</string>
     <string name="world_object_weights_unavailable">Los pesos del objeto no están disponibles en esta red o sin conexión.</string>
+    <string name="world_one_handed_swap_to_left_cd">Cambiar arco de pulgar a la mano izquierda</string>
+    <string name="world_one_handed_swap_to_right_cd">Cambiar arco de pulgar a la mano derecha</string>
     <string name="world_outfit_lookbook_add">Añadir</string>
     <string name="world_outfit_lookbook_close_cd">Cerrar catálogo de atuendos</string>
     <string name="world_outfit_lookbook_empty_all">Aún no hay atuendos guardados.</string>

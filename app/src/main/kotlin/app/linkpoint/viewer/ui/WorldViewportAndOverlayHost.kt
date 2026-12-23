@@ -163,7 +163,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     extraHorizontalInsetDp = extraHudPadH,
                 )
                 val chatBarMinHeight = computeScaledTouchTargetDp(scale = hudOverlayLayout.chatBarScale)
-                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
+                val effectiveOneHandedMode = resolveEffectiveOneHandedHudMode(
+                    requestedMode = hudOverlayLayout.oneHandedMode,
+                    windowClass = hudWindowClass,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                )
+                val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement, effectiveOneHandedMode)
                 val pick = selectedPick
                 val banner = quickTouchBanner
                 val dockedViewportHostActive = !zenMode &&
@@ -231,6 +236,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     liveCaptionHeightPx = liveCaptionHeightPxState.intValue,
                     protectedTopEndBounds = protectedTopEndBounds,
                     trailingDrawerClearance = trailingDrawerClearance,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
                 )
 
                 val metrics = WorldHudLayoutMetrics(
@@ -272,6 +278,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     protectedTopEndBounds = protectedTopEndBounds,
                     imeBottomInsetDp = imeBottomInsetDp,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
+                    effectiveOneHandedMode = effectiveOneHandedMode,
                 )
                 if (!zenMode && hud2dEditLayoutMode) {
                     Hud2dSnapGridOverlay(

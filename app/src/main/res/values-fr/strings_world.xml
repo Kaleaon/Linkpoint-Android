@@ -343,6 +343,11 @@
     <string name="hud_layout_edit_2d_reset_undo">Positions des groupes HUD 2D réinitialisées par défaut</string>
     <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
     <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
+    <string name="hud_layout_one_handed_label">Arc du pouce à une main</string>
+    <string name="hud_layout_one_handed_left">Pouce gauche</string>
+    <string name="hud_layout_one_handed_off">Désactivé</string>
+    <string name="hud_layout_one_handed_right">Pouce droit</string>
+    <string name="hud_layout_one_handed_summary">Ancrer déplacement, actions, outils et bannières dans un coin inférieur en mode portrait</string>
     <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
     <string name="hud_layout_padding_custom_badge">Personnalisé</string>
     <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
@@ -2299,6 +2304,10 @@
     <string name="world_hud_live_face_active_cd">Caméra de visage en direct active, appuyer pour arrêter</string>
     <string name="world_hud_live_face_inactive_cd">Démarrer la capture faciale en direct par caméra</string>
     <string name="world_hud_live_face_on">Visage direct · CAM</string>
+    <string name="world_hud_lower_offset_active_state">Abaissé à portée du pouce</string>
+    <string name="world_hud_lower_offset_cd">Abaisser les HUD 3D portés pour les atteindre d\'une seule main</string>
+    <string name="world_hud_lower_offset_chip">HUD 3D</string>
+    <string name="world_hud_lower_offset_normal_state">Position standard</string>
     <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
     <string name="world_hud_mouselook_hidden_notice">Les HUD portés sont masqués en vue subjective. Quittez la vue subjective ou activez Afficher les HUD en vue subjective dans les paramètres de commandes.</string>
     <string name="world_hud_pan_down_cd">Déplacer HUD vers le bas</string>
@@ -2806,6 +2815,8 @@
     <string name="world_object_weights_server">Serveur</string>
     <string name="world_object_weights_title">Poids de l\'objet</string>
     <string name="world_object_weights_unavailable">Les poids de l\'objet sont indisponibles sur cette grille ou hors ligne.</string>
+    <string name="world_one_handed_swap_to_left_cd">Basculer l\'arc du pouce vers la main gauche</string>
+    <string name="world_one_handed_swap_to_right_cd">Basculer l\'arc du pouce vers la main droite</string>
     <string name="world_outfit_lookbook_add">Ajouter</string>
     <string name="world_outfit_lookbook_close_cd">Fermer le catalogue des tenues</string>
     <string name="world_outfit_lookbook_empty_all">Aucune tenue enregistrée pour le moment.</string>

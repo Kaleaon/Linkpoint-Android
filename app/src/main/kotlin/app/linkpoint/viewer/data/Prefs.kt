@@ -946,6 +946,7 @@ class Prefs(
         const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
         const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
+        const val KEY_HUD_ONE_HANDED_MODE = "hud_one_handed_mode"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -2611,6 +2612,7 @@ class Prefs(
             chatBarScale = sp.getFloat("hud_scale_chat_bar", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             minimapScale = sp.getFloat("hud_scale_minimap", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
             perfOverlayScale = sp.getFloat("hud_scale_perf_overlay", HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE),
+            oneHandedMode = OneHandedHudMode.fromKey(sp.getString(KEY_HUD_ONE_HANDED_MODE, null)),
         ).normalized()
         set(v) {
             val normalized = v.normalized()
@@ -2631,6 +2633,7 @@ class Prefs(
                 putFloat("hud_scale_chat_bar", normalized.chatBarScale)
                 putFloat("hud_scale_minimap", normalized.minimapScale)
                 putFloat("hud_scale_perf_overlay", normalized.perfOverlayScale)
+                putString(KEY_HUD_ONE_HANDED_MODE, normalized.oneHandedMode.key)
             }
         }
 

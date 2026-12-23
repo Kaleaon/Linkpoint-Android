@@ -343,6 +343,11 @@
     <string name="hud_layout_edit_2d_reset_undo">Позиции групп 2D HUD сброшены к значениям по умолчанию</string>
     <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
     <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
+    <string name="hud_layout_one_handed_label">Дуга для одной руки</string>
+    <string name="hud_layout_one_handed_left">Левый палец</string>
+    <string name="hud_layout_one_handed_off">Выкл</string>
+    <string name="hud_layout_one_handed_right">Правый палец</string>
+    <string name="hud_layout_one_handed_summary">Закрепляет движение, действия, утилиты и баннеры в одном нижнем углу в портретном режиме</string>
     <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
     <string name="hud_layout_padding_custom_badge">Свой</string>
     <string name="hud_layout_padding_horizontal_label">Горизонтальный отступ</string>
@@ -2387,6 +2392,10 @@
     <string name="world_hud_live_face_active_cd">Камера живого лица активна, нажмите для остановки</string>
     <string name="world_hud_live_face_inactive_cd">Включить мимику лица с камеры в реальном времени</string>
     <string name="world_hud_live_face_on">Живое лицо · КАМ</string>
+    <string name="world_hud_lower_offset_active_state">Смещено под большой палец</string>
+    <string name="world_hud_lower_offset_cd">Сместить надетые 3D HUD вниз для управления одной рукой</string>
+    <string name="world_hud_lower_offset_chip">3D HUD ниже</string>
+    <string name="world_hud_lower_offset_normal_state">Обычное положение</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
     <string name="world_hud_mouselook_hidden_notice">Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления.</string>
     <string name="world_hud_pan_down_cd">Сдвинуть HUD вниз</string>
@@ -2906,6 +2915,8 @@
     <string name="world_object_weights_server">Сервер</string>
     <string name="world_object_weights_title">Вес объекта</string>
     <string name="world_object_weights_unavailable">Вес объекта недоступен в этой сети или без подключения.</string>
+    <string name="world_one_handed_swap_to_left_cd">Переключить дугу под левую руку</string>
+    <string name="world_one_handed_swap_to_right_cd">Переключить дугу под правую руку</string>
     <string name="world_outfit_lookbook_add">Добавить</string>
     <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
     <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>

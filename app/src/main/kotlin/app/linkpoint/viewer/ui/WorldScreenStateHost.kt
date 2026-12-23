@@ -278,6 +278,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
@@ -460,7 +461,11 @@ internal data class WorldHudLayoutMetrics(
     val protectedTopEndBounds: HudRect,
     val imeBottomInsetDp: Dp,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
-)
+    val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+) {
+    val isOneHandedActive: Boolean
+        get() = effectiveOneHandedMode.isActive
+}
 
 internal class WorldScreenState(
     val host: ViewerHost,
@@ -638,6 +643,7 @@ internal class WorldScreenState(
         }
     }
     var hudPanExpanded by mutableStateOf(false)
+    var hudLowerOffsetActive by mutableStateOf(false)
     var hudScalePercent by mutableIntStateOf((renderer.hudScaleFactor * 100f).roundToInt())
     var detachedSessionHuds by mutableStateOf<List<HudOption>>(emptyList())
     var touchJoystickState by mutableStateOf(TouchJoystickState.NEUTRAL)
@@ -658,6 +664,7 @@ internal class WorldScreenState(
     var topEndHudWidthPx by mutableIntStateOf(0)
     var topEndHudHeightPx by mutableIntStateOf(0)
     var topBannerHeightPx by mutableIntStateOf(0)
+    var oneHandedUtilityRailHeightPx by mutableIntStateOf(0)
     var movementPadWidthPx by mutableIntStateOf(0)
     var movementPadHeightPx by mutableIntStateOf(0)
     var actionClusterWidthPx by mutableIntStateOf(0)
@@ -2190,8 +2197,9 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     liveCaptionHeightPx: Int,
     protectedTopEndBounds: HudRect,
     trailingDrawerClearance: Dp,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
-    if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
+    if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
     }
     val activeSpecs = buildList {

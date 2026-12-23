@@ -233,6 +233,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("hud_scale_chat_bar", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_minimap", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_scale_perf_overlay", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec(Prefs.KEY_HUD_ONE_HANDED_MODE, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_TOP_ESSENTIALS_BAR, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_MOVEMENT_PAD, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_HUD_SHOW_ACTION_CLUSTER, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

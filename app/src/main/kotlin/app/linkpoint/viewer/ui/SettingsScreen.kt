@@ -2555,6 +2555,7 @@ private fun SettingsHudOverlayLayoutPanel(
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
             onSelectPreset = host::applyHudPaddingPreset,
+            onOneHandedModeChange = host::setHudOneHandedMode,
             onReset = {
                 resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
             },

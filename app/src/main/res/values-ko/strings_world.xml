@@ -343,6 +343,11 @@
     <string name="hud_layout_edit_2d_reset_undo">2D HUD 클러스터 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_global_scale_label">전체 HUD 배율</string>
     <string name="hud_layout_global_scale_summary">개별 HUD 핀치 확대/축소와 함께 착용 중인 모든 HUD 오버레이에 적용됩니다.</string>
+    <string name="hud_layout_one_handed_label">한 손 엄지 아크</string>
+    <string name="hud_layout_one_handed_left">왼손 엄지</string>
+    <string name="hud_layout_one_handed_off">끄기</string>
+    <string name="hud_layout_one_handed_right">오른손 엄지</string>
+    <string name="hud_layout_one_handed_summary">세로 휴대폰에서 이동, 동작, 도구, 배너를 한쪽 하단 모서리에 배치합니다</string>
     <string name="hud_layout_padding_bottom_label">하단 여백</string>
     <string name="hud_layout_padding_custom_badge">사용자 지정</string>
     <string name="hud_layout_padding_horizontal_label">가로 여백</string>
@@ -2123,6 +2128,10 @@
     <string name="world_hud_live_face_active_cd">라이브 얼굴 카메라 활성 중, 탭하여 중지</string>
     <string name="world_hud_live_face_inactive_cd">카메라 라이브 얼굴 표정 추적 시작</string>
     <string name="world_hud_live_face_on">라이브 얼굴 · 카메라</string>
+    <string name="world_hud_lower_offset_active_state">엄지 범위로 내려짐</string>
+    <string name="world_hud_lower_offset_cd">착용 중인 3D HUD를 한 손으로 닿게 아래로 내리기</string>
+    <string name="world_hud_lower_offset_chip">3D HUD 위치</string>
+    <string name="world_hud_lower_offset_normal_state">기본 위치</string>
     <string name="world_hud_menu_scale_padding">전체 배율 및 여백…</string>
     <string name="world_hud_mouselook_hidden_notice">마우스룩에서는 착용 중인 HUD가 숨겨집니다. 마우스룩을 종료하거나 제어 설정에서 마우스룩에서 HUD 표시를 켜세요.</string>
     <string name="world_hud_pan_down_cd">HUD를 아래로 이동하십시오</string>
@@ -2606,6 +2615,8 @@
     <string name="world_object_weights_server">서버</string>
     <string name="world_object_weights_title">오브젝트 가중치</string>
     <string name="world_object_weights_unavailable">이 그리드 또는 오프라인 상태에서는 오브젝트 가중치를 사용할 수 없습니다.</string>
+    <string name="world_one_handed_swap_to_left_cd">엄지 아크를 왼손으로 전환</string>
+    <string name="world_one_handed_swap_to_right_cd">엄지 아크를 오른손으로 전환</string>
     <string name="world_outfit_lookbook_add">추가</string>
     <string name="world_outfit_lookbook_close_cd">의상 룩북 닫기</string>
     <string name="world_outfit_lookbook_empty_all">저장된 의상이 아직 없습니다.</string>
