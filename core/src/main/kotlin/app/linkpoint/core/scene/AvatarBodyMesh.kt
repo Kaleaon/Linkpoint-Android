@@ -80,9 +80,42 @@ object AvatarBodyMesh {
     }
 
     /** Skin the system avatar body faces for [pose]. */
-    fun skinFor(pose: AvatarPose): List<MeshFace> {
-        val pal = MeshSkinner.palette(SKIN, pose)
-        return FACES.map { MeshSkinner.skinFace(it, SKIN, pose, pal) }
+    fun skinFor(pose: AvatarPose): List<MeshFace> = skinFor(pose, MeshSkinner.CpuSkinScratch())
+
+    internal fun skinFor(pose: AvatarPose, scratch: MeshSkinner.CpuSkinScratch): List<MeshFace> {
+        val compacted = COMPACTED_MESH
+        val flatPal = MeshSkinner.paletteCompactedInto(SKIN, pose, compacted.activeJointIndices)
+        val jointCount = compacted.boneCount
+        val _ = MeshSkinner.prepareNormalMatrices(flatPal, scratch, jointCount)
+        val origFaces = FACES
+        val compactedFaces = compacted.faces
+        return List(compactedFaces.size) { i ->
+            val compactedFace = compactedFaces[i]
+            val origFace = origFaces[i]
+            val n = compactedFace.vertexCount
+            val outPos = FloatArray(n * 3)
+            val outNrm = FloatArray(n * 3)
+            val _ = MeshSkinner.skinFaceInto(
+                face = compactedFace,
+                skin = SKIN,
+                pose = pose,
+                flatPalette = flatPal,
+                outPositions = outPos,
+                outNormals = outNrm,
+                scratch = scratch,
+                paletteJointCount = jointCount,
+                normalMatricesPrepared = true,
+            )
+            MeshFace(
+                faceIndex = origFace.faceIndex,
+                positions = outPos,
+                normals = outNrm,
+                uvs = origFace.uvs,
+                indices = origFace.indices,
+                skinJoints = origFace.skinJoints,
+                skinWeights = origFace.skinWeights,
+            )
+        }
     }
 
     // ---- mesh builder helper ------------------------------------------------------------------

@@ -36,8 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1440,6 +1438,7 @@ fun BuildStudioSheet(
                         colorSampler = rememberBuildStudioColorSamplerState(
                             onCaptureViewportBitmap = onCaptureViewportBitmap,
                             onStatus = { msg, isError -> setStatus(msg, isError) },
+                            host = host,
                         ),
                     )
                 }
@@ -1480,6 +1479,7 @@ fun BuildStudioSheet(
                             colorSampler = rememberBuildStudioColorSamplerState(
                                 onCaptureViewportBitmap = onCaptureViewportBitmap,
                                 onStatus = { msg, isError -> setStatus(msg, isError) },
+                                host = host,
                             ),
                         )
                     }

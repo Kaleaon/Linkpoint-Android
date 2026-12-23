@@ -1,17 +1,14 @@
 package app.linkpoint.viewer.ui
 
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -56,7 +53,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -782,6 +778,14 @@ private fun CameraTrackpadPane(
     val resetCamera = { cameraRig.resetToDefault(bodyYawRadiansProvider()) }
 
     val latestDriveCallbacks by rememberUpdatedState(driveCallbacks)
+    LaunchedEffect(driveState.inputEnabled) {
+        if (!driveState.inputEnabled) {
+            latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
+            latestDriveCallbacks.onCancelVerticalStep()
+            latestDriveCallbacks.onTouchFirePressedChange(false)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             latestDriveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
@@ -1120,6 +1124,7 @@ private fun TouchCockpitDrivePadColumn(
                     driveCallbacks.onTouchJoystickStateChange(TouchJoystickState.NEUTRAL)
                     driveCallbacks.onToggleMovementStyle()
                 },
+                enabled = driveState.inputEnabled,
                 shape = look.buttonShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = cs.surfaceContainerHigh,
@@ -1155,7 +1160,7 @@ private fun TouchCockpitDrivePadColumn(
                         driveCallbacks.onToggleHorizontalMode()
                     }
                 },
-                enabled = !isMouselookStrafeLocked,
+                enabled = driveState.inputEnabled && !isMouselookStrafeLocked,
                 shape = look.buttonShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = if (isStrafe) cs.primaryContainer else cs.surfaceContainerHigh,
@@ -1221,19 +1226,21 @@ private fun TouchCockpitDrivePadColumn(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TouchCockpitDirectionalButton(
+                DirectionalPadButton(
                     icon = Icons.Filled.KeyboardArrowUp,
                     label = stringResource(R.string.world_touch_joystick_action_forward),
                     interactionSource = driveInteractions.forward,
                     onStepClick = { driveCallbacks.onPulseForwardStep(1) },
                     testTag = "world_touch_cockpit_move_forward",
+                    enabled = driveState.inputEnabled,
+                    containerColor = cs.surfaceContainerHigh,
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TouchCockpitDirectionalButton(
+                        DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
                                 Icons.Filled.KeyboardDoubleArrowLeft
                             } else {
@@ -1255,9 +1262,11 @@ private fun TouchCockpitDrivePadColumn(
                                 }
                             },
                             testTag = "world_touch_cockpit_move_left",
+                            enabled = driveState.inputEnabled,
+                            containerColor = cs.surfaceContainerHigh,
                         )
                         Spacer(Modifier.size(48.dp))
-                        TouchCockpitDirectionalButton(
+                        DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
                                 Icons.Filled.KeyboardDoubleArrowRight
                             } else {
@@ -1279,15 +1288,19 @@ private fun TouchCockpitDrivePadColumn(
                                 }
                             },
                             testTag = "world_touch_cockpit_move_right",
+                            enabled = driveState.inputEnabled,
+                            containerColor = cs.surfaceContainerHigh,
                         )
                     }
                 }
-                TouchCockpitDirectionalButton(
+                DirectionalPadButton(
                     icon = Icons.Filled.KeyboardArrowDown,
                     label = stringResource(R.string.world_touch_joystick_action_backward),
                     interactionSource = driveInteractions.back,
                     onStepClick = { driveCallbacks.onPulseForwardStep(-1) },
                     testTag = "world_touch_cockpit_move_back",
+                    enabled = driveState.inputEnabled,
+                    containerColor = cs.surfaceContainerHigh,
                 )
             }
         }
@@ -1325,24 +1338,30 @@ private fun TouchCockpitPostureRow(
             )
             val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
             val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
-            TouchCockpitVerticalButton(
+            VerticalMovementButton(
                 label = upLabel,
                 interactionSource = driveInteractions.up,
                 onStepClick = { driveCallbacks.onPulseVerticalStep(1) },
                 onSustainedHoldRelease = driveCallbacks.onCancelVerticalStep,
                 testTag = "world_touch_cockpit_move_up",
+                enabled = driveState.inputEnabled,
+                shape = look.chipShape,
+                maxLines = 1,
             )
-            TouchCockpitVerticalButton(
+            VerticalMovementButton(
                 label = downLabel,
                 interactionSource = driveInteractions.down,
                 onStepClick = { driveCallbacks.onPulseVerticalStep(-1) },
                 onSustainedHoldRelease = driveCallbacks.onCancelVerticalStep,
                 testTag = "world_touch_cockpit_move_down",
+                enabled = driveState.inputEnabled,
+                shape = look.chipShape,
+                maxLines = 1,
             )
         }
 
         if (!driveState.isSeated) {
-            val flyEnabled = isFlyChipEnabled(
+            val flyEnabled = driveState.inputEnabled && isFlyChipEnabled(
                 isConnected = driveState.isConnected,
                 isFlying = driveState.isFlying,
                 rlvaCanFly = driveState.rlvaCanFly,
@@ -1374,7 +1393,7 @@ private fun TouchCockpitPostureRow(
             )
         }
 
-        val runEnabled = driveState.isConnected && driveState.rlvaCanAlwaysRun
+        val runEnabled = driveState.inputEnabled && driveState.isConnected && driveState.rlvaCanAlwaysRun
         val runStateText = stringResource(
             when {
                 !driveState.rlvaCanAlwaysRun -> R.string.world_always_run_state_locked
@@ -1456,7 +1475,7 @@ private fun TouchCockpitPostureRow(
             )
             ThemedChip(
                 selected = false,
-                enabled = sitEnabled,
+                enabled = driveState.inputEnabled && sitEnabled,
                 onClick = driveCallbacks.onSitOnGround,
                 shape = look.chipShape,
                 label = { Text(stringResource(R.string.world_world_sit), maxLines = 1) },
@@ -1470,82 +1489,5 @@ private fun TouchCockpitPostureRow(
                     .testTag("world_touch_cockpit_sit_ground"),
             )
         }
-    }
-}
-
-@Composable
-private fun TouchCockpitDirectionalButton(
-    icon: ImageVector,
-    label: String,
-    interactionSource: MutableInteractionSource,
-    onStepClick: () -> Unit,
-    testTag: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    val isPressed by interactionSource.collectIsPressedAsState()
-    var pressStartedAtMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            pressStartedAtMs = SystemClock.uptimeMillis()
-        }
-    }
-    ThemedFilledTonalIconButton(
-        onClick = {
-            val started = pressStartedAtMs
-            pressStartedAtMs = 0L
-            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
-                onStepClick()
-            }
-        },
-        interactionSource = interactionSource,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-        ),
-        modifier = Modifier
-            .size(48.dp)
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .testTag(testTag),
-    ) {
-        Icon(imageVector = icon, contentDescription = label)
-    }
-}
-
-@Composable
-private fun TouchCockpitVerticalButton(
-    label: String,
-    interactionSource: MutableInteractionSource,
-    onStepClick: () -> Unit,
-    onSustainedHoldRelease: () -> Unit,
-    testTag: String,
-) {
-    val look = LocalLinkpointLook.current
-    val isPressed by interactionSource.collectIsPressedAsState()
-    var pressStartedAtMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            pressStartedAtMs = SystemClock.uptimeMillis()
-        }
-    }
-    ThemedButton(
-        onClick = {
-            val started = pressStartedAtMs
-            pressStartedAtMs = 0L
-            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
-                onStepClick()
-            } else {
-                onSustainedHoldRelease()
-            }
-        },
-        interactionSource = interactionSource,
-        shape = look.chipShape,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .semantics { contentDescription = label }
-            .testTag(testTag),
-        variant = ThemedButtonVariant.TONAL,
-    ) {
-        Text(label, maxLines = 1)
     }
 }
