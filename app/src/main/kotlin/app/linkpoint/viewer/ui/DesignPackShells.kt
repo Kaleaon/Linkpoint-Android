@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import java.util.Locale
@@ -945,34 +947,43 @@ internal fun StargateCommandShell(
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
                     if (!compactPolicy.collapseHeaderToSingleLine) {
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            StargateChevronStrip(
-                                activeSector = activeSector,
-                                destinationLabel = destinationLabel,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(10.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.shell_design_pack_chv_0_locked,
-                                    activeSector.chevronNumber,
-                                    sectorLabelUpper,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = stargateColors.labelColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("stargate_chevron_readout"),
-                            )
+                            val rowSpacing = 8.dp
+                            val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
+                            val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                            ) {
+                                StargateChevronStrip(
+                                    activeSector = activeSector,
+                                    destinationLabel = destinationLabel,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(10.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.shell_design_pack_chv_0_locked,
+                                        activeSector.chevronNumber,
+                                        sectorLabelUpper,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                    color = stargateColors.labelColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = readoutMaxWidth)
+                                        .testTag("stargate_chevron_readout"),
+                                )
+                            }
                         }
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
@@ -1179,16 +1190,25 @@ internal fun StargateChevronStrip(
     }
     Canvas(
         modifier = modifier
+            .clipToBounds()
             .testTag("stargate_chevron_strip")
             .semantics {
                 stateDescription = stripStateDescription
             },
     ) {
         val count = StargateChevronSector.CHEVRON_COUNT
-        val gap = 6.dp.toPx()
-        val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
-        for (i in 0 until count) {
-            val left = i * (segWidth + gap)
+        if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+        val segments = resolveStargateChevronSegments(
+            totalWidth = size.width,
+            count = count,
+            preferredGapPx = 6.dp.toPx(),
+            isRtl = layoutDirection == LayoutDirection.Rtl,
+        )
+        if (segments.isEmpty()) return@Canvas
+        for (segment in segments) {
+            val i = segment.logicalIndex
+            val left = segment.left
+            val segWidth = segment.width
             val color = chevronColors[i]
             val progress = chevronProgress[i].coerceIn(0f, 1f)
             val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
@@ -1201,14 +1221,17 @@ internal fun StargateChevronStrip(
             }
             drawPath(path = path, color = color)
             if (progress > 0.01f) {
-                val insetSpan = (segWidth - tip * 2f).coerceAtLeast(2f) * progress
-                val highlightLeft = left + tip + ((segWidth - tip * 2f).coerceAtLeast(2f) - insetSpan) * 0.5f
-                val highlightHeight = (size.height * 0.28f).coerceAtLeast(1.5f)
-                drawRect(
-                    color = cs.onPrimary.copy(alpha = 0.35f * progress),
-                    topLeft = Offset(highlightLeft, 0f),
-                    size = Size(insetSpan, highlightHeight),
-                )
+                val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
+                val insetSpan = availableSpan * progress
+                val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
+                val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
+                if (insetSpan > 0f && highlightHeight > 0f) {
+                    drawRect(
+                        color = cs.onPrimary.copy(alpha = 0.35f * progress),
+                        topLeft = Offset(highlightLeft, 0f),
+                        size = Size(insetSpan, highlightHeight),
+                    )
+                }
             }
         }
     }
@@ -1636,6 +1659,10 @@ internal fun M3ExpressiveShell(
     val chromeElevation = resolveShellChromeElevation(look.shadowPolicy, look.cardElevation)
     val bodySheetShape = resolveM3ExpressiveBodySheetShape(state.selectedDestination, layout.cornerLarge)
     val selectedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainer)
+    val selectedCompressedRailTextColor = resolveM3ExpressiveSelectedNavLabelColor(
+        cs.onPrimaryContainer,
+        cs.primaryContainer,
+    )
     val selectedBarTextColor = resolveM3ExpressiveSelectedNavLabelColor(cs.onSurface, cs.surfaceContainerHigh)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
 
@@ -1695,6 +1722,8 @@ internal fun M3ExpressiveShell(
                             unselectedTextColor = cs.onSurfaceVariant,
                         ),
                         indicatorColor = cs.primaryContainer,
+                        selectedIndicatorContentColor = selectedCompressedRailTextColor,
+                        indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
                         interactionSource = interactionSource,
