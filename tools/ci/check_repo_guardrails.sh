@@ -3735,20 +3735,20 @@ def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
     )
 
 
-errors: list[str] = []
-verified_modules: list[tuple[str, str]] = []
-skipped_modules: list[tuple[str, str]] = []
-
 convention_plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
-convention_plugin_tokens = (
+convention_plugin_checked = False
+convention_plugin_required_tokens = (
     ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
     ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
     ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
     ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-    ("linkpoint.${camelModuleName}TestMaxParallelForks", "-Plinkpoint.<module>TestMaxParallelForks support"),
-    ("linkpoint.${camelModuleName}TestMaxHeapSize", "-Plinkpoint.<module>TestMaxHeapSize support"),
+    ("linkpoint.${camelModuleName}TestMaxParallelForks", "per-module TestMaxParallelForks support"),
+    ("linkpoint.${camelModuleName}TestMaxHeapSize", "per-module TestMaxHeapSize support"),
 )
-convention_plugin_checked = False
+
+errors: list[str] = []
+verified_modules: list[tuple[str, str]] = []
+skipped_modules: list[tuple[str, str]] = []
 
 for module_name, rel_path, heap_prop, required_tokens in module_specs:
     gradle_file = repo_root / rel_path
@@ -3787,7 +3787,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
             plugin_file = repo_root / convention_plugin_rel
             if not plugin_file.is_file():
                 errors.append(
-                    f"check_repo_guardrails error: {rel_path}: applies id(\"linkpoint.android-library\") but {convention_plugin_rel} is missing."
+                    f"check_repo_guardrails error: {rel_path}: applies linkpoint.android-library but {convention_plugin_rel} is missing."
                 )
             else:
                 plugin_stripped = strip_gradle_comments(plugin_file.read_text(encoding="utf-8"))
@@ -3804,7 +3804,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
                         )
-                for token, label in convention_plugin_tokens:
+                for token, label in convention_plugin_required_tokens:
                     if f"\"{token}\"" not in plugin_stripped:
                         errors.append(
                             f"check_repo_guardrails error: {convention_plugin_rel}: missing required {label}."

@@ -95,31 +95,34 @@ class FileStudioBuildSyncManifestStore(
     private val lock = Any()
 
     override fun load(accountScope: String, projectId: String, regionId: String): StudioBuildSyncManifest? {
-        val safeAccount = sanitizeKey(accountScope)
-        val safeProject = sanitizeKey(projectId)
-        val safeRegion = sanitizeKey(regionId)
-        if (safeAccount.isEmpty() || safeProject.isEmpty() || safeRegion.isEmpty()) return null
+        val trimmedAccount = accountScope.trim()
+        val trimmedProject = projectId.trim()
+        val trimmedRegion = regionId.trim()
+        if (trimmedAccount.isEmpty() || trimmedProject.isEmpty() || trimmedRegion.isEmpty()) return null
         return synchronized(lock) {
-            val target = manifestFileLocked(safeAccount, safeProject, safeRegion)
-            if (!target.isFile) return@synchronized null
-            runCatching {
-                manifestJson.decodeFromString(
-                    StudioBuildSyncManifest.serializer(),
-                    target.readText(Charsets.UTF_8),
-                )
-            }.getOrNull()
+            val hashedTarget = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            decodeMatchingManifest(hashedTarget, trimmedAccount, trimmedProject, trimmedRegion)?.let {
+                return@synchronized it
+            }
+            val legacyTarget = legacyManifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            if (legacyTarget != null && legacyTarget != hashedTarget) {
+                decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion)?.let {
+                    return@synchronized it
+                }
+            }
+            null
         }
     }
 
     override fun save(manifest: StudioBuildSyncManifest) {
-        val safeAccount = sanitizeKey(manifest.accountScope)
-        val safeProject = sanitizeKey(manifest.projectId)
-        val safeRegion = sanitizeKey(manifest.regionId)
-        require(safeAccount.isNotEmpty()) { "accountScope must not be blank" }
-        require(safeProject.isNotEmpty()) { "projectId must not be blank" }
-        require(safeRegion.isNotEmpty()) { "regionId must not be blank" }
+        val trimmedAccount = manifest.accountScope.trim()
+        val trimmedProject = manifest.projectId.trim()
+        val trimmedRegion = manifest.regionId.trim()
+        require(trimmedAccount.isNotEmpty()) { "accountScope must not be blank" }
+        require(trimmedProject.isNotEmpty()) { "projectId must not be blank" }
+        require(trimmedRegion.isNotEmpty()) { "regionId must not be blank" }
         synchronized(lock) {
-            val target = manifestFileLocked(safeAccount, safeProject, safeRegion)
+            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
             val parent = target.parentFile
             if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
                 throw IllegalStateException("Unable to create sync manifest directory '${parent.absolutePath}'")
@@ -136,43 +139,106 @@ class FileStudioBuildSyncManifestStore(
     }
 
     override fun delete(accountScope: String, projectId: String, regionId: String): Boolean {
-        val safeAccount = sanitizeKey(accountScope)
-        val safeProject = sanitizeKey(projectId)
-        val safeRegion = sanitizeKey(regionId)
-        if (safeAccount.isEmpty() || safeProject.isEmpty() || safeRegion.isEmpty()) return false
+        val trimmedAccount = accountScope.trim()
+        val trimmedProject = projectId.trim()
+        val trimmedRegion = regionId.trim()
+        if (trimmedAccount.isEmpty() || trimmedProject.isEmpty() || trimmedRegion.isEmpty()) return false
         return synchronized(lock) {
-            val target = manifestFileLocked(safeAccount, safeProject, safeRegion)
-            val deleted = target.exists() && target.delete()
-            val dir = target.parentFile
-            if (dir != null && dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
-                val _ = dir.delete()
+            val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            var deleted = false
+            if (target.isFile && decodeMatchingManifest(target, trimmedAccount, trimmedProject, trimmedRegion) != null) {
+                deleted = target.delete() || deleted
+                pruneEmptyDirectory(target.parentFile)
+            }
+            val legacyTarget = legacyManifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion)
+            if (legacyTarget != null && legacyTarget != target && legacyTarget.isFile) {
+                if (decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion) != null) {
+                    deleted = legacyTarget.delete() || deleted
+                    pruneEmptyDirectory(legacyTarget.parentFile)
+                }
             }
             deleted
         }
     }
 
     override fun listForAccount(accountScope: String): List<StudioBuildSyncManifest> {
-        val safeAccount = sanitizeKey(accountScope)
-        if (safeAccount.isEmpty()) return emptyList()
+        val trimmedAccount = accountScope.trim()
+        if (trimmedAccount.isEmpty()) return emptyList()
         return synchronized(lock) {
-            val dir = File(rootDir, safeAccount)
-            if (!dir.isDirectory) return@synchronized emptyList()
-            dir.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".json") }
-                ?.sortedBy { it.name }
-                ?.mapNotNull { file ->
-                    runCatching {
-                        manifestJson.decodeFromString(
-                            StudioBuildSyncManifest.serializer(),
-                            file.readText(Charsets.UTF_8),
-                        )
-                    }.getOrNull()
+            val seen = LinkedHashMap<Pair<String, String>, StudioBuildSyncManifest>()
+            val dirs = ArrayList<File>(2)
+            dirs += File(rootDir, hashKey(trimmedAccount))
+            val legacyAccount = sanitizeKey(trimmedAccount)
+            if (legacyAccount.isNotEmpty()) {
+                val legacyDir = File(rootDir, legacyAccount)
+                if (legacyDir != dirs[0]) {
+                    dirs += legacyDir
                 }
-                .orEmpty()
+            }
+            for (dir in dirs) {
+                if (!dir.isDirectory) continue
+                dir.listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".json") }
+                    ?.sortedBy { it.name }
+                    ?.forEach { file ->
+                        val decoded = runCatching {
+                            manifestJson.decodeFromString(
+                                StudioBuildSyncManifest.serializer(),
+                                file.readText(Charsets.UTF_8),
+                            )
+                        }.getOrNull() ?: return@forEach
+                        if (decoded.accountScope.trim() != trimmedAccount) return@forEach
+                        val identityKey = decoded.projectId.trim() to decoded.regionId.trim()
+                        if (identityKey !in seen) {
+                            seen[identityKey] = decoded
+                        }
+                    }
+            }
+            seen.values.toList()
         }
     }
 
-    private fun manifestFileLocked(safeAccount: String, safeProject: String, safeRegion: String): File = File(File(rootDir, safeAccount), "${safeProject}__$safeRegion.json")
+    private fun decodeMatchingManifest(
+        file: File,
+        expectedAccount: String,
+        expectedProject: String,
+        expectedRegion: String,
+    ): StudioBuildSyncManifest? {
+        if (!file.isFile) return null
+        val decoded = runCatching {
+            manifestJson.decodeFromString(
+                StudioBuildSyncManifest.serializer(),
+                file.readText(Charsets.UTF_8),
+            )
+        }.getOrNull() ?: return null
+        if (
+            decoded.accountScope.trim() != expectedAccount ||
+            decoded.projectId.trim() != expectedProject ||
+            decoded.regionId.trim() != expectedRegion
+        ) {
+            return null
+        }
+        return decoded
+    }
+
+    private fun pruneEmptyDirectory(dir: File?) {
+        if (dir != null && dir.isDirectory && dir.listFiles()?.isEmpty() == true) {
+            val _ = dir.delete()
+        }
+    }
+
+    private fun manifestFileLocked(accountScope: String, projectId: String, regionId: String): File = File(
+        File(rootDir, hashKey(accountScope)),
+        "${hashKey(projectId)}__${hashKey(regionId)}.json",
+    )
+
+    private fun legacyManifestFileLocked(accountScope: String, projectId: String, regionId: String): File? {
+        val safeAccount = sanitizeKey(accountScope)
+        val safeProject = sanitizeKey(projectId)
+        val safeRegion = sanitizeKey(regionId)
+        if (safeAccount.isEmpty() || safeProject.isEmpty() || safeRegion.isEmpty()) return null
+        return File(File(rootDir, safeAccount), "${safeProject}__$safeRegion.json")
+    }
 
     private fun moveReplacing(source: File, target: File) {
         try {
@@ -198,6 +264,12 @@ class FileStudioBuildSyncManifestStore(
             ignoreUnknownKeys = true
             encodeDefaults = true
             explicitNulls = false
+        }
+
+        fun hashKey(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            return sha256Hex(trimmed.toByteArray(Charsets.UTF_8))
         }
 
         fun sanitizeKey(raw: String): String = raw.trim().replace(SAFE_KEY_REGEX, "_").take(128)
