@@ -801,6 +801,7 @@
     <string name="parcel_prim_usage_label">Prim %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Utilizzo prim della parcella</string>
     <string name="parcel_shared_media_title">Media condivisi</string>
+    <string name="persistent_map_mini_footer">Nord in alto · distanza %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Nascosto mentre lo Scudo privacy è attivo</string>
     <string name="privacy_shield_redacted_notification_title">Notifica privata</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Nuovo messaggio di gruppo</string>
@@ -2061,6 +2062,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Distanza</string>
     <string name="split_detail_label_flags">Opzioni</string>
     <string name="split_detail_label_folders">Cartelle</string>
+    <string name="split_detail_label_heading">Direzione</string>
     <string name="split_detail_label_items">Elementi</string>
     <string name="split_detail_label_nearby_objects">Oggetti vicini</string>
     <string name="split_detail_label_position">Posizione</string>
