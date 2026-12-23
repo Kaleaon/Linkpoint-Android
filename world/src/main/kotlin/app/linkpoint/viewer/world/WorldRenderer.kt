@@ -1293,12 +1293,12 @@ internal object PostFrameGovernorReconciliation {
 /**
  * Bounded, zero-allocation callback-driven GPU completion timing ring for Filament.
  *
- * Pairs `renderer.endFrame()` submission timestamps (recorded on the render thread) with
- * `SwapChain.setFrameCompletedCallback` completion timestamps (recorded directly on Filament's
- * backend thread via an inline [java.util.concurrent.Executor]). Pending submissions are capped at
- * [maxSlots] (default 4) so dropped or uncompleted callbacks cannot leak or desynchronize timing,
- * and stale samples older than [maxSampleAgeNanos] are evicted so frame pacing never reuses
- * outdated GPU durations.
+ * Pairs pre-`renderer.endFrame()` submission timestamps (recorded on the render thread
+ * immediately before `renderer.endFrame()`) with `SwapChain.setFrameCompletedCallback` completion
+ * timestamps (recorded directly on Filament's backend thread via an inline
+ * [java.util.concurrent.Executor]). Pending submissions are capped at [maxSlots] (default 4) so
+ * dropped or uncompleted callbacks cannot leak or desynchronize timing, and stale samples older
+ * than [maxSampleAgeNanos] are evicted so frame pacing never reuses outdated GPU durations.
  */
 internal class FilamentGpuCompletionTracker(
     maxSlots: Int = DEFAULT_MAX_SLOTS,
@@ -1320,9 +1320,10 @@ internal class FilamentGpuCompletionTracker(
         get() = synchronized(lock) { pendingCount }
 
     /**
-     * Records a frame submission timestamp at [submittedAtNanos] immediately after
-     * `renderer.endFrame()`. When all [slotCount] slots are occupied, evicts the oldest pending
-     * submission first. Performs zero heap allocations.
+     * Records a frame submission timestamp at [submittedAtNanos] immediately before
+     * `renderer.endFrame()` so inline backend completion callbacks cannot fire before the
+     * matching FIFO slot exists. When all [slotCount] slots are occupied, evicts the oldest
+     * pending submission first. Performs zero heap allocations.
      */
     fun recordSubmission(submittedAtNanos: Long): Boolean {
         if (submittedAtNanos <= 0L) return false
@@ -1337,6 +1338,19 @@ internal class FilamentGpuCompletionTracker(
             pendingCount++
         }
         return true
+    }
+
+    /**
+     * Discards the most recently recorded pending submission when `renderer.endFrame()` throws
+     * before submitting the frame to Filament's backend, preventing an orphaned FIFO slot from
+     * shifting subsequent frame pairings. Performs zero heap allocations.
+     */
+    fun discardLatestSubmission(): Boolean = synchronized(lock) {
+        if (pendingCount <= 0) return false
+        pendingCount--
+        val tail = (head + pendingCount) % slotCount
+        pendingSubmittedNanos[tail] = 0L
+        true
     }
 
     /**
@@ -4381,9 +4395,15 @@ class WorldRenderer(
                 }
             } finally {
                 val swapStartNs = System.nanoTime()
+                val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
                 Trace.beginSection("Linkpoint.GpuSubmitSwap")
                 try {
                     renderer.endFrame()
+                } catch (t: Throwable) {
+                    if (recordedSubmission) {
+                        val _ = gpuCompletionTracker.discardLatestSubmission()
+                    }
+                    throw t
                 } finally {
                     Trace.endSection()
                 }
@@ -4392,9 +4412,7 @@ class WorldRenderer(
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalMeasuredGpuNanos = if (useNativeCompletionCallback) {
-                val externalSubmitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(externalSubmitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(externalSubmitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
@@ -5697,17 +5715,23 @@ class WorldRenderer(
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
+                    val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
                     CoreTrace.section("Linkpoint.Swap") {
-                        renderer.endFrame()
+                        try {
+                            renderer.endFrame()
+                        } catch (t: Throwable) {
+                            if (recordedSubmission) {
+                                val _ = gpuCompletionTracker.discardLatestSubmission()
+                            }
+                            throw t
+                        }
                     }
                     frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                 }
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val measuredGpuDurationNanos = if (useNativeCompletionCallback) {
-                val submitEndNs = System.nanoTime()
-                val _ = gpuCompletionTracker.recordSubmission(submitEndNs)
-                gpuCompletionTracker.consumeLatestGpuExecutionNanos(submitEndNs)
+                gpuCompletionTracker.consumeLatestGpuExecutionNanos(System.nanoTime())
             } else {
                 SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
             }
