@@ -374,6 +374,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
@@ -685,6 +686,7 @@ internal class WorldScreenState(
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
         ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -704,6 +706,12 @@ internal class WorldScreenState(
     var vramBudgetMb by mutableIntStateOf(host.vramBudgetMb.value)
     var stereoEnabled by mutableStateOf(host.stereoPreviewEnabled.value)
     var batterySaver by mutableStateOf(host.batterySaverEnabled.value)
+    var effectiveBatterySaver by mutableStateOf(
+        SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = host.batterySaverEnabled.value,
+            telemetry = host.displayPowerMonitor.telemetry.value,
+        ),
+    )
     var isInPip by mutableStateOf(host.isInPictureInPictureMode.value)
     var externalPresentationState by mutableStateOf(host.externalPresentationState.value)
     var keepWorldInBackground by mutableStateOf(host.keepWorldSceneInBackground.value)
@@ -1257,7 +1265,12 @@ internal class WorldScreenState(
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
-        val format = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+        val format = SnapshotCapture.clampFormatForDevice(
+            format = selectedSnapshotFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val resolution = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         val metadata = currentSnapshotMetadata()
         val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
@@ -1287,10 +1300,11 @@ internal class WorldScreenState(
                             resolution = res,
                             metadata = metadata,
                             deviceTier = deviceTier,
-                            batterySaverEnabled = batterySaver,
+                            batterySaverEnabled = effectiveBatterySaver,
                             preferredColorSpace = preferredColorSpace,
                             hdrLinearFrameProvider = if (
-                                fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
+                                fmt == SnapshotFormat.ULTRA_HDR &&
+                                renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive)
                             ) {
                                 { renderer.captureHdrLinearFrame() }
                             } else {
@@ -1299,6 +1313,7 @@ internal class WorldScreenState(
                             customSize = customSnapshotSize,
                             journalStore = host.snapshotJournalStore,
                             accountScope = host.activeAccountKey(),
+                            thermalProtectionActive = thermalProtectionActive,
                         )
                     },
                     onCapturingChanged = { capturingPhoto = it },
@@ -1368,9 +1383,10 @@ internal class WorldScreenState(
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
-                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
-                    batterySaver = batterySaver,
+                    requestHdr = renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
+                    batterySaver = effectiveBatterySaver,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
+                    thermalProtectionActive = thermalProtectionActive,
                 )
                 if (bmp != null) {
                     val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
@@ -1387,8 +1403,9 @@ internal class WorldScreenState(
                             sv = sv,
                             renderer = renderer,
                             requestHdr = false,
-                            batterySaver = batterySaver,
+                            batterySaver = effectiveBatterySaver,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
+                            thermalProtectionActive = thermalProtectionActive,
                         )
                     } else {
                         null
@@ -1400,7 +1417,7 @@ internal class WorldScreenState(
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
-                            batterySaverEnabled = batterySaver,
+                            batterySaverEnabled = effectiveBatterySaver,
                             severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
                         )
                     ) {
@@ -1874,6 +1891,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.avatarPoseState = avatarPoseState
     this.cinematicLook = cinematicLook
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    this.thermalProtectionActive = displayPowerTelemetry.powerState.isThermalProtectionActive
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
             passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
@@ -1921,6 +1939,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.vramBudgetMb = vramBudgetMb
     this.stereoEnabled = stereoEnabled
     this.batterySaver = batterySaver
+    this.effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaver,
+        telemetry = displayPowerTelemetry,
+    )
     this.isInPip = isInPip
     this.externalPresentationState = externalPresentationState
     this.keepWorldInBackground = keepWorldInBackground
@@ -2210,6 +2232,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     liveCaptionHeightPx: Int,
     protectedTopEndBounds: HudRect,
     trailingDrawerClearance: Dp,
+    imeBottomInsetDp: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()

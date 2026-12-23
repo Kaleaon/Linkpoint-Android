@@ -247,8 +247,9 @@ internal fun rememberShapeXmlTransferState(
                     onClearSyncError()
                     xmlError = null
                     onStatusMessage(
-                        ctx.getString(
-                            R.string.settings_outfits_appearance_xml_import_applied,
+                        ctx.resources.getQuantityString(
+                            R.plurals.settings_outfits_appearance_xml_import_applied,
+                            filtered.size,
                             filtered.size,
                         ),
                     )
@@ -283,15 +284,23 @@ internal fun ShapeXmlImportPreviewSheet(
     onApply: (selectedCategories: Set<String>) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val categories = remember(preview) { preview.changedByCategory.keys.toList() }
     var selectedCategories by remember(preview) {
         mutableStateOf(preview.changedByCategory.keys.toSet())
     }
     var expandedCategories by remember(preview) {
         mutableStateOf(preview.changedByCategory.keys.toSet())
     }
-    val selectedChangedCount = remember(preview, selectedCategories) {
-        preview.changedByCategory.entries.sumOf { (category, diffs) ->
+    val effectiveSexChanges = remember(preview, selectedCategories) {
+        BodyShapeEditorLogic.effectiveSexChanges(preview, selectedCategories)
+    }
+    val effectiveChangedByCategory = remember(preview, selectedCategories) {
+        BodyShapeEditorLogic.effectiveChangedByCategory(preview, selectedCategories)
+    }
+    val categories = remember(effectiveChangedByCategory) {
+        effectiveChangedByCategory.keys.toList()
+    }
+    val selectedChangedCount = remember(effectiveChangedByCategory, selectedCategories) {
+        effectiveChangedByCategory.entries.sumOf { (category, diffs) ->
             if (category in selectedCategories) diffs.size else 0
         }
     }
@@ -412,7 +421,7 @@ internal fun ShapeXmlImportPreviewSheet(
                     }
                 }
 
-                if (preview.sexChanges) {
+                if (effectiveSexChanges) {
                     item(key = "sex_change_banner") {
                         val warningText = if (preview.afterIsMale) {
                             stringResource(R.string.settings_outfits_appearance_xml_import_sex_change_to_male)
@@ -468,7 +477,7 @@ internal fun ShapeXmlImportPreviewSheet(
                     }
                 } else {
                     items(categories, key = { "cat_$it" }) { category ->
-                        val diffs = preview.changedByCategory[category].orEmpty()
+                        val diffs = effectiveChangedByCategory[category].orEmpty()
                         val isSelected = category in selectedCategories
                         val isExpanded = category in expandedCategories
                         val categoryLabel = shapeCategoryLabel(category)

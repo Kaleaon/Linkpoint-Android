@@ -107,6 +107,15 @@ internal object GlesOffscreenFormatPolicy {
         else -> listOf(SPEC_RGBA8)
     }
 
+    fun ssrTargetCandidates(
+        isEs3: Boolean,
+        sceneColorTarget: GlesColorTargetSpec,
+    ): List<GlesColorTargetSpec> = when {
+        !isEs3 -> listOf(SPEC_RGBA_ES2)
+        sceneColorTarget.isHdrFloat -> listOf(SPEC_RGBA16F, SPEC_RGBA8)
+        else -> listOf(SPEC_RGBA8)
+    }
+
     fun selectDepthRenderbufferFormat(
         isEs3: Boolean,
         isSupported: (Int) -> Boolean,
@@ -403,6 +412,7 @@ class GlesPostBloomPass(
     private var ssaoFboUnsupported = false
     private var ssrFbo = 0
     private var ssrTex = 0
+    private var ssrBytesPerPixel = 0
     private var ssrFboUnsupported = false
     private var refractFbo = 0
     private var refractColorTex = 0
@@ -424,6 +434,7 @@ class GlesPostBloomPass(
     private var allocatedHdrRequested = false
     private var activeColorTarget: GlesColorTargetSpec =
         if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
+    private var activeSsrTarget: GlesColorTargetSpec = GlesOffscreenFormatPolicy.SPEC_RGBA8
 
     @Volatile
     var lastCompositeExecuted: Boolean = false
@@ -457,6 +468,7 @@ class GlesPostBloomPass(
             ssrFbo != 0 ||
             refractFboAllocated
     val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
+    val isHdrSsrTargetActive: Boolean get() = activeSsrTarget.isHdrFloat
     val isSceneDepthTexAllocated: Boolean get() = depthTexAllocated && sceneDepthTex != 0
     val isDepthTexReady: Boolean get() = isSceneDepthTexAllocated && dofFboA != 0 && dofFboB != 0
     val isSsaoReady: Boolean get() = isSceneDepthTexAllocated && ssaoFboA != 0 && ssaoFboB != 0 && ssaoTexA != 0 && ssaoTexB != 0
@@ -466,7 +478,7 @@ class GlesPostBloomPass(
     val waterRefractionDepthTexId: Int
         get() = if (isWaterRefractionReady && sceneDepthTex != 0 && refractDepthTex != 0) refractDepthTex else 0
 
-    /** Exact GPU bytes currently allocated for scene, depth, bloom pyramid, DoF, and refraction targets. */
+    /** Exact GPU bytes currently allocated for scene, depth, bloom pyramid, DoF, SSAO, SSR, and refraction targets. */
     val allocatedTargetBytes: Long
         get() {
             var bloomPixels = 0L
@@ -490,6 +502,9 @@ class GlesPostBloomPass(
                 hasRefractColor = refractColorTex != 0,
                 hasRefractDepth = refractDepthTex != 0,
                 refractDepthBytesPerPixel = refractDepthBytesPerPixel,
+                ssaoTargetCount = (if (ssaoTexA != 0) 1 else 0) + (if (ssaoTexB != 0) 1 else 0),
+                hasSsrTarget = ssrTex != 0,
+                ssrBytesPerPixel = ssrBytesPerPixel,
             )
         }
 
@@ -923,6 +938,7 @@ class GlesPostBloomPass(
         )
         GLES20.glUniform1f(program.uniform("uSsrEnabled"), if (runSsr) 1f else 0f)
         GLES20.glUniform1f(program.uniform("uSsrStrength"), if (runSsr) uniforms.ssrStrength else 0f)
+        glUniform1f(program.uniform("uSsrHdrTarget"), if (activeSsrTarget.isHdrFloat) 1f else 0f)
 
         // Discard sceneFbo depth before switching framebuffers when no depth-driven pass will sample sceneDepthTex.
         invalidateFramebuffer(
@@ -1732,11 +1748,7 @@ class GlesPostBloomPass(
 
         // SSR stores (reflectedRgb, confidenceAlpha), so always use an RGBA format
         // even when sceneFbo uses 3-channel R11F_G11F_B10F.
-        val candidates = if (activeColorTarget == GlesOffscreenFormatPolicy.SPEC_RGBA16F) {
-            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA16F, GlesOffscreenFormatPolicy.SPEC_RGBA8)
-        } else {
-            listOf(GlesOffscreenFormatPolicy.SPEC_RGBA8)
-        }
+        val candidates = GlesOffscreenFormatPolicy.ssrTargetCandidates(isEs3, activeColorTarget)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ssrFbo)
         for (spec in candidates) {
             val tex = createColorTexture(halfW, halfH, spec)
@@ -1750,6 +1762,8 @@ class GlesPostBloomPass(
             )
             if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
                 ssrTex = tex
+                ssrBytesPerPixel = spec.bytesPerPixel
+                activeSsrTarget = spec
                 return true
             }
             GLES20.glFramebufferTexture2D(
@@ -1771,6 +1785,8 @@ class GlesPostBloomPass(
         if (ssrTex != 0) GLES20.glDeleteTextures(1, intArrayOf(ssrTex), 0)
         ssrFbo = 0
         ssrTex = 0
+        ssrBytesPerPixel = 0
+        activeSsrTarget = GlesOffscreenFormatPolicy.SPEC_RGBA8
     }
 
     private fun destroyDofFbos() {
@@ -1861,6 +1877,9 @@ class GlesPostBloomPass(
             hasRefractColor: Boolean = false,
             hasRefractDepth: Boolean = false,
             refractDepthBytesPerPixel: Int = 0,
+            ssaoTargetCount: Int = 0,
+            hasSsrTarget: Boolean = false,
+            ssrBytesPerPixel: Int = 0,
         ): Long {
             var total = 0L
             if (fboWidth > 0 && fboHeight > 0) {
@@ -1875,6 +1894,13 @@ class GlesPostBloomPass(
                 val halfColorTargets = bloomTargetCount.coerceAtLeast(0) + dofTargetCount.coerceAtLeast(0)
                 if (halfColorTargets > 0 && colorBytesPerPixel > 0) {
                     total += halfPixels * colorBytesPerPixel.toLong() * halfColorTargets.toLong()
+                }
+                val safeSsaoTargets = ssaoTargetCount.coerceAtLeast(0)
+                if (safeSsaoTargets > 0) {
+                    total += halfPixels * GlesOffscreenFormatPolicy.SPEC_RGBA8.bytesPerPixel.toLong() * safeSsaoTargets.toLong()
+                }
+                if (hasSsrTarget && ssrBytesPerPixel > 0) {
+                    total += halfPixels * ssrBytesPerPixel.toLong()
                 }
             }
             if (bloomPixels > 0L && colorBytesPerPixel > 0) {
