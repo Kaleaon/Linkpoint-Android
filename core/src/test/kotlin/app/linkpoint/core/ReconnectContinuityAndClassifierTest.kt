@@ -489,14 +489,17 @@ class ReconnectContinuityAndClassifierTest {
             sim.signal.awaitCondition(what = "BUSY_ANIM_ID received before transient disconnect") {
                 sim.animationsReceived.any { it == (PresenceStatus.BUSY_ANIM_ID to true) }
             }
+            assertTrue(session.doNotDisturb.value)
             session.triggerTransientDisconnectForTesting()
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
             assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertFalse(session.doNotDisturb.value)
 
             sim.imsReceived.clear()
             sim.animationsReceived.clear()
             session.connect(loginResult(sim.agent, sim.socket.localPort, seedCapability = ""), grid = Grid.AGNI)
             assertEquals(PresenceStatus.BUSY, session.presenceConfig.value.status)
+            assertTrue(session.doNotDisturb.value)
 
             sim.signal.awaitCondition(what = "UDP group start fallback and BUSY_ANIM_ID replay") {
                 val udpGroupStarts = sim.imsReceived
