@@ -3579,7 +3579,7 @@ class LookTokenAndControlContractTest {
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
-        assertEquals(scheme.onSurface, shaderColors.highlight)
+        assertEquals(ColorContrast.specularHighlightFor(scheme), shaderColors.highlight)
     }
 
     @Test
