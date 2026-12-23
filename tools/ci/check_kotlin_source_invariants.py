@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """CI guardrail enforcing static Kotlin production source invariants.
 
-Runs fast static checks across app/src/main/kotlin/ and world/src/main/kotlin/
-that previously lived as source-scraping unit tests under app/src/test/kotlin/:
+Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
+viewer-data/src/main/kotlin/, and media-audio/src/main/kotlin/ that previously
+lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -17,8 +18,9 @@ that previously lived as source-scraping unit tests under app/src/test/kotlin/:
      in Compose modifier chains under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
-     app/src/main/kotlin/ and world/src/main/kotlin/ (enforcing the Android 10
-     / minSdk >= 29 baseline).
+     app/src/main/kotlin/, world/src/main/kotlin/, viewer-data/src/main/kotlin/,
+     and media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
+     baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -46,10 +48,11 @@ that previously lived as source-scraping unit tests under app/src/test/kotlin/:
      allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
      allowlisted file's site budget, or leaving stale zero-count allowlist
      entries behind.
- 14. compose_stability.conf hygiene and :world coverage: forbids package-level
-     wildcards, forbids excluded mutable or array-backed classes, and requires
-     every immutable :world data class referenced as a direct parameter in :app
-     @Composable functions to be allowlisted.
+ 14. compose_stability.conf hygiene and non-Compose library coverage (:world,
+     :viewer-data, and :media-audio): forbids package-level wildcards, forbids
+     excluded mutable or array-backed classes, and requires every immutable
+     data class from :world, :viewer-data, and :media-audio referenced as a
+     direct parameter in :app @Composable functions to be allowlisted.
 """
 
 from __future__ import annotations
@@ -62,9 +65,16 @@ from pathlib import Path
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
+VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
+MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
+NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
+    WORLD_MAIN_KOTLIN_REL_PATH,
+    VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+)
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
-    WORLD_MAIN_KOTLIN_REL_PATH,
+    *NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
@@ -811,20 +821,23 @@ def _extract_class_body_after(masked: str, start_idx: int) -> str:
     return ""
 
 
-def collect_world_model_classes(world_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """Scan world/src/main/kotlin for public top-level data classes and mutable classes.
+def collect_library_model_classes(
+    source_dir: Path,
+    source_rel_path: Path,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Scan a non-Compose library Kotlin source tree for public top-level data and mutable classes.
 
-    Returns ``(immutable_data_classes, mutable_or_array_classes)`` mapping FQN -> relative path.
+    Returns ``(immutable_data_classes, mutable_or_array_classes)`` mapping FQN -> repo-relative path.
     """
     immutable_data_classes: dict[str, str] = {}
     mutable_or_array_classes: dict[str, str] = {}
 
-    world_files = sorted(
-        (p for p in world_dir.rglob("*.kt") if p.is_file()),
-        key=lambda p: p.relative_to(world_dir).as_posix(),
+    source_files = sorted(
+        (p for p in source_dir.rglob("*.kt") if p.is_file()),
+        key=lambda p: p.relative_to(source_dir).as_posix(),
     )
-    for kt_file in world_files:
-        rel_path = f"{WORLD_MAIN_KOTLIN_REL_PATH.as_posix()}/{kt_file.relative_to(world_dir).as_posix()}"
+    for kt_file in source_files:
+        rel_path = f"{source_rel_path.as_posix()}/{kt_file.relative_to(source_dir).as_posix()}"
         source = kt_file.read_text(encoding="utf-8")
         masked = mask_kotlin_strings_and_comments(source)
         pkg_match = _PACKAGE_DECL_RE.search(masked)
@@ -863,6 +876,17 @@ def collect_world_model_classes(world_dir: Path) -> tuple[dict[str, str], dict[s
                 mutable_or_array_classes[fqn] = rel_path
 
     return immutable_data_classes, mutable_or_array_classes
+
+
+def collect_world_model_classes(
+    world_dir: Path,
+    source_rel_path: Path = WORLD_MAIN_KOTLIN_REL_PATH,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Scan a non-Compose library Kotlin source tree (default: world/src/main/kotlin).
+
+    Backward-compatible wrapper around ``collect_library_model_classes()``.
+    """
+    return collect_library_model_classes(world_dir, source_rel_path)
 
 
 def _split_top_level_commas(text: str) -> list[tuple[int, str]]:
@@ -1049,7 +1073,7 @@ def find_compose_stability_config_violations(
     *,
     main_sources: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Validate compose_stability.conf hygiene and coverage of immutable :world Composable models."""
+    """Validate compose_stability.conf hygiene and coverage of immutable library Composable models."""
     config_path = repo_root / COMPOSE_STABILITY_CONF_REL_PATH
     if not config_path.is_file():
         return []
@@ -1059,13 +1083,21 @@ def find_compose_stability_config_violations(
     configured_types = {entry for _, entry in entries}
     violations: list[str] = []
 
-    world_dir = repo_root / WORLD_MAIN_KOTLIN_REL_PATH
-    immutable_world: dict[str, str] = {}
-    mutable_world: dict[str, str] = {}
-    if world_dir.is_dir():
-        immutable_world, mutable_world = collect_world_model_classes(world_dir)
+    immutable_models: dict[str, str] = {}
+    immutable_model_modules: dict[str, str] = {}
+    mutable_models: dict[str, str] = {}
+    for rel_path in NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS:
+        lib_dir = repo_root / rel_path
+        if not lib_dir.is_dir():
+            continue
+        module_label = f":{rel_path.parts[0]}"
+        lib_immutable, lib_mutable = collect_library_model_classes(lib_dir, rel_path)
+        immutable_models.update(lib_immutable)
+        for fqn in lib_immutable:
+            immutable_model_modules[fqn] = module_label
+        mutable_models.update(lib_mutable)
 
-    excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_world.keys())
+    excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_models.keys())
 
     for line_no, entry in entries:
         if is_package_level_wildcard(entry):
@@ -1081,7 +1113,7 @@ def find_compose_stability_config_violations(
                 f"must not be listed in {config_rel}"
             )
 
-    if immutable_world:
+    if immutable_models:
         sources: Mapping[str, str]
         if main_sources is not None:
             sources = main_sources
@@ -1098,18 +1130,19 @@ def find_compose_stability_config_violations(
                     )
             sources = loaded
 
-        world_fqns = set(immutable_world.keys())
-        used_world_refs: dict[str, list[tuple[str, int]]] = {}
+        model_fqns = set(immutable_models.keys())
+        used_model_refs: dict[str, list[tuple[str, int]]] = {}
         for rel_repo, source in sources.items():
-            file_refs = _find_composable_world_param_references(source, rel_repo, world_fqns)
+            file_refs = _find_composable_world_param_references(source, rel_repo, model_fqns)
             for fqn, sites in file_refs.items():
-                used_world_refs.setdefault(fqn, []).extend(sites)
+                used_model_refs.setdefault(fqn, []).extend(sites)
 
-        for fqn in sorted(used_world_refs):
+        for fqn in sorted(used_model_refs):
             if fqn not in configured_types:
-                first_file, first_line = used_world_refs[fqn][0]
+                first_file, first_line = used_model_refs[fqn][0]
+                module_label = immutable_model_modules.get(fqn, ":world")
                 violations.append(
-                    f"{config_rel}: missing immutable :world model '{fqn}' referenced by "
+                    f"{config_rel}: missing immutable {module_label} model '{fqn}' referenced by "
                     f"@Composable parameter at {first_file}:{first_line}"
                 )
 
@@ -1260,10 +1293,11 @@ def check_repo(
     if not main_dir.is_dir():
         return [f"missing production Kotlin directory '{MAIN_KOTLIN_REL_PATH.as_posix()}'"], 0, 0
 
-    main_dirs = [main_dir]
-    world_main_dir = repo_root / WORLD_MAIN_KOTLIN_REL_PATH
-    if world_main_dir.is_dir():
-        main_dirs.append(world_main_dir)
+    main_dirs = [
+        repo_root / rel_path
+        for rel_path in MAIN_KOTLIN_REL_PATHS
+        if (repo_root / rel_path).is_dir()
+    ]
 
     effective_allowlist: Mapping[str, int]
     if collect_as_state_allowlist is not None:
