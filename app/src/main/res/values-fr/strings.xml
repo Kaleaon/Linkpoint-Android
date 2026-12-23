@@ -587,6 +587,13 @@
     <string name="group_filter_role_all">Tous les rôles</string>
     <string name="group_filter_roles_cd">Filtrer les membres par rôle</string>
     <string name="group_filter_roles_state_active">Filtré par %1$s</string>
+    <string name="group_insignia_choose">Choisir</string>
+    <string name="group_insignia_clear">Effacer</string>
+    <string name="group_insignia_manual_uuid_hide">Masquer l\'UUID de texture manuel</string>
+    <string name="group_insignia_manual_uuid_show">Saisir l\'UUID de texture manuellement</string>
+    <string name="group_insignia_not_set">Aucun insigne sélectionné</string>
+    <string name="group_insignia_picker_title">Choisir l\'insigne du groupe</string>
+    <string name="group_insignia_title">Insigne du groupe</string>
     <string name="group_invite_candidates_empty">Sélectionnez un ami, un avatar à proximité, ou recherchez par nom.</string>
     <string name="group_invite_failed">Impossible d’envoyer l’invitation au groupe.</string>
     <string name="group_invite_role_everyone">Tout le monde</string>
@@ -629,6 +636,7 @@
     <string name="group_land_parcels_panel_title">Parcelles du groupe</string>
     <string name="group_land_parcels_panel_title_count">Parcelles du groupe (%1$d)</string>
     <string name="group_land_refresh_button">Actualiser</string>
+    <string name="group_land_request_timeout_error">La requête a expiré.</string>
     <string name="group_land_teleport_button">Téléporter</string>
     <string name="group_land_teleport_failed">Impossible de se téléporter vers cette parcelle.</string>
     <string name="group_land_tier_panel_title">Terrain et contribution</string>
@@ -1063,12 +1071,17 @@
         <item quantity="many">Éléments %1$d</item>
         <item quantity="other">Éléments %1$d</item>
     </plurals>
+    <string name="inventory_folder_meta_folder">Dossier · %1$s</string>
+    <string name="inventory_folder_meta_library_readonly">Bibliothèque (lecture seule) · %1$s</string>
+    <string name="inventory_folder_meta_system">Dossier système · %1$s</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d élément indexé</item>
         <item quantity="many">Éléments %1$d indexés</item>
         <item quantity="other">Éléments %1$d indexés</item>
     </plurals>
     <string name="inventory_indexing_progress">Dossiers d\'indexation (%1$d/%2$d)…</string>
+    <string name="inventory_item_subtitle_attached">Attaché · %1$s</string>
+    <string name="inventory_item_subtitle_worn_layer">Porté · couche %1$s</string>
     <string name="inventory_layout_switch_to_grid">Passer en vue grille</string>
     <string name="inventory_layout_switch_to_list">Passer en vue liste</string>
     <string name="inventory_load_failed">Impossible de charger ce dossier</string>
@@ -1880,6 +1893,11 @@
     <string name="radar_alerts_section_delivery">Diffusion</string>
     <string name="radar_alerts_section_zones">Zones d\'alerte</string>
     <string name="radar_alerts_sheet_title">Alertes de présence radar</string>
+    <string name="relative_age_days_ago">il y a %1$s j</string>
+    <string name="relative_age_hours_ago">il y a %1$s h</string>
+    <string name="relative_age_just_now">À l\'instant</string>
+    <string name="relative_age_minutes_ago">il y a %1$s min</string>
+    <string name="relative_age_months_ago">il y a %1$s mois</string>
     <string name="render_engine_status_gpu">GPU détecté: %1$s · Active: %2$s</string>
     <string name="render_fallback_dismiss_cd">Avis de rejet</string>
     <string name="render_fallback_settings_action">Paramètres graphiques</string>

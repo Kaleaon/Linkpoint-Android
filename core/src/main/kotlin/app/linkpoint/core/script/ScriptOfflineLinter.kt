@@ -8,13 +8,122 @@ enum class ScriptLintSeverity {
     WARNING,
 }
 
+/** Structured offline lint diagnostic reason enabling localized UI rendering without Android dependencies in `:core`. */
+sealed interface ScriptLintReason {
+    val code: String
+    val fallbackMessage: String
+
+    data object UnterminatedLslBlockComment : ScriptLintReason {
+        override val code: String = "UNTERMINATED_COMMENT"
+        override val fallbackMessage: String = "Unterminated block comment '/*'"
+    }
+
+    data object UnterminatedSluaBlockComment : ScriptLintReason {
+        override val code: String = "UNTERMINATED_COMMENT"
+        override val fallbackMessage: String = "Unterminated SLua block comment"
+    }
+
+    data object UnterminatedMultiLineString : ScriptLintReason {
+        override val code: String = "UNTERMINATED_STRING"
+        override val fallbackMessage: String = "Unterminated multi-line string literal"
+    }
+
+    data object UnterminatedString : ScriptLintReason {
+        override val code: String = "UNTERMINATED_STRING"
+        override val fallbackMessage: String = "Unterminated string literal"
+    }
+
+    data class UnexpectedClosingDelimiter(
+        val closer: Char,
+        val expectedOpener: Char,
+    ) : ScriptLintReason {
+        override val code: String = "UNBALANCED_DELIMITER"
+        override val fallbackMessage: String = "Unexpected closing '$closer' without matching '$expectedOpener'"
+    }
+
+    data class MismatchedClosingDelimiter(
+        val closer: Char,
+        val expectedCloser: Char,
+        val opener: Char,
+        val openerLine: Int,
+    ) : ScriptLintReason {
+        override val code: String = "UNBALANCED_DELIMITER"
+        override val fallbackMessage: String =
+            "Mismatched closing '$closer' (expected '$expectedCloser' for '$opener' at line $openerLine)"
+    }
+
+    data class UnclosedDelimiter(
+        val opener: Char,
+        val expectedCloser: Char,
+    ) : ScriptLintReason {
+        override val code: String = "UNBALANCED_DELIMITER"
+        override val fallbackMessage: String = "Unclosed '$opener' (missing '$expectedCloser')"
+    }
+
+    data class UnknownLslFunction(
+        val functionName: String,
+    ) : ScriptLintReason {
+        override val code: String = "UNKNOWN_BUILTIN"
+        override val fallbackMessage: String = "Unknown LSL function '$functionName'"
+    }
+
+    data class UnknownSluaFunction(
+        val functionName: String,
+    ) : ScriptLintReason {
+        override val code: String = "UNKNOWN_BUILTIN"
+        override val fallbackMessage: String = "Unknown SLua function '$functionName'"
+    }
+
+    data class WrongArgCount(
+        val functionName: String,
+        val expectedArgs: Int,
+        val actualArgs: Int,
+        val signature: String,
+    ) : ScriptLintReason {
+        override val code: String = "WRONG_ARG_COUNT"
+        override val fallbackMessage: String =
+            "'$functionName' expects $expectedArgs argument(s), got $actualArgs: $signature"
+    }
+
+    data object MissingSemicolon : ScriptLintReason {
+        override val code: String = "MISSING_SEMICOLON"
+        override val fallbackMessage: String = "Missing ';' at end of statement"
+    }
+
+    data object SluaUnexpectedUntil : ScriptLintReason {
+        override val code: String = "SLUA_UNMATCHED_BLOCK"
+        override val fallbackMessage: String = "Unexpected 'until' without matching 'repeat'"
+    }
+
+    data object SluaUnexpectedEnd : ScriptLintReason {
+        override val code: String = "SLUA_UNMATCHED_BLOCK"
+        override val fallbackMessage: String = "Unexpected 'end' without a matching block opener"
+    }
+
+    data class SluaRepeatClosedWithEnd(
+        val repeatLine: Int,
+    ) : ScriptLintReason {
+        override val code: String = "SLUA_UNMATCHED_BLOCK"
+        override val fallbackMessage: String = "'repeat' block at line $repeatLine must be closed with 'until', not 'end'"
+    }
+
+    data class SluaUnclosedBlock(
+        val opener: String,
+        val expectedCloser: String,
+    ) : ScriptLintReason {
+        override val code: String = "SLUA_UNCLOSED_BLOCK"
+        override val fallbackMessage: String = "Unclosed '$opener' block (missing '$expectedCloser')"
+    }
+}
+
 /** Single offline lint finding with 1-based line and column coordinates. */
 data class ScriptLintDiagnostic(
     val line: Int,
     val column: Int,
     val severity: ScriptLintSeverity,
-    val code: String,
-    val message: String,
+    val reason: ScriptLintReason,
+    val code: String = reason.code,
+    val message: String = reason.fallbackMessage,
 ) {
     /** Formatted in simulator-compatible coordinate style so jump-to-line parsing works directly. */
     val formattedLine: String
@@ -186,8 +295,7 @@ object ScriptOfflineLinter {
                                 line = startLine,
                                 column = startCol,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "UNTERMINATED_COMMENT",
-                                message = "Unterminated block comment '/*'",
+                                reason = ScriptLintReason.UnterminatedLslBlockComment,
                             ),
                         )
                     }
@@ -215,8 +323,7 @@ object ScriptOfflineLinter {
                                         line = startLine,
                                         column = startCol,
                                         severity = ScriptLintSeverity.ERROR,
-                                        code = "UNTERMINATED_COMMENT",
-                                        message = "Unterminated SLua block comment",
+                                        reason = ScriptLintReason.UnterminatedSluaBlockComment,
                                     ),
                                 )
                             } else {
@@ -250,8 +357,7 @@ object ScriptOfflineLinter {
                                 line = startLine,
                                 column = startCol,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "UNTERMINATED_STRING",
-                                message = "Unterminated multi-line string literal",
+                                reason = ScriptLintReason.UnterminatedMultiLineString,
                             ),
                         )
                     } else {
@@ -301,8 +407,7 @@ object ScriptOfflineLinter {
                                 line = startLine,
                                 column = startCol,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "UNTERMINATED_STRING",
-                                message = "Unterminated string literal",
+                                reason = ScriptLintReason.UnterminatedString,
                             ),
                         )
                     }
@@ -388,8 +493,10 @@ object ScriptOfflineLinter {
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "UNBALANCED_DELIMITER",
-                                message = "Unexpected closing '$ch' without matching '$expectedOpener'",
+                                reason = ScriptLintReason.UnexpectedClosingDelimiter(
+                                    closer = ch,
+                                    expectedOpener = expectedOpener,
+                                ),
                             ),
                         )
                     } else if (stack.last().opener == expectedOpener) {
@@ -401,8 +508,12 @@ object ScriptOfflineLinter {
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "UNBALANCED_DELIMITER",
-                                message = "Mismatched closing '$ch' (expected '${matchingCloser(top.opener)}' for '${top.opener}' at line ${top.line})",
+                                reason = ScriptLintReason.MismatchedClosingDelimiter(
+                                    closer = ch,
+                                    expectedCloser = matchingCloser(top.opener),
+                                    opener = top.opener,
+                                    openerLine = top.line,
+                                ),
                             ),
                         )
                         // Pop matching opener if present deeper in stack to prevent cascading errors
@@ -423,8 +534,10 @@ object ScriptOfflineLinter {
                     line = unclosed.line,
                     column = unclosed.column,
                     severity = ScriptLintSeverity.ERROR,
-                    code = "UNBALANCED_DELIMITER",
-                    message = "Unclosed '${unclosed.opener}' (missing '${matchingCloser(unclosed.opener)}')",
+                    reason = ScriptLintReason.UnclosedDelimiter(
+                        opener = unclosed.opener,
+                        expectedCloser = matchingCloser(unclosed.opener),
+                    ),
                 ),
             )
         }
@@ -469,8 +582,7 @@ object ScriptOfflineLinter {
                                     line = tok.line,
                                     column = tok.column,
                                     severity = ScriptLintSeverity.ERROR,
-                                    code = "UNKNOWN_BUILTIN",
-                                    message = "Unknown LSL function '${tok.text}'",
+                                    reason = ScriptLintReason.UnknownLslFunction(functionName = tok.text),
                                 ),
                             )
                         } else {
@@ -481,8 +593,12 @@ object ScriptOfflineLinter {
                                         line = tok.line,
                                         column = tok.column,
                                         severity = ScriptLintSeverity.ERROR,
-                                        code = "WRONG_ARG_COUNT",
-                                        message = "'${fn.name}' expects ${fn.minArgs} argument(s), got $argCount: ${fn.formatSignature(ScriptLanguage.LSL)}",
+                                        reason = ScriptLintReason.WrongArgCount(
+                                            functionName = fn.name,
+                                            expectedArgs = fn.minArgs,
+                                            actualArgs = argCount,
+                                            signature = fn.formatSignature(ScriptLanguage.LSL),
+                                        ),
                                     ),
                                 )
                             }
@@ -509,8 +625,7 @@ object ScriptOfflineLinter {
                                         line = tok.line,
                                         column = tok.column,
                                         severity = ScriptLintSeverity.ERROR,
-                                        code = "UNKNOWN_BUILTIN",
-                                        message = "Unknown SLua function '$fullName'",
+                                        reason = ScriptLintReason.UnknownSluaFunction(functionName = fullName),
                                     ),
                                 )
                             }
@@ -522,8 +637,12 @@ object ScriptOfflineLinter {
                                         line = tok.line,
                                         column = tok.column,
                                         severity = ScriptLintSeverity.ERROR,
-                                        code = "WRONG_ARG_COUNT",
-                                        message = "'$fullName' expects ${fn.minArgs} argument(s), got $argCount: ${fn.formatSignature(ScriptLanguage.SLUA)}",
+                                        reason = ScriptLintReason.WrongArgCount(
+                                            functionName = fullName,
+                                            expectedArgs = fn.minArgs,
+                                            actualArgs = argCount,
+                                            signature = fn.formatSignature(ScriptLanguage.SLUA),
+                                        ),
                                     ),
                                 )
                             }
@@ -689,8 +808,7 @@ object ScriptOfflineLinter {
                         line = tok.line,
                         column = tok.column + tok.text.length,
                         severity = ScriptLintSeverity.ERROR,
-                        code = "MISSING_SEMICOLON",
-                        message = "Missing ';' at end of statement",
+                        reason = ScriptLintReason.MissingSemicolon,
                     ),
                 )
             }
@@ -765,8 +883,7 @@ object ScriptOfflineLinter {
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "SLUA_UNMATCHED_BLOCK",
-                                message = "Unexpected 'until' without matching 'repeat'",
+                                reason = ScriptLintReason.SluaUnexpectedUntil,
                             ),
                         )
                     } else {
@@ -781,8 +898,7 @@ object ScriptOfflineLinter {
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "SLUA_UNMATCHED_BLOCK",
-                                message = "Unexpected 'end' without a matching block opener",
+                                reason = ScriptLintReason.SluaUnexpectedEnd,
                             ),
                         )
                     } else if (stack.last().opener == "repeat") {
@@ -791,8 +907,7 @@ object ScriptOfflineLinter {
                                 line = tok.line,
                                 column = tok.column,
                                 severity = ScriptLintSeverity.ERROR,
-                                code = "SLUA_UNMATCHED_BLOCK",
-                                message = "'repeat' block at line ${stack.last().line} must be closed with 'until', not 'end'",
+                                reason = ScriptLintReason.SluaRepeatClosedWithEnd(repeatLine = stack.last().line),
                             ),
                         )
                     } else {
@@ -810,8 +925,10 @@ object ScriptOfflineLinter {
                     line = unclosed.line,
                     column = unclosed.column,
                     severity = ScriptLintSeverity.ERROR,
-                    code = "SLUA_UNCLOSED_BLOCK",
-                    message = "Unclosed '${unclosed.opener}' block (missing '$expectedCloser')",
+                    reason = ScriptLintReason.SluaUnclosedBlock(
+                        opener = unclosed.opener,
+                        expectedCloser = expectedCloser,
+                    ),
                 ),
             )
         }
