@@ -981,6 +981,7 @@ class LocalizedContextAndStringsTest {
             "ui/LoginTopBar.kt",
             "ui/LoginFailedErrorCard.kt",
             "ui/LoginModalDialogs.kt",
+            "ui/LoginStartupOverlay.kt",
             "ui/UriGroupInspectorDialog.kt",
             "ui/UriParcelInspectorDialog.kt",
             "ui/ChatScreen.kt",
