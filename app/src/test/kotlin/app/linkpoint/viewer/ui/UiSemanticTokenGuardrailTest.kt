@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +74,49 @@ class UiSemanticTokenGuardrailTest {
         """\b(?:primary|secondary|tertiary|error)Container\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
     )
     private val inlineContainerAlphaExemptionRegex = Regex("""//\s*guardrail-allow-container-alpha:\s*\S+""")
+    private val hudOverlaySurfaceCopyAlphaRegex = Regex(
+        """\b(?:surface|surfaceContainer|surfaceContainerLow|surfaceContainerHigh)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?\b[^)]*\)""",
+    )
+
+    /**
+     * Ratcheted per-file allowlist of existing sub-[HUD_OVERLAY_SURFACE_ALPHA] (`0.95f`)
+     * translucent `surface`/`surfaceContainer`/`surfaceContainerLow`/`surfaceContainerHigh`
+     * `.copy(alpha = ...)` usages under `viewer/ui/` (verified non-text decorative, sheet, or
+     * legacy fills).
+     *
+     * Floating HUD overlays must use `ColorScheme.hudOverlaySurface()` (`0.95f` alpha floor) to
+     * preserve >= 4.5:1 WCAG 2.1 AA contrast across all 128 canonical palette modes over `#000000`
+     * and `#FFFFFF` scenes. Do not add new files or increase ceilings here; lower or remove entries
+     * as remaining usages are migrated.
+     */
+    private val legacySubFloorHudSurfaceFillCeilings = mapOf(
+        "AnimationExplorerPanel.kt" to 1,
+        "AssetUploadPreviewCards.kt" to 2,
+        "BomLayerCards.kt" to 1,
+        "BuildStudioAlignUi.kt" to 1,
+        "ChatRichContent.kt" to 1,
+        "ChatTranscriptRowStyle.kt" to 1,
+        "GestureEditorDialog.kt" to 2,
+        "GesturesScreen.kt" to 1,
+        "LookCompareOverlay.kt" to 1,
+        "MapScreen.kt" to 1,
+        "PeopleScreens.kt" to 4,
+        "PhototoolsDrawer.kt" to 2,
+        "PresenceAndLogsUi.kt" to 1,
+        "Root.kt" to 2,
+        "ScriptDebugConsoleSheet.kt" to 3,
+        "ShapeXmlImportPreviewSheet.kt" to 1,
+        "StylusHoverReticleOverlay.kt" to 1,
+        "VirtualTouchJoystick.kt" to 1,
+        "VoiceActionCoordinator.kt" to 1,
+        "WorldGesturesSheet.kt" to 1,
+        "WorldMovementPadOverlay.kt" to 1,
+        "WorldPhototoolsOverlay.kt" to 1,
+        "WorldRadialPieMenu.kt" to 2,
+        "components/PipBoyHudPrimitives.kt" to 1,
+        "components/TeleportHistoryDropdown.kt" to 1,
+        "crystal/TeleportModalSheet.kt" to 1,
+    )
 
     /**
      * Explicit allowlist of UI files permitted to use `// guardrail-allow-container-alpha: <reason>`
@@ -726,7 +770,7 @@ class UiSemanticTokenGuardrailTest {
         "WorldActionSheet.kt" to 2,
         "WorldMapLandmarksPanel.kt" to 1,
         "WorldMinimapOverlay.kt" to 1,
-        "WorldRadialPieMenu.kt" to 2,
+        "WorldRadialPieMenu.kt" to 1,
         "WorldTouchCockpit.kt" to 1,
         "WornHudPanel.kt" to 1,
         "components/KeywordAlertBadge.kt" to 1,
@@ -2036,6 +2080,124 @@ class UiSemanticTokenGuardrailTest {
                 "permitted for verified entries in verifiedContainerAlphaExemptionFiles):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
+        )
+    }
+
+    private fun findSubFloorHudSurfaceFillViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val borderRanges = findBalancedParenCallRanges(code, borderLineRegex)
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(hudOverlaySurfaceCopyAlphaRegex.find(code)) { it.next() }.forEach { match ->
+            val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
+            if (alpha <= 0.0f || alpha >= HUD_OVERLAY_SURFACE_ALPHA) return@forEach
+            if (borderRanges.any { match.range.first in it }) return@forEach
+
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
+            if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (isInsideBorderVariableDeclaration(lines, startLineIdx)) return@forEach
+
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiScreenUsesSubFloorHudSurfaceFills() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        val staleAllowlistEntries = mutableListOf<String>()
+        val observedFiles = mutableSetOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            observedFiles += relPath
+            val fileViolations = findSubFloorHudSurfaceFillViolations(relPath, readSourceLines(file))
+            val ceiling = legacySubFloorHudSurfaceFillCeilings[relPath]
+            if (ceiling == null) {
+                violations += fileViolations
+            } else {
+                if (fileViolations.size > ceiling) {
+                    violations += "$relPath exceeded sub-floor surface fill ceiling ($ceiling -> ${fileViolations.size}):"
+                    violations += fileViolations
+                } else if (fileViolations.size < ceiling) {
+                    staleAllowlistEntries += "$relPath (ceiling $ceiling, actual ${fileViolations.size})"
+                }
+            }
+        }
+
+        for (relPath in legacySubFloorHudSurfaceFillCeilings.keys.sorted()) {
+            if (relPath !in observedFiles) {
+                staleAllowlistEntries += "$relPath (file removed)"
+            }
+        }
+
+        assertTrue(
+            "Found stale ceilings in legacySubFloorHudSurfaceFillCeilings; lower or remove them to lock in progress:\n" +
+                staleAllowlistEntries.joinToString("\n"),
+            staleAllowlistEntries.isEmpty(),
+        )
+
+        assertTrue(
+            "Found translucent surface/surfaceContainer/surfaceContainerLow/surfaceContainerHigh .copy(alpha = ...) " +
+                "fills below HUD_OVERLAY_SURFACE_ALPHA ($HUD_OVERLAY_SURFACE_ALPHA) under viewer/ui/ " +
+                "(use cs.hudOverlaySurface() on floating HUD overlays to preserve >= 4.5:1 WCAG 2.1 AA contrast " +
+                "across all 128 canonical palette modes):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun subFloorHudSurfaceGuardrailRejectsUnguardedFillsAndAllowsSafeUsages() {
+        val sampleLines = listOf(
+            "val a = cs.surface.copy(alpha = 0.90f)",
+            "val b = cs.surfaceContainer.copy(alpha = 0.92f)",
+            "val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
+            "val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
+            "val e = cs.hudOverlaySurface()",
+            "val f = cs.surfaceContainer.copy(alpha = 0.95f)",
+            "val g = cs.surface.copy(alpha = 1.0f)",
+            "val h = cs.surface.copy(alpha = 0f)",
+            "val i = BorderStroke(1.dp, cs.surfaceContainer.copy(alpha = 0.5f))",
+            "val j = Modifier.border(1.dp, cs.surface.copy(alpha = 0.6f))",
+            "val borderColor = cs.surfaceContainerHigh.copy(alpha = 0.5f)",
+            "",
+            "// cs.surfaceContainer.copy(alpha = 0.92f) in comment",
+            "val k = cs.surfaceContainer.copy(",
+            "    alpha = 0.92f,",
+            ")",
+            "/*",
+            "val l = cs.surfaceContainerHigh.copy(",
+            "    alpha = 0.90f,",
+            ")",
+            "*/",
+        )
+        val violations = findSubFloorHudSurfaceFillViolations("SampleOverlay.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 5 sub-floor surface fill violations, got: $violations",
+            listOf(
+                "SampleOverlay.kt:1: val a = cs.surface.copy(alpha = 0.90f)",
+                "SampleOverlay.kt:2: val b = cs.surfaceContainer.copy(alpha = 0.92f)",
+                "SampleOverlay.kt:3: val c = cs.surfaceContainerLow.copy(alpha = 0.85f)",
+                "SampleOverlay.kt:4: val d = cs.surfaceContainerHigh.copy(alpha = 0.94f)",
+                "SampleOverlay.kt:14: val k = cs.surfaceContainer.copy(",
+            ),
+            violations,
         )
     }
 
