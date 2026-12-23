@@ -190,6 +190,7 @@ internal fun Composer(
     }
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val look = LocalLinkpointLook.current
+    val isCommandPromptChrome = look.isCommandPromptChrome
     val readingMeasure = look.measure
     val composerBarModifier = if (isPipBoy) {
         Modifier
@@ -206,8 +207,8 @@ internal fun Composer(
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        containerColor = if (isPipBoy) cs.background else cs.surfaceContainerLow,
-        border = if (isPipBoy) look.borderStroke(color = cs.primary.copy(alpha = 0.65f)) else null,
+        containerColor = if (isCommandPromptChrome) cs.background else cs.surfaceContainerLow,
+        border = if (isCommandPromptChrome) look.borderStroke(color = cs.primary.copy(alpha = 0.65f)) else null,
         useDefaultBorder = false,
         modifier = composerBarModifier,
     ) {
@@ -312,12 +313,12 @@ internal fun Composer(
                         ThemedTextField(
                             value = autoReplace.fieldValue,
                             onValueChange = composerAssist.onFieldValueChange,
-                            textStyle = if (isPipBoy) {
+                            textStyle = if (isCommandPromptChrome) {
                                 MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
                             } else {
                                 MaterialTheme.typography.bodyLarge
                             },
-                            leadingIcon = if (isPipBoy) {
+                            leadingIcon = if (isCommandPromptChrome) {
                                 { PipBoyTerminalPromptPrefix(testTagValue = "chat_composer_pipboy_prompt") }
                             } else {
                                 null
@@ -325,7 +326,7 @@ internal fun Composer(
                             placeholder = {
                                 Text(
                                     text = hint,
-                                    style = if (isPipBoy) {
+                                    style = if (isCommandPromptChrome) {
                                         MaterialTheme.typography.bodyLarge.copy(fontFamily = look.monoFontFamily)
                                     } else {
                                         MaterialTheme.typography.bodyLarge
