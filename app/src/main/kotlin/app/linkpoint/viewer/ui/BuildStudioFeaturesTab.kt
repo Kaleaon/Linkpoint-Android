@@ -67,6 +67,11 @@ import app.linkpoint.core.scene.LIGHT_MIN_RADIUS
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.REFLECTION_PROBE_MAX_AMBIANCE
+import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_AMBIANCE
+import app.linkpoint.core.scene.REFLECTION_PROBE_MIN_CLIP_DISTANCE
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
@@ -121,6 +126,30 @@ internal object BuildStudioFeaturesLogic {
     const val FLEX_MAX_TENSION = 10f
     const val FLEX_MIN_FORCE = -10f
     const val FLEX_MAX_FORCE = 10f
+
+    const val REFLECTION_PROBE_UI_MIN_AMBIANCE = REFLECTION_PROBE_MIN_AMBIANCE
+    const val REFLECTION_PROBE_UI_MAX_AMBIANCE = 1f
+    const val REFLECTION_PROBE_MAX_CLIP_DISTANCE = 1024f
+
+    enum class ReflectionProbeUpdateMode(
+        val isDynamic: Boolean,
+        val isMirror: Boolean,
+    ) {
+        STATIC(isDynamic = false, isMirror = false),
+        DYNAMIC(isDynamic = true, isMirror = false),
+        MIRROR(isDynamic = false, isMirror = true),
+        DYNAMIC_MIRROR(isDynamic = true, isMirror = true),
+        ;
+
+        companion object {
+            fun fromParams(params: ReflectionProbeParams): ReflectionProbeUpdateMode = when {
+                params.isDynamic && params.isMirror -> DYNAMIC_MIRROR
+                params.isDynamic -> DYNAMIC
+                params.isMirror -> MIRROR
+                else -> STATIC
+            }
+        }
+    }
 
     val DEFAULT_BUILD_LIGHT = LightParams(
         colorR = 1f,
@@ -253,6 +282,43 @@ internal object BuildStudioFeaturesLogic {
             gravityMultiplier = gravity,
         ).clamped()
     }
+
+    /** Reflection probes are disabled on mesh objects, matching Official Second Life Viewer. */
+    fun canEnableReflectionProbe(obj: SimObject): Boolean = obj.sculpt?.kind != SculptKind.MESH
+
+    /** Animated Mesh can only be toggled on a connected, modifiable root object. */
+    fun canEditAnimesh(
+        obj: SimObject,
+        canModify: Boolean,
+        isConnected: Boolean,
+    ): Boolean = isConnected && canModify && obj.parentId == 0L
+
+    /**
+     * Build clamped [ReflectionProbeParams] from UI state and locale-formatted near-clip text.
+     * Returns `null` when [ambiance] is non-finite or [clipDistanceRaw] cannot be parsed.
+     */
+    fun buildReflectionProbeParams(
+        ambiance: Float,
+        clipDistanceRaw: String,
+        isBox: Boolean,
+        updateMode: ReflectionProbeUpdateMode,
+        locale: Locale = Locale.getDefault(),
+    ): ReflectionProbeParams? {
+        if (!ambiance.isFinite()) return null
+        val clipDistance = parseClampedFloat(
+            clipDistanceRaw,
+            REFLECTION_PROBE_MIN_CLIP_DISTANCE,
+            REFLECTION_PROBE_MAX_CLIP_DISTANCE,
+            locale,
+        ) ?: return null
+        return ReflectionProbeParams(
+            ambiance = ambiance.coerceIn(REFLECTION_PROBE_MIN_AMBIANCE, REFLECTION_PROBE_MAX_AMBIANCE),
+            clipDistance = clipDistance,
+            isBox = isBox,
+            isDynamic = updateMode.isDynamic,
+            isMirror = updateMode.isMirror,
+        )
+    }
 }
 
 @Composable
@@ -289,6 +355,10 @@ internal fun BuildStudioFeaturesTab(
     val flexibleUpdatedMsg = stringResource(R.string.world_build_studio_features_flexible_updated)
     val flexibleDisabledMsg = stringResource(R.string.world_build_studio_features_flexible_disabled)
     val physicsUpdatedMsg = stringResource(R.string.world_build_studio_features_physics_updated)
+    val probeUpdatedMsg = stringResource(R.string.world_build_studio_features_probe_updated)
+    val probeDisabledMsg = stringResource(R.string.world_build_studio_features_probe_disabled)
+    val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
+    val animeshDisabledMsg = stringResource(R.string.world_build_studio_features_animesh_disabled)
 
     var localFeedback by remember(selectedObject.localId) {
         mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle)
@@ -315,12 +385,22 @@ internal fun BuildStudioFeaturesTab(
     var fetchedPhysics by remember(selectedObject.localId, selectedObject.physicsData) {
         mutableStateOf(selectedObject.physicsData)
     }
+    val initialReflectionProbe = selectedObject.reflectionProbe
+    var committedReflectionProbe by remember(selectedObject.localId, initialReflectionProbe) {
+        mutableStateOf(initialReflectionProbe)
+    }
+    val initialAnimesh = selectedObject.isAnimesh
+    var committedAnimesh by remember(selectedObject.localId, initialAnimesh) {
+        mutableStateOf(initialAnimesh)
+    }
 
     fun currentFeaturesSnapshot(): BuildFeaturesSnapshot = BuildFeaturesSnapshot(
         light = committedLight,
         lightImage = committedProjector,
         flexible = committedFlexible,
         physicsData = fetchedPhysics ?: ObjectPhysicsData(),
+        reflectionProbe = committedReflectionProbe,
+        isAnimesh = committedAnimesh,
     )
 
     val selectedObjectId = selectedObject.localId
@@ -577,6 +657,108 @@ internal fun BuildStudioFeaturesTab(
         }
     }
 
+    // ---- Reflection Probe state ----
+    val canEditReflectionProbe = canEdit && BuildStudioFeaturesLogic.canEnableReflectionProbe(selectedObject)
+    val resolvedProbe = initialReflectionProbe ?: ReflectionProbeParams.DEFAULT
+    var probeEnabled by remember(selectedObjectId, initialReflectionProbe != null) {
+        mutableStateOf(initialReflectionProbe != null)
+    }
+    var probeIsBox by remember(selectedObjectId, initialReflectionProbe) {
+        mutableStateOf(resolvedProbe.isBox)
+    }
+    var probeUpdateMode by remember(selectedObjectId, initialReflectionProbe) {
+        mutableStateOf(BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.fromParams(resolvedProbe))
+    }
+    var probeAmbiance by remember(selectedObjectId, initialReflectionProbe) {
+        mutableFloatStateOf(
+            resolvedProbe.ambiance.coerceIn(
+                BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MIN_AMBIANCE,
+                BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MAX_AMBIANCE,
+            ),
+        )
+    }
+    var probeNearClipText by remember(selectedObjectId, initialReflectionProbe) {
+        mutableStateOf(LocaleFormatters.formatTrimmedDecimal(resolvedProbe.clipDistance.toDouble(), 2))
+    }
+    var probeClipError by remember(selectedObjectId, initialReflectionProbe) {
+        mutableStateOf(false)
+    }
+
+    fun commitReflectionProbe(
+        enabled: Boolean,
+        isBoxOverride: Boolean = probeIsBox,
+        updateModeOverride: BuildStudioFeaturesLogic.ReflectionProbeUpdateMode = probeUpdateMode,
+    ) {
+        val before = currentFeaturesSnapshot()
+        if (!enabled) {
+            if (runConnectedSessionAction(
+                    session = session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { reportFeedback(it, isError = true) },
+                ) {
+                    session.updateObjectReflectionProbe(selectedObject.localId, null)
+                }
+            ) {
+                probeEnabled = false
+                probeClipError = false
+                committedReflectionProbe = null
+                onRecordFeatureEdit(before, before.copy(reflectionProbe = null))
+                reportFeedback(probeDisabledMsg)
+            }
+            return
+        }
+        val params = BuildStudioFeaturesLogic.buildReflectionProbeParams(
+            ambiance = probeAmbiance,
+            clipDistanceRaw = probeNearClipText,
+            isBox = isBoxOverride,
+            updateMode = updateModeOverride,
+        )
+        if (params == null) {
+            probeClipError = true
+            reportFeedback(invalidNumberMsg, isError = true)
+            return
+        }
+        probeClipError = false
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { reportFeedback(it, isError = true) },
+            ) {
+                session.updateObjectReflectionProbe(selectedObject.localId, params)
+            }
+        ) {
+            probeEnabled = true
+            probeIsBox = params.isBox
+            probeUpdateMode = BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.fromParams(params)
+            committedReflectionProbe = params
+            onRecordFeatureEdit(before, before.copy(reflectionProbe = params))
+            reportFeedback(probeUpdatedMsg)
+        }
+    }
+
+    // ---- Animated Mesh state ----
+    val canEditAnimesh = BuildStudioFeaturesLogic.canEditAnimesh(selectedObject, canModify, isConnected)
+    var animeshEnabled by remember(selectedObjectId, initialAnimesh) {
+        mutableStateOf(initialAnimesh)
+    }
+
+    fun commitAnimesh(enabled: Boolean) {
+        val before = currentFeaturesSnapshot()
+        if (runConnectedSessionAction(
+                session = session,
+                disconnectedMessage = disconnectedMsg,
+                onDisconnected = { reportFeedback(it, isError = true) },
+            ) {
+                session.updateObjectAnimesh(selectedObject.localId, enabled)
+            }
+        ) {
+            animeshEnabled = enabled
+            committedAnimesh = enabled
+            onRecordFeatureEdit(before, before.copy(isAnimesh = enabled))
+            reportFeedback(if (enabled) animeshEnabledMsg else animeshDisabledMsg)
+        }
+    }
+
     val density = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier
@@ -599,7 +781,70 @@ internal fun BuildStudioFeaturesTab(
             testTag = "features_status_banner",
         )
 
-        // ---- 1. Point Light ----
+        // ---- 1. Reflection Probe ----
+        BuildStudioReflectionProbeCard(
+            probeEnabled = probeEnabled,
+            probeIsBox = probeIsBox,
+            probeUpdateMode = probeUpdateMode,
+            probeAmbiance = probeAmbiance,
+            probeNearClipText = probeNearClipText,
+            probeClipError = probeClipError,
+            invalidNumberMsg = invalidNumberMsg,
+            canEditProbe = canEditReflectionProbe,
+            isMeshObject = !BuildStudioFeaturesLogic.canEnableReflectionProbe(selectedObject),
+            host = host,
+            onToggleEnabled = { next -> commitReflectionProbe(next) },
+            onSelectBox = { isBox ->
+                probeIsBox = isBox
+                commitReflectionProbe(enabled = true, isBoxOverride = isBox)
+            },
+            onSelectUpdateMode = { mode ->
+                probeUpdateMode = mode
+                commitReflectionProbe(enabled = true, updateModeOverride = mode)
+            },
+            onAmbianceChange = { probeAmbiance = it },
+            onAmbianceCommit = { commitReflectionProbe(enabled = true) },
+            onNearClipChange = {
+                probeNearClipText = it
+                probeClipError = false
+            },
+            onApplyNearClip = { commitReflectionProbe(enabled = true) },
+        )
+
+        // ---- 2. Animated Mesh ----
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("features_animesh_card"),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_animesh))
+                ThemedSwitchRow(
+                    title = stringResource(R.string.world_build_studio_features_animesh_enable),
+                    checked = animeshEnabled,
+                    enabled = canEditAnimesh,
+                    onCheckedChange = { next -> commitAnimesh(next) },
+                    modifier = Modifier.testTag("features_animesh_toggle"),
+                )
+                Text(
+                    text = stringResource(
+                        if (selectedObject.parentId != 0L) {
+                            R.string.world_build_studio_features_animesh_child_disabled
+                        } else {
+                            R.string.world_build_studio_features_animesh_root_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("features_animesh_note"),
+                )
+            }
+        }
+
+        // ---- 3. Point Light ----
         ThemedCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1024,6 +1269,231 @@ internal fun BuildStudioFeaturesTab(
                     host = host,
                     onCommitPhysics = { commitPhysics() },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuildStudioReflectionProbeCard(
+    probeEnabled: Boolean,
+    probeIsBox: Boolean,
+    probeUpdateMode: BuildStudioFeaturesLogic.ReflectionProbeUpdateMode,
+    probeAmbiance: Float,
+    probeNearClipText: String,
+    probeClipError: Boolean,
+    invalidNumberMsg: String,
+    canEditProbe: Boolean,
+    isMeshObject: Boolean,
+    host: ViewerHost,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectBox: (Boolean) -> Unit,
+    onSelectUpdateMode: (BuildStudioFeaturesLogic.ReflectionProbeUpdateMode) -> Unit,
+    onAmbianceChange: (Float) -> Unit,
+    onAmbianceCommit: () -> Unit,
+    onNearClipChange: (String) -> Unit,
+    onApplyNearClip: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("features_reflection_probe_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            ThemedSectionTitle(stringResource(R.string.world_build_studio_features_section_reflection_probe))
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_build_studio_features_probe_enable),
+                checked = probeEnabled,
+                enabled = canEditProbe,
+                onCheckedChange = onToggleEnabled,
+                modifier = Modifier.testTag("features_reflection_probe_toggle"),
+            )
+            if (isMeshObject) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_features_probe_mesh_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("features_reflection_probe_mesh_note"),
+                )
+            }
+            if (probeEnabled) {
+                Text(
+                    text = stringResource(R.string.world_build_studio_features_probe_volume_type),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val sphereLabel = stringResource(R.string.world_build_studio_features_probe_volume_sphere)
+                    val boxLabel = stringResource(R.string.world_build_studio_features_probe_volume_box)
+                    ThemedChip(
+                        selected = !probeIsBox,
+                        enabled = canEditProbe,
+                        onClick = { onSelectBox(false) },
+                        label = { Text(sphereLabel) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("features_reflection_probe_volume_sphere"),
+                    )
+                    ThemedChip(
+                        selected = probeIsBox,
+                        enabled = canEditProbe,
+                        onClick = { onSelectBox(true) },
+                        label = { Text(boxLabel) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("features_reflection_probe_volume_box"),
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.world_build_studio_features_probe_update_type),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val updateModes = listOf(
+                        Triple(
+                            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.STATIC,
+                            stringResource(R.string.world_build_studio_features_probe_update_static),
+                            "features_reflection_probe_update_static",
+                        ),
+                        Triple(
+                            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC,
+                            stringResource(R.string.world_build_studio_features_probe_update_dynamic),
+                            "features_reflection_probe_update_dynamic",
+                        ),
+                        Triple(
+                            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.MIRROR,
+                            stringResource(R.string.world_build_studio_features_probe_update_mirror),
+                            "features_reflection_probe_update_mirror",
+                        ),
+                        Triple(
+                            BuildStudioFeaturesLogic.ReflectionProbeUpdateMode.DYNAMIC_MIRROR,
+                            stringResource(R.string.world_build_studio_features_probe_update_dynamic_mirror),
+                            "features_reflection_probe_update_dynamic_mirror",
+                        ),
+                    )
+                    for ((mode, label, tag) in updateModes) {
+                        ThemedChip(
+                            selected = probeUpdateMode == mode,
+                            enabled = canEditProbe,
+                            onClick = { onSelectUpdateMode(mode) },
+                            label = { Text(label) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag(tag),
+                        )
+                    }
+                }
+
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_build_studio_features_probe_ambiance),
+                    value = probeAmbiance.coerceIn(
+                        BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MIN_AMBIANCE,
+                        BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MAX_AMBIANCE,
+                    ),
+                    onValueChange = onAmbianceChange,
+                    valueRange = BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MIN_AMBIANCE..BuildStudioFeaturesLogic.REFLECTION_PROBE_UI_MAX_AMBIANCE,
+                    enabled = canEditProbe,
+                    valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
+                    onValueChangeFinished = onAmbianceCommit,
+                    modifier = Modifier.testTag("features_reflection_probe_ambiance"),
+                )
+
+                val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
+                val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 320.dp) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ThemedTextField(
+                                value = probeNearClipText,
+                                onValueChange = onNearClipChange,
+                                label = { Text(nearClipLabel) },
+                                singleLine = true,
+                                enabled = canEditProbe,
+                                isError = probeClipError,
+                                errorMessage = if (probeClipError) invalidNumberMsg else null,
+                                supportingText = if (probeClipError) {
+                                    { Text(invalidNumberMsg) }
+                                } else {
+                                    null
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("features_reflection_probe_near_clip"),
+                            )
+                            ThemedButton(
+                                enabled = canEditProbe,
+                                onClick = onApplyNearClip,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("features_reflection_probe_apply"),
+                            ) {
+                                Text(
+                                    text = applyLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ThemedTextField(
+                                value = probeNearClipText,
+                                onValueChange = onNearClipChange,
+                                label = { Text(nearClipLabel) },
+                                singleLine = true,
+                                enabled = canEditProbe,
+                                isError = probeClipError,
+                                errorMessage = if (probeClipError) invalidNumberMsg else null,
+                                supportingText = if (probeClipError) {
+                                    { Text(invalidNumberMsg) }
+                                } else {
+                                    null
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("features_reflection_probe_near_clip"),
+                            )
+                            ThemedButton(
+                                enabled = canEditProbe,
+                                onClick = onApplyNearClip,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("features_reflection_probe_apply"),
+                            ) {
+                                Text(
+                                    text = applyLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

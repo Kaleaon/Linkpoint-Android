@@ -459,7 +459,19 @@ internal class CapabilityAssetCache<T>(
         return elapsed >= computeRetryDelayMs(state.attempts)
     }
 
-    fun request(id: UUID, highPriority: Boolean = false, forceRetry: Boolean = false): Deferred<Result<T>>? {
+    internal data class RequestOutcome<T>(
+        val deferred: Deferred<Result<T>>,
+        val recordedRamHit: Boolean = false,
+        val recordedCoalescedJoin: Boolean = false,
+    )
+
+    fun request(id: UUID, highPriority: Boolean = false, forceRetry: Boolean = false): Deferred<Result<T>>? = requestWithOutcome(id, highPriority = highPriority, forceRetry = forceRetry)?.deferred
+
+    internal fun requestWithOutcome(
+        id: UUID,
+        highPriority: Boolean = false,
+        forceRetry: Boolean = false,
+    ): RequestOutcome<T>? {
         cache[id]?.let { existing ->
             if (existing.isCancelled) {
                 val _ = cache.remove(id, existing)
@@ -469,23 +481,26 @@ internal class CapabilityAssetCache<T>(
                     if (canRetryFailure(id, failedErr, forceRetry)) {
                         val _ = cache.remove(id, existing)
                     } else {
-                        return existing
+                        return RequestOutcome(existing)
                     }
                 } else {
                     existing.start()
-                    if (existing.isCompletedSuccess()) {
+                    return if (existing.isCompletedSuccess()) {
                         telemetry.recordRamHit()
                         if (maxCachedBytes < Long.MAX_VALUE) {
                             synchronized(lruLock) { val _ = lruBytes[id] }
                         }
+                        RequestOutcome(existing, recordedRamHit = true)
+                    } else {
+                        telemetry.recordCoalescedJoin()
+                        RequestOutcome(existing, recordedCoalescedJoin = true)
                     }
-                    return existing
                 }
             }
         }
         failures.get(id)?.let { err ->
             if (!canRetryFailure(id, err, forceRetry)) {
-                return CompletableDeferred(Result.failure(err))
+                return RequestOutcome(CompletableDeferred(Result.failure(err)))
             }
         }
         val cacheKey = "${cacheKeyPrefix}_$id"
@@ -607,12 +622,13 @@ internal class CapabilityAssetCache<T>(
         if (prior != null) {
             job.cancel()
             prior.start()
-            return prior
+            telemetry.recordCoalescedJoin()
+            return RequestOutcome(prior, recordedCoalescedJoin = true)
         }
         if (generation.get() != reqGen) {
             val _ = cache.remove(id, job)
             job.cancel()
-            return job
+            return RequestOutcome(job)
         }
         job.invokeOnCompletion { cause ->
             if (cause != null) {
@@ -622,7 +638,7 @@ internal class CapabilityAssetCache<T>(
             }
         }
         job.start()
-        return job
+        return RequestOutcome(job)
     }
 
     private fun trackCached(id: UUID, value: T, reqGen: Long) {

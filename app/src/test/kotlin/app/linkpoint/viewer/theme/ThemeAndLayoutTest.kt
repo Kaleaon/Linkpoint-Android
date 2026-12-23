@@ -860,6 +860,26 @@ class ThemeAndLayoutTest {
         assertAllZeroCorners("winamp.startDockedDrawerShape", winamp.startDockedDrawerShape())
         assertAllZeroCorners("winamp.dragHandleShape", winamp.dragHandleShape())
 
+        // Press preserves its explicit 2/3/6dp micro-radii across top sheets, docked drawers,
+        // and drag handles instead of collapsing to 0dp on CornerProfile.SHARP.
+        val press = LayoutPacks.PRESS
+        assertEquals(2.dp, press.cornerSmall)
+        assertEquals(3.dp, press.cornerMedium)
+        assertEquals(6.dp, press.cornerLarge)
+        val pressTopSheet = press.topSheetShape() as RoundedCornerShape
+        assertEquals(6f, pressTopSheet.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(6f, pressTopSheet.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressTopSheet.bottomStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressTopSheet.bottomEnd.toPx(sampleSize, density), 0.001f)
+        val pressDrawer = press.startDockedDrawerShape() as RoundedCornerShape
+        assertEquals(3f, pressDrawer.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, pressDrawer.topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(3f, pressDrawer.bottomStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(0f, pressDrawer.bottomEnd.toPx(sampleSize, density), 0.001f)
+        val pressHandle = press.dragHandleShape() as RoundedCornerShape
+        assertEquals(2f, pressHandle.topStart.toPx(sampleSize, density), 0.001f)
+        assertEquals(2f, pressHandle.topEnd.toPx(sampleSize, density), 0.001f)
+
         // Rounded packs preserve asymmetric sheet/drawer radii and capsule drag handles
         val polished = LayoutPacks.POLISHED
         assertFalse(polished.isSharpCorners)
@@ -1918,7 +1938,19 @@ class ThemeAndLayoutTest {
         assertTrue(def.sweep.showElbowBar)
 
         for (pack in LayoutPacks.ALL) {
-            assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            if (pack.key == LayoutPacks.LCARS.key) {
+                assertEquals(
+                    "LCARS layout must set windowChrome.headerStyle to LCARS_ELBOW",
+                    DesktopHeaderStyle.LCARS_ELBOW,
+                    pack.desktopAdaptation.windowChrome.headerStyle,
+                )
+                assertEquals(28.dp, pack.desktopAdaptation.windowChrome.titleBarHeight)
+                assertEquals(DesktopCornerStyle.PILL, pack.desktopAdaptation.windowChrome.cornerStyle)
+                assertEquals(22.dp, pack.desktopAdaptation.windowChrome.panelRadius)
+                assertEquals(999.dp, pack.desktopAdaptation.windowChrome.controlRadius)
+            } else {
+                assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
+            }
         }
 
         val distinctPaletteConfigs = mutableSetOf<DesktopAdaptation>()
