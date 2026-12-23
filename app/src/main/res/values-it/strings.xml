@@ -418,7 +418,6 @@
     <string name="desktop_camera_hud_orbit_up_cd">Ruota fotocamera verso l\'alto</string>
     <string name="desktop_camera_hud_reset_cd">Ripristina fotocamera alla vista predefinita</string>
     <string name="desktop_camera_hud_title">Controlli fotocamera</string>
-    <string name="desktop_floater_resize_handle_cd">Ridimensiona finestra mobile</string>
     <string name="desktop_taskbar_cam_hud">CAMERA</string>
     <string name="desktop_taskbar_cam_hud_cd">Attiva o disattiva HUD mobile controlli fotocamera</string>
     <string name="diagnostics_active_agents_label">Agenti attivi</string>
