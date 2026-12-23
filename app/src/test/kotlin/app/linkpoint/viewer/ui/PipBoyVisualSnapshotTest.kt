@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -64,6 +65,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -688,6 +690,165 @@ class PipBoyVisualSnapshotTest {
                         keywordScope = KeywordAlertScope.LOCAL_CHAT,
                     )
                 }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Composable
+    private fun PipBoyInShellWorldHudContent(
+        host: ViewerHost,
+        nearbyAvatars: List<NearbyAvatar>,
+    ) {
+        val shellOverlayInsets = LocalShellOverlayInsets.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .worldHudOverlayInsetPadding(shellOverlayInsets)
+                .padding(12.dp),
+        ) {
+            WorldMinimapOverlay(
+                state = MiniMapState(visible = true, showChatRings = true),
+                selfPos = Vec3(128f, 128f, 25f),
+                selfId = AVATAR_SELF_ID,
+                cameraYawRad = 0f,
+                nearbyAvatars = nearbyAvatars,
+                rlvaCanShowMinimap = true,
+                rlvaCanShowLocation = true,
+                onTapWalk = { _, _ -> },
+                onLongPressTeleport = { _, _ -> },
+                onCycleZoom = {},
+                onToggleRotate = {},
+                onClose = {},
+                compact = false,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    VirtualTouchJoystick(
+                        horizontalMode = JoystickHorizontalMode.TURN,
+                        onStateChanged = {},
+                    )
+                }
+                WorldChatBar(
+                    host = host,
+                    focusRequester = remember { FocusRequester() },
+                    onOpenFullChat = {},
+                )
+            }
+        }
+    }
+
+    private fun sampleNearbyAvatars(): List<NearbyAvatar> = listOf(
+        NearbyAvatar(
+            id = AVATAR_OVERSEER_ID,
+            name = "Overseer",
+            x = 136,
+            y = 140,
+            z = 25,
+            distance = 14.4,
+        ),
+        NearbyAvatar(
+            id = AVATAR_SCOUT_ID,
+            name = "Vault Scout",
+            x = 116,
+            y = 122,
+            z = 25,
+            distance = 13.4,
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldInShellHud() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldInShellHudTelemetryExpanded() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
+            }
+        }
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldInShellHudFontScale150() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                fontScale = 1.5f,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    fun tablet1024x600dpPipBoyWorldInShellHud() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h600dp-land")
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val nearbyAvatars = sampleNearbyAvatars()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = true,
+                selectedDestination = NavDestination.WORLD,
+                title = "World",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
             }
         }
         captureRootSnapshot(frameCount = 6)

@@ -2002,7 +2002,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("Scrolling to and clicking last rail tab should select $lastDest", lastDest, selected)
 
-        // 2. Portrait phone (360x800dp): full bottom telemetry bar with POS, LINK, L$, CRT; no side rail
+        // 2. Portrait phone (360x800dp) on WORLD: compact world chrome <= 96.dp, telemetry collapsed behind 48dp toggle
         composeRule.runOnUiThread {
             viewportWidth = 360.dp
             viewportHeight = 800.dp
@@ -2013,18 +2013,76 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.onNodeWithTag("shell_pipboy_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
-        val inBottomTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val toggleNode = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle")
+        val _ = toggleNode.assertIsDisplayed()
+        val toggleBounds = toggleNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Pip-Boy world telemetry toggle width (${toggleBounds.width}) must be >= 48.dp",
+            toggleBounds.width >= 47.5.dp,
+        )
+        assertTrue(
+            "Pip-Boy world telemetry toggle height (${toggleBounds.height}) must be >= 48.dp",
+            toggleBounds.height >= 47.5.dp,
+        )
+        val portraitRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val portraitBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val portraitWorldTopChrome = (portraitBodyBounds.top - portraitRootBounds.top) - topOsInset
+        val portraitWorldBottomChrome = (portraitRootBounds.bottom - portraitBodyBounds.bottom) - bottomOsInset
+        val portraitWorldTotalChrome = portraitWorldTopChrome + portraitWorldBottomChrome
+        assertTrue(
+            "Portrait phone Pip-Boy WORLD docked vertical chrome ($portraitWorldTotalChrome = $portraitWorldTopChrome top + $portraitWorldBottomChrome bottom) must be <= 96.0.dp",
+            portraitWorldTotalChrome <= 96.0.dp,
+        )
 
-        // 3. Landscape tablet (1024x768dp): wide rail shown without docked telemetry; full bottom telemetry bar preserved
+        // Tapping the toggle expands the translucent floating telemetry strip with POS, LINK, L$, CRT without growing docked chrome.
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertExists()
+        // Tapping again collapses the floating telemetry strip.
+        val _ = toggleNode.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+
+        // Leaving WORLD on portrait phone restores the standard docked telemetry strip.
+        composeRule.runOnUiThread {
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
+
+        // 3. Landscape tablet (1024x600dp) on WORLD: bottom telemetry bar hidden, telemetry docked in left rail
+        composeRule.runOnUiThread {
+            viewportWidth = 1024.dp
+            viewportHeight = 600.dp
+            selected = NavDestination.WORLD
+            subtitle = ""
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val tabletWorldRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
+        val tabletWorldBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
+        val tabletWorldBottomChrome = (tabletWorldRootBounds.bottom - tabletWorldBodyBounds.bottom) - bottomOsInset
+        assertTrue(
+            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when telemetry docks in rail",
+            tabletWorldBottomChrome <= 0.5.dp,
+        )
+
+        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail without docked telemetry; full bottom telemetry bar preserved
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 768.dp
+            selected = NavDestination.INVENTORY
             subtitle = ""
         }
         composeRule.waitForIdle()
@@ -2044,11 +2102,80 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             "Tablet bottom telemetry bar ($tabletBottomChrome) must remain >= 52.dp",
             tabletBottomChrome >= 51.5.dp,
         )
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("POS")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("LINK")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("L$")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("1,250")).assertExists()
-        val _ = composeRule.onNode(inBottomTelemetry and hasText("CRT")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertExists()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertExists()
+    }
+
+    @Test
+    fun pipBoyConsoleShell_worldModeAvoidsDockedTwoRowTelemetryAt150FontScaleAndDocksRailOn1280x800Tablet() {
+        kotlinx.coroutines.runBlocking {
+            testHost().errorRecoveryManager.setOnlineStatus(true)
+        }
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var activeFontScale by mutableStateOf(1.5f)
+        var observedOverlayTopInset = 0.dp
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = LayoutPacks.byKey("pipboy")
+            val isWide = viewportWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp
+            val isCompactHeight = viewportHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalCrtEffectsEnabled provides true,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = makeState(
+                                isWide = isWide,
+                                isCompactHeight = isCompactHeight,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                subtitle = "Ahern (128, 128)",
+                            ),
+                        ) {
+                            observedOverlayTopInset = LocalShellOverlayInsets.current.calculateTopPadding()
+                            Box(Modifier.fillMaxSize().testTag("pipboy_world_body_marker")) {
+                                Text("World viewport")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Portrait 360x800dp at 1.5x font scale: telemetry collapsed by default, avoiding the 78dp two-row docked expansion.
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val collapsedBodyTop = composeRule.onNodeWithTag("pipboy_world_body_marker").getUnclippedBoundsInRoot().top
+        assertEquals("Collapsed WORLD mode must report 0.dp top overlay inset", 0.dp, observedOverlayTopInset)
+
+        // Expanding telemetry shows floating 2x2 strip and reports its height via LocalShellOverlayInsets without pushing docked body down.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        val expandedBodyTop = composeRule.onNodeWithTag("pipboy_world_body_marker").getUnclippedBoundsInRoot().top
+        assertEquals("Expanding floating telemetry must not increase docked top chrome", collapsedBodyTop, expandedBodyTop)
+        assertTrue(
+            "Expanded floating telemetry must report positive LocalShellOverlayInsets top clearance, got $observedOverlayTopInset",
+            observedOverlayTopInset > 24.dp,
+        )
+
+        // 2. Wide 1280x800dp landscape tablet on WORLD: hides bottom telemetry bar and docks live telemetry into left rail.
+        composeRule.runOnUiThread {
+            activeFontScale = 1.0f
+            viewportWidth = 1280.dp
+            viewportHeight = 800.dp
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
     }
 
     @Test
