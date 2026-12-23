@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBoundedCrawlAndEvictionTest {
 
-    private fun buildConnectedSession(
+    private suspend fun buildConnectedSession(
         sim: FakeSim,
         scope: CoroutineScope,
         rootId: UUID,
@@ -113,11 +113,9 @@ class InventoryBoundedCrawlAndEvictionTest {
             inventoryMaxLoadedFolders = inventoryMaxLoadedFolders,
             maxKnownInventoryIds = maxKnownInventoryIds,
         )
-        runBlocking {
-            session.connect(login)
-            val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
-                "FetchInventoryDescendents2" in it
-            }
+        session.connect(login)
+        val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
+            "FetchInventoryDescendents2" in it
         }
         return session
     }
@@ -985,6 +983,147 @@ class InventoryBoundedCrawlAndEvictionTest {
                 assertTrue(
                     "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (12)",
                     session.inventory.value.loaded.size <= 12,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchAndPinInventorySubtreesAsync keeps 200-folder subtree loaded under 128-folder cap until closed and restores LRU bounds`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val bulkRootId = UUID(70, 0)
+        val subtreeFolders = ArrayList<InventoryFolder>(200)
+        subtreeFolders.add(InventoryFolder(bulkRootId, rootId, "Large Bulk Perms Archive", typeDefault = -1, version = 1))
+        for (i in 1..199) {
+            subtreeFolders.add(InventoryFolder(UUID(70, i.toLong()), bulkRootId, "Sub_%03d".format(i), typeDefault = -1, version = 1))
+        }
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+        ) + subtreeFolders
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val fetchCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                // Constrained tier: 128 folders / 5,000 items. Subtree has 200 folders * 30 items = 6,000 items.
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                ) { requestedIds ->
+                    val records = requestedIds.map { fid ->
+                        val _ = fetchCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                        val items = (1..30).map { idx ->
+                            llsdItemRecord(
+                                id = UUID(70_000L + fid.leastSignificantBits, idx.toLong()),
+                                parentId = fid,
+                                name = "Item_${fid.leastSignificantBits}_$idx",
+                            )
+                        }
+                        llsdFolderRecord(fid, items, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records)
+                }
+
+                val pinHandle = session.fetchAndPinInventorySubtreesAsync(listOf(bulkRootId))
+
+                // While handle is open, all 200 folders remain pinned and loaded above the 128-folder cap.
+                assertEquals(200, fetchCounts.size)
+                assertTrue(
+                    "All 200 subtree folders must remain pinned while handle is open",
+                    session.activeSubtreePrefetchPinCountForTest() >= 200,
+                )
+                val pinnedState = session.inventory.value
+                assertTrue(
+                    "All 200 folders must remain loaded while pinned, loaded=${pinnedState.loaded.size}",
+                    subtreeFolders.all { it.id in pinnedState.loaded },
+                )
+
+                // Closing releases pins and restores LRU bounds; repeated close is idempotent.
+                pinHandle.close()
+                pinHandle.close()
+
+                assertEquals(
+                    "Temporary prefetch pins must be cleared after close()",
+                    0,
+                    session.activeSubtreePrefetchPinCountForTest(),
+                )
+                val finalState = session.inventory.value
+                assertTrue(
+                    "Loaded folder count (${finalState.loaded.size}) must return within CONSTRAINED cap (${DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS})",
+                    finalState.loaded.size <= DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+                )
+                assertTrue(
+                    "Loaded item count (${finalState.totalLoadedItemCount()}) must return within CONSTRAINED cap (${DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS})",
+                    finalState.totalLoadedItemCount() <= DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `fetchAndPinInventorySubtreesAsync releases pins immediately when traversal fails`(): Unit = runBlocking {
+        val rootId = UUID(0, 1)
+        val bulkRootId = UUID(71, 0)
+        val failingFolderId = UUID(71, 15)
+        val subtreeFolders = ArrayList<InventoryFolder>(20)
+        subtreeFolders.add(InventoryFolder(bulkRootId, rootId, "Failing Pin Root", typeDefault = -1, version = 1))
+        for (i in 1..19) {
+            subtreeFolders.add(InventoryFolder(UUID(71, i.toLong()), bulkRootId, "Child_%02d".format(i), typeDefault = -1, version = 1))
+        }
+        val skeleton = listOf(
+            InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+        ) + subtreeFolders
+        val childrenByParent = skeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val session = buildConnectedSession(
+                    sim = sim,
+                    scope = scope,
+                    rootId = rootId,
+                    skeleton = skeleton,
+                    deviceTier = DeviceTier.CONSTRAINED,
+                    inventoryMaxLoadedItems = 30,
+                    inventoryMaxLoadedFolders = 8,
+                ) { requestedIds ->
+                    val goodIds = requestedIds.filter { it != failingFolderId }
+                    val badFolders = requestedIds
+                        .filter { it == failingFolderId }
+                        .map { mapOf("folder_id" to it, "error" to "simulated failure") }
+                    val records = goodIds.map { fid ->
+                        llsdFolderRecord(fid, children = childrenByParent[fid].orEmpty())
+                    }
+                    mapOf("folders" to records, "bad_folders" to badFolders)
+                }
+
+                try {
+                    val _ = session.fetchAndPinInventorySubtreesAsync(listOf(bulkRootId))
+                    fail("Expected IOException when a subfolder fails to fetch")
+                } catch (_: IOException) {
+                    // Expected clean failure.
+                }
+
+                assertEquals(
+                    "Temporary prefetch pins must be cleared immediately on failure",
+                    0,
+                    session.activeSubtreePrefetchPinCountForTest(),
+                )
+                assertTrue(
+                    "Loaded folder count (${session.inventory.value.loaded.size}) must return within cap (8)",
+                    session.inventory.value.loaded.size <= 8,
                 )
 
                 session.logout()

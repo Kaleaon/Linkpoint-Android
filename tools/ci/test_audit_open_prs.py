@@ -3442,6 +3442,328 @@ class GitMergeTreeConflictParserTest(unittest.TestCase):
             )
         )
 
+    @staticmethod
+    def _build_merge_commit_repo(
+        tmp: Path,
+        *,
+        merge_count: int,
+        commits_per_merge: int,
+        pr_numbers: Sequence[int] = (3525,),
+        shallow: bool = False,
+    ) -> tuple[Path, str, dict[int, str], int]:
+        """Create a bare origin and audit clone with ``merge_count`` merge commits on main.
+
+        Each merge brings in ``commits_per_merge`` side-branch commits via ``git merge --no-ff``,
+        so total raw commits behind main is ``merge_count * (commits_per_merge + 1)`` while
+        first-parent commits behind main is ``merge_count``.
+        """
+        bare_origin = tmp / "origin.git"
+        work = tmp / "work"
+        audit_clone = tmp / "audit_clone"
+
+        def git(cwd: Path, *args: str) -> str:
+            proc = subprocess.run(
+                ["git", *args],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return proc.stdout.strip()
+
+        git(tmp, "init", "--bare", "-b", "main", str(bare_origin))
+        git(tmp, "init", "-b", "main", str(work))
+        git(work, "config", "user.email", "ci@example.com")
+        git(work, "config", "user.name", "CI Test")
+        git(work, "remote", "add", "origin", str(bare_origin))
+
+        (work / "base.txt").write_text("base\n", encoding="utf-8")
+        git(work, "add", "base.txt")
+        git(work, "commit", "-m", "base commit")
+        base_root_sha = git(work, "rev-parse", "HEAD")
+
+        pr_heads: dict[int, str] = {}
+        for pr_number in pr_numbers:
+            git(work, "checkout", "-b", f"pr-{pr_number}", base_root_sha)
+            (work / f"pr_{pr_number}.txt").write_text(f"pr {pr_number}\n", encoding="utf-8")
+            git(work, "add", f"pr_{pr_number}.txt")
+            git(work, "commit", "-m", f"pr {pr_number} change")
+            pr_heads[pr_number] = git(work, "rev-parse", "HEAD")
+            git(work, "push", "origin", f"HEAD:refs/pull/{pr_number}/head")
+
+        git(work, "checkout", "main")
+        for idx in range(merge_count):
+            branch_name = f"feature-{idx}"
+            git(work, "checkout", "-b", branch_name)
+            for c_idx in range(commits_per_merge):
+                file_path = work / f"feature_{idx}_{c_idx}.txt"
+                file_path.write_text(f"{idx}:{c_idx}\n", encoding="utf-8")
+                git(work, "add", file_path.name)
+                git(work, "commit", "-m", f"feature {idx} commit {c_idx}")
+            git(work, "checkout", "main")
+            git(work, "merge", "--no-ff", branch_name, "-m", f"Merge {branch_name}")
+
+        main_sha = git(work, "rev-parse", "HEAD")
+        git(work, "push", "origin", "main")
+
+        raw_behind = int(git(work, "rev-list", "--count", f"{base_root_sha}..{main_sha}"))
+        if shallow:
+            git(tmp, "clone", "--depth=1", bare_origin.as_uri(), str(audit_clone))
+        else:
+            git(tmp, "clone", bare_origin.as_uri(), str(audit_clone))
+        return audit_clone, main_sha, pr_heads, raw_behind
+
+    def test_first_parent_behind_by_avoids_false_stale_on_merge_commit_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 6 merges * 4 side commits = 30 raw commits (>20), but only 6 first-parent merges (<20).
+            audit_clone, main_sha, pr_heads, raw_behind = self._build_merge_commit_repo(
+                Path(tmpdir),
+                merge_count=6,
+                commits_per_merge=4,
+                pr_numbers=(3525,),
+            )
+            self.assertEqual(raw_behind, 30)
+
+            first_parent = audit.count_first_parent_behind_by_git(
+                repo_root=str(audit_clone),
+                base_sha=main_sha,
+                pr_number=3525,
+                head_sha=pr_heads[3525],
+                base_ref="main",
+            )
+            self.assertEqual(first_parent, 6)
+
+            client = RecordingClient()
+            pr = make_pr(
+                number=3525,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=raw_behind,
+                base_ref_name="main",
+                base_ref_oid=main_sha,
+                head_ref_oid=pr_heads[3525],
+                check_contexts=make_passing_checks(),
+            )
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=(pr,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                repo_root=str(audit_clone),
+                sensitive_policy={},
+            )
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["behind_by"], 6)
+            self.assertNotIn(audit.LABEL_STALE_BRANCH, results[0]["desired_labels"])
+
+    def test_first_parent_behind_by_marks_genuinely_stale_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # 21 first-parent merges on main exceeds DEFAULT_STALE_THRESHOLD (20).
+            audit_clone, main_sha, pr_heads, raw_behind = self._build_merge_commit_repo(
+                Path(tmpdir),
+                merge_count=21,
+                commits_per_merge=1,
+                pr_numbers=(3526,),
+            )
+            self.assertEqual(raw_behind, 42)
+
+            first_parent = audit.count_first_parent_behind_by_git(
+                repo_root=str(audit_clone),
+                base_sha=main_sha,
+                pr_number=3526,
+                head_sha=pr_heads[3526],
+                base_ref="main",
+            )
+            self.assertEqual(first_parent, 21)
+
+            client = RecordingClient()
+            pr = make_pr(
+                number=3526,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=raw_behind,
+                base_ref_name="main",
+                base_ref_oid=main_sha,
+                head_ref_oid=pr_heads[3526],
+                check_contexts=make_passing_checks(),
+            )
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=(pr,),
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                repo_root=str(audit_clone),
+                sensitive_policy={},
+            )
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["behind_by"], 21)
+            self.assertIn(audit.LABEL_STALE_BRANCH, results[0]["desired_labels"])
+
+    def test_count_first_parent_behind_by_git_unshallows_depth_1_clone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            shallow_clone, main_sha, pr_heads, raw_behind = self._build_merge_commit_repo(
+                Path(tmpdir),
+                merge_count=5,
+                commits_per_merge=4,
+                pr_numbers=(3527,),
+                shallow=True,
+            )
+            self.assertEqual(raw_behind, 25)
+            is_shallow_before = subprocess.run(
+                ["git", "rev-parse", "--is-shallow-repository"],
+                cwd=shallow_clone,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(is_shallow_before, "true")
+
+            first_parent = audit.count_first_parent_behind_by_git(
+                repo_root=str(shallow_clone),
+                base_sha=main_sha,
+                pr_number=3527,
+                head_sha=pr_heads[3527],
+                base_ref="main",
+            )
+            self.assertEqual(first_parent, 5)
+            is_shallow_after = subprocess.run(
+                ["git", "rev-parse", "--is-shallow-repository"],
+                cwd=shallow_clone,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            self.assertEqual(is_shallow_after, "false")
+
+    def test_audit_pull_requests_falls_back_to_rest_behind_by_when_git_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Non-git directory causes local git inspection to fail and fall back to REST behind_by.
+            stderr_buffer = io.StringIO()
+            client = RecordingClient()
+            pr = make_pr(
+                number=3528,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=25,
+                base_ref_name="main",
+                check_contexts=make_passing_checks(),
+            )
+            with redirect_stderr(stderr_buffer):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr,),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=tmpdir,
+                    sensitive_policy={},
+                )
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["behind_by"], 25)
+            self.assertIn(audit.LABEL_STALE_BRANCH, results[0]["desired_labels"])
+            self.assertIn("[audit_open_prs] warning:", stderr_buffer.getvalue())
+
+    def test_count_first_parent_behind_by_git_handles_timeout_gracefully(self) -> None:
+        stderr_buffer = io.StringIO()
+        with mock.patch.object(
+            audit.subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired(cmd=["git", "fetch"], timeout=30),
+        ):
+            with redirect_stderr(stderr_buffer):
+                result = audit.count_first_parent_behind_by_git(
+                    repo_root="/tmp/fake-repo",
+                    base_sha="a" * 40,
+                    pr_number=3529,
+                    head_sha="b" * 40,
+                    base_ref="main",
+                )
+        self.assertIsNone(result)
+        self.assertIn("[audit_open_prs] warning:", stderr_buffer.getvalue())
+
+    def test_audit_pull_requests_skips_git_for_zero_behind_and_fetches_base_once_per_sweep(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            audit_clone, main_sha, pr_heads, raw_behind = self._build_merge_commit_repo(
+                Path(tmpdir),
+                merge_count=4,
+                commits_per_merge=5,
+                pr_numbers=(3530, 3531),
+            )
+            self.assertEqual(raw_behind, 24)
+            client = RecordingClient()
+            pr_zero = make_pr(
+                number=3529,
+                mergeable="MERGEABLE",
+                merge_state_status="CLEAN",
+                behind_by=0,
+                base_ref_name="main",
+                base_ref_oid=main_sha,
+                head_ref_oid=main_sha,
+                check_contexts=make_passing_checks(),
+            )
+            pr_one = make_pr(
+                number=3530,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=raw_behind,
+                base_ref_name="main",
+                base_ref_oid=main_sha,
+                head_ref_oid=pr_heads[3530],
+                check_contexts=make_passing_checks(),
+            )
+            pr_two = make_pr(
+                number=3531,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=None,
+                base_ref_name="main",
+                base_ref_oid=main_sha,
+                head_ref_oid=pr_heads[3531],
+                check_contexts=make_passing_checks(),
+            )
+
+            real_run = subprocess.run
+            observed_cmds: list[list[str]] = []
+
+            def spy_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+                observed_cmds.append(list(cmd))
+                return real_run(cmd, *args, **kwargs)
+
+            with mock.patch.object(audit.subprocess, "run", side_effect=spy_run):
+                results = audit.audit_pull_requests(
+                    client=client,
+                    pull_requests=(pr_zero, pr_one, pr_two),
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                    repo_root=str(audit_clone),
+                    sensitive_policy={},
+                )
+
+            by_num = {r["number"]: r for r in results}
+            self.assertEqual(by_num[3529]["behind_by"], 0)
+            self.assertEqual(by_num[3530]["behind_by"], 4)
+            self.assertEqual(by_num[3531]["behind_by"], 4)
+
+            shallow_checks = [
+                cmd for cmd in observed_cmds if cmd[:3] == ["git", "rev-parse", "--is-shallow-repository"]
+            ]
+            base_fetches = [
+                cmd
+                for cmd in observed_cmds
+                if cmd[:4] == ["git", "fetch", "--no-tags", "origin"]
+                and len(cmd) == 5
+                and cmd[4] == "+refs/heads/main:refs/remotes/origin/main"
+            ]
+            pr_3529_fetches = [
+                cmd
+                for cmd in observed_cmds
+                if cmd == ["git", "fetch", "--no-tags", "origin", "pull/3529/head"]
+            ]
+            self.assertEqual(len(shallow_checks), 1)
+            self.assertEqual(len(base_fetches), 1)
+            self.assertEqual(len(pr_3529_fetches), 0)
+
 
 class WorkflowConfigTest(unittest.TestCase):
     @staticmethod
@@ -3791,7 +4113,7 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Qualifying workflow_run routes by PR number, coalescing empty pull_requests into pr-audit-sweep.
+        # Qualifying workflow_run routes by PR number; empty pull_requests fall through to per-run noop groups.
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3834,7 +4156,7 @@ class WorkflowConfigTest(unittest.TestCase):
                     "inputs": {},
                 },
             ),
-            "pr-audit-sweep",
+            "pr-audit-noop-1008",
         )
         # Non-qualifying workflow_run (failed or non-pull_request) routes to unique per-run noop group.
         self.assertEqual(
@@ -3882,13 +4204,13 @@ class WorkflowConfigTest(unittest.TestCase):
             "pr-audit-noop-1010",
         )
 
-        # Checkout uses shallow clone (fetch-depth: 1); audit_open_prs.py unshallows lazily on conflicts.
+        # Checkout fetches full commit history (fetch-depth: 0) for accurate first-parent drift calculation.
         audit_steps = workflow["jobs"]["audit-open-prs"]["steps"]
         checkout_steps = [
             step for step in audit_steps if str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in pr-audit.yml")
-        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 1)
+        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 0)
 
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
@@ -3904,10 +4226,10 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
 
-        # workflow_run watches all required check workflows on completion.
+        # workflow_run watches only CI completions; scheduled sweeps cover delayed sibling checks.
         self.assertIn("- CI", on_text)
-        self.assertIn("- Sensitive Path Gate", on_text)
-        self.assertIn("- OpenSim Live Tests", on_text)
+        self.assertNotIn("- Sensitive Path Gate", on_text)
+        self.assertNotIn("- OpenSim Live Tests", on_text)
         self.assertIn("types: [completed]", on_text)
         self.assertIn("types: [submitted]", on_text)
         self.assertIn("recover_stalled:", on_text)
@@ -4676,6 +4998,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
 
     def test_default_token_skips_update_branch_and_dedicated_branch_token_updates_dependabot_pr(self) -> None:
         head_sha = "deadbeef" * 5
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
         pr = make_pr(
             number=2136,
             author_login="dependabot[bot]",
@@ -4685,7 +5008,31 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             merge_state_status="BEHIND",
             check_contexts=self._failing_checks(),
         )
-        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls.
+        decision = audit.classify_pr(
+            pr,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        # Ordinary stale PRs short-circuit at planning time when no dedicated branch token is configured.
+        self.assertFalse(
+            audit.should_update_stale_branch(
+                pr,
+                decision,
+                now=now,
+                branch_update_client_configured=False,
+            )
+        )
+        plan_no_token = audit.plan_actions(
+            pr,
+            decision,
+            now=now,
+            branch_update_client_configured=False,
+        )
+        self.assertFalse(plan_no_token.request_branch_update)
+        self.assertEqual(plan_no_token.branch_update_method, "none")
+
+        # Without BRANCH_UPDATE_TOKEN (branch_update_client=None): fail closed, zero update_branch calls,
+        # single summary stderr warning, and no per-PR skip action noise.
         default_client = RecordingClient()
         stderr_buf = io.StringIO()
         with redirect_stderr(stderr_buf):
@@ -4695,14 +5042,17 @@ class DependabotAutoRebaseTest(unittest.TestCase):
                 required_checks=audit.DEFAULT_REQUIRED_CHECKS,
                 merge_method="MERGE",
                 sensitive_policy={},
-                now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+                now=now,
             )
         self.assertFalse(results_no_token[0]["branch_updated"])
         self.assertFalse(results_no_token[0]["dependabot_rebase"])
         self.assertEqual([c for c in default_client.calls if c[0] == "update_branch"], [])
-        self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
-        self.assertTrue(
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        self.assertFalse(
             any("BRANCH_UPDATE_TOKEN is unset" in a for a in results_no_token[0]["actions"])
+        )
+        self.assertFalse(
+            any("skipped update" in a for a in results_no_token[0]["actions"])
         )
         triage_comments_no_token = [
             c[2] for c in default_client.calls if c[0] == "create_comment" and audit.COMMENT_MARKER in c[2]
@@ -4719,7 +5069,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             required_checks=audit.DEFAULT_REQUIRED_CHECKS,
             merge_method="MERGE",
             sensitive_policy={},
-            now=datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc),
+            now=now,
             branch_update_client=branch_client,
         )
         self.assertTrue(results[0]["dependabot_rebase"])
@@ -4733,6 +5083,87 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         self.assertTrue(
             any("update Dependabot branch via update-branch API" in a for a in results[0]["actions"])
         )
+
+    def test_unset_branch_update_token_short_circuits_multi_pr_sweep_with_single_warning(self) -> None:
+        now = datetime(2026, 12, 23, 10, 51, tzinfo=timezone.utc)
+        prs = (
+            make_pr(
+                number=3201,
+                author_login="octocat",
+                behind_by=45,
+                head_ref_oid="1" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3202,
+                author_login="dependabot[bot]",
+                behind_by=120,
+                head_ref_oid="2" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+            make_pr(
+                number=3203,
+                author_login="contributor",
+                behind_by=202,
+                head_ref_oid="3" * 40,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                check_contexts=self._failing_checks(),
+            ),
+        )
+        client = RecordingClient()
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            results = audit.audit_pull_requests(
+                client=client,
+                pull_requests=prs,
+                required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                merge_method="MERGE",
+                sensitive_policy={},
+                max_branch_updates=2,
+                now=now,
+                branch_update_client=None,
+            )
+
+        self.assertEqual(len(results), 3)
+        self.assertEqual([c for c in client.calls if c[0] == "update_branch"], [])
+        self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
+        for item in results:
+            self.assertFalse(item["branch_updated"])
+            self.assertIn(audit.LABEL_STALE_BRANCH, item["desired_labels"])
+            self.assertFalse(any("BRANCH_UPDATE_TOKEN is unset" in a for a in item["actions"]))
+            self.assertFalse(any("skipped update" in a for a in item["actions"]))
+
+        # Direct callers of apply_actions with branch_update_client=None still fail closed.
+        direct_decision = audit.classify_pr(
+            prs[0],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        direct_plan = audit.plan_actions(
+            prs[0],
+            direct_decision,
+            now=now,
+            branch_update_client_configured=True,
+        )
+        self.assertTrue(direct_plan.request_branch_update)
+        direct_client = RecordingClient()
+        direct_stderr = io.StringIO()
+        with redirect_stderr(direct_stderr):
+            direct_actions = audit.apply_actions(
+                client=direct_client,
+                pr=prs[0],
+                plan=direct_plan,
+                merge_method="MERGE",
+                branch_update_client=None,
+            )
+        self.assertEqual([c for c in direct_client.calls if c[0] == "update_branch"], [])
+        self.assertIn("BRANCH_UPDATE_TOKEN is unset", direct_stderr.getvalue())
+        self.assertTrue(any("BRANCH_UPDATE_TOKEN is unset" in a for a in direct_actions))
 
     def test_update_branch_skipped_for_conflicting_dependabot_prs_but_dedicated_token_can_comment(self) -> None:
         for field, value in (("mergeable", "CONFLICTING"), ("merge_state_status", "DIRTY")):
@@ -5149,7 +5580,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
             ):
                 rc = audit.main(base_argv)
             self.assertEqual(rc, 0)
-            self.assertIn("BRANCH_UPDATE_TOKEN is unset", stderr_buf.getvalue())
+            self.assertEqual(stderr_buf.getvalue().count("BRANCH_UPDATE_TOKEN is unset"), 1)
             summary_text = summary_file.read_text(encoding="utf-8")
             self.assertIn("`BRANCH_UPDATE_TOKEN` is unset", summary_text)
 

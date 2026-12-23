@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.WaterRenderLayers
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.Renderer
@@ -260,5 +263,89 @@ internal class MonoOffscreenTargetSizeCoordinator {
         width = targetWidth
         height = targetHeight
         return true
+    }
+}
+
+/**
+ * Shared renderer-level stereo preview gate uniting [WorldRenderer] and `GlesWorldRenderer`
+ * around [FilamentRenderPolicy.shouldAllowStereoPreview].
+ */
+internal fun shouldAllowStereoPreviewForRenderer(
+    stereoPreviewEnabled: Boolean,
+    viewportWidth: Int,
+    deviceTier: DeviceTier,
+    effectiveBatterySaver: Boolean,
+    appliedThermalTier: ThermalHeadroomTier,
+    powerStateThermalThrottling: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+): Boolean = FilamentRenderPolicy.shouldAllowStereoPreview(
+    stereoPreviewEnabled = stereoPreviewEnabled,
+    viewportWidth = viewportWidth,
+    deviceTier = deviceTier,
+    batterySaver = effectiveBatterySaver,
+    thermalThrottling = powerStateThermalThrottling || appliedThermalTier != ThermalHeadroomTier.NORMAL,
+    conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+)
+
+/**
+ * Pure-Kotlin helpers for deferred stereo refraction pass creation, mono-transition target
+ * reclamation, and GPU buffer byte estimation shared between [WorldRenderer] and unit tests.
+ */
+internal object StereoRefractionPassScope {
+    inline fun <T> preparePassesIfEligible(
+        runStereoRefractionBase: Boolean,
+        ensurePasses: () -> Pair<T, T>,
+        needsResize: (left: T, right: T) -> Boolean,
+        onResize: (left: T, right: T) -> Unit,
+    ): Pair<T, T>? {
+        if (!runStereoRefractionBase) return null
+        val passes = ensurePasses()
+        if (needsResize(passes.first, passes.second)) {
+            onResize(passes.first, passes.second)
+        }
+        return passes
+    }
+
+    inline fun releaseStereoTargets(
+        leftReady: Boolean,
+        rightReady: Boolean,
+        unbindStereoTextures: () -> Unit,
+        releaseLeft: () -> Unit,
+        releaseRight: () -> Unit,
+        resetState: () -> Unit,
+    ) {
+        if (leftReady || rightReady) {
+            unbindStereoTextures()
+            releaseLeft()
+            releaseRight()
+        }
+        resetState()
+    }
+
+    fun estimateRefractionPassBufferBytes(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        monoReady: Boolean,
+        leftReady: Boolean,
+        rightReady: Boolean,
+    ): Long {
+        if (viewportWidth <= 0 || viewportHeight <= 0) return 0L
+        var bytes = 0L
+        val rh = (viewportHeight / 2L).coerceAtLeast(1L)
+        if (monoReady) {
+            val rw = (viewportWidth / 2L).coerceAtLeast(1L)
+            bytes += rw * rh * 8L
+        }
+        val halfW = viewportWidth / 2
+        if (leftReady) {
+            val lw = (halfW / 2L).coerceAtLeast(1L)
+            bytes += lw * rh * 8L
+        }
+        if (rightReady) {
+            val rightEyeW = viewportWidth - halfW
+            val rw = (rightEyeW / 2L).coerceAtLeast(1L)
+            bytes += rw * rh * 8L
+        }
+        return bytes
     }
 }

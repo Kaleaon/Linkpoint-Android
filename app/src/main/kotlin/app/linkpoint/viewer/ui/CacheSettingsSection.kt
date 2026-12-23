@@ -24,9 +24,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SdStorage
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -65,6 +63,7 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -437,7 +436,7 @@ internal fun LazyListScope.storageAndCacheSettingsItems(
                         enabled = !isCacheBusy,
                         modifier = Modifier.defaultMinSize(48.dp, 48.dp).testTag("settings_cache_refresh"),
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(R.string.settings_cache_refresh_stats_cd))
                     }
                 },
             ) {
@@ -656,6 +655,9 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
 
     AssetCacheManager.CONTRIBUTOR_BUILD_STUDIO_PROJECTS ->
         stringResource(R.string.settings_cache_shared_build_studio_projects_label)
+
+    AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT ->
+        stringResource(R.string.settings_cache_shared_offline_studio_project_label)
 
     AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES ->
         stringResource(R.string.settings_cache_shared_hop_itineraries_label)
@@ -983,7 +985,7 @@ private fun CacheBudgetAndLocationControls(
                 if (overview.externalLocation) {
                     Icons.Filled.SdStorage
                 } else {
-                    Icons.Filled.Storage
+                    LinkpointIcons.System.StorageCache
                 },
                 contentDescription = null,
                 tint = cs.secondary,
