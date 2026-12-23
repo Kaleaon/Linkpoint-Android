@@ -58,7 +58,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,12 +106,9 @@ import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.MapBlockInfo
-import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopTourShareCodec
-import app.linkpoint.core.tools.LandmarkAssetData
-import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -173,8 +169,6 @@ import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
 
@@ -234,162 +228,6 @@ internal data class ResolvedLandmarkDestination(
     val destination: SlurlDestination,
     val slurl: String,
 )
-
-/**
- * Collapsible global Favorites bar rendered inside `Root.kt`'s `activeContent` so all
- * `NavChrome` layout packs inherit one-tap landmark teleports without per-shell duplication.
- */
-@Composable
-fun FavoritesBar(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val sessionState by host.session.state.collectAsStateWithLifecycle()
-    val isConnected = sessionState == ConnectionState.CONNECTED
-    val favorites by host.session.favoriteLandmarks.collectAsStateWithLifecycle()
-    val inv by host.session.inventory.collectAsStateWithLifecycle()
-
-    LaunchedEffect(isConnected) {
-        if (isConnected) {
-            val _ = runConnectedSessionAction(host.session) {
-                host.session.loadPlacesFolders()
-            }
-        }
-    }
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("favorites_bar"),
-        containerColor = cs.surfaceContainerLow,
-        useDefaultBorder = false,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val density = LocalLinkpointLook.current.densityTokens
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                if (favorites.isEmpty()) {
-                    ThemedClickableSurface(
-                        onClick = host::openPlacesDrawer,
-                        shape = LocalLinkpointLook.current.chipShape,
-                        color = cs.surfaceContainerHigh,
-                        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("favorites_bar_empty_chip"),
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.world_places_no_favorites_chip),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else {
-                    LazyRow(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        contentPadding = PaddingValues(end = 4.dp),
-                    ) {
-                        items(favorites, key = { it.id }) { item ->
-                            val resolvedAssetId = remember(item, inv) {
-                                inv.resolveItem(item).assetId ?: item.assetId
-                            }
-                            ThemedClickableSurface(
-                                onClick = {
-                                    if (resolvedAssetId != null) {
-                                        val _ = runConnectedSessionAction(host.session) {
-                                            host.session.teleportToLandmark(resolvedAssetId, item.name)
-                                        }
-                                    }
-                                },
-                                enabled = isConnected && resolvedAssetId != null,
-                                shape = LocalLinkpointLook.current.chipShape,
-                                color = cs.surfaceContainerHigh,
-                                border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("favorites_bar_chip_${item.id}"),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Trailing Places pill button matching Stitch design
-                ThemedClickableSurface(
-                    onClick = host::openPlacesDrawer,
-                    shape = LocalLinkpointLook.current.chipShape,
-                    color = cs.surfaceContainerHigh,
-                    border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant.copy(alpha = 0.6f)),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("favorites_bar_places_button"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Star,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_map_places),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                ThemedIconButton(
-                    onClick = { host.setShowFavoritesBar(false) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("favorites_bar_collapse_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.world_places_hide_favorites_bar_cd),
-                        tint = cs.onSurfaceVariant,
-                    )
-                }
-            }
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        }
-    }
-}
 
 @Composable
 private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
