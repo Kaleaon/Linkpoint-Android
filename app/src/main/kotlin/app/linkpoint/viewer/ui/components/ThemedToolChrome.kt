@@ -1954,10 +1954,10 @@ fun ThemedToolPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            when {
-                                fillHeight -> Modifier.weight(1f)
-                                scrollableBody || embeddedInSheet -> Modifier.weight(1f, fill = false)
-                                else -> Modifier
+                            if (fillHeight) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier.weight(1f, fill = false)
                             },
                         ),
                     contentAlignment = Alignment.TopCenter,

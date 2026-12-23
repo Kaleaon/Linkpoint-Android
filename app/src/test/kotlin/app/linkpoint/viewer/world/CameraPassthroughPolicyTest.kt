@@ -201,6 +201,157 @@ class CameraPassthroughPolicyTest {
     }
 
     @Test
+    fun arCoreBackendSelectionFallbackReasonsAndSwapChainFlags() {
+        // Rear camera + ARCore installed + healthy session selects ARCore 6DoF and opaque swapchain.
+        val arActive = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = false,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchRequested = true,
+        )
+        assertTrue(arActive.isArCoreActive)
+        assertFalse(arActive.isCameraXActive)
+        assertTrue(arActive.isSurfaceAnchored)
+        assertTrue(arActive.liveLightMatchEnabled)
+        assertEquals(ArCoreFallbackReason.NONE, arActive.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_DEFAULT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = arActive.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+
+        // Front camera falls back cleanly to 2D CameraX with translucent swapchain.
+        val frontFallback = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.FRONT,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            liveLightMatchRequested = true,
+        )
+        assertTrue(frontFallback.isCameraXActive)
+        assertFalse(frontFallback.isArCoreActive)
+        assertFalse(frontFallback.liveLightMatchEnabled)
+        assertEquals(ArCoreFallbackReason.FRONT_CAMERA, frontFallback.arCoreFallbackReason)
+        assertEquals(
+            SwapChainFlags.CONFIG_TRANSPARENT,
+            CameraPassthroughPolicy.resolveSwapChainFlagsForBackend(
+                backend = frontFallback.backend,
+                translucentBlendSupported = true,
+            ),
+        )
+
+        // Unsupported device falls back to 2D CameraX with ARCORE_UNSUPPORTED reason.
+        val unsupported = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.UNSUPPORTED,
+        )
+        assertTrue(unsupported.isCameraXActive)
+        assertEquals(ArCoreFallbackReason.ARCORE_UNSUPPORTED, unsupported.arCoreFallbackReason)
+
+        // Missing Google Play Services for AR falls back to 2D CameraX with ARCORE_INSTALL_REQUIRED.
+        val needsInstall = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_NEEDS_INSTALL,
+        )
+        assertTrue(needsInstall.isCameraXActive)
+        assertEquals(ArCoreFallbackReason.ARCORE_INSTALL_REQUIRED, needsInstall.arCoreFallbackReason)
+
+        // Runtime session error falls back cleanly to 2D CameraX with ARCORE_SESSION_FAILED.
+        val sessionFailed = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = false,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreSessionFailed = true,
+        )
+        assertTrue(sessionFailed.isCameraXActive)
+        assertEquals(ArCoreFallbackReason.ARCORE_SESSION_FAILED, sessionFailed.arCoreFallbackReason)
+
+        // PiP or severe thermal immediately suspends ARCore.
+        val pipSuspended = CameraPassthroughPolicy.resolveState(
+            backdrop = StudioBackdropMode.CAMERA_PASSTHROUGH,
+            rendererSupportsPassthrough = true,
+            hasCameraHardware = true,
+            hasCameraPermission = true,
+            permissionDenied = false,
+            isWorldResumed = true,
+            isSevereThermal = false,
+            isInPip = true,
+            externalDisplayOnlyMode = false,
+            lens = CameraPassthroughLens.REAR,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+        )
+        assertFalse(pipSuspended.active)
+        assertFalse(pipSuspended.isArCoreActive)
+        assertEquals(CameraPassthroughBackend.NONE, pipSuspended.backend)
+    }
+
+    @Test
+    fun viewportTouchControllerDeliversTapCoordinatesForArCoreHitTest() {
+        val rig = CameraRig()
+        var tappedX = -1f
+        var tappedY = -1f
+        val controller = ViewportTouchController(
+            cameraRig = rig,
+            isCameraPassthroughActive = { true },
+            onPassthroughTap = { x, y ->
+                tappedX = x
+                tappedY = y
+            },
+        )
+        val view = View(context)
+        controller.dispatchDown(view, 0, 320f, 480f, 100L, MotionEvent.TOOL_TYPE_FINGER, 0)
+        val handled = controller.finishPointerUp(view, 0, 321f, 481f, 140L) {}
+        assertTrue(handled)
+        assertEquals(321f, tappedX, 1e-2f)
+        assertEquals(481f, tappedY, 1e-2f)
+    }
+
+    @Test
     fun compositePassthroughBitmapsLayersTransparentOverlayOverCameraFrame() {
         val bg = createBitmap(80, 40, Bitmap.Config.ARGB_8888)
         bg.eraseColor(Color.rgb(20, 140, 220))
@@ -306,6 +457,26 @@ class CameraPassthroughPolicyTest {
             R.string.world_phototools_passthrough_unavailable_backend,
             R.string.world_phototools_passthrough_unavailable_no_camera,
             R.string.world_phototools_passthrough_unavailable_permission,
+            R.string.world_phototools_arcore_exit_cd,
+            R.string.world_phototools_arcore_status_anchored,
+            R.string.world_phototools_arcore_status_ready,
+            R.string.world_phototools_arcore_status_scanning,
+            R.string.world_phototools_arcore_status_tracking_lost,
+            R.string.world_phototools_arcore_status_fallback_2d,
+            R.string.world_phototools_arcore_reset_anchor,
+            R.string.world_phototools_arcore_live_light_match,
+            R.string.world_phototools_arcore_live_light_match_summary,
+            R.string.world_phototools_arcore_phototools,
+            R.string.world_phototools_arcore_mode_photo,
+            R.string.world_phototools_arcore_mode_video,
+            R.string.world_phototools_arcore_shutter_photo_cd,
+            R.string.world_phototools_arcore_shutter_video_start_cd,
+            R.string.world_phototools_arcore_shutter_video_stop_cd,
+            R.string.world_phototools_arcore_hint,
+            R.string.world_phototools_arcore_fallback_front_camera,
+            R.string.world_phototools_arcore_fallback_unsupported,
+            R.string.world_phototools_arcore_fallback_install_required,
+            R.string.world_phototools_arcore_fallback_session_failed,
         )
         val locales = listOf(
             Locale.ENGLISH,

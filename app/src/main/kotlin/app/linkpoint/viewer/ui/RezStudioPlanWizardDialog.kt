@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.OxpArchive
+import app.linkpoint.core.scene.OxpArchiveCodec
+import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanParseException
@@ -85,14 +88,33 @@ fun RezStudioPlanWizardDialog(
     initialTargetParcelBudget: Int? = null,
 ) {
     val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
-    RezStudioPlanWizardDialog(
-        rezSession = adapter,
-        rlvaAllowsRez = rlvaAllowsRez,
-        onDismiss = onDismiss,
-        onStatus = onStatus,
-        initialPlan = initialPlan,
-        initialTargetParcelBudget = initialTargetParcelBudget,
-    )
+    var routedOxpArchive by remember { mutableStateOf<Pair<OxpArchive, String?>?>(null) }
+    val activeOxp = routedOxpArchive
+    if (activeOxp != null) {
+        OxpImportWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = {
+                routedOxpArchive = null
+                onDismiss()
+            },
+            onStatus = onStatus,
+            initialArchive = activeOxp.first,
+            initialFileName = activeOxp.second,
+        )
+    } else {
+        RezStudioPlanWizardDialog(
+            rezSession = adapter,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = onDismiss,
+            onStatus = onStatus,
+            initialPlan = initialPlan,
+            initialTargetParcelBudget = initialTargetParcelBudget,
+            onOpenOxpArchive = { archive, fileName ->
+                routedOxpArchive = archive to fileName
+            },
+        )
+    }
 }
 
 @Composable
@@ -104,6 +126,7 @@ internal fun RezStudioPlanWizardDialog(
     initialPlan: StudioPlan? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
@@ -167,18 +190,40 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
+                val maxReadBytes = if (onOpenOxpArchive != null) {
+                    maxOf(StudioPlanCodec.MAX_PLAN_BYTES, OxpArchiveCodec.MAX_TOTAL_UNCOMPRESSED_BYTES)
+                } else {
+                    StudioPlanCodec.MAX_PLAN_BYTES
+                }
                 val readResult = withContext(Dispatchers.IO) {
                     SafDocumentReader.readDocument(
                         context = context,
                         uri = uri,
-                        maxBytes = StudioPlanCodec.MAX_PLAN_BYTES,
+                        maxBytes = maxReadBytes,
                         fallbackDisplayName = "studio-plan.pfs",
                     )
                 }
                 when (readResult) {
                     is SafDocumentReadResult.Success -> {
-                        val raw = readResult.bytes.toString(Charsets.UTF_8)
-                        selectedPlan = StudioPlanCodec.parse(raw)
+                        if (OxpArchiveCodec.looksLikeZipArchive(readResult.bytes) && onOpenOxpArchive != null) {
+                            val archive = withContext(Dispatchers.IO) {
+                                OxpArchiveCodec.readBytes(readResult.bytes)
+                            }
+                            onOpenOxpArchive(
+                                archive,
+                                resolveOxpDisplayName(readResult.displayName, archive.name),
+                            )
+                        } else if (readResult.bytes.size.toLong() > StudioPlanCodec.MAX_PLAN_BYTES) {
+                            selectedPlan = null
+                            val maxMb = (StudioPlanCodec.MAX_PLAN_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
+                            loadError = resources.getString(
+                                R.string.world_build_rez_studio_plan_load_error,
+                                resources.getString(R.string.world_build_rez_studio_plan_error_too_large, maxMb),
+                            )
+                        } else {
+                            val raw = readResult.bytes.toString(Charsets.UTF_8)
+                            selectedPlan = StudioPlanCodec.parse(raw)
+                        }
                     }
 
                     is SafDocumentReadResult.TooLarge -> {
@@ -205,10 +250,10 @@ internal fun RezStudioPlanWizardDialog(
                 throw e
             } catch (e: Exception) {
                 selectedPlan = null
-                val detail = if (e is StudioPlanParseException) {
-                    e.formatLocalized(context)
-                } else {
-                    e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
+                val detail = when (e) {
+                    is StudioPlanParseException -> e.formatLocalized(context)
+                    is OxpCodecException -> e.formatLocalized(context)
+                    else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 }
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,

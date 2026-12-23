@@ -191,4 +191,48 @@ class StudioLocalAssetStoreRobolectricTest {
             host.removeLocalTexture(entry.id)
         }
     }
+
+    @Test
+    fun localTexturePickerSheetLazilyLoadsUnloadedStudioLocalAssetStoreOnOpen() {
+        val projectDir = tempFolder.newFolder("lazy_picker_project")
+        val seedStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            pngCodec = AndroidLocalTexturePngCodec,
+        )
+        val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val (seededEntry, _) = try {
+            LocalTextureBitmapHelper.registerBitmap(
+                registry = seedStore,
+                bitmap = bmp,
+                displayName = "Lazy Loaded Stone",
+            )
+        } finally {
+            bmp.recycle()
+        }
+
+        // Construct an unloaded store (autoLoad = false) simulating cold start.
+        val lazyStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectDir,
+            deviceTier = DeviceTier.STANDARD,
+            pngCodec = AndroidLocalTexturePngCodec,
+            autoLoad = false,
+        )
+        assertTrue(!lazyStore.isLoaded)
+        assertEquals(0, lazyStore.size)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LocalTexturePickerSheet(
+                    textureStore = lazyStore,
+                    onApplyLocalTexture = { true },
+                    onPromoteToUpload = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) { lazyStore.isLoaded && lazyStore.size == 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_texture_entry_${seededEntry.id}").assertIsDisplayed()
+    }
 }
