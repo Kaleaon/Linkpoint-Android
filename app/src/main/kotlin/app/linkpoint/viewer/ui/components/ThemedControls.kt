@@ -1565,19 +1565,19 @@ internal fun resolveThemedDividerStyle(
     surfaceColor: Color = look.cardSurface,
 ): ResolvedThemedDividerStyle {
     val bgRef = when {
-        surfaceColor == Color.Transparent -> null
-        surfaceColor.alpha < 1f -> ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+        surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
+            look.cardContrastSurface.copy(alpha = 1f)
+
+        surfaceColor.alpha < 1f ->
+            ColorContrast.blend(look.panelSurface.copy(alpha = 1f), surfaceColor, surfaceColor.alpha)
+
         else -> surfaceColor
     }
-    val verifiedColor = if (bgRef != null) {
-        ColorContrast.ensureMinContrast(
-            look.headerDividerColor,
-            bgRef,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-    } else {
-        look.headerDividerColor
-    }
+    val verifiedColor = ColorContrast.ensureMinContrast(
+        look.headerDividerColor,
+        bgRef,
+        ColorContrast.WCAG_AA_CHROME,
+    )
     val baseThickness = look.controlBorderWidth
     return when (style) {
         ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
@@ -1588,15 +1588,11 @@ internal fun resolveThemedDividerStyle(
         )
 
         ThemedDividerStyle.DOUBLE_EDITORIAL -> {
-            val primaryColor = if (bgRef != null) {
-                ColorContrast.ensureMinContrast(
-                    look.cardContentColor,
-                    bgRef,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-            } else {
-                look.cardContentColor
-            }
+            val primaryColor = ColorContrast.ensureMinContrast(
+                look.cardContentColor,
+                bgRef,
+                ColorContrast.WCAG_AA_CHROME,
+            )
             ResolvedThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
@@ -2860,23 +2856,35 @@ internal fun resolveThemedDropdownSurfacePolicy(
 }
 
 @Composable
-private fun Modifier.themedDropdownSurfaceTreatment(
+internal fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
     containerColor: Color,
     surfacePolicy: ThemedSurfaceBackdropPolicy,
+    shape: Shape,
 ): Modifier {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val cornerRadius = if (layout.cornerMedium > 0.dp) layout.cornerMedium else 12.dp
+    val cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerLarge
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        cornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        cornerRadius
+    }
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
         isLight = lp.isLight,
         colorScheme = cs,
-        cornerRadius = cornerRadius,
+        cornerRadius = effectiveCornerRadius,
         bevelThickness = bevelThicknessFor(look, layout),
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2886,7 +2894,9 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
+        bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
+        cornerRadii = asymmetricCornerRadii,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2936,6 +2946,7 @@ fun ThemedDropdownMenu(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     DropdownMenu(
         expanded = expanded,
@@ -3001,6 +3012,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     ExposedDropdownMenu(
         expanded = expanded,

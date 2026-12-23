@@ -32,10 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ColorScheme
@@ -1044,6 +1040,41 @@ internal fun resolveStargateChevronSegments(
     }
 }
 
+internal class StargateChevronSegmentCache {
+    private var cachedWidth: Float = Float.NaN
+    private var cachedCount: Int = -1
+    private var cachedPreferredGapPx: Float = Float.NaN
+    private var cachedIsRtl: Boolean = false
+    private var cachedSegments: List<StargateChevronSegmentLayout> = emptyList()
+
+    fun getOrCompute(
+        totalWidth: Float,
+        count: Int,
+        preferredGapPx: Float,
+        isRtl: Boolean,
+    ): List<StargateChevronSegmentLayout> {
+        if (cachedWidth == totalWidth &&
+            cachedCount == count &&
+            cachedPreferredGapPx == preferredGapPx &&
+            cachedIsRtl == isRtl
+        ) {
+            return cachedSegments
+        }
+        val computed = resolveStargateChevronSegments(
+            totalWidth = totalWidth,
+            count = count,
+            preferredGapPx = preferredGapPx,
+            isRtl = isRtl,
+        )
+        cachedWidth = totalWidth
+        cachedCount = count
+        cachedPreferredGapPx = preferredGapPx
+        cachedIsRtl = isRtl
+        cachedSegments = computed
+        return computed
+    }
+}
+
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
  * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
@@ -1063,9 +1094,10 @@ fun StargateChevronTelemetryAccent(
         surfaceBackground = surfaceBackground,
     )
     val chevronPath = remember { Path() }
+    val segmentCache = remember { StargateChevronSegmentCache() }
     Canvas(modifier = modifier.clipToBounds()) {
         if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val segments = resolveStargateChevronSegments(
+        val segments = segmentCache.getOrCompute(
             totalWidth = size.width,
             count = chevronCount,
             preferredGapPx = 4.dp.toPx(),
@@ -1845,6 +1877,7 @@ fun ThemedToolPanel(
     weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    applyReadingMeasure: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -1915,7 +1948,7 @@ fun ThemedToolPanel(
                 collapseToggleTestTag = collapseToggleTestTag,
                 headerActions = headerActions,
             )
-            val maxMeasure = resolvedLook.measure
+            val maxMeasure = if (applyReadingMeasure) resolvedLook.measure else null
             if (collapsible && !fillHeight) {
                 val themeMotion = LocalLinkpointMotion.current
                 val effectiveMotion = if (reducedMotion && !themeMotion.isMotionCollapsed) {
@@ -2162,7 +2195,7 @@ internal fun PanelChromeHeader(
         }
         if (isCollapsible) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = if (expanded) Icons.Filled.ExpandLess else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = style.closeIconTint,
                 modifier = Modifier.size(20.dp),
@@ -2627,10 +2660,10 @@ fun ThemedHudChip(
                         Modifier
                     },
                 )
-                .skeuomorphRoundedBevel(
+                .roundedTactileBevel(
                     cornerRadius = if (pack.look.chips) 999.dp else pack.cornerSmall,
                     raised = !isActive,
-                    thickness = 1.5.dp,
+                    drawRim = chipBorderPolicy.modifierBorder == null,
                     enabled = enabled,
                 )
 
@@ -2701,7 +2734,7 @@ fun ThemedHudChip(
             }
             if (showStatefulActiveCue) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
                     tint = effectiveFg,
                     modifier = Modifier.size(14.dp),
@@ -2741,7 +2774,7 @@ fun AudioMuteHudChip(
     val performUiAudio = rememberUiAudioPerformer()
     ThemedHudChip(
         label = stringResource(if (muted) R.string.shell_chrome_audio_off else R.string.shell_chrome_audio_on),
-        icon = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+        icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
         active = !muted,
         accent = if (muted) cs.error else cs.primary,
         role = Role.Switch,
@@ -3216,20 +3249,21 @@ data class ArtDecoMetallicStyle(
 /**
  * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
  * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
- * or [highContrast] is enabled.
+ * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
  */
 fun resolveArtDecoMetallicStyle(
     metallic: MetallicEffect?,
     fallbackAccent: Color,
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
+    isFocused: Boolean = true,
 ): ArtDecoMetallicStyle {
-    val active = metallic?.takeIf { it.enabled }
+    val active = metallic?.takeIf { it.enabled && isFocused }
     if (active == null) {
         return ArtDecoMetallicStyle(
             useGradient = false,
             solidColor = fallbackAccent,
-            subtleColor = fallbackAccent.copy(alpha = 0.55f),
+            subtleColor = if (highContrast) fallbackAccent else fallbackAccent.copy(alpha = 0.55f),
             gradientStops = listOf(fallbackAccent),
             variant = null,
             intensity = 0f,
@@ -3257,7 +3291,11 @@ fun resolveArtDecoMetallicStyle(
     return ArtDecoMetallicStyle(
         useGradient = useGradient,
         solidColor = baseColor,
-        subtleColor = baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f)),
+        subtleColor = if (highContrast) {
+            baseColor
+        } else {
+            baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f))
+        },
         gradientStops = stops,
         variant = active.variant,
         intensity = clampedIntensity,
@@ -3320,15 +3358,17 @@ fun Modifier.artDecoSteppedFrame(
     stepOuterLength: Dp = 10.dp,
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
+    isFocused: Boolean = true,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
+            isFocused = isFocused,
         )
     }
     return artDecoSteppedFrame(
@@ -3424,15 +3464,17 @@ fun ArtDecoRuleHeaderDivider(
     metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
     fallbackAccent: Color = MaterialTheme.colorScheme.primary,
     showSteppedTicks: Boolean = true,
+    isFocused: Boolean = true,
 ) {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
+            isFocused = isFocused,
         )
     }
     Canvas(
