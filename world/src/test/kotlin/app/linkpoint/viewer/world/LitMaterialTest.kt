@@ -433,7 +433,7 @@ class LitMaterialTest {
             )
             assertTrue(
                 "$name: uTexture must sample with baseUv",
-                src.contains("vec4 tex = texture(materialParams_uTexture, baseUv);"),
+                src.contains("tex = texture(materialParams_uTexture, baseUv);"),
             )
             assertTrue(
                 "$name: metallic-roughness khrUv must transform unmodified post-TE uv",
@@ -1292,5 +1292,51 @@ class LitMaterialTest {
         assertEquals(1f, fallback.specularColorR, 1e-6f)
         assertEquals(1f, fallback.specularColorG, 1e-6f)
         assertEquals(1f, fallback.specularColorB, 1e-6f)
+    }
+
+    @Test
+    fun litPrimAndMirrorMaterialsSuppressIblViaAmbientOcclusionAndRestoreDiffuseSh() {
+        val depthWritingProbeAndMirrorMaterials = setOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_mirror.mat",
+        )
+        val probeAndMirrorMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_mirror.mat",
+        )
+        for (name in probeAndMirrorMaterials) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            if (name in depthWritingProbeAndMirrorMaterials) {
+                assertEquals("$name must keep bentNormals specularAmbientOcclusion", "bentNormals", parsed.specularAmbientOcclusion)
+                assertTrue("$name must keep multiBounceAmbientOcclusion enabled", parsed.multiBounceAmbientOcclusion)
+            } else {
+                assertNull("$name (depthWrite : false) must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+                assertFalse("$name (depthWrite : false) must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
+            }
+            assertTrue("$name must declare uIblDiffuseSh0", src.contains("name : uIblDiffuseSh0"))
+            assertTrue("$name must declare uIblDiffuseSh1", src.contains("name : uIblDiffuseSh1"))
+            assertTrue("$name must declare uIblDiffuseSh2", src.contains("name : uIblDiffuseSh2"))
+            assertTrue("$name must declare uIblDiffuseSh3", src.contains("name : uIblDiffuseSh3"))
+            assertTrue("$name must evaluate non-negative 2-band diffuse SH", src.contains("evalShDiffuse(worldNormal)"))
+            assertTrue("$name must apply Lagarde specular AO", src.contains("pbrSpecularAo("))
+            assertTrue("$name must apply Jimenez multi-bounce AO", src.contains("pbrGtaoMultiBounce("))
+            assertFalse(
+                "$name must not attenuate material.reflectance in local box probe path",
+                src.contains("material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));"),
+            )
+            assertFalse(
+                "$name must not attenuate material.reflectance in planar mirror path",
+                src.contains("material.reflectance *= sqrt(max(1.0 - mirrorBlend, 0.0));"),
+            )
+        }
+
+        // Terrain must continue to opt out of local box probe evaluation.
+        val rawTerrain = File(materialsDir(), "terrain.mat").readText()
+        assertTrue("terrain.mat must preserve TERRAIN_SKIP_LOCAL_BOX_PROBE opt-out", rawTerrain.contains("#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1"))
     }
 }

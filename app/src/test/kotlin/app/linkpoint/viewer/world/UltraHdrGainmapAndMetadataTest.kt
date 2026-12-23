@@ -1,12 +1,21 @@
 package app.linkpoint.viewer.world
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ColorSpace
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
@@ -17,18 +26,23 @@ import app.linkpoint.viewer.ui.PhototoolsCaptureMode
 import app.linkpoint.viewer.ui.PhototoolsDrawer
 import app.linkpoint.viewer.ui.SnapshotPreviewSheet
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 
 @RunWith(RobolectricTestRunner::class)
@@ -37,6 +51,16 @@ class UltraHdrGainmapAndMetadataTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    @After
+    fun clearFileProviderPathCache() {
+        val _ = runCatching {
+            val field = FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            (field.get(null) as? MutableMap<*, *>)?.clear()
+        }
+    }
 
     private fun packRgba16f(width: Int, height: Int, pixelColor: (x: Int, y: Int) -> Triple<Float, Float, Float>): ByteArray {
         val out = ByteArray(width * height * 8)
@@ -866,5 +890,245 @@ class UltraHdrGainmapAndMetadataTest {
                 sdkInt = 35,
             ),
         )
+        assertFalse(
+            isHdrSnapshotRenderStateEligible(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverActive = false,
+                started = true,
+                destroyed = false,
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                stereoPreviewEnabled = false,
+                cubemapCaptureActive = false,
+                externalDisplayOnlyMode = false,
+                sdkInt = 35,
+                thermalProtectionActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun snapshotCaptureEncodeSaveAndShareClampUltraHdrToSdrJpegUnderThermalProtection() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        val bitmap = createBitmap(16, 16, Bitmap.Config.ARGB_8888, hasAlpha = true, colorSpace = p3)
+        bitmap.eraseColor(Color.rgb(200, 200, 200))
+        val hdrBytes = packRgba16f(16, 16) { _, _ -> Triple(4.0f, 4.0f, 4.0f) }
+        val hdrFrame = HdrLinearFrame(hdrBytes, 16, 16, isBottomUp = false)
+
+        val savedFiles = mutableListOf<File>()
+        val providerInfo = ProviderInfo().apply { authority = MediaStore.AUTHORITY }
+        val provider = Robolectric.buildContentProvider(FakeUltraHdrMediaStoreProvider::class.java)
+            .create(providerInfo)
+            .get()
+        provider.openFileBehavior = { _ ->
+            val f = File.createTempFile("ultra_hdr_thermal_saved_", ".jpg", app.cacheDir)
+            val _ = savedFiles.add(f)
+            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+        }
+
+        var lastCompressedHadGainmap: Boolean? = null
+        SnapshotCapture.snapshotBitmapCompressorOverrideForTesting = { bmp, fmt, q, out ->
+            lastCompressedHadGainmap = bmp.hasGainmap()
+            bmp.compress(fmt, q, out)
+        }
+
+        try {
+            assertTrue(SnapshotCapture.attachUltraHdrGainmap(bitmap, hdrFrame))
+            assertTrue(bitmap.hasGainmap())
+
+            // Baseline: normal thermal state preserves Ultra HDR gainmap.
+            val normalBytes = SnapshotCapture.renderSnapshotBytes(
+                bitmap = bitmap,
+                format = SnapshotFormat.ULTRA_HDR,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+            )
+            assertNotNull(normalBytes)
+            assertEquals("Normal thermal encode must preserve Ultra HDR gainmap", true, lastCompressedHadGainmap)
+
+            // Thermal protection clamps ULTRA_HDR -> JPEG and strips gainmap in renderSnapshotBytes.
+            lastCompressedHadGainmap = null
+            val thermalBytes = SnapshotCapture.renderSnapshotBytes(
+                bitmap = bitmap,
+                format = SnapshotFormat.ULTRA_HDR,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                thermalProtectionActive = true,
+            )
+            assertNotNull(thermalBytes)
+            assertEquals("thermalProtectionActive must strip gainmap and clamp to SDR JPEG", false, lastCompressedHadGainmap)
+
+            // severeThermalActive also implies thermalProtectionActive in renderSnapshotBytes.
+            lastCompressedHadGainmap = null
+            val severeBytes = SnapshotCapture.renderSnapshotBytes(
+                bitmap = bitmap,
+                format = SnapshotFormat.ULTRA_HDR,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                severeThermalActive = true,
+            )
+            assertNotNull(severeBytes)
+            assertEquals("severeThermalActive must strip gainmap and clamp to SDR JPEG", false, lastCompressedHadGainmap)
+
+            // prepareShareSnapshotFile clamps ULTRA_HDR -> JPEG under thermal protection and severe thermal.
+            for ((thermalFlag, severeFlag) in listOf(true to false, false to true)) {
+                lastCompressedHadGainmap = null
+                val prepared = SnapshotCapture.prepareShareSnapshotFile(
+                    context = app,
+                    bitmap = bitmap,
+                    format = SnapshotFormat.ULTRA_HDR,
+                    deviceTier = DeviceTier.HIGH_END,
+                    batterySaverEnabled = false,
+                    severeThermalActive = severeFlag,
+                    thermalProtectionActive = thermalFlag,
+                )
+                assertNotNull(prepared)
+                try {
+                    assertEquals(
+                        "prepareShareSnapshotFile must clamp ULTRA_HDR to SDR JPEG (thermal=$thermalFlag, severe=$severeFlag)",
+                        false,
+                        lastCompressedHadGainmap,
+                    )
+                } finally {
+                    val _ = prepared!!.file.delete()
+                }
+            }
+
+            // saveBitmapToDevice clamps ULTRA_HDR -> JPEG under thermal protection and severe thermal.
+            for ((thermalFlag, severeFlag) in listOf(true to false, false to true)) {
+                lastCompressedHadGainmap = null
+                val savedName = SnapshotCapture.saveBitmapToDevice(
+                    context = app,
+                    bitmap = bitmap,
+                    format = SnapshotFormat.ULTRA_HDR,
+                    deviceTier = DeviceTier.HIGH_END,
+                    batterySaverEnabled = false,
+                    severeThermalActive = severeFlag,
+                    thermalProtectionActive = thermalFlag,
+                )
+                assertNotNull(savedName)
+                assertEquals(
+                    "saveBitmapToDevice must clamp ULTRA_HDR to SDR JPEG (thermal=$thermalFlag, severe=$severeFlag)",
+                    false,
+                    lastCompressedHadGainmap,
+                )
+            }
+        } finally {
+            SnapshotCapture.snapshotBitmapCompressorOverrideForTesting = null
+            bitmap.recycle()
+            for (f in savedFiles) {
+                val _ = f.delete()
+            }
+        }
+    }
+
+    @Test
+    fun snapshotPreviewSheetHidesUltraHdrUnderOsPowerSaveGameModeBatteryAndThermalProtection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousTier = host._deviceTier.value
+        val previousBatterySaver = host.batterySaverEnabled.value
+        val powerManager = app.getSystemService(PowerManager::class.java)
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        host._deviceTier.value = DeviceTier.STANDARD
+        host.setBatterySaverEnabled(false)
+        Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+        host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+        host.displayPowerMonitor.setThermalOverrideForTesting(null)
+        host.displayPowerMonitor.refresh()
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SnapshotPreviewSheet(
+                        host = host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.ULTRA_HDR,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertIsDisplayed()
+
+            // OS Power Save hides Ultra HDR even when in-app battery saver is off.
+            composeRule.runOnUiThread {
+                Shadows.shadowOf(powerManager).setIsPowerSaveMode(true)
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+                host.displayPowerMonitor.refresh()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertIsDisplayed()
+
+            // Android Game Mode Battery hides Ultra HDR even when in-app battery saver is off.
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.BATTERY)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setGameModeOverrideForTesting(AndroidGameMode.STANDARD)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertIsDisplayed()
+
+            // Thermal protection hides Ultra HDR.
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setThermalOverrideForTesting(
+                    DevicePowerDisplayMonitor.ThermalSensorOverride(thermalThrottling = true),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("snapshot_preview_fmt_ultra_hdr").assertIsDisplayed()
+        } finally {
+            host._deviceTier.value = previousTier
+            host.setBatterySaverEnabled(previousBatterySaver)
+            Shadows.shadowOf(powerManager).setIsPowerSaveMode(false)
+            host.displayPowerMonitor.setGameModeOverrideForTesting(null)
+            host.displayPowerMonitor.setThermalOverrideForTesting(null)
+            host.displayPowerMonitor.refresh()
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private class FakeUltraHdrMediaStoreProvider : ContentProvider() {
+        var nextId: Long = 1L
+        var openFileBehavior: (Uri) -> ParcelFileDescriptor? = { null }
+
+        override fun onCreate(): Boolean = true
+        override fun insert(uri: Uri, values: ContentValues?): Uri = Uri.withAppendedPath(uri, (nextId++).toString())
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 1
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 1
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? = openFileBehavior(uri)
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+        override fun getType(uri: Uri): String? = null
     }
 }

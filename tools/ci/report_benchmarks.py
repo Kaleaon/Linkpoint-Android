@@ -28,6 +28,7 @@ if _CI_DIR not in sys.path:
 from strict_json import HEX_COMMIT_SHA_RE as _HEX_SHA_RE, is_valid_commit_sha, load_json_strict
 
 GIT_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
 
 DEFAULT_SOFT_THRESHOLD_PCT = 25.0
 DEFAULT_HARD_THRESHOLD_PCT = 100.0
@@ -83,6 +84,10 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
+
+
+def is_valid_run_id(run_id: Any) -> bool:
+    return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
 
 
 def _default_env_commit() -> dict[str, str]:
@@ -620,6 +625,8 @@ def validate_baseline_document(
     source: str = "<baseline>",
     *,
     require_commit: bool = False,
+    require_run_provenance: bool = False,
+    require_max_spread: bool = False,
 ) -> dict[str, Any]:
     """Strictly validate a benchmark baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -632,6 +639,9 @@ def validate_baseline_document(
             f"(expected {SCHEMA_VERSION})"
         )
 
+    if require_run_provenance:
+        require_commit = True
+
     if "commit" in data or require_commit:
         commit_info = data.get("commit")
         if not isinstance(commit_info, dict):
@@ -642,6 +652,20 @@ def validate_baseline_document(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
             )
+        if "workflow" in commit_info or require_run_provenance:
+            workflow_val = commit_info.get("workflow")
+            if not isinstance(workflow_val, str) or not workflow_val.strip():
+                raise ValueError(
+                    f"Baseline file {source!r} commit.workflow must be a non-empty string "
+                    f"(got {workflow_val!r})"
+                )
+        if "runId" in commit_info or require_run_provenance:
+            run_id_val = commit_info.get("runId")
+            if not is_valid_run_id(run_id_val):
+                raise ValueError(
+                    f"Baseline file {source!r} commit.runId must be a positive integer GitHub Actions run ID string "
+                    f"(got {run_id_val!r})"
+                )
 
     defaults = data.get("defaults")
     if not isinstance(defaults, dict):
@@ -731,6 +755,10 @@ def validate_baseline_document(
                 f"Baseline file {source!r} defaults.maxP95ToMedianRatio ({default_max_spread}) "
                 "must be > 1.0"
             )
+    elif require_max_spread:
+        raise ValueError(
+            f"Baseline file {source!r} defaults must declare 'maxP95ToMedianRatio' (> 1.0)"
+        )
 
     benchmarks = data.get("benchmarks")
     if not isinstance(benchmarks, dict) or not benchmarks:
@@ -908,6 +936,22 @@ def validate_baseline_document(
                     f"split mixed paths, improve warmup/sampling, or set 'allowBimodalSpread': true."
                 )
 
+    dense_prefetch_key = "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass"
+    sparse_prefetch_key = "AvatarPrefetchBenchmarkTest::sparse_prefetch_pass"
+    if dense_prefetch_key in benchmarks and sparse_prefetch_key in benchmarks:
+        dense_entry = benchmarks[dense_prefetch_key]
+        sparse_entry = benchmarks[sparse_prefetch_key]
+        if (
+            float(dense_entry["median"]) == float(sparse_entry["median"])
+            and float(dense_entry["p95"]) == float(sparse_entry["p95"])
+        ):
+            raise ValueError(
+                f"Baseline file {source!r} has identical copied (median, p95) values for "
+                f"{dense_prefetch_key!r} and {sparse_prefetch_key!r} "
+                f"(median={dense_entry['median']}, p95={dense_entry['p95']}); "
+                f"record distinct empirically measured distributions."
+            )
+
     return data
 
 
@@ -965,7 +1009,11 @@ def parse_refresh_workflow_defaults(workflow_path: str) -> tuple[dict[str, str],
                     input_defaults[current_input] = match.group(1)
         else:
             if indent == 2 and stripped.endswith(":"):
-                in_refresh_baseline = stripped[:-1].strip() == "refresh-baseline"
+                job_name = stripped[:-1].strip()
+                in_refresh_baseline = job_name in (
+                    "refresh-baseline",
+                    "refresh-macrobenchmark-baseline",
+                )
             elif in_refresh_baseline:
                 match = _WORKFLOW_ENV_FALLBACK_RE.match(line)
                 if match:
@@ -981,18 +1029,26 @@ def validate_baseline_workflow_alignment(
     *,
     baseline_source: str = "<baseline>",
 ) -> None:
-    """Verify baseline defaults match benchmark-baseline-refresh.yml input defaults and env fallbacks."""
+    """Verify baseline defaults match a baseline-refresh workflow's input defaults and env fallbacks."""
     defaults = baseline_doc.get("defaults")
     if not isinstance(defaults, dict):
         raise ValueError(f"Baseline file {baseline_source!r} must contain a 'defaults' JSON object")
 
     input_defaults, env_fallbacks = parse_refresh_workflow_defaults(workflow_path)
-    expected_mappings: tuple[tuple[str, str, str, type], ...] = (
+    required_mappings: tuple[tuple[str, str, str, type], ...] = (
         ("softThresholdPct", "soft_threshold_pct", "SOFT_THRESHOLD_PCT", float),
         ("hardThresholdPct", "hard_threshold_pct", "HARD_THRESHOLD_PCT", float),
         ("p95HardThresholdPct", "p95_hard_threshold_pct", "P95_HARD_THRESHOLD_PCT", float),
+    )
+    optional_mappings: tuple[tuple[str, str, str, type], ...] = (
+        ("p95SoftThresholdPct", "p95_soft_threshold_pct", "P95_SOFT_THRESHOLD_PCT", float),
         ("minSamples", "min_samples", "MIN_SAMPLES", int),
     )
+    expected_mappings = list(required_mappings)
+    for mapping in optional_mappings:
+        _, input_key, env_key, _ = mapping
+        if input_key in input_defaults or env_key in env_fallbacks:
+            expected_mappings.append(mapping)
 
     mismatches: list[str] = []
     for baseline_key, input_key, env_key, caster in expected_mappings:
@@ -1042,13 +1098,25 @@ def validate_baseline_workflow_alignment(
         )
 
 
-def load_baseline(baseline_path: str | None, *, require_commit: bool = False) -> dict[str, Any] | None:
+def load_baseline(
+    baseline_path: str | None,
+    *,
+    require_commit: bool = False,
+    require_run_provenance: bool = False,
+    require_max_spread: bool = False,
+) -> dict[str, Any] | None:
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
         raise FileNotFoundError(f"Baseline file not found: {baseline_path}")
     data = load_json_strict(baseline_path)
-    return validate_baseline_document(data, source=baseline_path, require_commit=require_commit)
+    return validate_baseline_document(
+        data,
+        source=baseline_path,
+        require_commit=require_commit,
+        require_run_provenance=require_run_provenance,
+        require_max_spread=require_max_spread,
+    )
 
 
 def compute_regression_pct(actual: float, baseline: float, direction: str) -> float:
@@ -1743,6 +1811,8 @@ def build_baseline_document(
     min_delta_rel_cap: float | None = None,
     min_samples: int | None = None,
     max_p95_to_median_ratio: float | None = None,
+    provenance_workflow: str | None = None,
+    provenance_run_id: str | None = None,
 ) -> dict[str, Any]:
     existing_defaults = existing_baseline.get("defaults", {}) if isinstance(existing_baseline, dict) else {}
     existing_benchmarks = existing_baseline.get("benchmarks", {}) if isinstance(existing_baseline, dict) else {}
@@ -1807,6 +1877,18 @@ def build_baseline_document(
             commit_meta = env_commit
     if not str(commit_meta.get("timestampUtc") or "").strip() and is_valid_commit_sha(commit_meta.get("sha")):
         commit_meta["timestampUtc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    workflow_name = (
+        (provenance_workflow or "").strip()
+        or os.environ.get("GITHUB_WORKFLOW", "").strip()
+    )
+    run_id = (
+        (provenance_run_id or "").strip()
+        or os.environ.get("GITHUB_RUN_ID", "").strip()
+    )
+    if workflow_name:
+        commit_meta["workflow"] = workflow_name
+    if run_id:
+        commit_meta["runId"] = run_id
 
     benchmarks: dict[str, dict[str, Any]] = {}
     for key in sorted(records.keys()):
@@ -2093,7 +2175,32 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--check-refresh-workflow",
         default="",
-        help="When used with --validate-baseline, verify baseline defaults match the given benchmark-baseline-refresh workflow.",
+        help="When used with --validate-baseline, verify baseline defaults match the given baseline-refresh workflow.",
+    )
+    ap.add_argument(
+        "--require-commit",
+        action="store_true",
+        help="Require a valid 40-character hexadecimal Git commit SHA in baseline commit.sha.",
+    )
+    ap.add_argument(
+        "--require-run-provenance",
+        action="store_true",
+        help="When used with --validate-baseline, require commit.workflow, commit.runId, and 40-char commit.sha.",
+    )
+    ap.add_argument(
+        "--require-max-spread",
+        action="store_true",
+        help="When used with --validate-baseline, require defaults.maxP95ToMedianRatio to be configured.",
+    )
+    ap.add_argument(
+        "--provenance-workflow",
+        default="",
+        help="Source workflow name to record in commit.workflow when using --write-baseline.",
+    )
+    ap.add_argument(
+        "--provenance-run-id",
+        default="",
+        help="GitHub Actions run ID to record in commit.runId when using --write-baseline.",
     )
     ap.add_argument(
         "--suite",
@@ -2215,7 +2322,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.validate_baseline:
         try:
-            baseline_doc = load_baseline(args.validate_baseline, require_commit=True)
+            baseline_doc = load_baseline(
+                args.validate_baseline,
+                require_commit=True,
+                require_run_provenance=args.require_run_provenance,
+                require_max_spread=args.require_max_spread,
+            )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
                 validate_baseline_workflow_alignment(
@@ -2306,6 +2418,8 @@ def main(argv: list[str] | None = None) -> int:
             min_delta_rel_cap=args.min_delta_rel_cap,
             min_samples=args.min_samples,
             max_p95_to_median_ratio=args.max_p95_to_median_ratio,
+            provenance_workflow=args.provenance_workflow or None,
+            provenance_run_id=args.provenance_run_id or None,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_baseline))
         if out_parent:
