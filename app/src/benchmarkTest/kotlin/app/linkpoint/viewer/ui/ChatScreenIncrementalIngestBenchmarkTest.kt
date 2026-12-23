@@ -347,13 +347,7 @@ class ChatScreenIncrementalIngestBenchmarkTest {
         }
 
         try {
-            // Warmup
-            repeat(4) {
-                val _ = runLegacyUnscopedBurst()
-                val _ = runScopedBurst()
-            }
-
-            val runs = 15
+            val runs = 41
             val legacyNanos = LongArray(runs)
             val scopedNanos = LongArray(runs)
             var legacyRecompositions = 0
@@ -361,16 +355,28 @@ class ChatScreenIncrementalIngestBenchmarkTest {
             val blackhole = BenchmarkBlackhole()
             val initialBlackholeState = blackhole.flush()
 
+            // Warmup and time scoped distinct path in isolation before legacy bursts so C2
+            // compilation settles and legacy recomposition allocations do not trigger GC pauses
+            // during scoped tail-latency sampling.
+            repeat(20) {
+                val _ = runScopedBurst()
+            }
+            for (r in 0 until runs) {
+                val (scpNs, scpRecomp) = runScopedBurst()
+                scopedNanos[r] = scpNs
+                scopedRecompositions = scpRecomp
+                blackhole.consume(scpRecomp)
+            }
+
+            // Warmup and time legacy unscoped path in isolation.
+            repeat(12) {
+                val _ = runLegacyUnscopedBurst()
+            }
             for (r in 0 until runs) {
                 val (legNs, legRecomp) = runLegacyUnscopedBurst()
                 legacyNanos[r] = legNs
                 legacyRecompositions = legRecomp
                 blackhole.consume(legRecomp)
-
-                val (scpNs, scpRecomp) = runScopedBurst()
-                scopedNanos[r] = scpNs
-                scopedRecompositions = scpRecomp
-                blackhole.consume(scpRecomp)
             }
 
             val flushedBlackhole = blackhole.flush()

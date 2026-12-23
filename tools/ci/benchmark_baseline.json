@@ -718,6 +718,33 @@
       "median": 0.844512,
       "p95": 1.511165
     },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_priority_pool": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_priority_pool",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 15,
+      "median": 41.257616,
+      "p95": 49.389324
+    },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_single_thread": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_single_thread",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 15,
+      "median": 82.981614,
+      "p95": 88.720732
+    },
+    "SharedTextureStreamerPrepBenchmarkTest::prepare_32x512_srgb_rgb565_speedup": {
+      "suite": "SharedTextureStreamerPrepBenchmarkTest",
+      "metric": "prepare_32x512_srgb_rgb565_speedup",
+      "unit": "ratio",
+      "direction": "higher_is_better",
+      "sampleCount": 15,
+      "median": 2.015495,
+      "p95": 2.523954
+    },
     "StaticCandidateCacheBenchmarkTest::baseline_sync_1000_objs": {
       "suite": "StaticCandidateCacheBenchmarkTest",
       "metric": "baseline_sync_1000_objs",
