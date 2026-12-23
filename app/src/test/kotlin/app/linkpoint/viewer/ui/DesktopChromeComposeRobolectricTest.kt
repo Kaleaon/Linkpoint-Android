@@ -29,6 +29,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -43,6 +44,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -943,11 +945,14 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
+        testHost().networkMonitor.setOnlineStatus(true)
         val toggledFloaters = mutableListOf<String>()
         val sentMessages = mutableListOf<String>()
         val clickedPills = mutableListOf<String>()
         val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
         var camHudActive by mutableStateOf(false)
+        var balanceClicks = 0
+        var themeClicks = 0
 
         val floaters = defaultDesktopFloaters().map { floater ->
             when (floater.id) {
@@ -978,6 +983,8 @@ class DesktopChromeComposeRobolectricTest {
                                 onToggleCamHud = { camHudActive = !camHudActive },
                                 onDockButtonClick = { clickedDockButtons += it },
                             ),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
                         ),
                     ) {
                         Text("Winamp Desktop 3D World")
@@ -1000,6 +1007,30 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
+
+        // Duplicate balance and Theme Studio controls are omitted from the LED strip on desktop.
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
+
+        // Non-duplicated session controls remain visible and interactive in the LED strip.
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+
+        // Single L$ balance and Theme Studio controls live in the desktop menu telemetry strip.
+        composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("desktop_status_theme_trigger").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        // Compact desktop LED strip keeps total Winamp top bar within 90dp at 1x font scale.
+        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Winamp desktop top bar with titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 90.dp,
+        )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
         val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
@@ -1029,6 +1060,10 @@ class DesktopChromeComposeRobolectricTest {
 
     @Test
     fun winampClassicShell_compactHeightDesktopModeHidesTitlebarAndKeepsTaskbar() {
+        testHost().networkMonitor.setOnlineStatus(true)
+        var balanceClicks = 0
+        var themeClicks = 0
+
         assertTrue(
             shouldShowWinampTitlebar(
                 isWide = true,
@@ -1058,6 +1093,8 @@ class DesktopChromeComposeRobolectricTest {
                             isWide = true,
                             isCompactHeight = true,
                             desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
                         ),
                     ) {
                         Text("Compact Desktop Body")
@@ -1069,10 +1106,82 @@ class DesktopChromeComposeRobolectricTest {
 
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
+
+        composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("desktop_status_theme_trigger").assertCountEquals(1)
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height Winamp desktop top bar without titlebar must be <= 68.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 68.dp,
+        )
+    }
+
+    @Test
+    fun winampClassicShell_nonDesktopModeKeepsLedStripBalanceAndThemeAndOverflowOptOutsWork() {
+        var useOverflowOptOut by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("winamp_classic"),
+                layout = LayoutPacks.WINAMP,
+            ) {
+                if (!useOverflowOptOut) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.WINAMP_CLASSIC,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                                splitMode = SplitCockpitMode.NONE,
+                            ),
+                        ) {
+                            Text("Winamp Non-Desktop Body")
+                        }
+                    }
+                } else {
+                    HeaderActionIcons(
+                        state = makeDesktopState(
+                            isWide = false,
+                            desktopChrome = DesktopChromeState(enabled = false),
+                            splitMode = SplitCockpitMode.NONE,
+                        ).copy(isUltraCompactWidth = true),
+                        forceCollapseSecondary = true,
+                        showBalance = false,
+                        showAppearance = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("topbar_appearance_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
+
+        composeRule.runOnIdle { useOverflowOptOut = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_balance_menu_item").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
     }
 
     @Test
