@@ -563,7 +563,9 @@
     <string name="settings_cache_operation_remove_running">%1$s을(를) 제거하는 중…</string>
     <string name="settings_cache_refresh_stats_cd">캐시 통계 새로고침</string>
     <string name="settings_cache_settings_apply">적용</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">이번 세션에서 오래된 에셋 %1$s개(%2$s)를 자동 정리했습니다.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="other">이번 세션에서 오래된 에셋 %1$d개(%2$s)를 자동 정리했습니다.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">자동 디스크 공간 정리</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">여유 저장 공간이 임계값 미만으로 떨어지거나 캐시가 90%에 도달하면 오래된 캐시 파일을 자동으로 정리하여 최근 아바타 glTF와 텍스처를 더 오래 유지합니다.</string>
     <string name="settings_cache_settings_cancel">취소</string>
@@ -1022,8 +1024,12 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">시뮬레이터가 RAW 지형 다운로드를 시작하기를 기다리는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">시뮬레이터에서 RAW 지형 전송 패킷을 받는 중 시간이 초과되었습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="other">RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$d바이트).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="other">RAW 지형 파일은 정확히 %1$d바이트여야 합니다(현재 %2$d바이트).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">RAW 지형 전송 중 세션 연결이 끊어졌습니다.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">시뮬레이터가 RAW 지형 다운로드를 중단했습니다(코드 %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">시뮬레이터가 RAW 지형 업로드를 중단했습니다(코드 %1$d).</string>
@@ -1613,6 +1619,12 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">켜짐 — 방해 금지가 꺼져 있으면 앱 내에서 벨소리를 반복 재생하고 백그라운드에서는 CallStyle로 알립니다</string>
     <string name="settings_notify_incoming_voice_calls_title">수신 음성 통화 알림</string>
     <string name="settings_outfit_bom_adds_alongside">선택한 부착 지점의 기존 부착물과 함께 추가합니다.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="other">BoM 레이어 %1$d개</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="other">클래식 슬롯 %1$d개 BoM 활성</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">현재 착용된 본체 부품, 착용할 수 있는, BoM 레이어 및 첨부 파일에 My Outfits의 새로운 폴더에 연결됩니다.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">제품 이름</string>
     <string name="settings_outfit_bom_dialogs_rebake">리베이크</string>
@@ -1627,7 +1639,10 @@
     <string name="settings_outfit_bom_dialogs_shape_name">모양 이름</string>
     <string name="settings_outfit_bom_dialogs_take_off">기타 제품</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">착용할 수 있는 &amp; 메시에 Bakes</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s개 착용 항목 (%2$s개 BoM 레이어) · 클래식 슬롯 %3$s개 BoM 활성</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="other">착용 항목 %1$d개</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">선택한 부착 지점의 기존 부착물을 교체합니다.</string>
     <string name="settings_outfits_appearance_apply_uuid">UUID를 적용하십시오</string>
     <string name="settings_outfits_appearance_attachment">관련 기사</string>
@@ -1720,7 +1735,9 @@
     <string name="settings_outfits_appearance_xml_export_failed">모양 XML을 내보내지 못했습니다: %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">Firestorm 호환 모양 XML을 내보냈습니다</string>
     <string name="settings_outfits_appearance_xml_import">XML 가져오기</string>
-    <string name="settings_outfits_appearance_xml_import_applied">가져온 모양 슬라이더 %1$d개를 초안에 적용했습니다</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="other">가져온 모양 슬라이더 %1$d개를 초안에 적용했습니다</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">초안에 적용 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">취소</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d개 변경됨)</string>

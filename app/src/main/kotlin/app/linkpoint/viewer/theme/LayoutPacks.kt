@@ -562,7 +562,64 @@ object LayoutPacks {
     val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
     val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
     val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
-    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS
+    private val LCARS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.LCARS_ELBOW,
+            cornerStyle = DesktopCornerStyle.PILL,
+            panelRadius = 22.dp,
+            controlRadius = 999.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.12f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 12.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 999.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 999.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 999.dp,
+            shadow = DesktopShadowSpec(
+                enabled = false,
+                offsetX = 0.dp,
+                offsetY = 0.dp,
+                blurRadius = 0.dp,
+                color = Color(0x00000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 36.dp,
+            titleCapRadius = 999.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = true,
+        ),
+    )
+
+    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS.copy(
+        desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
+    )
     val METRO: LayoutPack = CanonicalLayoutPacks.METRO
     val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
     val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
@@ -574,7 +631,9 @@ object LayoutPacks {
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
 
     /** All 21 canonical layout packs from linkpoint-design. */
-    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
+    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
+        if (pack.key == LCARS.key) LCARS else pack
+    }
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */

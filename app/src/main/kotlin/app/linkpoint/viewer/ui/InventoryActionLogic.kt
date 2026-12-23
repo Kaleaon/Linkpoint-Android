@@ -317,6 +317,7 @@ data class InventoryTabFolderContext(
     val isInTrashSubtree: Boolean,
     val isInCurrentOutfitSubtree: Boolean,
     val canEmptyTrash: Boolean,
+    val trashDescendantCount: Int = 0,
     val canEmptyLostAndFound: Boolean = false,
     val canCreateInFolder: Boolean,
     val canWearFolderOutfit: Boolean,
@@ -1168,6 +1169,7 @@ object InventoryActionLogic {
                 state.isCurrentOutfitFolder(actionFolderId)
         val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
         val canEmptyTrash = !isLibraryContext && isDirectFolderView && isTrashRoot
+        val trashDescendantCount = if (canEmptyTrash) state.trashDescendantCount() else 0
         val canEmptyLostAndFound = !isLibraryContext && isDirectFolderView && isLostAndFoundRoot
         val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
@@ -1201,6 +1203,7 @@ object InventoryActionLogic {
             isInTrashSubtree = isInTrashSubtree,
             isInCurrentOutfitSubtree = isInCurrentOutfitSubtree,
             canEmptyTrash = canEmptyTrash,
+            trashDescendantCount = trashDescendantCount,
             canEmptyLostAndFound = canEmptyLostAndFound,
             canCreateInFolder = canCreateInFolder,
             canWearFolderOutfit = canWearFolderOutfit,

@@ -1461,6 +1461,8 @@ else
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
           gradle/signing.gradle.kts
+          app/build.gradle.kts
+          world/build.gradle.kts
           core/build.gradle.kts
           mockgrid/build.gradle.kts
           wear/build.gradle.kts
@@ -2551,6 +2553,65 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
+# 8b. Reject unallowlisted duplicate static .gradle/configuration-cache save keys across distinct workflow jobs.
+allowed_shared_config_cache_job_groups = [
+  [
+    ".github/workflows/reusable-verify.yml:benchmarks",
+    ".github/workflows/benchmark-baseline-refresh.yml:refresh-baseline",
+  ],
+  [
+    ".github/workflows/reusable-verify.yml:app-instrumentation",
+    ".github/workflows/pss-soak-baseline-refresh.yml:refresh-pss-soak-baseline",
+    ".github/workflows/thermal-stability-baseline-refresh.yml:refresh-thermal-stability-baseline",
+  ],
+]
+config_cache_saves_by_key = Hash.new { |h, k| h[k] = [] }
+workflow_paths.each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash) && doc["jobs"].is_a?(Hash)
+
+  doc["jobs"].each do |job_id, job|
+    next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+    job["steps"].each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses.start_with?("actions/cache/save@")
+
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_paths = with_cfg["path"].to_s.lines.map(&:strip).reject(&:empty?)
+      targets_config_cache = cache_paths.any? do |p|
+        p == ".gradle/configuration-cache" || p.end_with?("/.gradle/configuration-cache")
+      end
+      next unless targets_config_cache
+
+      cache_key = with_cfg["key"].to_s.strip
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (job #{job_id}, #{step_label.inspect})"
+      if cache_key.empty?
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must define a non-empty key"
+      else
+        config_cache_saves_by_key[cache_key] << { job_ref: "#{rel_path}:#{job_id}", loc: loc }
+      end
+    end
+  end
+end
+
+config_cache_saves_by_key.each do |cache_key, entries|
+  distinct_jobs = entries.map { |entry| entry[:job_ref] }.uniq
+  next if distinct_jobs.length <= 1
+
+  allowlisted = allowed_shared_config_cache_job_groups.any? do |group|
+    (distinct_jobs - group).empty?
+  end
+  next if allowlisted
+
+  locs = entries.map { |entry| entry[:loc] }.join(", ")
+  errors << "gradle configuration-cache: duplicate static save key #{cache_key.inspect} shared across unallowlisted distinct jobs (#{locs})"
+end
+
 # 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
 #    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
 app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")
@@ -3197,15 +3258,39 @@ print(
 )
 ' "$REPO_ROOT"
 
-# Verify wear/build.gradle.kts aligns unit test memory, GC flags, and fork capping with app/build.gradle.kts.
+# Verify wear/build.gradle.kts and world/build.gradle.kts align unit test memory, GC flags, and fork capping with app/build.gradle.kts.
 python3 -c 'import re, sys
 from pathlib import Path
 
 repo_root = Path(sys.argv[1])
-wear_gradle = repo_root / "wear" / "build.gradle.kts"
-if not wear_gradle.is_file():
-    print("[check_repo_guardrails] OK: wear/build.gradle.kts not present; skipping :wear unit test guardrail.")
-    sys.exit(0)
+module_specs = (
+    (
+        ":wear",
+        "wear/build.gradle.kts",
+        "linkpoint.wearTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
+            ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
+        ),
+    ),
+    (
+        ":world",
+        "world/build.gradle.kts",
+        "linkpoint.worldTestMaxHeapSize",
+        (
+            ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
+            ("-XX:MaxMetaspaceSize=1024m", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
+            ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
+            ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
+            ("linkpoint.worldTestMaxParallelForks", "-Plinkpoint.worldTestMaxParallelForks support"),
+            ("linkpoint.worldTestMaxHeapSize", "-Plinkpoint.worldTestMaxHeapSize support"),
+        ),
+    ),
+)
 
 SINGLE_QUOTE = chr(39)
 
@@ -3270,14 +3355,14 @@ def strip_gradle_comments(source: str) -> str:
     return "".join(out)
 
 
-def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+def find_block_spans(source: str, pattern: str, openers: tuple[str, ...]) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     n = len(source)
-    for match in re.finditer(r"\bdoFirst\b", source):
+    for match in re.finditer(pattern, source):
         i = match.end()
         while i < n and source[i].isspace():
             i += 1
-        if i >= n or source[i] not in ("(", "{"):
+        if i >= n or source[i] not in openers:
             continue
         opener = source[i]
         closer = ")" if opener == "(" else "}"
@@ -3308,44 +3393,66 @@ def find_do_first_spans(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-raw = wear_gradle.read_text(encoding="utf-8")
-stripped = strip_gradle_comments(raw)
-errors: list[str] = []
+def find_do_first_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(source, r"\bdoFirst\b", ("(", "{"))
 
-hardcoded_2g = re.search(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped)
-if hardcoded_2g:
-    line_no = stripped.count("\n", 0, hardcoded_2g.start()) + 1
-    errors.append(
-        f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: must not hardcode maxHeapSize = \"2g\"; use linkpoint.wearTestMaxHeapSize with 1536m default."
+
+def find_benchmark_test_spans(source: str) -> list[tuple[int, int]]:
+    return find_block_spans(
+        source,
+        r"\btasks\s*\.\s*register\s*<\s*Test\s*>\s*\(\s*\"benchmarkTest\"\s*\)",
+        ("{",),
     )
 
-do_first_spans = find_do_first_spans(stripped)
-for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
-    pos = match.start()
-    if not any(start <= pos < end for start, end in do_first_spans):
+
+errors: list[str] = []
+verified_modules: list[tuple[str, str]] = []
+skipped_modules: list[tuple[str, str]] = []
+
+for module_name, rel_path, heap_prop, required_tokens in module_specs:
+    gradle_file = repo_root / rel_path
+    if not gradle_file.is_file():
+        skipped_modules.append((module_name, rel_path))
+        continue
+
+    raw = gradle_file.read_text(encoding="utf-8")
+    stripped = strip_gradle_comments(raw)
+
+    benchmark_test_spans = find_benchmark_test_spans(stripped)
+    for hardcoded_2g in re.finditer(r"\bmaxHeapSize\s*=\s*\"2[gG]\"", stripped):
+        pos = hardcoded_2g.start()
+        if any(start <= pos < end for start, end in benchmark_test_spans):
+            continue
         line_no = stripped.count("\n", 0, pos) + 1
         errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            f"check_repo_guardrails error: {rel_path}:{line_no}: must not hardcode maxHeapSize = \"2g\"; use {heap_prop} with 1536m default."
         )
 
-required_tokens = (
-    ("-XX:+UseG1GC", "G1GC flag (-XX:+UseG1GC)"),
-    ("-XX:MaxMetaspaceSize=512m", "metaspace cap (-XX:MaxMetaspaceSize=512m)"),
-    ("-XX:SoftRefLRUPolicyMSPerMB=50", "soft-reference cap (-XX:SoftRefLRUPolicyMSPerMB=50)"),
-    ("linkpoint.maxTestForks", "-Plinkpoint.maxTestForks support"),
-    ("linkpoint.wearTestMaxParallelForks", "-Plinkpoint.wearTestMaxParallelForks support"),
-    ("linkpoint.wearTestMaxHeapSize", "-Plinkpoint.wearTestMaxHeapSize support"),
-)
-for token, label in required_tokens:
-    if f"\"{token}\"" not in stripped:
-        errors.append(
-            f"check_repo_guardrails error: wear/build.gradle.kts: missing required {label}."
-        )
+    do_first_spans = find_do_first_spans(stripped)
+    for match in re.finditer(r"\bavailableProcessors\s*\(\s*\)", stripped):
+        pos = match.start()
+        if not any(start <= pos < end for start, end in do_first_spans):
+            line_no = stripped.count("\n", 0, pos) + 1
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}:{line_no}: availableProcessors() must be evaluated inside doFirst to keep the Gradle configuration cache portable."
+            )
+
+    for token, label in required_tokens:
+        if f"\"{token}\"" not in stripped:
+            errors.append(
+                f"check_repo_guardrails error: {rel_path}: missing required {label}."
+            )
+
+    verified_modules.append((module_name, rel_path))
 
 if errors:
     for err in errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 
-print("[check_repo_guardrails] OK: wear/build.gradle.kts unit test memory, GC flags, and doFirst fork caps verified.")
+for module_name, rel_path in skipped_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} not present; skipping {module_name} unit test guardrail.")
+
+for module_name, rel_path in verified_modules:
+    print(f"[check_repo_guardrails] OK: {rel_path} ({module_name}) unit test memory, GC flags, and doFirst fork caps verified.")
 ' "$REPO_ROOT"

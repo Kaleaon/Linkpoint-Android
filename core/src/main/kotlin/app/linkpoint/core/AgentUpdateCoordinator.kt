@@ -109,29 +109,34 @@ class AgentUpdateCoordinator(
     /**
      * Record a new camera pose from the renderer (lock-free).
      *
-     * Always stores the latest derived [AgentCameraSnapshot] atomically. Returns `true` only when
-     * the pose differs significantly from the last emitted snapshot AND [minUpdateIntervalMs] has
-     * elapsed since the last emission, signalling the caller to transmit an `AgentUpdate`.
+     * Always stores the latest raw [AgentCameraSnapshot] atomically, while deduplicating against
+     * and recording [lastEmittedSnapshot] in the privacy-neutralized domain resolved via
+     * [applyLookAtPrivacy]. Returns `true` only when the effective pose differs significantly from
+     * the last emitted snapshot AND [minUpdateIntervalMs] has elapsed since the last emission,
+     * signalling the caller to transmit an `AgentUpdate`.
      */
     fun updateCameraPose(
         eye: Vec3,
         center: Vec3,
         up: Vec3 = DEFAULT_UP,
+        bodyYaw: Float = 0f,
+        lookAtPrivacy: LookAtPrivacyPolicy = LookAtPrivacyPolicy(),
     ): Boolean {
         if (!eye.isFinite() || !center.isFinite() || !up.isFinite()) return false
         val next = buildSnapshot(eye = eye, target = center, up = up, farMeters = farMeters)
         latestSnapshot.set(next)
         latestLookAtTarget.set(center)
 
+        val effectiveNext = applyLookAtPrivacy(next, bodyYaw, lookAtPrivacy)
         val prev = lastEmittedSnapshot.get()
-        if (prev != null && !isSignificantlyDifferent(prev, next)) return false
+        if (prev != null && !isSignificantlyDifferent(prev, effectiveNext)) return false
 
         val now = clock()
         val lastAt = lastEmittedAtMs.get()
         if (lastAt != Long.MIN_VALUE && now - lastAt < minUpdateIntervalMs) return false
 
         if (!lastEmittedAtMs.compareAndSet(lastAt, now)) return false
-        lastEmittedSnapshot.set(next)
+        lastEmittedSnapshot.set(effectiveNext)
         return true
     }
 

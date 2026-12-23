@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
@@ -164,8 +165,9 @@ class MockGridFaultStreamingBenchmarkTest {
             "stream_congested_5g_200_packets" to MockNetworkFaultProfile.congested5G(seed = MockNetworkFaultProfile.DEFAULT_CONGESTED_5G_SEED),
         )
 
-        val warmupRounds = 4
-        val sampleCount = 15
+        val warmupRounds = 12
+        val sampleCount = 40
+        val passesPerSample = 4
 
         val expectedSummaries = LinkedHashMap<String, StreamSummary>()
         for ((metric, profile) in profiles) {
@@ -188,9 +190,14 @@ class MockGridFaultStreamingBenchmarkTest {
             congestedSummary.droppedDownlink >= wifiSummary.droppedDownlink,
         )
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         repeat(warmupRounds) {
             for ((_, profile) in profiles) {
-                val _ = runFaultedStream(profile, workload, capXml)
+                val summary = runFaultedStream(profile, workload, capXml)
+                blackhole.consume(summary.decodedChanges)
+                blackhole.consume(summary.virtualDelayMs)
             }
         }
 
@@ -199,11 +206,17 @@ class MockGridFaultStreamingBenchmarkTest {
             val expected = expectedSummaries.getValue(metric)
             val samplesNs = LongArray(sampleCount)
             for (s in 0 until sampleCount) {
+                var lastSummary = expected
                 val t0 = System.nanoTime()
-                val summary = runFaultedStream(profile, workload, capXml)
-                samplesNs[s] = System.nanoTime() - t0
-                assertEquals(expected, summary)
-                checksum += summary.decodedChanges + summary.virtualDelayMs
+                repeat(passesPerSample) {
+                    val summary = runFaultedStream(profile, workload, capXml)
+                    blackhole.consume(summary.decodedChanges)
+                    blackhole.consume(summary.virtualDelayMs)
+                    lastSummary = summary
+                }
+                samplesNs[s] = (System.nanoTime() - t0) / passesPerSample
+                assertEquals(expected, lastSummary)
+                checksum += lastSummary.decodedChanges + lastSummary.virtualDelayMs
             }
             BenchmarkReporter.recordNanos(
                 suite = "MockGridFaultStreamingBenchmarkTest",
@@ -213,6 +226,9 @@ class MockGridFaultStreamingBenchmarkTest {
             )
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected blackhole to consume fault streaming results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
     }
 }

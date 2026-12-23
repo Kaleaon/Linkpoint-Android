@@ -595,7 +595,11 @@
     <string name="settings_cache_operation_remove_running">Suppression de %1$s…</string>
     <string name="settings_cache_refresh_stats_cd">Actualiser les statistiques du cache</string>
     <string name="settings_cache_settings_apply">Appliquer</string>
-    <string name="settings_cache_settings_auto_purged_older_asset_s">Auto-purged %1$s ancien actif(s) (%2$s) cette session.</string>
+    <plurals name="settings_cache_settings_auto_purged_older_asset_s">
+        <item quantity="one">%1$d ancien actif (%2$s) purgé automatiquement lors de cette session.</item>
+        <item quantity="many">%1$d anciens actifs (%2$s) purgés automatiquement lors de cette session.</item>
+        <item quantity="other">%1$d anciens actifs (%2$s) purgés automatiquement lors de cette session.</item>
+    </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">Purgage automatique de l\'espace disque</string>
     <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">Supprime automatiquement les anciens fichiers mis en cache lorsque l\'espace libre passe sous le seuil ou que le cache atteint 90 %, en conservant plus longtemps les avatars glTF et textures récents.</string>
     <string name="settings_cache_settings_cancel">Annuler</string>
@@ -1068,8 +1072,16 @@
     <string name="settings_estate_admin_terrain_xfer_download_init_timeout">Délai dépassé en attendant que le simulateur démarre le téléchargement du terrain RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_download_packet_timeout">Délai dépassé lors de la réception des paquets de transfert de terrain RAW depuis le simulateur.</string>
     <string name="settings_estate_admin_terrain_xfer_download_size_exceeded">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée.</string>
-    <string name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</string>
-    <string name="settings_estate_admin_terrain_xfer_invalid_file_size">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</string>
+    <plurals name="settings_estate_admin_terrain_xfer_download_size_exceeded_bytes">
+        <item quantity="one">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octet).</item>
+        <item quantity="many">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</item>
+        <item quantity="other">Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$d octets).</item>
+    </plurals>
+    <plurals name="settings_estate_admin_terrain_xfer_invalid_file_size">
+        <item quantity="one">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octet reçu).</item>
+        <item quantity="many">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</item>
+        <item quantity="other">Le fichier de terrain RAW doit faire exactement %1$d octets (%2$d octets reçus).</item>
+    </plurals>
     <string name="settings_estate_admin_terrain_xfer_session_disconnected">Session déconnectée pendant le transfert du terrain RAW.</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_download">Le simulateur a annulé le téléchargement du terrain RAW (code %1$d).</string>
     <string name="settings_estate_admin_terrain_xfer_simulator_aborted_upload">Le simulateur a annulé l\'envoi du terrain RAW (code %1$d).</string>
@@ -1693,6 +1705,16 @@
     <string name="settings_notify_incoming_voice_calls_summary_on">Actif — joue une sonnerie en boucle dans l’application et via CallStyle en arrière-plan sauf en mode Ne pas déranger</string>
     <string name="settings_notify_incoming_voice_calls_title">Alertes d’appels vocaux entrants</string>
     <string name="settings_outfit_bom_adds_alongside">Ajoute à côté des attachements existants sur le point choisi.</string>
+    <plurals name="settings_outfit_bom_dialogs_bom_layers_count">
+        <item quantity="one">%1$d couche BoM</item>
+        <item quantity="many">%1$d couches BoM</item>
+        <item quantity="other">%1$d couches BoM</item>
+    </plurals>
+    <plurals name="settings_outfit_bom_dialogs_classic_slots_bom_active">
+        <item quantity="one">%1$d emplacement classique actif en BoM</item>
+        <item quantity="many">%1$d emplacements classiques actifs en BoM</item>
+        <item quantity="other">%1$d emplacements classiques actifs en BoM</item>
+    </plurals>
     <string name="settings_outfit_bom_dialogs_links_all_currently_worn_body">Relier toutes les pièces du corps, les wearables, les couches BoM et les pièces jointes actuellement portées dans un nouveau dossier dans My Outfits.</string>
     <string name="settings_outfit_bom_dialogs_outfit_name">Nom de l\'extérieur</string>
     <string name="settings_outfit_bom_dialogs_rebake">Recalculer</string>
@@ -1707,7 +1729,12 @@
     <string name="settings_outfit_bom_dialogs_shape_name">Nom de la forme</string>
     <string name="settings_outfit_bom_dialogs_take_off">Décollage</string>
     <string name="settings_outfit_bom_dialogs_wearables_bakes_on_mesh">Wearables &amp; Baques sur Mesh</string>
-    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s wearables (Couches de BoM %2$s) · %3$s machine(s) à sous classique</string>
+    <string name="settings_outfit_bom_dialogs_wearables_bom_layers_classic_slot">%1$s (%2$s) · %3$s</string>
+    <plurals name="settings_outfit_bom_dialogs_wearables_count">
+        <item quantity="one">%1$d vêtement</item>
+        <item quantity="many">%1$d vêtements</item>
+        <item quantity="other">%1$d vêtements</item>
+    </plurals>
     <string name="settings_outfit_bom_replaces_existing">Remplace les attachements existants sur le point choisi.</string>
     <string name="settings_outfits_appearance_apply_uuid">Appliquer UUID</string>
     <string name="settings_outfits_appearance_attachment">Pièce jointe</string>
@@ -1804,7 +1831,11 @@
     <string name="settings_outfits_appearance_xml_export_failed">Impossible d\'exporter le XML de forme : %1$s</string>
     <string name="settings_outfits_appearance_xml_export_success">XML de forme compatible Firestorm exporté</string>
     <string name="settings_outfits_appearance_xml_import">Importer XML</string>
-    <string name="settings_outfits_appearance_xml_import_applied">%1$d curseurs de forme importés appliqués au brouillon</string>
+    <plurals name="settings_outfits_appearance_xml_import_applied">
+        <item quantity="one">%1$d curseur de forme importé appliqué au brouillon</item>
+        <item quantity="many">%1$d curseurs de forme importés appliqués au brouillon</item>
+        <item quantity="other">%1$d curseurs de forme importés appliqués au brouillon</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_apply_button">Appliquer au brouillon (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Annuler</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d modifiés)</string>
