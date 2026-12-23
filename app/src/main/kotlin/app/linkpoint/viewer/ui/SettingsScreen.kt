@@ -2154,6 +2154,7 @@ internal fun AutoReplaceSettingsDialogHost(
     val modalShape = LocalLinkpointLook.current.cardShape
     ThemedModalDialog(
         onDismissRequest = onDismiss,
+        paneTitle = stringResource(R.string.settings_auto_replace_screen_title),
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,

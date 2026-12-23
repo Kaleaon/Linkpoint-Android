@@ -3037,6 +3037,23 @@
     <string name="world_lsl_script_editor_discard_keep">استمر بالتحرير</string>
     <string name="world_lsl_script_editor_discard_title">ألغيت التغييرات غير المُسَمَّلة؟</string>
     <string name="world_lsl_script_editor_download_failed">تم تفريغها: %1$s</string>
+    <string name="world_lsl_script_editor_file_load">تحميل من ملف…</string>
+    <string name="world_lsl_script_editor_file_load_binary">يبدو أن الملف يحتوي على بيانات ثنائية ولا يمكن تحميله كنص برمجي.</string>
+    <string name="world_lsl_script_editor_file_load_failed">فشل تحميل الملف: %1$s</string>
+    <string name="world_lsl_script_editor_file_load_invalid_utf8">الملف ليس نص UTF-8 صالحًا ولا يمكن تحميله كنص برمجي.</string>
+    <string name="world_lsl_script_editor_file_load_open_failed">تعذر فتح الملف المحدد.</string>
+    <string name="world_lsl_script_editor_file_load_too_large">الملف كبير جدًا للتحميل (الحد الأقصى %1$d كيلوبايت).</string>
+    <string name="world_lsl_script_editor_file_loaded">تم تحميل %1$s</string>
+    <string name="world_lsl_script_editor_file_menu">إجراءات الملف</string>
+    <string name="world_lsl_script_editor_file_overwrite_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي تحميل ملف إلى استبدال محتوى المحرر الحالي (لا يزال بإمكانك التراجع).</string>
+    <string name="world_lsl_script_editor_file_overwrite_cancel">إلغاء</string>
+    <string name="world_lsl_script_editor_file_overwrite_confirm">استبدال</string>
+    <string name="world_lsl_script_editor_file_overwrite_title">استبدال النص البرمجي غير المحفوظ؟</string>
+    <string name="world_lsl_script_editor_file_save">حفظ إلى ملف…</string>
+    <string name="world_lsl_script_editor_file_save_failed">فشل حفظ الملف: %1$s</string>
+    <string name="world_lsl_script_editor_file_save_open_failed">تعذر فتح الملف الوجهة للكتابة.</string>
+    <string name="world_lsl_script_editor_file_save_preprocessed">حفظ LSL المعالج مسبقًا…</string>
+    <string name="world_lsl_script_editor_file_saved">تم حفظ %1$s</string>
     <string name="world_lsl_script_editor_find_next">النتيجة التالية</string>
     <string name="world_lsl_script_editor_find_placeholder">بحث…</string>
     <string name="world_lsl_script_editor_find_prev">النتيجة السابقة</string>
@@ -3639,6 +3656,9 @@
         <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
     </plurals>
     <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
+    <string name="world_oxp_import_legacy_coords_banner">تم اكتشاف أرشيف Linkpoint قديم: يبدو أن الكائنات الفرعية تستخدم إحداثيات محلية بالنسبة للأصل. فعّل الاستعادة لتركيب تحويلات الكائنات الفرعية نسبة إلى الكائن الجذري.</string>
+    <string name="world_oxp_import_legacy_coords_summary">يركّب مواضع ودورانات الكائنات الفرعية نسبة إلى الكائن الجذري قبل الإنشاء.</string>
+    <string name="world_oxp_import_legacy_coords_toggle">استعادة الإحداثيات المحلية القديمة للأصل</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_parcel_label">القطعة: %1$s</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
@@ -3674,9 +3694,9 @@
     <string name="world_parcel_section_allowed_banned">المقيمون المسموح لهم والمحظورون</string>
     <string name="world_parcel_section_rights_flags">حقوق القطعة وخياراتها</string>
     <string name="world_parcel_section_terraform_brush">فرشاة تشكيل التضاريس (حول الأفاتار)</string>
-    <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · خطأ %4$s (%5$s نشط)</string>
+    <string name="world_perf_overlay_asset_cache">الذاكرة: RAM %1$s · قرص %2$s · فقد %3$s · دمج %4$s · خطأ %5$s (%6$s نشط)</string>
     <string name="world_perf_overlay_asset_decode">فك التشفير: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
-    <string name="world_perf_overlay_asset_http">HTTP: نسيج %1$s · شبكة %2$s · مادة %3$s</string>
+    <string name="world_perf_overlay_asset_http">HTTP: نسيج %1$s · شبكة %2$s · مادة %3$s · منحوتة %4$s</string>
     <string name="world_perf_overlay_asset_streamer">البث: %1$s صف · %2$s نشط · %3$s GPU (%4$sMB) · %5$s فشل</string>
     <string name="world_perf_overlay_hide_cd">إخفاء طبقة مراقب الأداء</string>
     <string name="world_perf_overlay_network_eq">Ping: %1$s · EQ: %2$s (متوسط %3$s، أقصى %4$s)</string>
@@ -4702,7 +4722,7 @@
     <string name="world_world_minimap_tap_walk_hold_tp">ضغط: مشي · ضغط مطول: انتقال فوري</string>
     <string name="world_world_objs_fps_mb">[%1$s] %2$s/%3$s كائن%4$s · %5$s إطار/ث%6$s · %7$sMB</string>
     <string name="world_world_performance_avatars_att_gpu_skin_jelly">الصور الرمزية: %1$s · ملحقات: %2$s · GPU-Skin: %3$s · Jelly: %4$s</string>
-    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s · HUD UI←Swap: %3$s [%4$s]</string>
+    <string name="world_world_performance_cpu_gpu_ui_source">CPU: %1$s · GPU: %2$s [%3$s]</string>
     <string name="world_world_performance_draw_calls_ktris">الرسم: %1$s نداءات · %2$s KTris</string>
     <string name="world_world_performance_memory_gpu_pss">GPU: %1$s/%2$sMB (T:%3$s G:%4$s S:%5$s) · PSS: %6$s/%7$s/%8$sMB</string>
     <string name="world_world_performance_pacing_percentiles_jank">P50/95/99: %1$s/%2$s/%3$s · تعثر: %4$s</string>

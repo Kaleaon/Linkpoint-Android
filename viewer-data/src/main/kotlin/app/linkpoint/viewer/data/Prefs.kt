@@ -911,8 +911,10 @@ class Prefs(
         const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
         const val KEY_DND_OVERRIDE_LOST_CHANNELS = "notify_dnd_override_lost_channels"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
+        const val VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_vip_incoming_call"
         const val DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION = 2
         const val MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_missed_call"
+        const val VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID = "voice_vip_missed_call"
         const val DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION = 1
         const val APP_UPDATES_TONE_CHANNEL_ID = "app_updates"
         const val DEFAULT_APP_UPDATES_CHANNEL_REVISION = 1
