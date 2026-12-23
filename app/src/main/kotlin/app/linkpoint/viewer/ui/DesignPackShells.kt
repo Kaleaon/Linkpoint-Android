@@ -1148,6 +1148,7 @@ internal fun StargateChevronStrip(
             onEngagementSnapshot(chevronProgress)
         }
     }
+    val chevronPath = remember { Path() }
     Canvas(
         modifier = modifier
             .testTag("stargate_chevron_strip")
@@ -1155,6 +1156,7 @@ internal fun StargateChevronStrip(
                 stateDescription = stripStateDescription
             },
     ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         val count = StargateChevronSector.CHEVRON_COUNT
         val gap = 6.dp.toPx()
         val segWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
@@ -1163,14 +1165,13 @@ internal fun StargateChevronStrip(
             val color = chevronColors[i]
             val progress = chevronProgress[i].coerceIn(0f, 1f)
             val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
-            val path = Path().apply {
-                moveTo(left + tip, 0f)
-                lineTo(left + segWidth - tip, 0f)
-                lineTo(left + segWidth, size.height)
-                lineTo(left, size.height)
-                close()
-            }
-            drawPath(path = path, color = color)
+            chevronPath.rewind()
+            chevronPath.moveTo(left + tip, 0f)
+            chevronPath.lineTo(left + segWidth - tip, 0f)
+            chevronPath.lineTo(left + segWidth, size.height)
+            chevronPath.lineTo(left, size.height)
+            chevronPath.close()
+            drawPath(path = chevronPath, color = color)
             if (progress > 0.01f) {
                 val insetSpan = (segWidth - tip * 2f).coerceAtLeast(2f) * progress
                 val highlightLeft = left + tip + ((segWidth - tip * 2f).coerceAtLeast(2f) - insetSpan) * 0.5f
