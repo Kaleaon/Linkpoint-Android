@@ -141,6 +141,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -2119,7 +2120,7 @@ private fun RootZenExitChromePreview(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(),
             useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -2142,7 +2143,7 @@ private fun RootZenExitChromePreview(
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            containerColor = MaterialTheme.colorScheme.hudOverlaySurface(),
             useDefaultBorder = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -2317,7 +2318,15 @@ internal fun shouldCollapseHeaderActions(
     largeTypeEnabled = largeTypeEnabled,
 ).collapseHeaderActions
 
-internal fun shouldFoldBalanceIntoOverflow(screenWidthDp: Int): Boolean = screenWidthDp < 360
+internal fun shouldFoldBalanceIntoOverflow(
+    screenWidthDp: Int,
+    fontScale: Float = 1.0f,
+): Boolean {
+    if (screenWidthDp < 360) return true
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1.0f) else 1.0f
+    return safeFontScale > HEADER_COLLAPSE_FONT_SCALE_THRESHOLD &&
+        screenWidthDp / safeFontScale < 360f
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2339,7 +2348,11 @@ internal fun HeaderActionIcons(
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
     val foldBalanceIntoOverflow =
-        isUltraCompactWidth || shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
+        isUltraCompactWidth ||
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = windowClass.widthDp.toInt(),
+                fontScale = windowClass.effectiveFontScale,
+            )
     val collapseSecondary =
         forceCollapseSecondary ||
             shouldCollapseHeaderActions(windowClass) ||
@@ -3497,7 +3510,17 @@ private fun PolishedGlassShell(
         }
         ShellScaffoldFrame(
             state = state,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (compactPolicy.useStartRail) {
+                        Modifier.consumeWindowInsets(
+                            safeAreaChromeInsets().only(WindowInsetsSides.Start),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             containerColor = cs.background,
             showSnackbarHost = false,
             topBar = {
@@ -3560,9 +3583,22 @@ private fun PolishedGlassShell(
                 } else {
                     pad
                 }
+                val consumeBottomSafeArea = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp
                 Box(Modifier.keyboardSafeScaffoldBody(bodyPadding)) {
                     CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
-                        Box(Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (consumeBottomSafeArea) {
+                                        Modifier.consumeWindowInsets(
+                                            safeAreaChromeInsets().only(WindowInsetsSides.Bottom),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
                             body()
                         }
                     }
