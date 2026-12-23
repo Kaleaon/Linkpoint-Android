@@ -182,6 +182,43 @@ class OutfitsTabLogicTest {
     }
 
     @Test
+    fun resolveActiveBaseOutfitFolderIdExcludesTrashedFoldersAndSkipsToNextValidLink() {
+        val baseState = makeState()
+        val trashId = UUID.fromString("00000000-0000-4000-8000-00000000010e")
+        val trashedFolderId = UUID.fromString("00000000-0000-4000-8000-00000000010f")
+        val trashedLink = testItem(
+            parentId = cofId,
+            name = "Trashed Formal",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            assetId = trashedFolderId,
+        )
+        val validLink = testItem(
+            parentId = cofId,
+            name = "Beach Casual",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            assetId = casualId,
+        )
+
+        val trashedOnlyState = baseState.copy(
+            folders = baseState.folders + mapOf(
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                trashedFolderId to InventoryFolder(trashedFolderId, trashId, "Trashed Formal", 47, 1),
+            ),
+            items = baseState.items + (cofId to listOf(trashedLink)),
+        )
+        assertNull(InventoryActionLogic.resolveActiveBaseOutfitFolderId(trashedOnlyState, cofId))
+        // InventoryState.resolveLinkedFolderId must still resolve links targeting trashed folders.
+        assertEquals(trashedFolderId, trashedOnlyState.resolveLinkedFolderId(trashedLink))
+
+        val trashedThenValidState = trashedOnlyState.copy(
+            items = trashedOnlyState.items + (cofId to listOf(trashedLink, validLink)),
+        )
+        assertEquals(casualId, InventoryActionLogic.resolveActiveBaseOutfitFolderId(trashedThenValidState, cofId))
+    }
+
+    @Test
     fun resolveOutfitContentLabelPrefersWearableSlotLabel() {
         val state = makeState()
         val jacket = state.items[formalId]!!.single()
@@ -215,9 +252,15 @@ class OutfitsTabLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
         )
-        val src = listOf(candidates, cardCandidates)
-            .map { group -> group.first { it.exists() } }
-            .joinToString("\n") { it.readText() }
+        val heroCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt"),
+        )
+        val src = listOf(
+            candidates.first { it.exists() },
+            cardCandidates.first { it.exists() },
+            heroCandidates.first { it.exists() },
+        ).joinToString("\n") { it.readText() }
         assertTrue(src.contains("outfits_search_field"))
         assertTrue(src.contains("outfits_save_in_place_button"))
         assertTrue(src.contains("outfits_save_as_button"))

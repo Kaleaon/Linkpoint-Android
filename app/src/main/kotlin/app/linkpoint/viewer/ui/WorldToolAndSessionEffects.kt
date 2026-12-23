@@ -181,8 +181,13 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     LaunchedEffect(renderer, disableCameraConstraints) {
         renderer.cameraRig.setDisableCameraConstraints(disableCameraConstraints)
     }
-    LaunchedEffect(deviceTier, batterySaver) {
-        val clampedFormat = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+    LaunchedEffect(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
+        val clampedFormat = SnapshotCapture.clampFormatForDevice(
+            format = selectedSnapshotFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         if (clampedFormat != selectedSnapshotFormat) {
             selectedSnapshotFormat = clampedFormat
         }
@@ -230,11 +235,21 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             detachedSessionHuds = emptyList()
         }
     }
-    LaunchedEffect(renderer, hudOverlayLayout) {
+    LaunchedEffect(displayedHud) {
+        if (displayedHud == null && hudLowerOffsetActive) {
+            hudLowerOffsetActive = false
+        }
+    }
+    LaunchedEffect(renderer, hudOverlayLayout, hudLowerOffsetActive) {
+        val effectiveTopPadding = if (hudLowerOffsetActive) {
+            maxOf(hudOverlayLayout.topPadding, ONE_HANDED_LOWER_HUD_TOP_PADDING)
+        } else {
+            hudOverlayLayout.topPadding
+        }
         renderer.setGlobalHudLayout(
             globalScale = hudOverlayLayout.globalScale,
             paddingH = hudOverlayLayout.horizontalPadding,
-            paddingTop = hudOverlayLayout.topPadding,
+            paddingTop = effectiveTopPadding,
             paddingBottom = hudOverlayLayout.bottomPadding,
         )
         hudScalePercent = (renderer.hudScaleFactor * 100f).roundToInt()

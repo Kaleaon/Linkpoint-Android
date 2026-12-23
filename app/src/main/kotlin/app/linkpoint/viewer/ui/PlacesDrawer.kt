@@ -36,7 +36,6 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ContentCopy
@@ -61,7 +60,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -123,9 +121,12 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -191,6 +192,13 @@ internal data class QuickTeleportTarget(
     val y: Float,
     val z: Float,
 )
+
+internal fun shouldUseCompactQuickTeleportIconButton(
+    isCompactBar: Boolean,
+    fontScale: Float,
+    largeTypeEnabled: Boolean = false,
+): Boolean = isCompactBar &&
+    effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
 
 internal enum class HistoryDateBucket {
     TODAY,
@@ -1406,9 +1414,12 @@ fun PlacesDrawer(
                             )
                         },
                         primarySubmit = { isCompactBar ->
-                            val isLargeFont =
-                                LocalDensity.current.fontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-                            if (isCompactBar && isLargeFont) {
+                            if (
+                                shouldUseCompactQuickTeleportIconButton(
+                                    isCompactBar = isCompactBar,
+                                    fontScale = currentEffectiveFontScale(),
+                                )
+                            ) {
                                 ThemedIconButton(
                                     enabled = canLocationTeleport && slurlInput.isNotBlank(),
                                     onClick = triggerQuickTeleport,
@@ -3346,9 +3357,9 @@ internal fun clearRecentTeleportHistoryWithUndo(
 private fun PlacesDrawerModalOverlay(
     placesTitle: String,
     isFullWidth: Boolean,
-    maxWidth: Dp = 420.dp,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 420.dp,
     content: @Composable (dismissOverlay: () -> Unit) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -3710,7 +3721,7 @@ private fun PlacesLandmarkFolderRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight,
+                imageVector = if (expanded) Icons.Filled.ExpandMore else LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
@@ -4064,7 +4075,7 @@ private fun PlacesLandmarkCardHeader(
                     .testTag("places_pin_toggle_${item.id}"),
             ) {
                 Icon(
-                    imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    imageVector = LinkpointIcons.Action.Favorite,
                     contentDescription = if (isPinned) {
                         stringResource(R.string.world_places_unpin_from_favorites)
                     } else {

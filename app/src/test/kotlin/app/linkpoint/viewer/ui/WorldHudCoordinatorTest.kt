@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
+import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1335,6 +1338,153 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun solve2dClusterLayoutClearsFixedObstacleDefaultClusterWhenCustomClusterTargetsSameCorner() {
+        val viewportW = 390f
+        val viewportH = 844f
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(viewportW, viewportH)
+        val topEndBounds = HudRect(
+            left = viewportW - 8f - 56f,
+            top = 8f,
+            right = viewportW - 8f,
+            bottom = 8f + 48f,
+        )
+        val defaultObstacles = listOf(
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.TOP_ESSENTIALS),
+                clusterWidthDp = 210f,
+                clusterHeightDp = 56f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.MOVEMENT_PAD),
+                clusterWidthDp = 128f,
+                clusterHeightDp = 144f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.ACTION_CLUSTER),
+                clusterWidthDp = 148f,
+                clusterHeightDp = 110f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+            WorldHudSlotLayout.resolveClusterBounds(
+                position = WorldHudSlotLayout.defaultClusterPosition(Hud2dClusterId.CHAT_BAR),
+                clusterWidthDp = 320f,
+                clusterHeightDp = 52f,
+                safeArea = safeArea,
+                protectedTopEndBounds = topEndBounds,
+            ),
+        )
+
+        // Custom MINIMAP targets the exact same Top-Start corner (0f, 0f) as uncustomized TOP_ESSENTIALS.
+        val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = viewportW,
+            viewportHeightDp = viewportH,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.MINIMAP,
+                    widthDp = 168f,
+                    heightDp = 120f,
+                    customPosition = Hud2dClusterPosition(0f, 0f),
+                ),
+            ),
+            protectedTopEndBounds = topEndBounds,
+            fixedObstacles = defaultObstacles,
+        )
+
+        val minimapRect = resolved.getValue(Hud2dClusterId.MINIMAP).bounds
+        assertTrue("MINIMAP left (${minimapRect.left}) must stay inside safeArea", minimapRect.left >= safeArea.left - 0.5f)
+        assertTrue("MINIMAP top (${minimapRect.top}) must stay inside safeArea", minimapRect.top >= safeArea.top - 0.5f)
+        assertTrue("MINIMAP right (${minimapRect.right}) must stay inside safeArea", minimapRect.right <= safeArea.right + 0.5f)
+        assertTrue("MINIMAP bottom (${minimapRect.bottom}) must stay inside safeArea", minimapRect.bottom <= safeArea.bottom + 0.5f)
+        assertFalse("MINIMAP must clear protected Top-End controls", minimapRect.overlaps(topEndBounds))
+        for ((index, obstacle) in defaultObstacles.withIndex()) {
+            assertFalse(
+                "Custom MINIMAP ($minimapRect) must not overlap default obstacle #$index ($obstacle)",
+                minimapRect.overlaps(obstacle),
+            )
+        }
+    }
+
+    @Test
+    fun solve2dClusterLayoutPreventsOverlapAfterPortraitToLandscapeRotationWithPartialCustomization() {
+        val viewports = listOf(
+            390f to 844f, // Portrait phone
+            844f to 390f, // Landscape phone after rotation
+        )
+        val uncustomizedSizes = mapOf(
+            Hud2dClusterId.TOP_ESSENTIALS to (210f to 48f),
+            Hud2dClusterId.MOVEMENT_PAD to (128f to 144f),
+            Hud2dClusterId.ACTION_CLUSTER to (148f to 110f),
+            Hud2dClusterId.CHAT_BAR to (320f to 52f),
+        )
+        val customClusters = listOf(
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.MINIMAP,
+                widthDp = 168f,
+                heightDp = 120f,
+                customPosition = Hud2dClusterPosition(0f, 1f),
+            ),
+            WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                clusterId = Hud2dClusterId.PERF_LAG,
+                widthDp = 160f,
+                heightDp = 72f,
+                customPosition = Hud2dClusterPosition(0.5f, 1f),
+            ),
+        )
+
+        for ((w, h) in viewports) {
+            val safeArea = WorldHudSlotLayout.compute2dSafeArea(w, h)
+            val topEndBounds = HudRect(
+                left = w - 8f - 56f,
+                top = 8f,
+                right = w - 8f,
+                bottom = 8f + 48f,
+            )
+            val fixedObstacles = uncustomizedSizes.map { (clusterId, size) ->
+                WorldHudSlotLayout.resolveClusterBounds(
+                    position = WorldHudSlotLayout.defaultClusterPosition(clusterId),
+                    clusterWidthDp = size.first,
+                    clusterHeightDp = size.second,
+                    safeArea = safeArea,
+                    protectedTopEndBounds = topEndBounds,
+                )
+            }
+
+            val resolved = WorldHudSlotLayout.solve2dClusterLayout(
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusters = customClusters,
+                protectedTopEndBounds = topEndBounds,
+                fixedObstacles = fixedObstacles,
+            )
+            assertEquals("Both custom clusters must resolve on ${w}x$h", 2, resolved.size)
+            val customRects = resolved.values.map { it.bounds }
+            for ((clusterId, placement) in resolved) {
+                val rect = placement.bounds
+                assertTrue("$clusterId left must stay in safeArea on ${w}x$h", rect.left >= safeArea.left - 0.5f)
+                assertTrue("$clusterId top must stay in safeArea on ${w}x$h", rect.top >= safeArea.top - 0.5f)
+                assertTrue("$clusterId right must stay in safeArea on ${w}x$h", rect.right <= safeArea.right + 0.5f)
+                assertTrue("$clusterId bottom must stay in safeArea on ${w}x$h", rect.bottom <= safeArea.bottom + 0.5f)
+                assertFalse("$clusterId must clear Top-End bounds on ${w}x$h", rect.overlaps(topEndBounds))
+                for ((idx, obstacle) in fixedObstacles.withIndex()) {
+                    assertFalse(
+                        "$clusterId ($rect) must not overlap fixed obstacle #$idx ($obstacle) on ${w}x$h",
+                        rect.overlaps(obstacle),
+                    )
+                }
+            }
+            assertFalse(
+                "Custom clusters (${customRects[0]} and ${customRects[1]}) must not overlap each other on ${w}x$h",
+                customRects[0].overlaps(customRects[1]),
+            )
+        }
+    }
+
+    @Test
     fun editModeExitPreservesExactVerticalPositionWhenContentHeightIsInvariant() {
         val safeArea = WorldHudSlotLayout.compute2dSafeArea(
             viewportWidthDp = 411f,
@@ -2071,5 +2221,240 @@ class WorldHudCoordinatorTest {
                 viewportHeight = viewportHeight,
             ),
         )
+    }
+
+    @Test
+    fun oneHandedHudSettingsPersistModeSwapHandAndPreserveCustomClusterPositions() {
+        val customPos = mapOf(
+            Hud2dClusterId.MOVEMENT_PAD to Hud2dClusterPosition(0.15f, 0.80f),
+            Hud2dClusterId.TOP_ESSENTIALS to Hud2dClusterPosition(0.10f, 0.05f),
+        )
+        val base = HudOverlayLayoutSettings.DEFAULT.copy(clusterPositions = customPos)
+        assertEquals(OneHandedHudMode.OFF, base.oneHandedMode)
+
+        val right = base.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, right.oneHandedMode)
+        assertFalse("Non-OFF one-handed mode must not be considered default", right.isDefault)
+        assertEquals("Enabling one-handed mode must preserve custom 2D clusterPositions", customPos, right.clusterPositions)
+
+        val swappedLeft = right.withSwappedOneHandedHand()
+        assertEquals(OneHandedHudMode.LEFT_THUMB, swappedLeft.oneHandedMode)
+        assertEquals(customPos, swappedLeft.clusterPositions)
+
+        val swappedBackRight = swappedLeft.withSwappedOneHandedHand()
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, swappedBackRight.oneHandedMode)
+
+        val disabled = swappedBackRight.withOneHandedMode(OneHandedHudMode.OFF)
+        assertEquals(OneHandedHudMode.OFF, disabled.oneHandedMode)
+        assertEquals("Returning to OFF must preserve custom 2D clusterPositions", customPos, disabled.clusterPositions)
+
+        assertEquals(OneHandedHudMode.OFF, OneHandedHudMode.OFF.swapped())
+        assertEquals(OneHandedHudMode.OFF, OneHandedHudMode.fromKey("unknown_key"))
+        assertEquals(OneHandedHudMode.LEFT_THUMB, OneHandedHudMode.fromKey("left_thumb"))
+        assertEquals(OneHandedHudMode.RIGHT_THUMB, OneHandedHudMode.fromKey("right_thumb"))
+    }
+
+    @Test
+    fun resolveEffectiveOneHandedHudModeActivatesOnlyOnCompactPortraitPhones() {
+        val compactPortrait = classifyLinkpointWindowClass(widthDp = 390f, heightDp = 844f)
+        val landscapePhone = classifyLinkpointWindowClass(widthDp = 844f, heightDp = 390f)
+        val tabletPortrait = classifyLinkpointWindowClass(widthDp = 800f, heightDp = 1280f)
+        val foldableBook = classifyLinkpointWindowClass(
+            widthDp = 390f,
+            heightDp = 844f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 520, bottom = 1200),
+                isSeparating = true,
+            ),
+        )
+        val foldableTabletop = classifyLinkpointWindowClass(
+            widthDp = 390f,
+            heightDp = 844f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.TABLETOP,
+                hingeBoundsPx = HingeBoundsPx(left = 0, top = 500, right = 1200, bottom = 520),
+                isSeparating = true,
+            ),
+        )
+        val desktopFloaters = classifyLinkpointWindowClass(
+            widthDp = 1280f,
+            heightDp = 800f,
+            desktopFloatersEnabled = true,
+        )
+
+        assertEquals(
+            OneHandedHudMode.RIGHT_THUMB,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, compactPortrait),
+        )
+        assertEquals(
+            OneHandedHudMode.LEFT_THUMB,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.LEFT_THUMB, compactPortrait),
+        )
+        assertEquals(
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.OFF, compactPortrait),
+        )
+        assertEquals(
+            "One-handed mode must suspend during 2D layout edit mode",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, compactPortrait, hud2dEditLayoutMode = true),
+        )
+        assertEquals(
+            "One-handed mode must suspend on landscape phones",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, landscapePhone),
+        )
+        assertEquals(
+            "One-handed mode must suspend on tablets",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, tabletPortrait),
+        )
+        assertEquals(
+            "One-handed mode must suspend on foldable BOOK posture",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, foldableBook),
+        )
+        assertEquals(
+            "One-handed mode must suspend on foldable TABLETOP posture",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, foldableTabletop),
+        )
+        assertEquals(
+            "One-handed mode must suspend on desktop floaters",
+            OneHandedHudMode.OFF,
+            resolveEffectiveOneHandedHudMode(OneHandedHudMode.RIGHT_THUMB, desktopFloaters),
+        )
+    }
+
+    @Test
+    fun oneHandedSlotResolutionDocksMovementAndActionClusterOnActiveThumbSide() {
+        for (placement in ThumbstickPlacement.entries) {
+            val rightSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.RIGHT_THUMB)
+            assertTrue(rightSlots.isOneHandedActive)
+            assertEquals(androidx.compose.ui.Alignment.BottomEnd, rightSlots.movementPadAlignment)
+            assertEquals(androidx.compose.ui.Alignment.End, rightSlots.movementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.Alignment.BottomEnd, rightSlots.camFlyAlignment)
+            assertEquals(androidx.compose.ui.Alignment.End, rightSlots.camFlyHorizontalAlignment)
+
+            val leftSlots = WorldHudSlotLayout.resolve(placement, OneHandedHudMode.LEFT_THUMB)
+            assertTrue(leftSlots.isOneHandedActive)
+            assertEquals(androidx.compose.ui.Alignment.BottomStart, leftSlots.movementPadAlignment)
+            assertEquals(androidx.compose.ui.Alignment.Start, leftSlots.movementPadHorizontalAlignment)
+            assertEquals(androidx.compose.ui.Alignment.BottomStart, leftSlots.camFlyAlignment)
+            assertEquals(androidx.compose.ui.Alignment.Start, leftSlots.camFlyHorizontalAlignment)
+        }
+    }
+
+    @Test
+    fun solveOneHandedSlotsKeepsControlsOverlapFreeInLowerThumbZoneAndMirrorsCleanly() {
+        val viewports = listOf(390f to 844f, 360f to 780f)
+        for ((width, height) in viewports) {
+            val rightSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB)
+            val leftSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.LEFT_THUMB)
+
+            val rightGeom = requireNotNull(
+                WorldHudSlotLayout.solveOneHandedSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    layoutSettings = rightSettings,
+                    hasWornHud = true,
+                    chatBarVisible = true,
+                    bannerActive = true,
+                    bannerHeightDp = 56f,
+                    mcpKillSwitchVisible = true,
+                ),
+            )
+            val leftGeom = requireNotNull(
+                WorldHudSlotLayout.solveOneHandedSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    layoutSettings = leftSettings,
+                    hasWornHud = true,
+                    chatBarVisible = true,
+                    bannerActive = true,
+                    bannerHeightDp = 56f,
+                    mcpKillSwitchVisible = true,
+                ),
+            )
+
+            for (geom in listOf(rightGeom, leftGeom)) {
+                val label = "${width.toInt()}x${height.toInt()} ${geom.effectiveMode}"
+                val pad = requireNotNull(geom.movementPadBounds)
+                val action = requireNotNull(geom.actionClusterBounds)
+                val rail = geom.utilityRailBounds
+                val banner = requireNotNull(geom.bannerBounds)
+                val chat = requireNotNull(geom.chatBarBounds)
+
+                assertFalse("Action cluster must not overlap movement pad ($label)", action.overlaps(pad))
+                assertTrue("Action cluster must stack >= 8dp above movement pad ($label)", action.verticalGapTo(pad) >= 8f)
+                assertFalse("Utility rail must not overlap movement pad ($label)", rail.overlaps(pad))
+                assertFalse("Utility rail must not overlap action cluster ($label)", rail.overlaps(action))
+                assertFalse("Banner must not overlap movement pad ($label)", banner.overlaps(pad))
+                assertFalse("Banner must not overlap action cluster ($label)", banner.overlaps(action))
+                assertFalse("Banner must not overlap utility rail ($label)", banner.overlaps(rail))
+                assertFalse("Movement pad must not overlap chat bar ($label)", pad.overlaps(chat))
+                assertFalse("Utility rail must not overlap chat bar ($label)", rail.overlaps(chat))
+                assertTrue("Banner must sit >= 8dp above thumb dock ($label)", banner.verticalGapTo(action) >= 8f)
+                assertTrue("Banner must sit >= 8dp above utility rail ($label)", banner.verticalGapTo(rail) >= 8f)
+                assertTrue("Utility rail must remain inside viewport horizontal bounds ($label)", rail.left >= 0f && rail.right <= width)
+            }
+
+            // Verify exact horizontal mirroring between RIGHT_THUMB and LEFT_THUMB.
+            val rPad = requireNotNull(rightGeom.movementPadBounds)
+            val lPad = requireNotNull(leftGeom.movementPadBounds)
+            assertEquals("Mirrored movement pad left/right on ${width.toInt()}dp", width - rPad.right, lPad.left, 1e-2f)
+            assertEquals("Mirrored utility rail left/right on ${width.toInt()}dp", width - rightGeom.utilityRailBounds.right, leftGeom.utilityRailBounds.left, 1e-2f)
+        }
+
+        // Suspended on landscape phone and 2D edit mode.
+        assertEquals(
+            null,
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 844f,
+                viewportHeightDp = 390f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+            ),
+        )
+        assertEquals(
+            null,
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 390f,
+                viewportHeightDp = 844f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.withOneHandedMode(OneHandedHudMode.RIGHT_THUMB),
+                hud2dEditLayoutMode = true,
+            ),
+        )
+    }
+
+    @Test
+    fun scaledForHudOverlayClampsToMinMetadataDpFloorAndPreservesUnclampedPacks() {
+        val base12 = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+        // Terminal pack floor (minMetadataDp = 12): 0.75x scale must not shrink below 12.sp / 16.sp.
+        val terminalScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 12)
+        assertEquals(12f, terminalScaledDown.fontSize.value, 1e-3f)
+        assertEquals(16f, terminalScaledDown.lineHeight.value, 1e-3f)
+
+        // Default pack (minMetadataDp = 0): 0.75x scale preserves 9.sp / 12.sp.
+        val defaultScaledDown = base12.scaledForHudOverlay(scale = 0.75f, minMetadataDp = 0)
+        assertEquals(9f, defaultScaledDown.fontSize.value, 1e-3f)
+        assertEquals(12f, defaultScaledDown.lineHeight.value, 1e-3f)
+
+        // Default argument (minMetadataDp omitted) matches minMetadataDp = 0.
+        val omittedFloor = base12.scaledForHudOverlay(scale = 0.75f)
+        assertEquals(9f, omittedFloor.fontSize.value, 1e-3f)
+        assertEquals(12f, omittedFloor.lineHeight.value, 1e-3f)
+
+        // At 1.0x scale with minMetadataDp > 0, styles smaller than the floor must still clamp up.
+        val subFloor = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+        val clampedAtOneX = subFloor.scaledForHudOverlay(scale = 1.0f, minMetadataDp = 12)
+        assertEquals(12f, clampedAtOneX.fontSize.value, 1e-3f)
+        assertEquals(16.8f, clampedAtOneX.lineHeight.value, 1e-3f)
+
+        // Scaling above 1.0x still enlarges past the floor.
+        val terminalScaledUp = base12.scaledForHudOverlay(scale = 1.25f, minMetadataDp = 12)
+        assertEquals(15f, terminalScaledUp.fontSize.value, 1e-3f)
+        assertEquals(20f, terminalScaledUp.lineHeight.value, 1e-3f)
     }
 }

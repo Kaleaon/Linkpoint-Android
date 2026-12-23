@@ -181,18 +181,20 @@ class FrameTimingBenchmark {
             ) {
                 iterationIndex += 1
                 BenchmarkConfig.assertTargetAppInForeground(device, "loginScreenFrameTiming iter=$iterationIndex")
-                val gridSelector =
-                    device.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR))
-                        ?: device.wait(Until.findObject(By.res(BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR)), 2_000L)
+                val targetPresetTag = if (iterationIndex % 2 == 1) {
+                    BenchmarkConfig.TAG_LOGIN_PRESET_GRID_LOCAL
+                } else {
+                    BenchmarkConfig.TAG_LOGIN_PRESET_GRID_AGNI
+                }
+                val presetGridChip =
+                    device.findObject(By.res(targetPresetTag))
+                        ?: device.wait(Until.findObject(By.res(targetPresetTag)), 2_000L)
                         ?: throw AssertionError(
-                            "Expected ${BenchmarkConfig.TAG_LOGIN_GRID_SELECTOR} during loginScreenFrameTiming " +
+                            "Expected $targetPresetTag during loginScreenFrameTiming " +
                                 "(${BenchmarkConfig.captureDiagnosticSummary(device)})",
                         )
-                gridSelector.click()
+                presetGridChip.click()
                 device.waitForIdle()
-                if (BenchmarkConfig.waitForLoginGridMenuOpen(device)) {
-                    BenchmarkConfig.closeLoginGridMenuIfOpen(device)
-                }
                 val baseName = BenchmarkConfig.resolveAvatarName()
                 val typedName = if (iterationIndex % 2 == 1) baseName else "$baseName $iterationIndex"
                 BenchmarkConfig.setTextSafely(
@@ -251,11 +253,12 @@ class FrameTimingBenchmark {
             BenchmarkWorkloadServer(workload = workload).start()
         }
         try {
+            val frameTimingMetric = ResilientFrameTimingMetric()
             var teleportStep = 0
             var processResetForTest = false
             benchmarkRule.measureRepeated(
                 packageName = BenchmarkConfig.TARGET_PACKAGE,
-                metrics = listOf(ResilientFrameTimingMetric()),
+                metrics = listOf(frameTimingMetric),
                 compilationMode = compilationMode,
                 iterations = iterations,
                 startupMode = null,
@@ -313,23 +316,55 @@ class FrameTimingBenchmark {
                 }
                 BenchmarkConfig.performViewportCameraPan(device)
             }
+            val rendererFrameCount = frameTimingMetric.totalRendererFrameCount
+            assertTrue(
+                "Expected non-zero rendererFrameCount (Linkpoint.Frame slices) during " +
+                    "${backend.argValue}/${workload.argValue} " +
+                    "(rendererFrameCount=$rendererFrameCount, last=${frameTimingMetric.lastRendererFrameCount}, " +
+                    "${server?.diagnosticSummary() ?: "local"})",
+                rendererFrameCount > 0,
+            )
             if (server != null) {
                 Log.i(
                     "FrameTimingBenchmark",
-                    "Completed ${backend.argValue}/${workload.argValue}: ${server.diagnosticSummary()}",
+                    "Completed ${backend.argValue}/${workload.argValue}: " +
+                        "rendererFrameCount=$rendererFrameCount, ${server.diagnosticSummary()}",
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses for ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
                 )
                 assertTrue(
                     "Expected zero PBR material 404 responses for ${backend.argValue}/${workload.argValue} " +
                         "(${server.diagnosticSummary()})",
                     server.pbrMaterialNotFoundCount == 0,
                 )
-                if (workload == BenchmarkWorkload.DENSE_PBR || workload == BenchmarkWorkload.TELEPORT_CHURN) {
+                assertTrue(
+                    "Expected non-zero textureHits during ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.textureHits > 0,
+                )
+                assertTrue(
+                    "Expected non-zero meshHits during ${backend.argValue}/${workload.argValue} " +
+                        "(${server.diagnosticSummary()})",
+                    server.meshHits > 0,
+                )
+                if (workload == BenchmarkWorkload.DENSE_PBR ||
+                    workload == BenchmarkWorkload.CROWDED_AVATARS ||
+                    workload == BenchmarkWorkload.TELEPORT_CHURN
+                ) {
                     assertTrue(
                         "Expected non-zero ViewerAsset PBR material fetches during " +
                             "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
                         server.pbrMaterialFetchCount > 0,
                     )
                 }
+                assertTrue(
+                    "Expected non-zero RenderMaterials legacy material fetches during " +
+                        "${backend.argValue}/${workload.argValue} (${server.diagnosticSummary()})",
+                    server.legacyMaterialFetchCount > 0,
+                )
             }
         } finally {
             server?.close()

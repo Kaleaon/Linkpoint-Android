@@ -157,6 +157,13 @@ class SceneStoreMotionVersionTest {
         store.applyAvatarAnimation(avId, listOf(UUID(5, 1)))
         assertTrue(store.structuralVersion > s)
 
+        // Client-only local BoM appearance revisions bump structuralVersion and version.
+        s = store.structuralVersion
+        val v = store.version
+        store.notifyAppearanceRevision()
+        assertTrue(store.structuralVersion > s)
+        assertTrue(store.version > v)
+
         // KillObject bumps structuralVersion.
         s = store.structuralVersion
         store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(100L))))

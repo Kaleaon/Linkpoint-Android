@@ -290,4 +290,87 @@ class SharedAvatarPoseCoordinatorCrowdCapTest {
             assertEquals(revsBeforePanic[idx], coordinator.animeshPoseRevision(id))
         }
     }
+
+    @Test
+    fun `alwaysShowFriends exempts high-ARC friends and deduplicates equal friend UUID sets`() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 129f, 25f)))
+        scene.putForTest(SimObject(localId = 2L, fullId = friendId, pcode = PCode.AVATAR, position = Vec3(128f, 132f, 25f)))
+        scene.putForTest(SimObject(localId = 3L, fullId = strangerId, pcode = PCode.AVATAR, position = Vec3(128f, 134f, 25f)))
+        scene.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = UUID.randomUUID(),
+                parentId = 2L,
+                attachmentPoint = 2,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 30L,
+                fullId = UUID.randomUUID(),
+                parentId = 3L,
+                attachmentPoint = 2,
+                pcode = PCode.PRIM,
+                sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+            ),
+        )
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        coordinator.maxAvatarComplexity = 50_000
+        coordinator.friendAvatarIds = setOf(friendId)
+        val versionAfterFriendsSet = coordinator.complexitySettingsVersion
+
+        // Assigning a new Set instance with identical UUIDs must NOT increment complexitySettingsVersion.
+        coordinator.friendAvatarIds = HashSet(listOf(friendId))
+        assertEquals(
+            "Equal friend UUID sets must not increment complexitySettingsVersion",
+            versionAfterFriendsSet,
+            coordinator.complexitySettingsVersion,
+        )
+
+        // With alwaysShowFriends = false, both high-ARC friend and stranger are JellyDolled.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            triangleLookup = { 30_000 },
+        )
+        assertTrue(coordinator.isJellyDolled(2L))
+        assertTrue(coordinator.isJellyDolled(3L))
+
+        // Enabling alwaysShowFriends increments version and immediately un-JellyDolls the friend only.
+        coordinator.alwaysShowFriends = true
+        assertTrue(coordinator.complexitySettingsVersion > versionAfterFriendsSet)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            triangleLookup = { 30_000 },
+        )
+        assertFalse("Friend must render fully when alwaysShowFriends is enabled", coordinator.isJellyDolled(2L))
+        assertTrue("Stranger must remain JellyDolled when alwaysShowFriends is enabled", coordinator.isJellyDolled(3L))
+
+        // Explicit ALWAYS_JELLYDOLL still throttles the friend.
+        coordinator.avatarOverrides = mapOf(friendId to AvatarRenderOverride.ALWAYS_JELLYDOLL)
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            triangleLookup = { 30_000 },
+        )
+        assertTrue("Explicit ALWAYS_JELLYDOLL must override alwaysShowFriends", coordinator.isJellyDolled(2L))
+    }
 }

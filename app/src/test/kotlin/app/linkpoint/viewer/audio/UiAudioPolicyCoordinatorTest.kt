@@ -1312,7 +1312,10 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
         assertTrue(viewerHostSrc.contains("onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() }"))
 
-        val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
+        val soundScreenSrc = listOf(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
+        ).joinToString("\n") { File(rootDir, it).readText() }
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
         assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))
@@ -1406,5 +1409,72 @@ class UiAudioPolicyCoordinatorTest {
         assertEquals(1, stopCount)
         focusCoordinator.abandonTonePreviewFocus(previewOwner)
         policyCoordinator.releaseFocusLease(lease2!!)
+    }
+
+    @Test
+    fun bypassDndAllowsUiChimesAndSpokenReadoutUnderOsDndWhileStillBlockingCallsVoiceAndSilentModes() {
+        val bridge = FakeSystemAudioBridge()
+        var voiceActive = false
+        var inForeground = true
+        val policyGate = SystemAudioPolicyGate(bridge)
+        val focusCoordinator = AppAudioFocusCoordinator(bridge)
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = policyGate,
+            audioFocusCoordinator = focusCoordinator,
+            isAppInForeground = { inForeground },
+            isVoiceActive = { voiceActive },
+        )
+
+        // All three Android OS DND filters block default chimes/readouts but allow bypassDnd = true.
+        for (dndFilter in listOf(
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+        )) {
+            bridge.interruptionFilter = dndFilter
+            assertFalse(policyGate.allowsUiChime(respectSoundEffectsSetting = false, bypassDnd = false))
+            assertTrue(policyGate.allowsUiChime(respectSoundEffectsSetting = false, bypassDnd = true))
+            assertFalse(policyGate.allowsSpokenReadout(bypassDnd = false))
+            assertTrue(policyGate.allowsSpokenReadout(bypassDnd = true))
+            assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = false))
+            assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+
+            val lease = coordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true)
+            assertNotNull("Expected DND bypass focus lease for filter $dndFilter", lease)
+            coordinator.releaseFocusLease(lease!!)
+        }
+
+        // Silent and Vibrate ringer modes still block even when bypassDnd = true.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        for (mutedRinger in listOf(AudioManager.RINGER_MODE_SILENT, AudioManager.RINGER_MODE_VIBRATE)) {
+            bridge.currentRingerMode = mutedRinger
+            assertFalse(policyGate.allowsUiChime(respectSoundEffectsSetting = false, bypassDnd = true))
+            assertFalse(policyGate.allowsSpokenReadout(bypassDnd = true))
+            assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+            assertNull(coordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+        }
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+
+        // Active phone / VoIP / ringtone modes still block even when bypassDnd = true.
+        for (callMode in listOf(
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_RINGTONE,
+        )) {
+            bridge.currentAudioMode = callMode
+            assertFalse(policyGate.allowsUiChime(respectSoundEffectsSetting = false, bypassDnd = true))
+            assertFalse(policyGate.allowsSpokenReadout(bypassDnd = true))
+            assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+            assertNull(coordinator.acquireFocusLease(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+        }
+        bridge.currentAudioMode = AudioManager.MODE_NORMAL
+
+        // In-app voice and backgrounded app still block UI chimes even when bypassDnd = true.
+        voiceActive = true
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
+        voiceActive = false
+
+        inForeground = false
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, bypassDnd = true))
     }
 }
