@@ -125,6 +125,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ContrastSafeContainerColors
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -319,7 +320,7 @@ fun ThemedButton(
     } else {
         false
     }
-    val highlightColor = if (lp.isLight) cs.surfaceContainerLowest else cs.onSurface
+    val highlightColor = ColorContrast.specularHighlightFor(cs, lp)
     val outlinedBorderPolicy = if (variant == ThemedButtonVariant.OUTLINED) {
         resolveThemedOutlinedButtonBorderPolicy(
             enabled = enabled,
@@ -365,9 +366,12 @@ fun ThemedButton(
                     variant == ThemedButtonVariant.TONAL -> look.tonalButtonContainer
                     else -> cs.surfaceContainerHigh
                 }
-                val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(glossBase))
-                val sheenPeak = if (glassEnabled) upperPeak else upperPeak * 0.75f
-                val sheenFloor = sheenPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+                val glossStyle = resolveThemedButtonGlossStyle(
+                    glossBase = glossBase,
+                    colorScheme = cs,
+                    extra = lp,
+                    glassEnabled = glassEnabled,
+                )
                 Modifier
                     .clip(resolvedShape)
                     .drawWithContent {
@@ -376,8 +380,8 @@ fun ThemedButton(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to highlightColor.copy(alpha = sheenPeak),
-                                    0.85f to highlightColor.copy(alpha = sheenFloor),
+                                    0.0f to glossStyle.highlightColor.copy(alpha = glossStyle.sheenPeak),
+                                    0.85f to glossStyle.highlightColor.copy(alpha = glossStyle.sheenFloor),
                                     1.0f to Color.Transparent,
                                 ),
                                 startY = 0f,
@@ -388,7 +392,7 @@ fun ThemedButton(
                         )
                         val edgePx = 1.dp.toPx()
                         drawRect(
-                            color = highlightColor.copy(alpha = if (glassEnabled) 0.42f else 0.24f),
+                            color = glossStyle.highlightColor.copy(alpha = glossStyle.topEdgeAlpha),
                             topLeft = Offset.Zero,
                             size = Size(size.width, edgePx),
                         )
@@ -2248,6 +2252,33 @@ internal data class ThemedSurfaceStyle(
         get() = shadowElevation
 }
 
+@Immutable
+internal data class ThemedButtonGlossStyle(
+    val highlightColor: Color,
+    val sheenPeak: Float,
+    val sheenFloor: Float,
+    val topEdgeAlpha: Float,
+)
+
+internal fun resolveThemedButtonGlossStyle(
+    glossBase: Color,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors? = null,
+    glassEnabled: Boolean = true,
+): ThemedButtonGlossStyle {
+    val highlightColor = ColorContrast.specularHighlightFor(colorScheme, extra)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(glossBase))
+    val sheenPeak = if (glassEnabled) upperPeak else upperPeak * 0.75f
+    val sheenFloor = sheenPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+    val topEdgeAlpha = (sheenPeak * 1.8f).coerceAtMost(ColorContrast.AERO_GLOSS_LIGHT_PEAK * 1.8f)
+    return ThemedButtonGlossStyle(
+        highlightColor = highlightColor,
+        sheenPeak = sheenPeak,
+        sheenFloor = sheenFloor,
+        topEdgeAlpha = topEdgeAlpha,
+    )
+}
+
 internal fun resolveThemedSurfaceStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -2282,11 +2313,7 @@ internal fun resolveThemedSurfaceStyle(
     }
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && resolvedContainer != Color.Transparent
     val resolvedContent = contentColor ?: if (isGloss) {
-        val glossHighlight = if (ColorContrast.relativeLuminance(colorScheme.surface) > 0.35) {
-            colorScheme.surfaceContainerLowest
-        } else {
-            colorScheme.onSurface
-        }
+        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme)
         ColorContrast.bestOnGlossedColor(
             base = contrastBg,
             highlight = glossHighlight,
