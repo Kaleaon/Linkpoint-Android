@@ -2148,22 +2148,23 @@ fun ThemedSurface(
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = effectiveSurfaceTreatment,
     )
-    val cornerRadius = when {
+    val defaultCornerRadius = when {
         style.shape == RectangleShape -> 0.dp
         role == ThemedSurfaceRole.BADGE -> layout.cornerSmall
         role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
         else -> layout.cornerMedium
     }
     val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(style.shape) ?: defaultCornerRadius
     val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
     } else {
-        cornerRadius
+        uniformCornerRadius
     }
     val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
         maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
     } else {
-        cornerRadius
+        uniformCornerRadius
     }
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
@@ -2261,6 +2262,27 @@ internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? 
         bottomEnd = bottomEnd,
         bottomStart = bottomStart,
     )
+}
+
+/**
+ * Extracts a uniform corner radius when [shape] is [RectangleShape] or a symmetric
+ * [RoundedCornerShape] (including [androidx.compose.foundation.shape.CircleShape]). Returns `null`
+ * for asymmetric [RoundedCornerShape]s (handled by [resolveThemedSurfaceCornerRadii]) or custom
+ * [Shape] implementations so callers can fall back to their role or layout default.
+ */
+internal fun resolveThemedSurfaceUniformCornerRadius(shape: Shape): Dp? {
+    if (shape == RectangleShape) return 0.dp
+    if (shape !is RoundedCornerShape) return null
+    val probeDensity = Density(1f)
+    val probeSize = Size(1000f, 1000f)
+    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    if (topStart == topEnd && topEnd == bottomEnd && bottomEnd == bottomStart) {
+        return topStart
+    }
+    return null
 }
 
 /**
@@ -2373,6 +2395,19 @@ fun ThemedCard(
         }
     }
 
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
+    val uniformCornerRadius = resolveThemedSurfaceUniformCornerRadius(resolvedShape) ?: layout.cornerMedium
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
+
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -2382,7 +2417,7 @@ fun ThemedCard(
                     resolvedContainer = resolvedContainer,
                     isLight = lp.isLight,
                     colorScheme = cs,
-                    cornerRadius = layout.cornerMedium,
+                    cornerRadius = effectiveCornerRadius,
                     bevelThickness = bevelThicknessFor(look, layout),
                     glassEnabled = glassEnabled,
                     useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2392,7 +2427,9 @@ fun ThemedCard(
                     overlayOpacity = look.paletteOverlayOpacity,
                     overlayBlendMode = look.paletteOverlayBlendMode,
                     isSharpBevel = LookResolver.isSharpBevel(layout),
+                    bottomCornerRadius = effectiveBottomCornerRadius,
                     drawRim = surfacePolicy.surfaceBorder == null,
+                    cornerRadii = asymmetricCornerRadii,
                 )
                 .then(decorationModifier)
                 .padding(start = accentWidth)
@@ -2743,24 +2780,44 @@ internal fun resolveThemedDropdownSurfacePolicy(
     return style to policy
 }
 
+internal fun resolveThemedDropdownCornerRadius(
+    shape: Shape,
+    layout: LayoutPack,
+): Dp {
+    val defaultCornerRadius = if (layout.cornerLarge > 0.dp) layout.cornerLarge else 12.dp
+    return resolveThemedSurfaceUniformCornerRadius(shape) ?: defaultCornerRadius
+}
+
 @Composable
 private fun Modifier.themedDropdownSurfaceTreatment(
     style: ThemedDropdownContainerStyle,
     containerColor: Color,
     surfacePolicy: ThemedSurfaceBackdropPolicy,
+    shape: Shape,
 ): Modifier {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val cornerRadius = if (layout.cornerMedium > 0.dp) layout.cornerMedium else 12.dp
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(shape)
+    val uniformCornerRadius = resolveThemedDropdownCornerRadius(shape, layout)
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        uniformCornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        uniformCornerRadius
+    }
     val treatmentModifier = Modifier.themedSurfaceTreatment(
         surfaceTreatment = style.surfaceTreatment,
         resolvedContainer = containerColor,
         isLight = lp.isLight,
         colorScheme = cs,
-        cornerRadius = cornerRadius,
+        cornerRadius = effectiveCornerRadius,
         bevelThickness = bevelThicknessFor(look, layout),
         glassEnabled = glassEnabled,
         useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -2770,7 +2827,9 @@ private fun Modifier.themedDropdownSurfaceTreatment(
         overlayOpacity = look.paletteOverlayOpacity,
         overlayBlendMode = look.paletteOverlayBlendMode,
         isSharpBevel = LookResolver.isSharpBevel(layout),
+        bottomCornerRadius = effectiveBottomCornerRadius,
         drawRim = surfacePolicy.surfaceBorder == null,
+        cornerRadii = asymmetricCornerRadii,
     )
     val decorated = if (style.showCrtBrackets) {
         treatmentModifier.pipBoyCornerBrackets(color = cs.primary)
@@ -2820,6 +2879,7 @@ fun ThemedDropdownMenu(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     DropdownMenu(
         expanded = expanded,
@@ -2885,6 +2945,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
         style = style,
         containerColor = containerColor,
         surfacePolicy = surfacePolicy,
+        shape = shape,
     )
     ExposedDropdownMenu(
         expanded = expanded,

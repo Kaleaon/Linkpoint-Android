@@ -3764,10 +3764,13 @@ internal fun Modifier.themedSurfaceTreatment(
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                 glassEnabled = true,
                 borderColor = frostedRimBorderColor,
+                bottomCornerRadius = bottomCornerRadius,
                 rimWidth = frostedRimBorderWidth,
+                drawRim = drawRim,
                 overlayColor = overlayColor,
                 overlayOpacity = overlayOpacity,
                 overlayBlendMode = overlayBlendMode,
+                cornerRadii = cornerRadii,
             )
         }
 
