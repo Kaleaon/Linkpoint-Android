@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
+import android.app.SearchManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Bundle
 import android.os.Looper
+import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -879,13 +883,14 @@ class ParcelAudioMediaLibraryServiceTest {
     }
 
     @Test
-    fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnlyOnViewerService() {
+    fun manifestDeclaresMediaPlaybackForegroundServiceTypeOnViewerAndLibraryServices() {
         val manifestFile = locateAppFile("src/main/AndroidManifest.xml")
         assertTrue("Expected AndroidManifest.xml to exist", manifestFile.exists())
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
         val services = doc.getElementsByTagName("service")
 
         val mediaPlaybackOwners = mutableSetOf<String>()
+        var viewerServiceElement: Element? = null
         var libraryServiceElement: Element? = null
         for (i in 0 until services.length) {
             val element = services.item(i) as? Element ?: continue
@@ -897,16 +902,31 @@ class ParcelAudioMediaLibraryServiceTest {
             if ("mediaPlayback" in fgsTypes) {
                 mediaPlaybackOwners += name
             }
+            if (name == ".ViewerService") {
+                viewerServiceElement = element
+            }
             if (name == "app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService") {
                 libraryServiceElement = element
             }
         }
 
         assertEquals(
-            "Only .ViewerService may declare foregroundServiceType=mediaPlayback",
-            setOf(".ViewerService"),
+            "Only .ViewerService and ParcelAudioMediaLibraryService may declare foregroundServiceType=mediaPlayback",
+            setOf(".ViewerService", "app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService"),
             mediaPlaybackOwners,
         )
+        assertNotNull("Expected .ViewerService in manifest", viewerServiceElement)
+        val viewerTypes = viewerServiceElement!!.getAttribute("android:foregroundServiceType")
+            .split('|')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        assertEquals(
+            "ViewerService must preserve its existing foreground service types",
+            setOf("remoteMessaging", "microphone", "mediaPlayback"),
+            viewerTypes,
+        )
+
         assertNotNull("Expected ParcelAudioMediaLibraryService in manifest", libraryServiceElement)
         val libraryEl = libraryServiceElement!!
         assertEquals(
@@ -914,9 +934,10 @@ class ParcelAudioMediaLibraryServiceTest {
             "true",
             libraryEl.getAttribute("android:exported"),
         )
-        assertFalse(
-            "ParcelAudioMediaLibraryService must omit android:foregroundServiceType",
-            libraryEl.hasAttribute("android:foregroundServiceType"),
+        assertEquals(
+            "ParcelAudioMediaLibraryService must declare android:foregroundServiceType=\"mediaPlayback\"",
+            "mediaPlayback",
+            libraryEl.getAttribute("android:foregroundServiceType"),
         )
 
         val actionNames = mutableSetOf<String>()
@@ -980,13 +1001,12 @@ class ParcelAudioMediaLibraryServiceTest {
             assertEquals(Player.STATE_READY, bridgePlayer.playbackState)
             assertTrue(bridgePlayer.playWhenReady)
 
-            // Explicitly exercise Media3's foreground notification callback in both modes.
-            service.onUpdateNotification(librarySession, true)
+            // Bound-only notification updates remain silent so ViewerService owns MEDIA_NOTIFICATION_ID = 4.
             service.onUpdateNotification(librarySession, false)
             shadowOf(Looper.getMainLooper()).idle()
 
             assertNull(
-                "ParcelAudioMediaLibraryService must never promote itself to foreground",
+                "Bound-only onUpdateNotification(false) must never promote to foreground",
                 shadowOf(service).lastForegroundNotification,
             )
             assertNull(
@@ -994,7 +1014,7 @@ class ParcelAudioMediaLibraryServiceTest {
                 shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
             )
             assertTrue(
-                "ParcelAudioMediaLibraryService must not post any notifications",
+                "ParcelAudioMediaLibraryService must not post any notifications on bound-only updates",
                 shadowOf(nm).allNotifications.isEmpty(),
             )
             assertNull(
@@ -1003,6 +1023,258 @@ class ParcelAudioMediaLibraryServiceTest {
             )
         } finally {
             val _ = serviceController.unbind().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun onUpdateNotificationWithForegroundRequiredPromotesTransientlyAndPreservesViewerNotification() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+
+        val serviceController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java)
+            .create()
+            .bind()
+        try {
+            val service = serviceController.get()
+            val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "com.google.android.projection.gearhead",
+                0,
+                0,
+                1,
+                1,
+                false,
+                Bundle.EMPTY,
+            )
+            val librarySession = service.onGetSession(controllerInfo)!!
+            service.addSession(librarySession)
+            val bridgePlayer = librarySession.player as ParcelAudioBridgePlayer
+            bridgePlayer.updatePlaybackState(
+                isActive = true,
+                isPlaying = true,
+                metadata = MediaMetadata.Builder().setTitle("Club Neon Live").build(),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            ViewerService.syncMediaNotification(
+                context = app,
+                mediaSession = librarySession,
+                metadata = ParcelMediaDisplayMetadata(title = "Club Neon Live", artist = "Neon FM", subtitle = null),
+                isPlaying = true,
+                masterMuted = false,
+            )
+            assertNotNull(
+                "Precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+
+            service.onUpdateNotification(librarySession, true)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val shadowService = shadowOf(service)
+            val foregroundNotification = service.lastTransientForegroundNotification
+            assertNotNull(
+                "onUpdateNotification(session, true) must promote transiently to foreground",
+                foregroundNotification,
+            )
+            assertEquals(
+                "Transient foreground notification must use ViewerService.MEDIA_CHANNEL",
+                ViewerService.MEDIA_CHANNEL,
+                foregroundNotification!!.channelId,
+            )
+            assertEquals(
+                "Transient foreground notification must use dedicated TRANSIENT_MEDIA_NOTIFICATION_ID",
+                ParcelAudioMediaLibraryService.TRANSIENT_MEDIA_NOTIFICATION_ID,
+                service.lastTransientForegroundNotificationId,
+            )
+            assertNotEquals(
+                "Transient notification ID must be distinct from ViewerService.MEDIA_NOTIFICATION_ID",
+                ViewerService.MEDIA_NOTIFICATION_ID,
+                service.lastTransientForegroundNotificationId,
+            )
+            assertEquals(
+                "Transient foreground promotion must use FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK",
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                service.lastTransientForegroundServiceType,
+            )
+            assertTrue(
+                "Transient foreground state must be released after handoff",
+                shadowService.isForegroundStopped,
+            )
+            assertNull(
+                "STOP_FOREGROUND_REMOVE must clear the transient foreground notification",
+                shadowService.lastForegroundNotification,
+            )
+            assertNotNull(
+                "ViewerService MEDIA_NOTIFICATION_ID = 4 must remain intact after transient handoff",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertNull(
+                "Media3 default notification ID 1001 must never be posted",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+        } finally {
+            val _ = serviceController.unbind().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun startForegroundServiceAndOnStartCommandPromoteTransientlyAndStopSelfWithoutViewerHost() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        val startIntent = Intent(app, ParcelAudioMediaLibraryService::class.java)
+        val startedComponent = app.startForegroundService(startIntent)
+        assertNotNull("Expected startForegroundService to resolve component", startedComponent)
+        val queuedIntent = shadowOf(app).nextStartedService
+        assertNotNull("Expected startForegroundService intent to be queued", queuedIntent)
+
+        val controller = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java, queuedIntent)
+            .create()
+        try {
+            val service = controller.get()
+            val startResult = service.onStartCommand(queuedIntent, 0, 42)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Service.START_NOT_STICKY, startResult)
+            val shadowService = shadowOf(service)
+            val foregroundNotification = service.lastTransientForegroundNotification
+            assertNotNull(
+                "onStartCommand must call startForeground immediately",
+                foregroundNotification,
+            )
+            assertEquals(ViewerService.MEDIA_CHANNEL, foregroundNotification!!.channelId)
+            assertEquals(
+                ParcelAudioMediaLibraryService.TRANSIENT_MEDIA_NOTIFICATION_ID,
+                service.lastTransientForegroundNotificationId,
+            )
+            assertEquals(
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                service.lastTransientForegroundServiceType,
+            )
+            assertTrue(
+                "onStartCommand must release foreground state before returning",
+                shadowService.isForegroundStopped,
+            )
+            assertNull(
+                "STOP_FOREGROUND_REMOVE must clear the transient foreground notification",
+                shadowService.lastForegroundNotification,
+            )
+            assertTrue(
+                "onStartCommand must call stopSelf(startId) so the service does not linger",
+                shadowService.isStoppedBySelf,
+            )
+            assertNull(
+                "Cold-start foreground intent must not construct ViewerHost or trigger offline login",
+                app.hostOrNull,
+            )
+            assertNull(
+                "Media3 default notification ID 1001 must never be posted",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+        } finally {
+            val _ = controller.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            nm.cancelAll()
+        }
+    }
+
+    @Test
+    fun onStartCommandRoutesMediaButtonAndPlayFromSearchThenReleasesForeground() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.cancelAll()
+        assertNull("Precondition: ViewerHost must start uninitialized", app.hostOrNull)
+
+        // 1. Cold-start ACTION_MEDIA_BUTTON and MEDIA_PLAY_FROM_SEARCH must never construct ViewerHost.
+        val coldController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+        try {
+            val service = coldController.get()
+            val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+                putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+            }
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(mediaButtonIntent, 0, 1))
+            assertNull("Cold-start ACTION_MEDIA_BUTTON must not construct ViewerHost", app.hostOrNull)
+
+            val searchIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                putExtra(SearchManager.QUERY, "Synthwave")
+            }
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(searchIntent, 0, 2))
+            assertNull("Cold-start MEDIA_PLAY_FROM_SEARCH must not construct ViewerHost", app.hostOrNull)
+
+            val shadowService = shadowOf(service)
+            assertNotNull(service.lastTransientForegroundNotification)
+            assertEquals(
+                ParcelAudioMediaLibraryService.TRANSIENT_MEDIA_NOTIFICATION_ID,
+                service.lastTransientForegroundNotificationId,
+            )
+            assertEquals(
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                service.lastTransientForegroundServiceType,
+            )
+            assertTrue(shadowService.isForegroundStopped)
+            assertNull(shadowService.lastForegroundNotification)
+            assertTrue(shadowService.isStoppedBySelf)
+        } finally {
+            val _ = coldController.destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        // 2. Warm host: MEDIA_PLAY_FROM_SEARCH routes matching bookmark cleanly without disturbing MEDIA_NOTIFICATION_ID = 4.
+        val warmHost = app.host
+        val _ = requireNotNull(
+            warmHost.parcelAudio.addBookmark(
+                label = "Nightdrive Synthwave",
+                url = "https://warm.example/synthwave.mp3",
+            ),
+        )
+
+        val warmController = Robolectric.buildService(ParcelAudioMediaLibraryService::class.java).create()
+        try {
+            val service = warmController.get()
+            val librarySession = service.librarySession!!
+            ViewerService.syncMediaNotification(
+                context = app,
+                mediaSession = librarySession,
+                metadata = ParcelMediaDisplayMetadata(title = "Existing Stream", artist = "Radio", subtitle = null),
+                isPlaying = true,
+                masterMuted = false,
+            )
+            val searchIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+                putExtra(SearchManager.QUERY, "Nightdrive")
+            }
+            val result = service.onStartCommand(searchIntent, 0, 11)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            assertEquals(
+                "Warm MEDIA_PLAY_FROM_SEARCH should route matching bookmark through ParcelAudioAutoCommandRouter",
+                "https://warm.example/synthwave.mp3",
+                warmHost.parcelAudio.browseStateSnapshot().customMusicUrl,
+            )
+            val shadowService = shadowOf(service)
+            assertNotNull(service.lastTransientForegroundNotification)
+            assertTrue(shadowService.isForegroundStopped)
+            assertNull(shadowService.lastForegroundNotification)
+            assertTrue(shadowService.isStoppedBySelf)
+            assertNotNull(
+                "Transient stopForeground must not cancel ViewerService.MEDIA_NOTIFICATION_ID = 4",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+            assertNull(
+                "Media3 default notification ID 1001 must never be posted",
+                shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
+            )
+        } finally {
+            warmHost.parcelAudio.stopFromMediaControls()
+            val _ = warmController.destroy()
+            warmHost.parcelAudio.release()
             shadowOf(Looper.getMainLooper()).idle()
             nm.cancelAll()
         }
