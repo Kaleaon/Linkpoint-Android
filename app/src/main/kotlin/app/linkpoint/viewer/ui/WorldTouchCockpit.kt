@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -81,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ScriptControlState
@@ -564,6 +567,29 @@ private fun TouchCockpitContextualActionsBanner(
     }
 }
 
+internal data class TouchCockpitHeaderFrameStyle(
+    val shape: Shape,
+    val border: BorderStroke?,
+    val chamferSize: Dp,
+)
+
+internal fun resolveTouchCockpitHeaderFrameStyle(
+    isStargate: Boolean,
+    fallbackBorder: BorderStroke?,
+): TouchCockpitHeaderFrameStyle = if (isStargate) {
+    TouchCockpitHeaderFrameStyle(
+        shape = CutCornerShape(6.dp),
+        border = null,
+        chamferSize = 6.dp,
+    )
+} else {
+    TouchCockpitHeaderFrameStyle(
+        shape = RectangleShape,
+        border = fallbackBorder,
+        chamferSize = 0.dp,
+    )
+}
+
 @Composable
 private fun TouchCockpitHeader(
     presentationState: ExternalPresentationState,
@@ -612,11 +638,15 @@ private fun TouchCockpitHeader(
     val performHaptic = rememberHapticPerformer()
 
     val density = look.densityTokens
+    val headerFrameStyle = resolveTouchCockpitHeaderFrameStyle(
+        isStargate = stargateColors != null,
+        fallbackBorder = look.viewportOverlayBorder,
+    )
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        shape = RectangleShape,
+        shape = headerFrameStyle.shape,
         containerColor = look.viewportOverlaySurface,
-        border = look.viewportOverlayBorder,
+        border = headerFrameStyle.border,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -627,7 +657,7 @@ private fun TouchCockpitHeader(
                     stargateColors != null -> Modifier.stargateTacticalFrame(
                         borderColor = stargateColors.border,
                         chevronColor = stargateColors.chevronActive,
-                        chamferSize = 6.dp,
+                        chamferSize = headerFrameStyle.chamferSize,
                     )
 
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(

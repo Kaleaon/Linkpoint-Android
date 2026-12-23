@@ -97,6 +97,7 @@ internal fun GroupsListAndNoticesView(
         modifier = Modifier.fillMaxSize(),
         listModifier = Modifier.testTag("groups_screen"),
         maxWidth = 760.dp,
+        applyShellOverlayBottomPadding = true,
     ) {
         if (groups.isNotEmpty()) {
             item(key = "groups_hdr") {
