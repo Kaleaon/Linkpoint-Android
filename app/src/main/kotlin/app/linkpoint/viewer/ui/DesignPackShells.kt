@@ -79,13 +79,17 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.effectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -573,7 +577,7 @@ internal fun PipBoyConsoleShell(
                                         .align(Alignment.TopCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
-                                        .background(cs.surface.copy(alpha = 0.88f)),
+                                        .background(cs.hudOverlaySurface()),
                                 ) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
@@ -618,6 +622,7 @@ private fun PipBoyWorldTelemetryToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val activeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     val buttonShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val toggleDescription = stringResource(
@@ -637,20 +642,26 @@ private fun PipBoyWorldTelemetryToggleButton(
             .testTag("shell_pipboy_telemetry_toggle"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(buttonShape)
-                .background(if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY))
-                .border(borderWidth, cs.primary, buttonShape),
-            contentAlignment = Alignment.Center,
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            shape = buttonShape,
+            containerColor = if (expanded) activeColors.container else cs.subtleContainerTint(ContainerTone.PRIMARY),
+            border = look.borderStroke(cs.primary, borderWidth),
+            useDefaultBorder = false,
+            applySurfaceTreatment = false,
+            modifier = Modifier.size(36.dp),
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
