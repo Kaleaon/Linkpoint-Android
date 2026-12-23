@@ -521,6 +521,22 @@ enum class OutfitFolderAction {
     UPDATE,
 }
 
+/** Pure-JVM action blocked by an actively worn item or worn descendant guard. */
+enum class WornItemBlockedAction {
+    TRASH,
+    DELETE,
+    EMPTY,
+}
+
+/**
+ * Typed [IllegalArgumentException] thrown by inventory mutation guards after emitting a
+ * corresponding [SessionNoticeReason] error notice.
+ */
+class InventoryGuardException(
+    val noticeReason: SessionNoticeReason,
+    message: String,
+) : IllegalArgumentException(message)
+
 /** Pure-JVM failure kind for Current Outfit Folder server sync. */
 enum class CofSyncFailureKind {
     SAVE_LINK,
@@ -610,9 +626,11 @@ sealed interface SessionNoticeReason {
         val protectedChildName: String,
     ) : SessionNoticeReason
     data class WornItemCannotTrash(val itemName: String? = null) : SessionNoticeReason
+    data class WornItemCannotDelete(val itemName: String? = null) : SessionNoticeReason
     data class AncestorContainsWornItem(
         val folderName: String,
         val wornItemName: String,
+        val action: WornItemBlockedAction = WornItemBlockedAction.TRASH,
     ) : SessionNoticeReason
     data class UserFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data object CurrentOutfitFoldersProtected : SessionNoticeReason

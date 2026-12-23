@@ -190,6 +190,8 @@
     <string name="core_login_xmlrpc_fault">Errore XML-RPC del server di accesso: %1$s</string>
     <string name="core_notice_ancestor_contains_protected_folder">La cartella %1$s contiene la cartella protetta %2$s e non può essere modificata.</string>
     <string name="core_notice_ancestor_contains_worn_item">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere spostata nel Cestino. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_delete">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere eliminata. Toglilo o staccalo prima.</string>
+    <string name="core_notice_ancestor_contains_worn_item_empty">La cartella %1$s contiene l\'elemento indossato %2$s e non può essere svuotata. Toglilo o staccalo prima.</string>
     <plurals name="core_notice_broken_outfit_links_skipped">
         <item quantity="one">Ignorato %1$d collegamento danneggiato nell\'outfit.</item>
         <item quantity="many">Ignorati %1$d collegamenti danneggiati nell\'outfit.</item>
@@ -414,6 +416,8 @@
     <string name="core_notice_user_folder_cannot_empty">La cartella protetta %1$s non può essere svuotata. Rimuovi prima la protezione.</string>
     <string name="core_notice_user_folder_protected">La cartella protetta %1$s non può essere modificata. Rimuovi prima la protezione.</string>
     <string name="core_notice_wearables_syncing">Gli indumenti si stanno ancora sincronizzando con il server. Riprova tra un momento.</string>
+    <string name="core_notice_worn_item_cannot_delete">%1$s è attualmente indossato e non può essere eliminato. Toglilo o staccalo prima.</string>
+    <string name="core_notice_worn_item_cannot_delete_generic">Gli elementi indossati non possono essere eliminati. Toglili o staccali prima.</string>
     <string name="core_notice_worn_item_cannot_trash">%1$s è attualmente indossato e non può essere spostato nel Cestino. Toglilo o staccalo prima.</string>
     <string name="core_notice_worn_item_cannot_trash_generic">Gli elementi indossati non possono essere spostati nel Cestino. Toglili o staccali prima.</string>
     <string name="core_recovery_attempts_progress">Tentativo %1$d di %2$d</string>

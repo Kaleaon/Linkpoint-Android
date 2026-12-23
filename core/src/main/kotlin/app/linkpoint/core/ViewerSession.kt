@@ -12722,39 +12722,70 @@ class ViewerSession(
         wornAttachmentIds = wornAttachmentIds.value,
     )
 
-    private fun requireItemNotActivelyWornForTrash(itemId: UUID, item: InventoryItem?) {
+    private fun requireItemNotActivelyWorn(
+        itemId: UUID,
+        item: InventoryItem?,
+        action: WornItemBlockedAction,
+    ) {
         val state = _inventory.value
         if (itemId in activeWornItemIds(state)) {
-            val msg = if (item != null && item.name.isNotBlank()) {
-                "\"${item.name}\" is currently worn and cannot be moved to Trash. Take off or detach it first."
-            } else {
-                "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+            val cleanName = item?.name?.takeIf { it.isNotBlank() }
+            val (msg, typedReason) = when (action) {
+                WornItemBlockedAction.TRASH -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be moved to Trash. Take off or detach it first."
+                    } else {
+                        "Worn items cannot be moved to Trash. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotTrash(cleanName)
+                }
+
+                WornItemBlockedAction.DELETE,
+                WornItemBlockedAction.EMPTY,
+                -> {
+                    val text = if (cleanName != null) {
+                        "\"$cleanName\" is currently worn and cannot be deleted. Take off or detach it first."
+                    } else {
+                        "Worn items cannot be deleted. Take off or detach the worn item first."
+                    }
+                    text to SessionNoticeReason.WornItemCannotDelete(cleanName)
+                }
             }
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.WornItemCannotTrash(item?.name?.takeIf { it.isNotBlank() }),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
     }
 
-    private fun requireFolderHasNoWornDescendantForTrash(folder: InventoryFolder) {
+    private fun requireFolderHasNoWornDescendant(
+        folder: InventoryFolder,
+        action: WornItemBlockedAction,
+    ) {
         val state = _inventory.value
         val wornDescendant = state.firstWornDescendantItem(folder.id, activeWornItemIds(state))
         if (wornDescendant != null) {
-            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be moved to Trash. Take off or detach it first."
+            val verb = when (action) {
+                WornItemBlockedAction.TRASH -> "moved to Trash"
+                WornItemBlockedAction.DELETE -> "deleted"
+                WornItemBlockedAction.EMPTY -> "emptied"
+            }
+            val msg = "Folder \"${folder.name}\" contains worn item \"${wornDescendant.name}\" and cannot be $verb. Take off or detach it first."
+            val typedReason = SessionNoticeReason.AncestorContainsWornItem(
+                folderName = folder.name,
+                wornItemName = wornDescendant.name,
+                action = action,
+            )
             val _ = _notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.AncestorContainsWornItem(
-                        folderName = folder.name,
-                        wornItemName = wornDescendant.name,
-                    ),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
     }
 
@@ -13153,7 +13184,7 @@ class ViewerSession(
         requireConnected()
         val existing = requireMutableFolder(folderId)
         if (allowTrash) {
-            requireFolderHasNoWornDescendantForTrash(existing)
+            requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.TRASH)
         }
         requireValidInventoryDestination(
             destinationFolderId = newParentId,
@@ -13211,6 +13242,7 @@ class ViewerSession(
     ): Set<UUID> {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.DELETE)
         inventoryRepository().deleteFolder(
             folderId = folderId.toString(),
             parentFolderId = existing.parentId.toString(),
@@ -13242,6 +13274,8 @@ class ViewerSession(
                 removeInventoryFolderAsync(folderId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -13578,7 +13612,7 @@ class ViewerSession(
             )
         }
         if (allowTrash) {
-            requireItemNotActivelyWornForTrash(itemId, source)
+            requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.TRASH)
         }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
@@ -14675,6 +14709,7 @@ class ViewerSession(
                 SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.DELETE),
             )
         }
+        requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.DELETE)
         inventoryRepository().deleteItem(
             itemId = itemId.toString(),
             parentFolderId = source?.parentId?.toString(),
@@ -14692,6 +14727,8 @@ class ViewerSession(
                 removeInventoryItemAsync(itemId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not delete item", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_ITEM, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -15323,6 +15360,13 @@ class ViewerSession(
     }
 
     suspend fun purgeInventoryFolderAsync(folderId: UUID) {
+        purgeInventoryFolderInternal(folderId, WornItemBlockedAction.EMPTY)
+    }
+
+    private suspend fun purgeInventoryFolderInternal(
+        folderId: UUID,
+        wornAction: WornItemBlockedAction,
+    ) {
         requireConnected()
         val state = _inventory.value
         val existing = state.folders[folderId]
@@ -15357,6 +15401,7 @@ class ViewerSession(
             )
             throw IllegalArgumentException(msg)
         }
+        requireFolderHasNoWornDescendant(existing, wornAction)
         inventoryRepository().purgeFolder(folderId.toString())
         var descendantFolderIds: Set<UUID> = emptySet()
         updateInventoryState { st, index ->
@@ -15388,6 +15433,8 @@ class ViewerSession(
                 purgeInventoryFolderAsync(folderId)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: InventoryGuardException) {
+                // Guard already emitted a typed error notice.
             } catch (e: Exception) {
                 _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not empty folder", typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.EMPTY_FOLDER, e.message?.takeIf { it.isNotBlank() })))
             }
@@ -18328,11 +18375,14 @@ class ViewerSession(
                 return@withOutfitMutationLock OutfitActionResult.NotConnected
             }
             try {
-                purgeInventoryFolderAsync(folderId)
+                purgeInventoryFolderInternal(folderId, WornItemBlockedAction.DELETE)
                 removeInventoryFolderAsync(folderId)
                 OutfitActionResult.Success(detail = "Deleted folder")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryGuardException) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
+                OutfitActionResult.Failed(msg)
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not delete folder"
                 _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.InventoryMutationFailed(InventoryMutationOp.DELETE_FOLDER, e.message?.takeIf { it.isNotBlank() })))
