@@ -3516,6 +3516,9 @@ class ViewerHost(
     val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
     val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
     val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
+    val friendPresenceToast = MutableStateFlow(prefs.friendPresenceToast)
+    val friendPresenceLocalChat = MutableStateFlow(prefs.friendPresenceLocalChat)
+    val friendPresenceSound = MutableStateFlow(prefs.friendPresenceSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyMissedVoiceCalls = MutableStateFlow(prefs.notifyMissedVoiceCalls)
     val notifyAppUpdates = MutableStateFlow(prefs.notifyAppUpdates)
@@ -6462,30 +6465,36 @@ class ViewerHost(
                 val muted = session.mutedIds.value
                 val activeContactSets = contactSetState.value
                 val newlyOnline = friends.filter { f ->
-                    f.online == true &&
-                        prevOnline[f.id] != true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == true && prevOnline[f.id] != true
                 }
                 val newlyOffline = friends.filter { f ->
-                    f.online == false &&
-                        prevOnline[f.id] == true &&
-                        f.id !in muted &&
-                        ContactSets.shouldNotifyPresence(activeContactSets, f.id)
+                    f.online == false && prevOnline[f.id] == true
                 }
                 prevOnline = friends.associate { it.id to it.online }
                 if (newlyOnline.isEmpty() && newlyOffline.isEmpty()) return@collect
+
+                val toastEnabled = friendPresenceToast.value
+                val localChatEnabled = friendPresenceLocalChat.value
+                val soundEnabled = friendPresenceSound.value
+                val doNotDisturb = session.doNotDisturb.value
 
                 val now = System.currentTimeMillis()
                 val onlineBody = app.getString(R.string.friend_presence_online)
                 val offlineBody = app.getString(R.string.friend_presence_offline)
                 val fallbackName = app.getString(R.string.notif_fallback_resident)
-                fun emitPresenceToast(friend: app.linkpoint.core.model.Friend, online: Boolean) {
+                fun resolveDisplayName(friend: app.linkpoint.core.model.Friend): String {
                     val alias = ContactSets.aliasFor(activeContactSets, friend.id)
-                    val displayName = alias
+                    return alias
                         ?: friend.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: session.knownName(friend.id)?.trim()?.takeIf { it.isNotEmpty() }
                         ?: fallbackName
+                }
+
+                fun emitPresenceToast(
+                    friend: app.linkpoint.core.model.Friend,
+                    displayName: String,
+                    online: Boolean,
+                ) {
                     val statusTag = if (online) {
                         NotificationRecord.FRIEND_PRESENCE_ONLINE
                     } else {
@@ -6507,15 +6516,64 @@ class ViewerHost(
                     )
                 }
 
+                var firstSoundFriendId: UUID? = null
                 for (friend in newlyOnline) {
-                    emitPresenceToast(friend, online = true)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = true,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = true)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = true,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
+                    if (decision.playOnlineSound && firstSoundFriendId == null) {
+                        firstSoundFriendId = friend.id
+                    }
                 }
                 for (friend in newlyOffline) {
-                    emitPresenceToast(friend, online = false)
+                    val decision = FriendPresenceAlertRouter.decide(
+                        online = false,
+                        isMuted = friend.id in muted,
+                        contactSetOverride = ContactSets.presenceNotificationOverride(activeContactSets, friend.id),
+                        toastEnabled = toastEnabled,
+                        localChatEnabled = localChatEnabled,
+                        soundEnabled = soundEnabled,
+                        doNotDisturb = doNotDisturb,
+                    )
+                    if (!decision.anyDelivery) continue
+                    val displayName = resolveDisplayName(friend)
+                    if (decision.emitToast) {
+                        emitPresenceToast(friend, displayName, online = false)
+                    }
+                    if (decision.appendLocalChat) {
+                        session.appendSystemMessage(
+                            FriendPresenceAlertRouter.formatLocalChatMessage(
+                                displayName = displayName,
+                                online = false,
+                                onlineStatus = onlineBody,
+                                offlineStatus = offlineBody,
+                            ),
+                        )
+                    }
                 }
-                val newlyOnlineFriend = newlyOnline.firstOrNull()
-                if (newlyOnlineFriend != null && !session.doNotDisturb.value) {
-                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
+                if (firstSoundFriendId != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = firstSoundFriendId)
                 }
             }
         }
@@ -11945,6 +12003,18 @@ class ViewerHost(
     fun setRadarAlertSound(on: Boolean) {
         prefs.radarAlertSound = on
         radarAlertSound.value = on
+    }
+    fun setFriendPresenceToast(on: Boolean) {
+        prefs.friendPresenceToast = on
+        friendPresenceToast.value = on
+    }
+    fun setFriendPresenceLocalChat(on: Boolean) {
+        prefs.friendPresenceLocalChat = on
+        friendPresenceLocalChat.value = on
+    }
+    fun setFriendPresenceSound(on: Boolean) {
+        prefs.friendPresenceSound = on
+        friendPresenceSound.value = on
     }
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
