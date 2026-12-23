@@ -67,6 +67,13 @@ internal object DesktopShortcutCatalog {
             sheetLabelRes = R.string.shell_desktop_shortcut_take_snapshot,
         ),
         DesktopShortcutEntry(
+            action = DesktopMenuAction.OpenCommandPalette,
+            labelRes = R.string.shell_desktop_shortcut_command_palette,
+            chord = KeyChord(KeyEvent.KEYCODE_K, ctrl = true),
+            sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
+            sheetLabelRes = R.string.shell_desktop_shortcut_command_palette,
+        ),
+        DesktopShortcutEntry(
             action = DesktopMenuAction.OpenPreferences,
             labelRes = R.string.shell_desktop_shortcut_preferences,
             chord = KeyChord(KeyEvent.KEYCODE_P, ctrl = true),

@@ -734,17 +734,20 @@ internal data class GridSplashEndpointLinks(
 internal fun resolveGridSplashEndpointLinks(
     grid: Grid,
     info: GridLiveInfo? = null,
-): GridSplashEndpointLinks = GridSplashEndpointLinks(
-    splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
-    destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
-    helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.helpUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl) },
-    registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.registerUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl) },
-    passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.passwordUrl.orEmpty())
-        .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl) },
-)
+): GridSplashEndpointLinks {
+    val allowCleartext = grid.allowCleartextCaps
+    return GridSplashEndpointLinks(
+        splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
+            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) },
+        destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl),
+        helpUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.helpUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.helpUrl, allowCleartext = allowCleartext) },
+        registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.registerUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.registerUrl, allowCleartext = allowCleartext) },
+        passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(info?.passwordUrl.orEmpty(), allowCleartext = allowCleartext)
+            .ifBlank { LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(grid.passwordUrl, allowCleartext = allowCleartext) },
+    )
+}
 
 @Composable
 private fun InfoKeyValue(label: String, value: String) {
