@@ -472,6 +472,15 @@ internal class ArCoreEglFrameBridge(
                 return
             }
 
+            is ArCoreFrameUpdateResult.Error -> {
+                if (result.unrecoverable) {
+                    failAndTeardownOnEglThread(result.message)
+                } else {
+                    transientSkip.set(ArCoreBridgeStepResult.TransientSkip(result.message))
+                }
+                return
+            }
+
             is ArCoreFrameUpdateResult.Frame -> {
                 val snapshot = result.snapshot
                 val desiredW = normalizeRingDimension(
