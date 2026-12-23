@@ -51,31 +51,49 @@ if [ -n "$ALL_STAGED" ]; then
     fi
 fi
 
-# 4. Run CI and OpenSim Python unit tests.
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "pre-commit error: 'python3' is required to run tools/ci and tools/opensim unit tests." >&2
-    exit 1
+# 4. Run CI and OpenSim Python unit tests when helper paths are staged, or fail open on direct invocation / classification failure.
+RUN_HELPER_TESTS=true
+if [ -n "$ALL_STAGED" ]; then
+    if [ -f tools/ci/detect_ci_changes.py ] && command -v python3 >/dev/null 2>&1; then
+        helper_gate_result=""
+        if helper_gate_result="$(
+            git_env_vars="$(git rev-parse --local-env-vars)"
+            while IFS= read -r git_var; do
+                [ -n "$git_var" ] && unset "$git_var"
+            done <<< "$git_env_vars"
+            printf '%s\n' "$ALL_STAGED" | python3 tools/ci/detect_ci_changes.py --check-ci-helpers 2>/dev/null
+        )" && [ "$helper_gate_result" = "false" ]; then
+            RUN_HELPER_TESTS=false
+        elif [ "$helper_gate_result" != "true" ]; then
+            echo "[pre-commit] Warning: failed to classify staged paths via tools/ci/detect_ci_changes.py; failing open and running helper unit tests." >&2
+        fi
+    elif [ ! -f tools/ci/detect_ci_changes.py ]; then
+        echo "[pre-commit] Warning: tools/ci/detect_ci_changes.py missing; failing open and running helper unit tests." >&2
+    fi
 fi
-echo "[pre-commit] Running tools/ci and tools/opensim Python unit tests..."
-if ! (
-    git_env_vars="$(git rev-parse --local-env-vars)"
-    while IFS= read -r git_var; do
-        [ -n "$git_var" ] && unset "$git_var"
-    done <<< "$git_env_vars"
-    python3 -m unittest discover -s tools/ci
-); then
-    echo "[pre-commit] tools/ci Python unit tests failed." >&2
-    exit 1
-fi
-if ! (
-    git_env_vars="$(git rev-parse --local-env-vars)"
-    while IFS= read -r git_var; do
-        [ -n "$git_var" ] && unset "$git_var"
-    done <<< "$git_env_vars"
-    python3 -m unittest discover -s tools/opensim
-); then
-    echo "[pre-commit] tools/opensim Python unit tests failed." >&2
-    exit 1
+
+if [ "$RUN_HELPER_TESTS" = true ]; then
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "pre-commit error: 'python3' is required to run tools/ci and tools/opensim unit tests." >&2
+        exit 1
+    fi
+    if [ ! -f tools/ci/run_helper_tests.py ]; then
+        echo "pre-commit error: 'tools/ci/run_helper_tests.py' is missing." >&2
+        exit 1
+    fi
+    echo "[pre-commit] Running tools/ci and tools/opensim Python unit tests in parallel..."
+    if ! (
+        git_env_vars="$(git rev-parse --local-env-vars)"
+        while IFS= read -r git_var; do
+            [ -n "$git_var" ] && unset "$git_var"
+        done <<< "$git_env_vars"
+        python3 tools/ci/run_helper_tests.py
+    ); then
+        echo "[pre-commit] tools/ci and tools/opensim Python unit tests failed." >&2
+        exit 1
+    fi
+else
+    echo "[pre-commit] No CI/OpenSim helper paths staged; skipping tools/ci and tools/opensim Python unit tests."
 fi
 
 # 5. Reject tracked .filamat binaries and verify Filament shader compilation when shader sources or the Filament version entry are staged.

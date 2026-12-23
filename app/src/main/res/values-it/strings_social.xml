@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare colori dal vivo con il contagocce fotocamera.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">Accesso alla fotocamera per contagocce colore</string>
     <string name="camera_permission_recovery_eep_lighting_body">L\'autorizzazione fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e campionare la luce reale per il cielo EEP.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Accesso fotocamera per luce EEP</string>
     <string name="camera_permission_recovery_live_face_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e trasmettere le espressioni facciali dal vivo al tuo avatar.</string>
@@ -262,6 +264,11 @@
         <item quantity="other">Spostare %1$d elementi demo nel cestino? Outfit attuale, libreria e cartelle di sistema vengono ignorati. Nulla viene eliminato definitivamente.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">Sposta nel cestino</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="one">%1$d elemento indossato o cartella contenente un elemento indossato verrà ignorato.</item>
+        <item quantity="many">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
+        <item quantity="other">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
@@ -598,6 +605,11 @@
     <string name="social_chat_block_resident">Blocca residente</string>
     <string name="social_chat_copy_message">Copia messaggio</string>
     <string name="social_chat_decline">Rifiuta</string>
+    <string name="social_chat_group_moderation_capability_unavailable">La moderazione di gruppo non è disponibile in questa regione.</string>
+    <string name="social_chat_group_moderation_invalid_target">Gruppo o partecipante non valido.</string>
+    <string name="social_chat_group_moderation_not_connected">Non connesso alla grid.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">Non puoi silenziare te stesso nel gruppo.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">Il simulatore ha rifiutato l’aggiornamento del silenziamento di gruppo.</string>
     <string name="social_chat_group_roster">Partecipanti del gruppo</string>
     <string name="social_chat_group_roster_block_personally">Blocca personalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Blocca personalmente %1$s</string>

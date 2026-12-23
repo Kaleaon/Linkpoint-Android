@@ -7,6 +7,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.ExtendedMeshFlags
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
@@ -14,6 +15,9 @@ import app.linkpoint.core.scene.ObjectChange
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
 import app.linkpoint.core.scene.PARAMS_LIGHT_IMAGE
+import app.linkpoint.core.scene.PARAMS_REFLECTION_PROBE
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
@@ -263,9 +267,39 @@ class BuildStudioFeaturesProtocolTest {
                 session.updateObjectPhysics(localId, physics)
                 assertEquals(physics, session.scene.get(localId)?.physicsData)
 
+                // 6. Enable & disable Reflection Probe (0x90) and Animated Mesh (0x70)
+                val meshAssetId = UUID.randomUUID()
+                session.scene.updateObjectLocal(localId) {
+                    it.copy(sculpt = SculptInfo(meshAssetId, 5))
+                }
+                val probe = ReflectionProbeParams(
+                    ambiance = 0.35f,
+                    clipDistance = 0.25f,
+                    isBox = true,
+                    isDynamic = true,
+                    isMirror = false,
+                )
+                session.updateObjectReflectionProbe(localId, probe)
+                assertEquals(probe, session.scene.get(localId)?.reflectionProbe)
+                assertTrue(session.scene.hasReflectionProbes)
+                assertTrue(session.scene.reflectionProbeObjects().any { it.localId == localId })
+
+                session.updateObjectAnimesh(localId, true)
+                assertTrue(session.scene.get(localId)?.isAnimesh == true)
+                assertTrue(session.scene.isIndexedAnimeshRoot(localId))
+                assertTrue(session.scene.animeshObjects().any { it.localId == localId })
+
+                session.updateObjectReflectionProbe(localId, null)
+                assertNull(session.scene.get(localId)?.reflectionProbe)
+                assertFalse(session.scene.hasReflectionProbes)
+
+                session.updateObjectAnimesh(localId, false)
+                assertFalse(session.scene.get(localId)?.isAnimesh == true)
+                assertFalse(session.scene.isIndexedAnimeshRoot(localId))
+
                 // Wait for packets to arrive at FakeSim
-                val extraPackets = sim.activityVersion.awaitStateValue(what = "4 ObjectExtraParams packets") {
-                    sim.packets.filter { it.first == Msg.ObjectExtraParams }.takeIf { it.size >= 4 }
+                val extraPackets = sim.activityVersion.awaitStateValue(what = "8 ObjectExtraParams packets") {
+                    sim.packets.filter { it.first == Msg.ObjectExtraParams }.takeIf { it.size >= 8 }
                 }
 
                 // Verify first ObjectExtraParams packet (PARAMS_LIGHT enable)
@@ -312,6 +346,50 @@ class BuildStudioFeaturesProtocolTest {
                 assertEquals(0L, dr.u32())
                 assertEquals(0, dr.bin1().size)
 
+                // Verify fifth ObjectExtraParams packet (PARAMS_REFLECTION_PROBE enable)
+                val r4 = WireReader(extraPackets[4].second)
+                r4.uuid()
+                r4.uuid()
+                assertEquals(1, r4.u8())
+                assertEquals(localId, r4.u32())
+                assertEquals(PARAMS_REFLECTION_PROBE, r4.u16())
+                assertTrue(r4.bool())
+                assertEquals(9L, r4.u32())
+                assertArrayEquals(probe.encode(), r4.bin1())
+
+                // Verify sixth ObjectExtraParams packet (EXTRA_PARAM_EXTENDED_MESH enable)
+                val r5 = WireReader(extraPackets[5].second)
+                r5.uuid()
+                r5.uuid()
+                assertEquals(1, r5.u8())
+                assertEquals(localId, r5.u32())
+                assertEquals(ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH, r5.u16())
+                assertTrue(r5.bool())
+                assertEquals(4L, r5.u32())
+                assertArrayEquals(ExtendedMeshFlags.encode(true), r5.bin1())
+
+                // Verify seventh ObjectExtraParams packet (PARAMS_REFLECTION_PROBE disable)
+                val r6 = WireReader(extraPackets[6].second)
+                r6.uuid()
+                r6.uuid()
+                assertEquals(1, r6.u8())
+                assertEquals(localId, r6.u32())
+                assertEquals(PARAMS_REFLECTION_PROBE, r6.u16())
+                assertFalse(r6.bool())
+                assertEquals(0L, r6.u32())
+                assertEquals(0, r6.bin1().size)
+
+                // Verify eighth ObjectExtraParams packet (EXTRA_PARAM_EXTENDED_MESH disable)
+                val r7 = WireReader(extraPackets[7].second)
+                r7.uuid()
+                r7.uuid()
+                assertEquals(1, r7.u8())
+                assertEquals(localId, r7.u32())
+                assertEquals(ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH, r7.u16())
+                assertFalse(r7.bool())
+                assertEquals(0L, r7.u32())
+                assertEquals(0, r7.bin1().size)
+
                 // Verify ObjectFlagUpdate packet preserves Physical/Phantom/Shadows and sends ExtraPhysics
                 val flagPkt = sim.activityVersion.awaitStateValue(what = "ObjectFlagUpdate packet") {
                     sim.packets.firstOrNull { it.first == Msg.ObjectFlagUpdate }
@@ -351,5 +429,18 @@ class BuildStudioFeaturesProtocolTest {
                 sc.cancel()
             }
         }
+    }
+
+    @Test
+    fun extendedMeshFlagsEncodeRoundTripsAnimeshBit() {
+        val enabled = ExtendedMeshFlags.encode(true)
+        assertEquals(4, enabled.size)
+        assertArrayEquals(byteArrayOf(1, 0, 0, 0), enabled)
+        assertTrue(ExtendedMeshFlags.isAnimesh(enabled))
+
+        val disabled = ExtendedMeshFlags.encode(false)
+        assertEquals(4, disabled.size)
+        assertArrayEquals(byteArrayOf(0, 0, 0, 0), disabled)
+        assertFalse(ExtendedMeshFlags.isAnimesh(disabled))
     }
 }

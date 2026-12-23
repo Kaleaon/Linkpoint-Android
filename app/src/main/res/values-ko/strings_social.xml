@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="camera_permission_recovery_color_eyedropper_body">카메라 권한이 꺼져 있습니다. 카메라 스포이드로 실시간 색상을 추출하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="camera_permission_recovery_color_eyedropper_title">색상 스포이드용 카메라 접근</string>
     <string name="camera_permission_recovery_eep_lighting_body">카메라 권한이 꺼져 있습니다. Android 설정을 열어 카메라 접근을 허용하면 실제 조명을 샘플링해 EEP 하늘에 적용할 수 있습니다.</string>
     <string name="camera_permission_recovery_eep_lighting_title">EEP 조명 일치를 위한 카메라 접근</string>
     <string name="camera_permission_recovery_live_face_body">카메라 권한이 꺼져 있습니다. 아바타에 실시간 표정을 스트리밍하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
@@ -236,6 +238,9 @@
         <item quantity="other">데모 항목 %1$d개를 휴지통으로 이동할까요? 현재 의상, 라이브러리 및 보호된 시스템 폴더는 건너뜁니다. 영구 삭제되지 않습니다.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_confirm">휴지통으로 이동</string>
+    <plurals name="inventory_demo_trash_dialog_skipped_worn">
+        <item quantity="other">착용 중인 항목 또는 착용 중인 항목이 포함된 폴더 %1$d개는 건너뜁니다.</item>
+    </plurals>
     <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
@@ -534,6 +539,11 @@
     <string name="social_chat_block_resident">블록 주거</string>
     <string name="social_chat_copy_message">본문 바로가기</string>
     <string name="social_chat_decline">팟캐스트</string>
+    <string name="social_chat_group_moderation_capability_unavailable">이 리전에서는 그룹 관리 기능을 사용할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_invalid_target">잘못된 그룹 또는 참가자입니다.</string>
+    <string name="social_chat_group_moderation_not_connected">그리드에 연결되어 있지 않습니다.</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">그룹에서 자신을 음소거할 수 없습니다.</string>
+    <string name="social_chat_group_moderation_simulator_rejected">시뮬레이터가 그룹 음소거 업데이트를 거부했습니다.</string>
     <string name="social_chat_group_roster">그룹 로스터</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
     <string name="social_chat_group_roster_block_personally_cd">%1$s 개인 차단</string>

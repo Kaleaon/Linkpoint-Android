@@ -11,7 +11,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -2384,11 +2383,11 @@ class CameraRig {
             val headingChangedFromCamera = coupledYawChanged && autoPilotIdle && explicitTurn == 0
 
             // When a passive camera-heading drag finishes, dispatch one final settle update so the
-            // simulator locks onto the final bodyYaw.
-            val turnSettled = !coupledYawChanged && !hasMovementInput && cameraTurnPulseActive
+            // simulator locks onto the final bodyYaw (only while Auto-Pilot is idle).
+            val turnSettled = !coupledYawChanged && !hasMovementInput && autoPilotIdle && cameraTurnPulseActive
             val coupledDragStarted = coupledYawChanged && autoPilotIdle && !hasMovementInput && !cameraTurnPulseActive
             val continuousYawDue = ((coupledYawChanged && autoPilotIdle) || decoupledYawChanged) && moveRefreshDue
-            val shouldDispatch = stateChanged ||
+            val shouldDispatch = (stateChanged && (autoPilotIdle || hasMovementInput)) ||
                 (hasMovementInput && moveRefreshDue) ||
                 coupledDragStarted ||
                 continuousYawDue ||
