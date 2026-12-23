@@ -1328,7 +1328,11 @@ private fun LiveDesignPreviewCard(
                             previewCardAppliesBackdropInsideSurfaceClip(previewLook.previewCardChrome) &&
                             previewLook.previewCardChrome == PreviewCardChrome.PSP_XMB_FROSTED
                         ) {
-                            XmbSilkWaveBackdrop(modifier = Modifier.matchParentSize())
+                            XmbSilkWaveBackdrop(
+                                modifier = Modifier.matchParentSize(),
+                                animate = false,
+                                testTag = "appearance_live_preview_xmb_wave",
+                            )
                         }
                         if (topRuleWidth > 0.dp && !useEditorialInkRules) {
                             Box(
