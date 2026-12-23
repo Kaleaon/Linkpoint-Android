@@ -143,7 +143,7 @@ internal class ChatDragDropState {
                         }
                         resolved ?: item.name
                     }
-                    val currentDraft = host.chatDrafts.drafts.value[draftKey].orEmpty()
+                    val currentDraft = host.chatDrafts.draftFor(draftKey)
                     host.chatDrafts.setDraft(draftKey, CockpitDropRouter.appendSlurlToDraft(currentDraft, slurl))
                     showChatDropFeedback(action.label.asString(chatContext), chatSnackbarHost, scope)
                 }

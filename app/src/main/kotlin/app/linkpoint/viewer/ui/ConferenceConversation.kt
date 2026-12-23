@@ -173,11 +173,10 @@ internal fun ConferenceConversationView(
     onOpenFullLog: (() -> Unit)? = null,
     onSearchOlderLogs: ((query: String) -> Unit)? = null,
 ) {
-    val chatDrafts by host.chatDrafts.drafts.collectAsStateWithLifecycle()
+    ChatDraftRecompositionHooks.onConferencePaneComposed?.invoke()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val confContactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
-    val text = chatDrafts[conferenceDraftKey].orEmpty()
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
@@ -257,7 +256,6 @@ internal fun ConferenceConversationView(
     )
 
     var showConferenceOverflowMenu by remember(conference.sessionId) { mutableStateOf(false) }
-    var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -569,24 +567,11 @@ internal fun ConferenceConversationView(
             }
         }
 
-        Composer(
+        ConferenceChatComposerSection(
             host = host,
-            text = text,
-            onText = {
-                host.chatDrafts.setDraft(conferenceDraftKey, it)
-                conferenceError = null
-            },
-            hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
-            errorMessage = conferenceError,
-            onFocusChange = { host.worldInput.textInputFocused = it },
-            dictationKey = conferenceDraftKey,
-            canAutoSend = true,
-            onDictationError = { conferenceError = it },
-        ) { outgoingText ->
-            host.session.sendConferenceChat(conference.sessionId, outgoingText)
-            recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
-            conferenceError = null
-        }
+            conference = conference,
+            conferenceDraftKey = conferenceDraftKey,
+        )
     }
 
     if (showRoster) {
@@ -728,5 +713,35 @@ internal fun ConferenceConversationView(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ConferenceChatComposerSection(
+    host: ViewerHost,
+    conference: ConferenceSession,
+    conferenceDraftKey: ChatDraftKey.Conference,
+) {
+    val text by remember(host, conferenceDraftKey) {
+        host.chatDrafts.draftFlow(conferenceDraftKey)
+    }.collectAsStateWithLifecycle()
+    var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
+    Composer(
+        host = host,
+        text = text,
+        onText = {
+            host.chatDrafts.setDraft(conferenceDraftKey, it)
+            if (conferenceError != null) conferenceError = null
+        },
+        hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
+        errorMessage = conferenceError,
+        onFocusChange = { host.worldInput.textInputFocused = it },
+        dictationKey = conferenceDraftKey,
+        canAutoSend = true,
+        onDictationError = { conferenceError = it },
+    ) { outgoingText ->
+        host.session.sendConferenceChat(conference.sessionId, outgoingText)
+        recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
+        conferenceError = null
     }
 }
