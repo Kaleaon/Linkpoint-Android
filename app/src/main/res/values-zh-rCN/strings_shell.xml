@@ -1869,6 +1869,7 @@
     <plurals name="shell_update_download_detail_incomplete">
         <item quantity="other">下载不完整：已获取 %2$d 字节中的 %1$d 字节</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">可用存储空间不足（需要 %1$s，可用 %2$s）</string>
     <string name="shell_update_downloading_indeterminate">正在下载 Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%%, Linkpoint %2$s 中标</string>
     <string name="shell_update_downloading_title">正在下载更新</string>
