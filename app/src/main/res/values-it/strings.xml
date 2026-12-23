@@ -3867,6 +3867,8 @@
     <string name="offline_build_shape_sphere">Sfera</string>
     <string name="offline_build_shape_torus">Toro</string>
     <string name="offline_build_studio_alpha">Alfa</string>
+    <string name="offline_build_studio_blank_texture">Vuota</string>
+    <string name="offline_build_studio_clear_texture">Cancella</string>
     <string name="offline_build_studio_create_prim">Crea prim</string>
     <string name="offline_build_studio_delete">Elimina</string>
     <string name="offline_build_studio_empty_scene">Nessun prim nella scena locale. Tocca Crea prim per iniziare.</string>
@@ -3878,6 +3880,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
+    <string name="offline_build_studio_texture_label">Trama: %1$s</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
     <string name="offline_build_studio_viewport_cd">Vista 3D dello Studio di costruzione offline</string>
     <string name="offline_build_studio_viewport_fallback_body">L\'anteprima 3D è in pausa o non disponibile su questo dispositivo. I controlli numerici di Oggetto, Texture e Allinea restano pienamente attivi.</string>
@@ -5111,6 +5114,12 @@
     <string name="settings_background_battery_opt_title">Ottimizzazione batteria Android</string>
     <string name="settings_background_battery_opt_unavailable">Impossibile aprire automaticamente le impostazioni batteria di sistema. Apri Impostazioni Android, vai su App, seleziona Linkpoint e scegli Batteria.</string>
     <string name="settings_background_battery_opt_unrestricted">Senza restrizioni — Android non sospenderà Linkpoint in background. Tocca per aprire le impostazioni di sistema.</string>
+    <string name="settings_background_exact_alarm_allowed">Consentito — Linkpoint può pianificare sveglie esatte in background ogni 25 secondi durante Doze. Tocca per rivedere le impostazioni di sistema.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Consentito</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Con restrizioni</string>
+    <string name="settings_background_exact_alarm_restricted">Con restrizioni — Android può ritardare le sveglie di mantenimento in background di 25 secondi in Doze e disconnettere le sessioni inattive. Tocca per consentire Sveglie e promemoria.</string>
+    <string name="settings_background_exact_alarm_title">Sveglie e promemoria</string>
+    <string name="settings_background_exact_alarm_unavailable">Impossibile aprire automaticamente le impostazioni di Sveglie e promemoria. Apri Impostazioni di Android, vai su App, seleziona Linkpoint e consenti Sveglie e promemoria.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
@@ -5311,6 +5320,7 @@
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Progetto studio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
@@ -5448,6 +5458,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batteria ottimizzata</string>
     <string name="settings_connection_subtitle_battery_restricted">Batteria con restrizioni</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batteria senza restrizioni</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Sveglie consentite</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Sveglie con restrizioni</string>
     <string name="settings_connection_subtitle_reconnect_off">Riconnessione automatica spenta</string>
     <string name="settings_connection_subtitle_reconnect_on">Riconnessione automatica attiva</string>
     <string name="settings_controller_action_short_crouch_fly_down">Accovacciati / Scendi</string>
@@ -5553,6 +5565,12 @@
     <string name="settings_controls_binding_pad_none">Controller —</string>
     <string name="settings_controls_binding_unbound">Non assegnato</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilità visuale fotocamera</string>
+    <string name="settings_controls_capture_action_controller">%1$s (Pulsante controller)</string>
+    <string name="settings_controls_capture_action_keyboard">%1$s (Tasto %2$s)</string>
+    <string name="settings_controls_capture_gamepad_prompt">Premi un pulsante sul tuo controller Bluetooth o USB, oppure seleziona visivamente un pulsante qui sotto.</string>
+    <string name="settings_controls_capture_keyboard_prompt">Premi un tasto fisico o una combinazione di modificatori (Ctrl / Alt / Maiusc + tasto). Premi Esc per annullare o Tab per spostarti tra le azioni della finestra.</string>
+    <string name="settings_controls_capture_slot_alt">Alternativo</string>
+    <string name="settings_controls_capture_slot_primary">Principale</string>
     <string name="settings_controls_clear_pad_undo">Tutte le assegnazioni del controller rimosse</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, pulsante controller per %2$s</string>
     <string name="settings_controls_hardware_input_connected">Connesso: %1$s</string>
@@ -5609,6 +5627,15 @@
     <string name="settings_dev_open_mcp_cd">Apri centro di controllo server agente MCP</string>
     <string name="settings_dev_open_offline_grid_cd">Apri controlli host sandbox della griglia offline</string>
     <string name="settings_dev_open_telemetry_console_cd">Apri console telemetria Grid in tempo reale</string>
+    <string name="settings_developer_badge_3d_hud_off">HUD 3D: DISATTIVO</string>
+    <string name="settings_developer_badge_3d_hud_on">HUD 3D: ATTIVO</string>
+    <string name="settings_developer_badge_file_log_export_off">Esportazione log file: DISATTIVA</string>
+    <string name="settings_developer_badge_file_log_export_on">Esportazione log file: ATTIVA</string>
+    <string name="settings_developer_badge_keypad_hardware_on">Tastierino hardware: ATTIVO</string>
+    <string name="settings_developer_badge_keypad_preview_off">Anteprima tastierino: DISATTIVA</string>
+    <string name="settings_developer_badge_keypad_preview_on">Anteprima tastierino: ATTIVA</string>
+    <string name="settings_developer_badge_perf_overlay_off">Overlay prestazioni: DISATTIVO</string>
+    <string name="settings_developer_badge_perf_overlay_on">Overlay prestazioni: ATTIVO</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">Le modifiche si applicano subito nella vista 3D e vengono salvate tra le sessioni. Tutti i log esportati rimuovono automaticamente password, token, ID sessione, URL capability e IP pubblici.</string>
     <string name="settings_developer_settings_configured_render_profile">Profilo rendering configurato</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">RisDin=%1$s · Eco=%2$s · Precaric=%3$s in coda / %4$s pronti / %5$s completi</string>
@@ -5710,6 +5737,7 @@
     <string name="settings_estate_admin_region_apply">Applica impostazioni regione</string>
     <string name="settings_estate_admin_region_block_fly">Blocca volo</string>
     <string name="settings_estate_admin_region_block_terraform">Blocca modellazione terreno</string>
+    <string name="settings_estate_admin_region_manage_telehub">Gestisci Telehub…</string>
     <string name="settings_estate_admin_region_object_bonus">Bonus oggetti</string>
     <string name="settings_estate_admin_region_restrict_push">Limita spinte</string>
     <string name="settings_estate_admin_remove_cd">Rimuovi %1$s</string>
@@ -5805,6 +5833,27 @@
     <string name="settings_estate_admin_terrain_xfer_upload_timeout">Timeout durante il caricamento del file del terreno RAW sul simulatore.</string>
     <string name="settings_estate_admin_tp_home_all">Teletrasporta tutti a casa</string>
     <string name="settings_estate_admin_tp_home_resident">Teletrasporta residente a casa</string>
+    <string name="settings_estate_telehub_add_spawnpoint">Aggiungi punto di arrivo</string>
+    <string name="settings_estate_telehub_connect">Connetti Telehub</string>
+    <string name="settings_estate_telehub_disconnect">Disconnetti Telehub</string>
+    <string name="settings_estate_telehub_disconnect_confirm_action">Disconnetti</string>
+    <string name="settings_estate_telehub_disconnect_confirm_message">Rimuovere %1$s come Telehub della regione e cancellare i suoi punti di arrivo?</string>
+    <string name="settings_estate_telehub_disconnect_confirm_title">Disconnettere Telehub?</string>
+    <string name="settings_estate_telehub_loading">Caricamento stato Telehub…</string>
+    <string name="settings_estate_telehub_no_matching_objects">Nessun oggetto corrispondente trovato.</string>
+    <string name="settings_estate_telehub_no_nearby_objects">Nessun oggetto vicino trovato nella regione.</string>
+    <string name="settings_estate_telehub_no_spawnpoints">Nessun punto di arrivo configurato.</string>
+    <string name="settings_estate_telehub_none_connected">Nessun Telehub connesso</string>
+    <string name="settings_estate_telehub_none_connected_hint">Seleziona un oggetto vicino qui sotto e connettilo come Telehub di questa regione.</string>
+    <string name="settings_estate_telehub_remove_spawnpoint_cd">Rimuovi punto di arrivo %1$s</string>
+    <string name="settings_estate_telehub_search_placeholder">Cerca oggetti nella regione…</string>
+    <string name="settings_estate_telehub_select_nearby_object">Seleziona oggetto vicino</string>
+    <string name="settings_estate_telehub_spawnpoints_header">Punti di arrivo (%1$s / %2$s)</string>
+    <string name="settings_estate_telehub_status_connected">Richiesta connessione Telehub a %1$s</string>
+    <string name="settings_estate_telehub_status_disconnected">Richiesta disconnessione Telehub</string>
+    <string name="settings_estate_telehub_status_spawnpoint_added">Richiesta aggiunta punto di arrivo da %1$s</string>
+    <string name="settings_estate_telehub_status_spawnpoint_removed">Richiesta rimozione punto di arrivo %1$s</string>
+    <string name="settings_estate_telehub_title">Gestisci Telehub</string>
     <string name="settings_estate_tools_abandon_land">Abbandona terreno</string>
     <string name="settings_estate_tools_broadcast">Trasmetti</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Trasmetti messaggio di avviso alla regione</string>
@@ -6542,6 +6591,7 @@
     <string name="settings_outfits_appearance_shape_category_nose">Naso</string>
     <string name="settings_outfits_appearance_shape_category_torso">Torso</string>
     <string name="settings_outfits_appearance_shape_disconnected">Disconnesso dalla grid. Riconnettiti per salvare e sincronizzare la forma.</string>
+    <string name="settings_outfits_appearance_shape_matches_heading">Corrispondenze (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">Impossibile salvare la forma del corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Cancella ricerca</string>
     <string name="settings_outfits_appearance_shape_search_empty">Nessun cursore forma corrisponde a \"%1$s\".</string>
@@ -6564,6 +6614,7 @@
     <string name="settings_outfits_appearance_undo_available_state">Annulla disponibile (%1$d)</string>
     <string name="settings_outfits_appearance_undo_unavailable_state">Nessuna modifica da annullare</string>
     <string name="settings_outfits_appearance_unsaved_changes">Modifiche non salvate</string>
+    <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Copia)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Impossibile caricare l\'indossabile dalla grid. Il salvataggio è disabilitato per proteggere la risorsa.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Nome nuovo indossabile</string>
     <string name="settings_outfits_appearance_worn">Indossati</string>
@@ -8656,6 +8707,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_display_name_format_display_only">Solo nome visualizzato</string>
     <string name="social_display_name_format_legacy_only">Solo nome utente classico</string>
     <string name="social_display_name_format_title">Formato nome visualizzato</string>
+    <string name="social_group_notice_meta_from">Da %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_bans">Esclusioni</string>
     <string name="social_group_tab_land_and_money">Terreni e denaro</string>
     <string name="social_group_tab_members">Membri</string>
@@ -11147,18 +11200,22 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_close_button">Chiudi</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="other">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim ha un sistema particellare non sincronizzabile via protocollo e verrà omesso.</item>
+        <item quantity="many">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
         <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
         <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim ha animazione texture non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
         <item quantity="other">%1$d prim hanno animazioni texture non sincronizzabili via protocollo e verranno omesse.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
@@ -11180,6 +11237,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">Salta conflitti</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
         <item quantity="one">%1$d prim è stato modificato nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
+        <item quantity="many">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
         <item quantity="other">%1$d prim sono stati modificati nel mondo dall\'ultima sincronizzazione. Scegli come procedere.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">La stima indicativa (~%1$d LI) supera la capacità residua della parcella (%2$d). Verifica GetObjectCost dopo il rez.</string>
@@ -11234,6 +11292,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">Versione dello schema .pfs non supportata %1$d (attesa %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
         <item quantity="one">%1$d materiale PBR</item>
+        <item quantity="many">%1$d materiali PBR</item>
         <item quantity="other">%1$d materiali PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">Creazione oggetti: Consentita</string>
@@ -11258,6 +11317,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_quoting">Calcolo costi di caricamento texture…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
         <item quantity="one">Sincronizzato %1$d prim (%2$d aggiornati, %3$d saltati).</item>
+        <item quantity="many">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
         <item quantity="other">Sincronizzati %1$d prim (%2$d aggiornati, %3$d saltati).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">Rezza piano</string>
@@ -13464,8 +13524,17 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_publish_dialog_title">Pubblica animazione posa</string>
     <string name="world_poser_publish_ease_in_label">Dissolvenza ingresso (s)</string>
     <string name="world_poser_publish_ease_out_label">Dissolvenza uscita (s)</string>
+    <string name="world_poser_publish_emote_anger">Rabbia</string>
+    <string name="world_poser_publish_emote_frown">Cipiglio</string>
+    <string name="world_poser_publish_emote_kiss">Bacio</string>
     <string name="world_poser_publish_emote_label">Emote classico di riserva (Opzionale)</string>
+    <string name="world_poser_publish_emote_laugh">Risata</string>
     <string name="world_poser_publish_emote_none">Nessuno</string>
+    <string name="world_poser_publish_emote_sad">Triste</string>
+    <string name="world_poser_publish_emote_smile">Sorriso</string>
+    <string name="world_poser_publish_emote_surprise">Sorpresa</string>
+    <string name="world_poser_publish_emote_tooth_smile">Sorriso aperto</string>
+    <string name="world_poser_publish_emote_wink">Occhiolino</string>
     <string name="world_poser_publish_error_compile">Impossibile compilare il payload .anim.</string>
     <string name="world_poser_publish_error_quote">Impossibile ottenere il preventivo di caricamento dalla grid.</string>
     <string name="world_poser_publish_error_upload">Caricamento dell\'animazione non riuscito.</string>

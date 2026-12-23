@@ -4197,6 +4197,8 @@
     <string name="offline_build_shape_sphere">كرة</string>
     <string name="offline_build_shape_torus">حلقة</string>
     <string name="offline_build_studio_alpha">الشفافية</string>
+    <string name="offline_build_studio_blank_texture">فارغ</string>
+    <string name="offline_build_studio_clear_texture">مسح</string>
     <string name="offline_build_studio_create_prim">إنشاء مجسم</string>
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
@@ -4211,6 +4213,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
+    <string name="offline_build_studio_texture_label">الخامة: %1$s</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_cd">منفذ العرض 3D لاستوديو البناء دون اتصال</string>
     <string name="offline_build_studio_viewport_fallback_body">معاينة 3D متوقفة مؤقتاً أو غير متاحة على هذا الجهاز. تظل عناصر التحكم الرقمية للكائن والخامة والمحاذاة نشطة بالكامل.</string>
@@ -4524,7 +4527,7 @@
     </plurals>
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
-    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (L$)</string>
+    <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
     <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
@@ -4541,7 +4544,7 @@
     <string name="offline_outbox_im_dialog_title">إضافة رد فوري للقائمة</string>
     <string name="offline_outbox_im_queued_status">تمت إضافة رد فوري إلى %1$s في القائمة.</string>
     <string name="offline_outbox_item_build_any_region">المنطقة الحالية</string>
-    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle">المنطقة: %1$s · حد الرسوم: ⁦L$%2$d⁩</string>
     <string name="offline_outbox_item_build_subtitle_no_fee_cap">المنطقة: %1$s · الرفع المجاني فقط</string>
     <string name="offline_outbox_item_build_title">بناء · %1$s</string>
     <string name="offline_outbox_item_im_title">رسالة فورية إلى %1$s</string>
@@ -5531,6 +5534,12 @@
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
     <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
     <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
+    <string name="settings_background_exact_alarm_allowed">مسموح — يمكن لـ Linkpoint جدولة تنبيهات إبقاء الاتصال الدقيقة في الخلفية كل 25 ثانية أثناء وضع السكون. انقر لمراجعة إعدادات النظام.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">مسموح</string>
+    <string name="settings_background_exact_alarm_badge_restricted">مقيّد</string>
+    <string name="settings_background_exact_alarm_restricted">مقيّد — قد يؤخر Android تنبيهات إبقاء الاتصال في الخلفية كل 25 ثانية أثناء وضع السكون ويفصل الجلسات الخاملة. انقر للسماح بالتنبيهات والتذكيرات.</string>
+    <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
+    <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
@@ -5767,6 +5776,7 @@
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات ⁦L$⁩</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
+    <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
@@ -5916,6 +5926,8 @@
     <string name="settings_connection_subtitle_battery_optimized">مُحسّن للبطارية</string>
     <string name="settings_connection_subtitle_battery_restricted">البطارية مقيّدة</string>
     <string name="settings_connection_subtitle_battery_unrestricted">البطارية غير المقيدة</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">التنبيهات مسموحة</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">التنبيهات مقيّدة</string>
     <string name="settings_connection_subtitle_reconnect_off">اعادة الاتصال بالسيارات</string>
     <string name="settings_connection_subtitle_reconnect_on">ربط آلي</string>
     <string name="settings_controller_action_short_crouch_fly_down">انحناء / هبوط</string>
@@ -6021,6 +6033,12 @@
     <string name="settings_controls_binding_pad_none">وحدة تحكم —</string>
     <string name="settings_controls_binding_unbound">غير مرتبط</string>
     <string name="settings_controls_camera_look_sensitivity">حساسية توجيه الكاميرا</string>
+    <string name="settings_controls_capture_action_controller">%1$s (زر وحدة التحكم)</string>
+    <string name="settings_controls_capture_action_keyboard">%1$s (مفتاح %2$s)</string>
+    <string name="settings_controls_capture_gamepad_prompt">اضغط على أي زر في وحدة التحكم اللاسلكية أو السلكية، أو اختر زرًا بصريًا أدناه.</string>
+    <string name="settings_controls_capture_keyboard_prompt">اضغط على أي مفتاح فعلي أو اختصار معدل (تحكم / بديل / تبديل + مفتاح). اضغط على هروب للإلغاء أو جدولة للتنقل بين إجراءات مربع الحوار.</string>
+    <string name="settings_controls_capture_slot_alt">بديل</string>
+    <string name="settings_controls_capture_slot_primary">أساسي</string>
     <string name="settings_controls_clear_pad_undo">تم تطهير جميع الملزمات</string>
     <string name="settings_controls_gamepad_button_cd">%1$s، زر وحدة التحكم لـ %2$s</string>
     <string name="settings_controls_hardware_input_connected">متصل: %1$s</string>
@@ -6077,6 +6095,15 @@
     <string name="settings_dev_open_mcp_cd">فتح مركز تحكم خادم وكيل MCP</string>
     <string name="settings_dev_open_offline_grid_cd">فتح عناصر تحكم مضيف الشبكة المحلية غير المتصلة</string>
     <string name="settings_dev_open_telemetry_console_cd">فتح وحدة تحكم قياس الشبكة المباشرة</string>
+    <string name="settings_developer_badge_3d_hud_off">واجهة ثلاثية الأبعاد: متوقفة</string>
+    <string name="settings_developer_badge_3d_hud_on">واجهة ثلاثية الأبعاد: مُفعّلة</string>
+    <string name="settings_developer_badge_file_log_export_off">تصدير سجل الملفات: متوقف</string>
+    <string name="settings_developer_badge_file_log_export_on">تصدير سجل الملفات: مُفعّل</string>
+    <string name="settings_developer_badge_keypad_hardware_on">لوحة المفاتيح الفعلية: مُفعّلة</string>
+    <string name="settings_developer_badge_keypad_preview_off">معاينة لوحة المفاتيح: متوقفة</string>
+    <string name="settings_developer_badge_keypad_preview_on">معاينة لوحة المفاتيح: مُفعّلة</string>
+    <string name="settings_developer_badge_perf_overlay_off">طبقة الأداء: متوقفة</string>
+    <string name="settings_developer_badge_perf_overlay_on">طبقة الأداء: مُفعّلة</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">وتنطبق التغييرات فوراً على منظور العالم الثالث، وتستمر بين الدورات، وجميع السجلات المصدّرة تُصدّر تلقائياً كلمات سر التعري، والعلامات الفاخرة، والهويات الصادرة عن الدورة، والقدرات المرتجلة، والشركات الدولية العامة.</string>
     <string name="settings_developer_settings_configured_render_profile">ملف موجز متداول</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">الدقة الديناميكية=%1$s · توفير=%2$s · تحميل مسبق=%3$s بالانتظار / %4$s جاهز / %5$s مكتمل</string>
@@ -6184,6 +6211,7 @@
     <string name="settings_estate_admin_region_apply">تطبيق إعدادات المنطقة</string>
     <string name="settings_estate_admin_region_block_fly">منع الطيران</string>
     <string name="settings_estate_admin_region_block_terraform">منع تعديل التضاريس</string>
+    <string name="settings_estate_admin_region_manage_telehub">إدارة مركز النقل…</string>
     <string name="settings_estate_admin_region_object_bonus">مكافأة الكائنات</string>
     <string name="settings_estate_admin_region_restrict_push">تقييد الدفع</string>
     <string name="settings_estate_admin_remove_cd">إزالة %1$s</string>
@@ -6291,6 +6319,27 @@
     <string name="settings_estate_admin_terrain_xfer_upload_timeout">انتهت مهلة رفع ملف التضاريس RAW إلى المحاكي.</string>
     <string name="settings_estate_admin_tp_home_all">إعادة الجميع إلى المنزل</string>
     <string name="settings_estate_admin_tp_home_resident">إعادة مقيم إلى المنزل</string>
+    <string name="settings_estate_telehub_add_spawnpoint">إضافة نقطة ظهور</string>
+    <string name="settings_estate_telehub_connect">ربط مركز النقل</string>
+    <string name="settings_estate_telehub_disconnect">فصل مركز النقل</string>
+    <string name="settings_estate_telehub_disconnect_confirm_action">فصل</string>
+    <string name="settings_estate_telehub_disconnect_confirm_message">هل تريد إزالة %1$s كمركز نقل للمنطقة ومسح نقاط الظهور الخاصة به؟</string>
+    <string name="settings_estate_telehub_disconnect_confirm_title">فصل مركز النقل؟</string>
+    <string name="settings_estate_telehub_loading">جارٍ تحميل حالة مركز النقل…</string>
+    <string name="settings_estate_telehub_no_matching_objects">لم يتم العثور على عناصر مطابقة.</string>
+    <string name="settings_estate_telehub_no_nearby_objects">لم يتم العثور على عناصر قريبة في المنطقة.</string>
+    <string name="settings_estate_telehub_no_spawnpoints">لم يتم إعداد أي نقاط ظهور.</string>
+    <string name="settings_estate_telehub_none_connected">لا يوجد مركز نقل متصل</string>
+    <string name="settings_estate_telehub_none_connected_hint">اختر عنصرًا قريبًا أدناه واربطه كمركز نقل لهذه المنطقة.</string>
+    <string name="settings_estate_telehub_remove_spawnpoint_cd">إزالة نقطة الظهور %1$s</string>
+    <string name="settings_estate_telehub_search_placeholder">ابحث عن العناصر في المنطقة…</string>
+    <string name="settings_estate_telehub_select_nearby_object">اختيار عنصر قريب</string>
+    <string name="settings_estate_telehub_spawnpoints_header">نقاط الظهور (%1$s / %2$s)</string>
+    <string name="settings_estate_telehub_status_connected">تم طلب ربط مركز النقل بـ %1$s</string>
+    <string name="settings_estate_telehub_status_disconnected">تم طلب فصل مركز النقل</string>
+    <string name="settings_estate_telehub_status_spawnpoint_added">تم طلب إضافة نقطة ظهور من %1$s</string>
+    <string name="settings_estate_telehub_status_spawnpoint_removed">تم طلب إزالة نقطة الظهور %1$s</string>
+    <string name="settings_estate_telehub_title">إدارة مركز النقل</string>
     <string name="settings_estate_tools_abandon_land">التخلي عن الأرض</string>
     <string name="settings_estate_tools_broadcast">بث</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">جهاز إرسال</string>
@@ -7091,6 +7140,7 @@
     <string name="settings_outfits_appearance_shape_category_nose">الأنف</string>
     <string name="settings_outfits_appearance_shape_category_torso">الجذع</string>
     <string name="settings_outfits_appearance_shape_disconnected">تم فصله من الشبكة، عاود الاتصال لإنقاذ وتزامن شكلك.</string>
+    <string name="settings_outfits_appearance_shape_matches_heading">النتائج المطابقة (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">تعذر حفظ شكل الجسم.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">البحث الواضح</string>
     <string name="settings_outfits_appearance_shape_search_empty">لا توجد منزلقات شكل تطابق \"%1$s\".</string>
@@ -7116,6 +7166,7 @@
     <string name="settings_outfits_appearance_undo_available_state">التراجع متاح (%1$d)</string>
     <string name="settings_outfits_appearance_undo_unavailable_state">لا توجد تعديلات للتراجع عنها</string>
     <string name="settings_outfits_appearance_unsaved_changes">التغييرات غير المنسَّقة</string>
+    <string name="settings_outfits_appearance_wearable_copy_name">%1$s (نسخة)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">لا يمكن أن يُحمّل من السائل المُرتدي من الشبكة، فالإنقاذ مُعاق لحماية مُمتلكاتك.</string>
     <string name="settings_outfits_appearance_wearable_name_label">اسم مستعار جديد</string>
     <string name="settings_outfits_appearance_worn">المُرتدى</string>
@@ -9382,6 +9433,8 @@
     <string name="social_display_name_format_display_only">الاسم فقط</string>
     <string name="social_display_name_format_legacy_only">لقب مستعملي الجراثة فقط</string>
     <string name="social_display_name_format_title">الاسم الرمزي</string>
+    <string name="social_group_notice_meta_from">من %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · من %2$s</string>
     <string name="social_group_tab_bans">المحظورون</string>
     <string name="social_group_tab_land_and_money">الأرض والمال</string>
     <string name="social_group_tab_members">الأعضاء</string>
@@ -10949,15 +11002,15 @@
     <string name="try_on_action_try_on_folder_desc">ارتداء في وضع التجربة مع مقارنة مباشرة وتراجع بنقرة واحدة</string>
     <string name="try_on_action_unpack_and_try_on">فك الحزمة وتجربتها</string>
     <string name="try_on_action_unpack_and_try_on_desc">فك الصندوق وارتداؤه في وضع تجربة قابل للتراجع</string>
-    <string name="try_on_arc_delta_negative">-%1$s ARC</string>
-    <string name="try_on_arc_delta_positive">+%1$s ARC</string>
+    <string name="try_on_arc_delta_negative">⁦-%1$s⁩ ARC</string>
+    <string name="try_on_arc_delta_positive">⁦+%1$s⁩ ARC</string>
     <string name="try_on_arc_delta_unknown">— ARC</string>
     <string name="try_on_bar_expand_cd">فتح لوحة مقارنة التجربة لـ %1$s</string>
     <string name="try_on_bar_subtitle">%1$s · %2$s</string>
     <string name="try_on_bar_title">تجربة: %1$s</string>
     <string name="try_on_complexity_baseline_to_current">الأساس %1$s ← الحالي %2$s ARC</string>
-    <string name="try_on_complexity_percent_negative">(-%1$d%%)</string>
-    <string name="try_on_complexity_percent_positive">(+%1$d%%)</string>
+    <string name="try_on_complexity_percent_negative">(⁦-%1$d%%⁩)</string>
+    <string name="try_on_complexity_percent_positive">(⁦+%1$d%%⁩)</string>
     <string name="try_on_complexity_section_title">تأثير التعقيد</string>
     <string name="try_on_diff_attachment_added">تمت إضافة %1$s</string>
     <string name="try_on_diff_attachment_removed">تمت إزالة %1$s</string>
@@ -12136,36 +12189,36 @@
     <string name="world_build_rez_studio_plan_change_file">تغيير الخطة</string>
     <string name="world_build_rez_studio_plan_close_button">إغلاق</string>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
-        <item quantity="zero">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="one">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="two">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="few">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="many">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="other">%1$d كائن يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول.</item>
+        <item quantity="one">كائن واحد (%1$d) يحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="two">كائنان (%1$d) يحتويان على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="few">%1$d كائنات تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="many">%1$d كائنًا تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="other">%1$d كائن تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
-        <item quantity="zero">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="one">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="two">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="few">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="many">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
-        <item quantity="other">%1$d كائن يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول.</item>
+        <item quantity="one">كائن واحد (%1$d) يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="two">كائنان (%1$d) يحتويان على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="few">%1$d كائنات تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="many">%1$d كائنًا تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
+        <item quantity="other">%1$d كائن تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="zero">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="one">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="two">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="few">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="many">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="other">%1$d كائن يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
-        <item quantity="zero">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="one">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="two">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="few">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="many">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
-        <item quantity="other">%1$d كائن يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول.</item>
+        <item quantity="one">كائن واحد (%1$d) يحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="two">كائنان (%1$d) يحتويان على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_completed_linked">
         <item quantity="zero">تم إنشاء وربط %1$d كائن.</item>
@@ -12194,11 +12247,11 @@
     <string name="world_build_rez_studio_plan_conflict_overwrite_button">الكتابة فوق التعديلات البعيدة</string>
     <string name="world_build_rez_studio_plan_conflict_skip_button">تخطي التعارضات</string>
     <plurals name="world_build_rez_studio_plan_conflict_summary">
-        <item quantity="zero">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
-        <item quantity="one">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
-        <item quantity="two">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
-        <item quantity="few">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
-        <item quantity="many">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="zero">لم يتم تعديل أي كائنات (%1$d) داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="one">تم تعديل كائن واحد (%1$d) داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="two">تم تعديل كائنين (%1$d) داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="few">تم تعديل %1$d كائنات داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
+        <item quantity="many">تم تعديل %1$d كائنًا داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
         <item quantity="other">تم تعديل %1$d كائن داخل العالم منذ آخر مزامنة. اختر كيفية المتابعة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_connected_li_warning">التقدير الإرشادي (~%1$d LI) يتجاوز السعة المتبقية للقطعة (%2$d). تحقق من GetObjectCost المعتمد بعد الإنشاء.</string>
@@ -12270,11 +12323,11 @@
     </plurals>
     <string name="world_build_rez_studio_plan_parse_unsupported_version">إصدار مخطط .pfs غير مدعوم %1$d (المتوقع %2$d).</string>
     <plurals name="world_build_rez_studio_plan_pbr_material_count">
-        <item quantity="zero">%1$d مادة PBR</item>
-        <item quantity="one">%1$d مادة PBR</item>
-        <item quantity="two">%1$d مادة PBR</item>
-        <item quantity="few">%1$d مادة PBR</item>
-        <item quantity="many">%1$d مادة PBR</item>
+        <item quantity="zero">لا توجد مواد PBR (%1$d)</item>
+        <item quantity="one">مادة PBR واحدة (%1$d)</item>
+        <item quantity="two">مادتان PBR (%1$d)</item>
+        <item quantity="few">%1$d مواد PBR</item>
+        <item quantity="many">%1$d مادةً PBR</item>
         <item quantity="other">%1$d مادة PBR</item>
     </plurals>
     <string name="world_build_rez_studio_plan_permission_allowed">إنشاء الكائنات: مسموح</string>
@@ -12301,11 +12354,11 @@
     <string name="world_build_rez_studio_plan_quote_total">رسوم الرفع المقدرة: ⁦L$%1$d⁩</string>
     <string name="world_build_rez_studio_plan_quoting">جارٍ تقدير رسوم رفع الأنسجة…</string>
     <plurals name="world_build_rez_studio_plan_reconciled_summary">
-        <item quantity="zero">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
-        <item quantity="one">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
-        <item quantity="two">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
-        <item quantity="few">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
-        <item quantity="many">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="zero">لم تتم مزامنة أي كائنات (%1$d) (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="one">تمت مزامنة كائن واحد (%1$d) (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="two">تمت مزامنة كائنين (%1$d) (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="few">تمت مزامنة %1$d كائنات (%2$d تم تحديثها، %3$d تم تخطيها).</item>
+        <item quantity="many">تمت مزامنة %1$d كائنًا (%2$d تم تحديثها، %3$d تم تخطيها).</item>
         <item quantity="other">تمت مزامنة %1$d كائن (%2$d تم تحديثها، %3$d تم تخطيها).</item>
     </plurals>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
@@ -14695,8 +14748,17 @@
     <string name="world_poser_publish_dialog_title">نشر حركة الوضعية</string>
     <string name="world_poser_publish_ease_in_label">تلاشي الدخول (ث)</string>
     <string name="world_poser_publish_ease_out_label">تلاشي الخروج (ث)</string>
+    <string name="world_poser_publish_emote_anger">غضب</string>
+    <string name="world_poser_publish_emote_frown">عبوس</string>
+    <string name="world_poser_publish_emote_kiss">قبلة</string>
     <string name="world_poser_publish_emote_label">تعبير كلاسيكي بديل (اختياري)</string>
+    <string name="world_poser_publish_emote_laugh">ضحك</string>
     <string name="world_poser_publish_emote_none">بدون</string>
+    <string name="world_poser_publish_emote_sad">حزن</string>
+    <string name="world_poser_publish_emote_smile">ابتسامة</string>
+    <string name="world_poser_publish_emote_surprise">مفاجأة</string>
+    <string name="world_poser_publish_emote_tooth_smile">ابتسامة عريضة</string>
+    <string name="world_poser_publish_emote_wink">غمزة</string>
     <string name="world_poser_publish_error_compile">فشل تجميع حزمة .anim.</string>
     <string name="world_poser_publish_error_quote">تعذّر الحصول على عرض رسوم الرفع من الشبكة.</string>
     <string name="world_poser_publish_error_upload">فشل رفع الحركة.</string>

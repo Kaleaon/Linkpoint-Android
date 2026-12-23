@@ -1017,6 +1017,7 @@ internal data class StargateTacticalColors(
     val border: Color,
     val chevronActive: Color,
     val chevronIdle: Color,
+    val chevronUnengaged: Color,
     val divider: Color,
     val labelColor: Color,
 )
@@ -1047,6 +1048,11 @@ internal fun stargateTacticalColors(
         bg = bg,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
+    val chevronUnengaged = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = bg,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
@@ -1062,6 +1068,7 @@ internal fun stargateTacticalColors(
         border = border,
         chevronActive = chevronActive,
         chevronIdle = chevronIdle,
+        chevronUnengaged = chevronUnengaged,
         divider = divider,
         labelColor = labelColor,
     )
@@ -1541,7 +1548,7 @@ internal class StargateChevronSegmentCache {
 
 /**
  * Shared Stargate Command angled chevron telemetry accent strip matching `DesignPackShells`.
- * Uses [stargateTacticalColors] so active and idle chevrons satisfy WCAG 2.2 AA contrast.
+ * Uses [stargateTacticalColors] so active, engaged, and unengaged chevrons satisfy WCAG 2.2 AA contrast.
  */
 @Composable
 fun StargateChevronTelemetryAccent(
@@ -1576,7 +1583,7 @@ fun StargateChevronTelemetryAccent(
             val color = when {
                 i == clampedActive -> tactical.chevronActive
                 i < clampedActive -> tactical.chevronIdle
-                else -> tactical.chevronIdle.copy(alpha = 0.55f)
+                else -> tactical.chevronUnengaged
             }
             val tip = 2.5.dp.toPx().coerceAtMost(segWidth * 0.25f)
             chevronPath.rewind()

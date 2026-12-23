@@ -3757,6 +3757,8 @@
     <string name="offline_build_shape_sphere">Kugel</string>
     <string name="offline_build_shape_torus">Torus</string>
     <string name="offline_build_studio_alpha">Alpha</string>
+    <string name="offline_build_studio_blank_texture">Leer</string>
+    <string name="offline_build_studio_clear_texture">Löschen</string>
     <string name="offline_build_studio_create_prim">Prim erstellen</string>
     <string name="offline_build_studio_delete">Löschen</string>
     <string name="offline_build_studio_empty_scene">Noch keine Prims in der lokalen Szene. Tippe auf Prim erstellen, um zu beginnen.</string>
@@ -3767,6 +3769,7 @@
     </plurals>
     <string name="offline_build_studio_select_all">Alle auswählen</string>
     <string name="offline_build_studio_subtitle">Lokaler Prim-Arbeitsbereich · Kein Konto oder Netzwerk nötig</string>
+    <string name="offline_build_studio_texture_label">Textur: %1$s</string>
     <string name="offline_build_studio_title">Offline-Baustudio</string>
     <string name="offline_build_studio_viewport_cd">3D-Ansicht des Offline-Baustudios</string>
     <string name="offline_build_studio_viewport_fallback_body">Die 3D-Vorschau ist auf diesem Gerät pausiert oder nicht verfügbar. Numerische Objekt-, Textur- und Ausrichtungssteuerungen bleiben vollständig aktiv.</string>
@@ -4971,6 +4974,12 @@
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
     <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
     <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
+    <string name="settings_background_exact_alarm_allowed">Erlaubt — Linkpoint kann im Doze-Modus genaue 25-Sekunden-Keepalive-Alarme im Hintergrund planen. Zum Überprüfen der Systemeinstellungen tippen.</string>
+    <string name="settings_background_exact_alarm_badge_allowed">Erlaubt</string>
+    <string name="settings_background_exact_alarm_badge_restricted">Eingeschränkt</string>
+    <string name="settings_background_exact_alarm_restricted">Eingeschränkt — Android verzögert im Doze-Modus möglicherweise 25-Sekunden-Keepalive-Alarme und trennt inaktive Sitzungen. Tippen, um Wecker &amp; Erinnerungen zu erlauben.</string>
+    <string name="settings_background_exact_alarm_title">Wecker &amp; Erinnerungen</string>
+    <string name="settings_background_exact_alarm_unavailable">Die Einstellungen für Wecker &amp; Erinnerungen konnten nicht automatisch geöffnet werden. Öffne die Android-Einstellungen, wähle Apps, dann Linkpoint und erlaube Wecker &amp; Erinnerungen.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
@@ -5159,6 +5168,7 @@
     <string name="settings_cache_shared_linden_ledger_label">L$-Transaktionsbuch</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notizkarten-Entwürfe</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
+    <string name="settings_cache_shared_offline_studio_project_label">Offline-Studio-Projekt</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
@@ -5292,6 +5302,8 @@
     <string name="settings_connection_subtitle_battery_optimized">Batterie optimiert</string>
     <string name="settings_connection_subtitle_battery_restricted">Batterie eingeschränkt</string>
     <string name="settings_connection_subtitle_battery_unrestricted">Batterie uneingeschränkt</string>
+    <string name="settings_connection_subtitle_exact_alarm_allowed">Wecker erlaubt</string>
+    <string name="settings_connection_subtitle_exact_alarm_restricted">Wecker eingeschränkt</string>
     <string name="settings_connection_subtitle_reconnect_off">Auto-Reconnect ausgeschaltet</string>
     <string name="settings_connection_subtitle_reconnect_on">Auto-Reconnect auf</string>
     <string name="settings_controller_action_short_crouch_fly_down">Ducken / Runter</string>
@@ -5397,6 +5409,12 @@
     <string name="settings_controls_binding_pad_none">Controller —</string>
     <string name="settings_controls_binding_unbound">Nicht belegt</string>
     <string name="settings_controls_camera_look_sensitivity">Kamera-Umschaueempfindlichkeit</string>
+    <string name="settings_controls_capture_action_controller">%1$s (Controller-Taste)</string>
+    <string name="settings_controls_capture_action_keyboard">%1$s (%2$s-Taste)</string>
+    <string name="settings_controls_capture_gamepad_prompt">Drücke eine beliebige Taste auf deinem Bluetooth- oder USB-Controller oder wähle unten visuell eine Taste aus.</string>
+    <string name="settings_controls_capture_keyboard_prompt">Drücke eine beliebige Hardwaretaste oder Tastenkombination (Strg / Alt / Umschalt + Taste). Drücke Esc zum Abbrechen oder Tab zum Wechseln zwischen Dialogaktionen.</string>
+    <string name="settings_controls_capture_slot_alt">Alternativ</string>
+    <string name="settings_controls_capture_slot_primary">Primär</string>
     <string name="settings_controls_clear_pad_undo">Alle Gamepad-Bindungen gelöscht</string>
     <string name="settings_controls_gamepad_button_cd">%1$s, Controller-Taste für %2$s</string>
     <string name="settings_controls_hardware_input_connected">Verbunden: %1$s</string>
@@ -5453,6 +5471,15 @@
     <string name="settings_dev_open_mcp_cd">MCP-Agent-Server-Kontrollzentrum öffnen</string>
     <string name="settings_dev_open_offline_grid_cd">Offline-Grid-Sandbox-Host-Steuerung öffnen</string>
     <string name="settings_dev_open_telemetry_console_cd">Live-Grid-Telemetriekonsole öffnen</string>
+    <string name="settings_developer_badge_3d_hud_off">3D-HUD: AUS</string>
+    <string name="settings_developer_badge_3d_hud_on">3D-HUD: EIN</string>
+    <string name="settings_developer_badge_file_log_export_off">Datei-Log-Export: AUS</string>
+    <string name="settings_developer_badge_file_log_export_on">Datei-Log-Export: EIN</string>
+    <string name="settings_developer_badge_keypad_hardware_on">Tastenfeld-Hardware: EIN</string>
+    <string name="settings_developer_badge_keypad_preview_off">Tastenfeld-Vorschau: AUS</string>
+    <string name="settings_developer_badge_keypad_preview_on">Tastenfeld-Vorschau: EIN</string>
+    <string name="settings_developer_badge_perf_overlay_off">Leistungs-Overlay: AUS</string>
+    <string name="settings_developer_badge_perf_overlay_on">Leistungs-Overlay: EIN</string>
     <string name="settings_developer_settings_changes_apply_immediately_across_the">Änderungen gelten sofort in der 3D-Weltansicht und bleiben zwischen den Sitzungen bestehen. Alle exportierten Protokolle entfernen automatisch Passwörter, Auth-Token, Session-IDs, Fähigkeits-URLs und öffentliche IPs.</string>
     <string name="settings_developer_settings_configured_render_profile">Konfiguriertes Renderprofil</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Preload=%3$s Schlange / %4$s bereit / %5$s voll</string>
@@ -5552,6 +5579,7 @@
     <string name="settings_estate_admin_region_apply">Regionseinstellungen anwenden</string>
     <string name="settings_estate_admin_region_block_fly">Fliegen blockieren</string>
     <string name="settings_estate_admin_region_block_terraform">Terraforming blockieren</string>
+    <string name="settings_estate_admin_region_manage_telehub">Telehub verwalten…</string>
     <string name="settings_estate_admin_region_object_bonus">Objektbonus</string>
     <string name="settings_estate_admin_region_restrict_push">Schubsen einschränken</string>
     <string name="settings_estate_admin_remove_cd">%1$s entfernen</string>
@@ -5643,6 +5671,27 @@
     <string name="settings_estate_admin_terrain_xfer_upload_timeout">Zeitüberschreitung beim Hochladen der RAW-Geländedatei an den Simulator.</string>
     <string name="settings_estate_admin_tp_home_all">Alle nach Hause teleportieren</string>
     <string name="settings_estate_admin_tp_home_resident">Bewohner nach Hause teleportieren</string>
+    <string name="settings_estate_telehub_add_spawnpoint">Spawnpunkt hinzufügen</string>
+    <string name="settings_estate_telehub_connect">Telehub verbinden</string>
+    <string name="settings_estate_telehub_disconnect">Telehub trennen</string>
+    <string name="settings_estate_telehub_disconnect_confirm_action">Trennen</string>
+    <string name="settings_estate_telehub_disconnect_confirm_message">%1$s als Regions-Telehub entfernen und alle Spawnpunkte löschen?</string>
+    <string name="settings_estate_telehub_disconnect_confirm_title">Telehub trennen?</string>
+    <string name="settings_estate_telehub_loading">Telehub-Status wird geladen…</string>
+    <string name="settings_estate_telehub_no_matching_objects">Keine passenden Objekte gefunden.</string>
+    <string name="settings_estate_telehub_no_nearby_objects">Keine gerezzten Objekte in der Nähe gefunden.</string>
+    <string name="settings_estate_telehub_no_spawnpoints">Keine Spawnpunkte konfiguriert.</string>
+    <string name="settings_estate_telehub_none_connected">Kein Telehub verbunden</string>
+    <string name="settings_estate_telehub_none_connected_hint">Wähle unten ein Objekt in der Nähe aus und verbinde es als Telehub dieser Region.</string>
+    <string name="settings_estate_telehub_remove_spawnpoint_cd">Spawnpunkt %1$s entfernen</string>
+    <string name="settings_estate_telehub_search_placeholder">Objekte in der Region suchen…</string>
+    <string name="settings_estate_telehub_select_nearby_object">Nahes Objekt auswählen</string>
+    <string name="settings_estate_telehub_spawnpoints_header">Spawnpunkte (%1$s / %2$s)</string>
+    <string name="settings_estate_telehub_status_connected">Telehub-Verbindung mit %1$s angefordert</string>
+    <string name="settings_estate_telehub_status_disconnected">Trennung des Telehubs angefordert</string>
+    <string name="settings_estate_telehub_status_spawnpoint_added">Hinzufügen eines Spawnpunkts von %1$s angefordert</string>
+    <string name="settings_estate_telehub_status_spawnpoint_removed">Entfernen von Spawnpunkt %1$s angefordert</string>
+    <string name="settings_estate_telehub_title">Telehub verwalten</string>
     <string name="settings_estate_tools_abandon_land">Land aufgeben</string>
     <string name="settings_estate_tools_broadcast">Rundfunk</string>
     <string name="settings_estate_tools_broadcast_region_notice_message">Mitteilung über die Senderegion</string>
@@ -6359,6 +6408,7 @@
     <string name="settings_outfits_appearance_shape_category_nose">Nase</string>
     <string name="settings_outfits_appearance_shape_category_torso">Rumpf</string>
     <string name="settings_outfits_appearance_shape_disconnected">Vom Raster getrennt. Wieder verbinden, um die Form zu speichern und zu synchronisieren.</string>
+    <string name="settings_outfits_appearance_shape_matches_heading">Treffer (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">Körperform konnte nicht gespeichert werden.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Klare Suche</string>
     <string name="settings_outfits_appearance_shape_search_empty">Keine Formschieber passen zu \"%1$s\".</string>
@@ -6380,6 +6430,7 @@
     <string name="settings_outfits_appearance_undo_available_state">Rückgängig verfügbar (%1$d)</string>
     <string name="settings_outfits_appearance_undo_unavailable_state">Keine Änderungen zum Rückgängigmachen</string>
     <string name="settings_outfits_appearance_unsaved_changes">Nicht gespeicherte Änderungen</string>
+    <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Kopie)</string>
     <string name="settings_outfits_appearance_wearable_load_failed">Es konnte nicht getragenes tragbares Gerät aus dem Netz laden. Speichern ist deaktiviert, um Ihr Asset zu schützen.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Neuer Wearable Name</string>
     <string name="settings_outfits_appearance_worn">Getragen</string>
@@ -8414,6 +8465,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_display_name_format_display_only">Nur Anzeigename</string>
     <string name="social_display_name_format_legacy_only">Nur Legacy-Benutzername</string>
     <string name="social_display_name_format_title">Anzeigenamenformat</string>
+    <string name="social_group_notice_meta_from">Von %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · Von %2$s</string>
     <string name="social_group_tab_bans">Sperren</string>
     <string name="social_group_tab_land_and_money">Land &amp; Geld</string>
     <string name="social_group_tab_members">Mitglieder</string>
@@ -13063,8 +13116,17 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_poser_publish_dialog_title">Posen-Animation veröffentlichen</string>
     <string name="world_poser_publish_ease_in_label">Einblenden (s)</string>
     <string name="world_poser_publish_ease_out_label">Ausblenden (s)</string>
+    <string name="world_poser_publish_emote_anger">Wut</string>
+    <string name="world_poser_publish_emote_frown">Stirnrunzeln</string>
+    <string name="world_poser_publish_emote_kiss">Kuss</string>
     <string name="world_poser_publish_emote_label">Klassischer Emote-Fallback (Optional)</string>
+    <string name="world_poser_publish_emote_laugh">Lachen</string>
     <string name="world_poser_publish_emote_none">Keine</string>
+    <string name="world_poser_publish_emote_sad">Traurig</string>
+    <string name="world_poser_publish_emote_smile">Lächeln</string>
+    <string name="world_poser_publish_emote_surprise">Überraschung</string>
+    <string name="world_poser_publish_emote_tooth_smile">Breites Lächeln</string>
+    <string name="world_poser_publish_emote_wink">Zwinkern</string>
     <string name="world_poser_publish_error_compile">.anim-Nutzdaten konnten nicht kompiliert werden.</string>
     <string name="world_poser_publish_error_quote">Upload-Gebührenangebot konnte nicht vom Grid abgerufen werden.</string>
     <string name="world_poser_publish_error_upload">Hochladen der Animation fehlgeschlagen.</string>
