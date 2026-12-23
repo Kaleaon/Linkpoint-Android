@@ -1619,6 +1619,7 @@ class WorldRenderer(
             minFreeStorageBytes = decision.minFreeStorageBytes,
             lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
             audioMode = audioMode,
+            allowRotationFallback = !arCoreSessionActive,
         )
         if (started && freezeFrameEnabled) {
             freezeFrameEnabled = false
@@ -1689,6 +1690,7 @@ class WorldRenderer(
             maxBufferBytes = decision.maxBufferBytes,
             lowStorageStopFloorBytes = decision.lowStorageStopFloorBytes,
             audioMode = audioMode,
+            allowRotationFallback = !arCoreSessionActive,
         )
     }
 
