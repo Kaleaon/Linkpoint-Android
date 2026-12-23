@@ -1355,7 +1355,7 @@ fun ThemedHudSurface(
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
-        fallbackContainerColor = containerColorOverride ?: resolvedLook.panelSurface,
+        fallbackContainerColor = containerColorOverride ?: style.containerColor,
         hasContainerColorOverride = containerColorOverride != null,
         glassEnabled = glassEnabled,
     )
@@ -1381,7 +1381,8 @@ fun ThemedHudSurface(
     val borderPolicy = resolveHudSurfaceBorderPolicy(
         pack = pack,
         styleBorder = style.border,
-        fallbackBorder = resolvedLook.panelBorder
+        fallbackBorder = resolvedLook.viewportOverlayBorder
+            ?: resolvedLook.panelBorder
             ?: lcarsFallbackBorder
             ?: resolvedLook.borderStroke(color = cs.outlineVariant, width = 1.dp),
         borderOverride = borderOverride,
