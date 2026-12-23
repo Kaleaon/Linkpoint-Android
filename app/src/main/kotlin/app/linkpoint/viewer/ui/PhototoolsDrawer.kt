@@ -2343,10 +2343,10 @@ private fun PhototoolsVideoSettingsSection(
             modifier = Modifier.testTag("phototools_video_caption"),
         )
     }
-    Row(
+    ThemedFlowActionRow(
         modifier = Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalSpacing = 6.dp,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(10, 15, 30).forEach { secs ->
             ThemedChip(
@@ -2456,10 +2456,11 @@ private fun PhototoolsCameraRailSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalSpacing = 6.dp,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                fillMaxWidth = false,
             ) {
                 for (direction in CameraRailDirection.entries) {
                     ThemedChip(

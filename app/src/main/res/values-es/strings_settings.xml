@@ -630,6 +630,7 @@
     <string name="settings_cache_shared_build_studio_projects_label">Proyectos de Build Studio</string>
     <string name="settings_cache_shared_chat_logs_label">Transcripciones de chat heredadas</string>
     <string name="settings_cache_shared_filamat_cache_label">Materiales de shader compilados</string>
+    <string name="settings_cache_shared_hop_itineraries_label">Itinerarios de salto</string>
     <string name="settings_cache_shared_linden_ledger_label">Libro de transacciones L$</string>
     <string name="settings_cache_shared_notecard_drafts_label">Borradores de notas</string>
     <string name="settings_cache_shared_offline_outbox_label">Cola de salida sin conexión</string>
