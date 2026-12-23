@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.MusicNote
@@ -538,7 +537,7 @@ internal fun NotecardReaderBottomSheet(
                                                                     .testTag("notecard_attachment_copy_button_$index"),
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Filled.Check,
+                                                                    imageVector = LinkpointIcons.Status.Confirm,
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                 )

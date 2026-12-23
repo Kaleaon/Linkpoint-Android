@@ -1157,6 +1157,14 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     1,
                     textLayout.lineCount,
                 )
+                assertFalse(
+                    "Compressed Art Deco rail tab ${dest.testTagKey} label at ${width}x$height must not clip or ellipsize " +
+                        "(didOverflowWidth=${textLayout.didOverflowWidth}, didOverflowHeight=${textLayout.didOverflowHeight}, " +
+                        "size=${textLayout.size}, constraints=${textLayout.layoutInput.constraints}, " +
+                        "mpW=${textLayout.multiParagraph.width}, mpH=${textLayout.multiParagraph.height}, " +
+                        "letterSpacing=${textLayout.layoutInput.style.letterSpacing})",
+                    textLayout.hasVisualOverflow,
+                )
             }
         }
     }
