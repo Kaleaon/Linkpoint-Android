@@ -32,6 +32,10 @@
     <string name="calendar_tab_events">Termine</string>
     <string name="calendar_tab_land_watchdog">Land-Watchdog</string>
     <string name="calendar_tab_land_watchdog_short">Wächter</string>
+    <string name="custom_grid_allow_cleartext_detail">OpenSim-Grids liefern Login- und Capability-URLs oft über einfaches http://. Nur für ein Grid aktivieren, dem du vertraust; Second Life bleibt immer HTTPS.</string>
+    <string name="custom_grid_allow_cleartext_title">Klartext-http:// für dieses Grid erlauben</string>
+    <string name="custom_grid_allow_insecure_tls_detail">Für selbstsignierte https://-OpenSim-Server: Zertifikats- und Hostname-Prüfung nur für dieses Grid überspringen.</string>
+    <string name="custom_grid_allow_insecure_tls_title">Unverifiziertes TLS für dieses Grid erlauben</string>
     <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
     <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
     <string name="custom_grid_nearby_scanning">WLAN wird durchsucht…</string>
@@ -587,6 +591,10 @@
         <item quantity="other">%1$d vorgemerkte Elemente zur Prüfung bereit</item>
     </plurals>
     <string name="offline_outbox_banner_title">Postausgang bereit</string>
+    <string name="offline_outbox_build_dialog_edit_title">Vorgemerkten Studio-Bau bearbeiten</string>
+    <string name="offline_outbox_build_fee_cap_label">Genehmigtes Upload-Limit (L$)</string>
+    <string name="offline_outbox_build_overwrite_conflicts_label">Remote-Bearbeitungen bei Konflikt überschreiben</string>
+    <string name="offline_outbox_build_upload_assets_label">Enthaltene Texturen und PBR-Materialien hochladen</string>
     <string name="offline_outbox_compose_notecard">Neuer Notizkarten-Entwurf</string>
     <string name="offline_outbox_discard_confirm_body">Dieses vorgemerkte Element wird dauerhaft aus dem Offline-Postausgang entfernt.</string>
     <string name="offline_outbox_discard_confirm_title">Vorgemerktes Element verwerfen?</string>
@@ -600,6 +608,10 @@
     <string name="offline_outbox_im_dialog_recipient">Empfänger: %1$s</string>
     <string name="offline_outbox_im_dialog_title">IM-Antwort einreihen</string>
     <string name="offline_outbox_im_queued_status">IM-Antwort an %1$s vorgemerkt.</string>
+    <string name="offline_outbox_item_build_any_region">Aktuelle Region</string>
+    <string name="offline_outbox_item_build_subtitle">Region: %1$s · Gebührenlimit: L$%2$d</string>
+    <string name="offline_outbox_item_build_subtitle_no_fee_cap">Region: %1$s · Nur kostenlose Uploads</string>
+    <string name="offline_outbox_item_build_title">Bauwerk · %1$s</string>
     <string name="offline_outbox_item_im_title">IM an %1$s</string>
     <string name="offline_outbox_item_notecard_title">Notizkarte · %1$s</string>
     <string name="offline_outbox_item_outfit_add">Outfit tragen (hinzufügen)</string>
@@ -631,6 +643,12 @@
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
+    <string name="offline_outbox_sync_error_build_conflict">Änderungen in-world stehen im Konflikt zu diesem Bau.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required">Upload-Gebühren übersteigen dein genehmigtes L$-Limit. Bearbeite den Eintrag zum Freigeben.</string>
+    <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
+    <string name="offline_outbox_sync_error_build_interrupted">Bau-Synchronisierung unterbrochen. Erneut versuchen, um ohne Duplikate fortzusetzen.</string>
+    <string name="offline_outbox_sync_error_build_preflight_blocked">Parzellenrechte, Land Impact oder RLVa blockieren diesen Bau.</string>
+    <string name="offline_outbox_sync_error_build_region_mismatch">Du befindest dich nicht in der Zielregion für diesen Bau.</string>
     <string name="offline_outbox_sync_error_generic">Synchronisierung fehlgeschlagen. Versuche es bei stabiler Verbindung erneut.</string>
     <string name="offline_outbox_sync_error_invalid_outfit_folder">Dieser Outfit-Ordner ist nicht mehr gültig.</string>
     <string name="offline_outbox_sync_error_invalid_recipient">Diese vorgemerkte Nachricht hat einen ungültigen Empfänger.</string>
@@ -1195,7 +1213,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_radar">RADAR</string>
     <string name="shell_desktop_dock_radar_cd">Radar umschalten</string>
     <string name="shell_desktop_dock_sit">SITZ</string>
-    <string name="shell_desktop_dock_sit_cd">Sitzen oder Stehen umschalten</string>
+    <string name="shell_desktop_dock_sit_cd">Sitzen oder Aufstehen umschalten</string>
     <string name="shell_desktop_dock_snap">FOTO</string>
     <string name="shell_desktop_dock_snap_cd">Schnappschuss aufnehmen</string>
     <string name="shell_desktop_dock_sun">SONNE</string>
@@ -1261,6 +1279,19 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_menu_world">Welt</string>
     <string name="shell_desktop_nearby_chat_label">Nachricht im Umgebungs-Chat</string>
     <string name="shell_desktop_nearby_chat_placeholder">Chat in der Nähe…</string>
+    <string name="shell_desktop_panel_animation_override">Animations-Override</string>
+    <string name="shell_desktop_panel_area_search">Bereichssuche</string>
+    <string name="shell_desktop_panel_automation">Automatisierung</string>
+    <string name="shell_desktop_panel_blacklist">Sperrliste</string>
+    <string name="shell_desktop_panel_camera">Kamera</string>
+    <string name="shell_desktop_panel_diagnostics">Diagnose</string>
+    <string name="shell_desktop_panel_material_editor">Material-Editor</string>
+    <string name="shell_desktop_panel_offers">Angebote</string>
+    <string name="shell_desktop_panel_offline_grid">Offline-Grid</string>
+    <string name="shell_desktop_panel_photo_tools">Fotowerkzeuge</string>
+    <string name="shell_desktop_panel_poser">Poser</string>
+    <string name="shell_desktop_panel_profile">Profil</string>
+    <string name="shell_desktop_panel_text_mode">Textmodus</string>
     <string name="shell_desktop_say_button">SAGEN</string>
     <string name="shell_desktop_send_nearby_chat_cd">Umgebungs-Chat senden</string>
     <string name="shell_desktop_shortcut_build_focus">Fokussieren / Auswählen</string>

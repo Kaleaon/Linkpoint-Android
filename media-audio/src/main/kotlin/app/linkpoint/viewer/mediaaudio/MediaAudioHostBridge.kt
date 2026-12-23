@@ -14,12 +14,20 @@ import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.data.ViewerDataHostBridge
+import kotlinx.coroutines.flow.Flow
 import java.util.Locale
 
 /** String keys referenced by `:media-audio` and bound to `:app`'s localized `R.string.*` catalog. */
 enum class MediaAudioStringKey(
     val fallbackText: String = "",
 ) {
+    AUTO_MEDIA_COMMUTE_BRIEFING("Spoken Briefing"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_EMPTY("No unread summaries"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF("Privacy Shield off"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON("Privacy Shield on"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED("Privacy Shield active · Redacted briefing"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY("%1\$d unread summaries ready"),
+    AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE("1 unread summary ready"),
     AUTO_MEDIA_CURRENT_PARCEL("Current Parcel"),
     AUTO_MEDIA_CUSTOM_STREAM("Custom Stream"),
     AUTO_MEDIA_CUSTOM_STREAM_EMPTY("No custom stream saved"),
@@ -146,6 +154,24 @@ interface VoiceCallActionHostCallbacks {
     fun toggleVoiceMute()
     fun hangUpVoiceCall()
     fun toggleVoiceSpeakerphone()
+}
+
+/** Snapshot of active spoken commute briefing state bridged from `:app`. */
+data class CommuteBriefingBridgeState(
+    val isActive: Boolean = false,
+    val isPlaying: Boolean = false,
+    val activeSubtitle: String? = null,
+)
+
+/** Bridge interface allowing `:media-audio` to observe and control `:app`'s `CommuteBriefingController`. */
+interface CommuteBriefingHostController {
+    val currentState: CommuteBriefingBridgeState
+    val stateFlow: Flow<CommuteBriefingBridgeState>
+    fun availableDigestCount(): Int
+    fun isPrivacyShieldActive(): Boolean
+    fun startOrResume(): Boolean
+    fun pause()
+    fun stop()
 }
 
 /**
@@ -294,6 +320,21 @@ object MediaAudioHostBridge {
     @Volatile
     private var dispatchBackgroundHeadsetPttMediaButtonImpl: (Context, Intent) -> Boolean = { _, _ -> false }
 
+    @Volatile
+    private var getCommuteBriefingControllerImpl: (Context) -> CommuteBriefingHostController? = { null }
+
+    @Volatile
+    private var isAndroidAutoBrowserPackageImpl: (String?) -> Boolean = { packageName ->
+        val clean = packageName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        clean == "com.google.android.projection.gearhead" ||
+            clean == "com.google.android.gms.car" ||
+            clean == "com.android.car.media" ||
+            clean.startsWith("com.google.android.projection.gearhead")
+    }
+
+    @Volatile
+    private var setCarModeMediaBrowserSessionActiveImpl: (Context, Boolean) -> Unit = { _, _ -> }
+
     fun install(
         resourceProvider: MediaAudioResourceProvider,
         wrapLocalizedContext: (Context) -> Context = { ViewerDataHostBridge.wrapLocalizedContext(it) },
@@ -335,6 +376,9 @@ object MediaAudioHostBridge {
             if (tag.isNotEmpty()) mapOf("Accept-Language" to tag) else emptyMap()
         },
         dispatchBackgroundHeadsetPttMediaButton: (Context, Intent) -> Boolean = { _, _ -> false },
+        getCommuteBriefingController: (Context) -> CommuteBriefingHostController? = { null },
+        isAndroidAutoBrowserPackage: (String?) -> Boolean = isAndroidAutoBrowserPackageImpl,
+        setCarModeMediaBrowserSessionActive: (Context, Boolean) -> Unit = { _, _ -> },
     ) {
         resourceProviderImpl = resourceProvider
         wrapLocalizedContextImpl = wrapLocalizedContext
@@ -363,6 +407,9 @@ object MediaAudioHostBridge {
         createGuardedWebViewImpl = createGuardedWebView
         acceptLanguageHeadersImpl = acceptLanguageHeaders
         dispatchBackgroundHeadsetPttMediaButtonImpl = dispatchBackgroundHeadsetPttMediaButton
+        getCommuteBriefingControllerImpl = getCommuteBriefingController
+        isAndroidAutoBrowserPackageImpl = isAndroidAutoBrowserPackage
+        setCarModeMediaBrowserSessionActiveImpl = setCarModeMediaBrowserSessionActive
         installed = true
     }
 
@@ -597,5 +644,23 @@ object MediaAudioHostBridge {
     ): Boolean {
         ensureInitialized()
         return dispatchBackgroundHeadsetPttMediaButtonImpl(context, intent)
+    }
+
+    fun getCommuteBriefingController(context: Context): CommuteBriefingHostController? {
+        ensureInitialized()
+        return getCommuteBriefingControllerImpl(context)
+    }
+
+    fun isAndroidAutoBrowserPackage(packageName: String?): Boolean {
+        ensureInitialized()
+        return isAndroidAutoBrowserPackageImpl(packageName)
+    }
+
+    fun setCarModeMediaBrowserSessionActive(
+        context: Context,
+        active: Boolean,
+    ) {
+        ensureInitialized()
+        setCarModeMediaBrowserSessionActiveImpl(context, active)
     }
 }

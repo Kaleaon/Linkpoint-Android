@@ -1498,6 +1498,23 @@ fun BuildStudioSheet(
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showRezStudioPlanWizard = false },
             onStatus = ::setStatus,
+            manifestStore = host.studioBuildSyncManifestStore,
+            accountScope = host.activeAccountKey(),
+            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+                val region = session.region.value
+                val parcelName = session.parcel.value?.name
+                val queued = host.queueOfflineStudioBuildSync(
+                    projectId = project.manifest.projectId,
+                    projectName = project.manifest.projectName.ifBlank { project.regionName },
+                    pfsFilePath = pfsFilePath,
+                    targetRegionName = region?.name,
+                    targetRegionHandle = region?.handle,
+                    targetParcelName = parcelName,
+                    uploadBundledAssets = uploadAssets,
+                    approvedUploadFeeLinden = approvedFee,
+                )
+                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
+            },
         )
     }
 

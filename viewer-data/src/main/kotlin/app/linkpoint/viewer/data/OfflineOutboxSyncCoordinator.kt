@@ -18,7 +18,22 @@ enum class OfflineOutboxSyncFailureCode {
     OUTFIT_EQUIP_FAILED,
     NETWORK_TIMEOUT,
     NETWORK_ERROR,
+    BUILD_FILE_UNAVAILABLE,
+    BUILD_PREFLIGHT_BLOCKED,
+    BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+    BUILD_CONFLICT_DETECTED,
+    BUILD_REGION_MISMATCH,
+    BUILD_SYNC_INTERRUPTED,
     SYNC_FAILED,
+}
+
+sealed interface StudioBuildSyncGatewayResult {
+    data object Completed : StudioBuildSyncGatewayResult
+
+    data class Failed(
+        val code: OfflineOutboxSyncFailureCode,
+        val detail: String? = null,
+    ) : StudioBuildSyncGatewayResult
 }
 
 class OfflineOutboxSyncException(
@@ -36,6 +51,10 @@ interface OfflineOutboxSyncGateway {
     suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String)
     suspend fun createNotecard(title: String, description: String, bodyText: String)
     suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult
+
+    suspend fun syncStudioBuild(
+        payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+    ): StudioBuildSyncGatewayResult = StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.SYNC_FAILED)
 }
 
 data class OfflineOutboxSyncReport(
@@ -125,6 +144,13 @@ class OfflineOutboxSyncCoordinator(
                             throw OfflineOutboxSyncException(classifyOutfitFailure(result))
                         }
                     }
+
+                    is OfflineOutboxPayload.DeferredStudioBuildSync -> {
+                        val result = gateway.syncStudioBuild(payload)
+                        if (result is StudioBuildSyncGatewayResult.Failed) {
+                            throw OfflineOutboxSyncException(result.code)
+                        }
+                    }
                 }
                 val _ = store.removeItem(cleanScope, item.id)
                 succeeded++
@@ -185,6 +211,7 @@ class OfflineOutboxSyncCoordinator(
             is OfflineOutboxPayload.QueuedImReply -> OfflineOutboxSyncFailureCode.INVALID_RECIPIENT
             is OfflineOutboxPayload.DeferredOutfitEquip -> OfflineOutboxSyncFailureCode.INVALID_OUTFIT_FOLDER
             is OfflineOutboxPayload.OfflineNotecardDraft -> OfflineOutboxSyncFailureCode.SYNC_FAILED
+            is OfflineOutboxPayload.DeferredStudioBuildSync -> OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE
         }
 
         else -> OfflineOutboxSyncFailureCode.SYNC_FAILED

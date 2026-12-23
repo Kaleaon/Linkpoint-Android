@@ -48,7 +48,7 @@ class CapabilityHttpsEnforcementTest {
 
     private fun publicPolicy(): EndpointPolicy = EndpointPolicy.withResolver(allowsLocal = false) { host ->
         when (host.lowercase()) {
-            "sim.example.org", "cdn.example.org", "upload.example.org" ->
+            "sim.example.org", "cdn.example.org", "upload.example.org", "asset-cdn.glb.agni.lindenlab.com" ->
                 listOf(InetAddress.getByAddress(host, byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
 
             else -> listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
@@ -146,6 +146,51 @@ class CapabilityHttpsEnforcementTest {
         assertEquals("http://localhost:9000/cap/env", localResult.caps["ExtEnvironment"])
         assertNull("Remote cleartext cap must still be dropped even under ALLOW_LOCAL", localResult.caps["RemoteCleartext"])
         assertEquals(1, localResult.droppedCleartextCount)
+    }
+
+    @Test
+    fun capsFetchHonoursPerGridCleartextOptInAndOfficialViewerAssetCdn() = runBlocking {
+        val reply = Llsd.toXml(
+            mapOf(
+                "EventQueueGet" to "http://sim.example.org:9000/CAPS/eq",
+                "ViewerAsset" to "http://asset-cdn.glb.agni.lindenlab.com/cap/asset",
+                "GetTexture" to "http://sim.example.org:9000/CAPS/tex",
+            ),
+        ).toByteArray(Charsets.UTF_8)
+        val fakeHttp = FakeHttp { _, _ -> HttpResponse(200, reply) }
+
+        // Strict (Agni-like): only the official ViewerAsset CDN cleartext path
+        // survives verbatim; other cleartext caps drop and are named.
+        val strict = Caps.fetchWithFeatures(
+            http = fakeHttp,
+            seedUrl = "https://sim.example.org:12043/cap/seed",
+            endpointPolicy = publicPolicy(),
+        )
+        assertEquals(
+            "http://asset-cdn.glb.agni.lindenlab.com/cap/asset",
+            strict.caps["ViewerAsset"],
+        )
+        assertNull(strict.caps["EventQueueGet"])
+        assertNull(strict.caps["GetTexture"])
+        assertEquals(setOf("EventQueueGet", "GetTexture"), strict.droppedCleartextCaps.toSet())
+        assertEquals(2, strict.droppedCleartextCount)
+
+        // Per-grid cleartext opt-in (OpenSim): http seed and http caps verbatim.
+        val optInPolicy = EndpointPolicy.withResolver(
+            allowsLocal = false,
+            allowCleartextCaps = true,
+        ) { host ->
+            listOf(InetAddress.getByAddress(host, byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+        }
+        val optedIn = Caps.fetchWithFeatures(
+            http = fakeHttp,
+            seedUrl = "http://sim.example.org:9000/CAPS/seed",
+            endpointPolicy = optInPolicy,
+        )
+        assertEquals("http://sim.example.org:9000/CAPS/eq", optedIn.caps["EventQueueGet"])
+        assertEquals("http://sim.example.org:9000/CAPS/tex", optedIn.caps["GetTexture"])
+        assertEquals(0, optedIn.droppedCleartextCount)
+        assertTrue(optedIn.droppedCleartextCaps.isEmpty())
     }
 
     // ---- ViewerSession user-facing error notices ------------------------------------------------
