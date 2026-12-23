@@ -347,6 +347,9 @@ class Prefs(
     var mediaVolume: Float
         get() = sp.getFloat("media_volume", 0.75f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("media_volume", v.coerceIn(0f, 1f)) }
+    var mediaFilterEnabled: Boolean
+        get() = sp.getBoolean("media_filter_enabled", false)
+        set(v) = sp.edit { putBoolean("media_filter_enabled", v) }
     var uiSoundsOn: Boolean
         get() = sp.getBoolean("ui_sounds_on", true)
         set(v) = sp.edit { putBoolean("ui_sounds_on", v) }
@@ -944,6 +947,7 @@ class Prefs(
         const val KEY_HUD_SHOW_MOVEMENT_PAD = "hud_show_movement_pad"
         const val KEY_HUD_SHOW_ACTION_CLUSTER = "hud_show_action_cluster"
         const val KEY_HUD_SHOW_BOTTOM_CHAT_BAR = "hud_show_bottom_chat_bar"
+        const val KEY_HUD_SHOW_DESKTOP_CAMERA_HUD = "hud_show_desktop_camera_hud"
         const val KEY_HUD_2D_CLUSTER_POSITIONS = "hud_2d_cluster_positions"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
@@ -2682,6 +2686,11 @@ class Prefs(
         get() = sp.getBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, HudClusterVisibilitySettings.DEFAULT_SHOW_BOTTOM_CHAT_BAR)
         set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_BOTTOM_CHAT_BAR, v) }
 
+    /** Persisted visibility for the floating desktop Camera Controls HUD on WorldScreen (defaults to visible). */
+    var hudShowDesktopCameraHud: Boolean
+        get() = sp.getBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, true)
+        set(v) = sp.edit { putBoolean(KEY_HUD_SHOW_DESKTOP_CAMERA_HUD, v) }
+
     /** Unified persisted visibility snapshot across all six 2D World HUD clusters. */
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
         get() = HudClusterVisibilitySettings(
@@ -3260,6 +3269,44 @@ class Prefs(
         val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "asset_blacklist_v1_${ChatLogStore.sanitizeKey(it)}" }
         sp.edit {
             putString(canonicalKey, app.linkpoint.core.scene.AssetBlacklistCodec.encode(entries))
+            if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
+                remove(legacyKey)
+            }
+        }
+    }
+
+    /** Per-account/grid persistent media domain filter allowlist and blocklist. */
+    fun loadMediaFilterRules(
+        accountKey: String,
+        legacyAccountKey: String? = null,
+    ): app.linkpoint.core.audio.MediaFilterRules {
+        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
+        if (sp.contains(canonicalKey)) {
+            return app.linkpoint.core.audio.MediaFilterRulesCodec.decode(sp.getString(canonicalKey, null))
+        }
+        if (!legacyAccountKey.isNullOrBlank()) {
+            val legacyKey = "media_filter_v1_${ChatLogStore.sanitizeKey(legacyAccountKey)}"
+            if (legacyKey != canonicalKey && sp.contains(legacyKey)) {
+                val raw = sp.getString(legacyKey, null)
+                sp.edit {
+                    if (raw != null) putString(canonicalKey, raw)
+                    remove(legacyKey)
+                }
+                return app.linkpoint.core.audio.MediaFilterRulesCodec.decode(raw)
+            }
+        }
+        return app.linkpoint.core.audio.MediaFilterRules.EMPTY
+    }
+
+    fun saveMediaFilterRules(
+        accountKey: String,
+        rules: app.linkpoint.core.audio.MediaFilterRules,
+        legacyAccountKey: String? = null,
+    ) {
+        val canonicalKey = "media_filter_v1_${ChatLogStore.sanitizeKey(accountKey)}"
+        val legacyKey = legacyAccountKey?.takeIf { it.isNotBlank() }?.let { "media_filter_v1_${ChatLogStore.sanitizeKey(it)}" }
+        sp.edit {
+            putString(canonicalKey, app.linkpoint.core.audio.MediaFilterRulesCodec.encode(rules))
             if (legacyKey != null && legacyKey != canonicalKey && sp.contains(legacyKey)) {
                 remove(legacyKey)
             }

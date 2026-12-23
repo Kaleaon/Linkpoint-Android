@@ -200,5 +200,76 @@ class LagMeterEvaluatorTest {
         assertEquals(LagSeverity.UNKNOWN, noSampleAssessment.server.severity)
         assertEquals(LagCause.TELEMETRY_NO_SAMPLE, noSampleAssessment.server.cause)
         assertEquals(LagSeverity.UNKNOWN, noSampleAssessment.overallSeverity)
+        assertNull(noSampleAssessment.effectivePingRttMs)
+        assertNull(noSampleAssessment.effectivePacketLossRatio)
+    }
+
+    @Test
+    fun `effective network metrics reflect live simulator values, UDP circuit fallbacks, and missing samples`() {
+        val nowMs = 10_000L
+
+        // Live simulator sample with both ping and packet loss, no circuit override.
+        val liveSim = LagMeterEvaluator.evaluate(
+            clientFps = 60,
+            simTelemetry = healthyLiveTelemetry(nowMs),
+            nowMs = nowMs,
+        )
+        assertEquals(68L, liveSim.effectivePingRttMs)
+        assertEquals(0.002f, liveSim.effectivePacketLossRatio ?: -1f, 1e-5f)
+
+        // Sim ping takes precedence over circuit ping, while circuit packet loss takes precedence over sim loss.
+        val mixedPrecedence = LagMeterEvaluator.evaluate(
+            clientFps = 60,
+            simTelemetry = healthyLiveTelemetry(nowMs).copy(
+                pingRttMs = 74L,
+                packetLossRatio = 0.001f,
+            ),
+            nowMs = nowMs,
+            circuitPingRttMs = 420L,
+            circuitPacketLossRatio = 0.045f,
+        )
+        assertEquals(74L, mixedPrecedence.effectivePingRttMs)
+        assertEquals(0.045f, mixedPrecedence.effectivePacketLossRatio ?: -1f, 1e-5f)
+        assertEquals(LagSeverity.WARNING, mixedPrecedence.network.severity)
+        assertEquals(LagCause.NETWORK_PACKET_LOSS, mixedPrecedence.network.cause)
+
+        // Absent or negative simulator ping falls back to UDP circuit ping and circuit packet loss.
+        val circuitFallback = LagMeterEvaluator.evaluate(
+            clientFps = 60,
+            simTelemetry = healthyLiveTelemetry(nowMs).copy(
+                pingRttMs = null,
+                packetLossRatio = 0f,
+            ),
+            nowMs = nowMs,
+            circuitPingRttMs = 450L,
+            circuitPacketLossRatio = 0.08f,
+        )
+        assertEquals(450L, circuitFallback.effectivePingRttMs)
+        assertEquals(0.08f, circuitFallback.effectivePacketLossRatio ?: -1f, 1e-5f)
+        assertEquals(LagSeverity.CRITICAL, circuitFallback.network.severity)
+        assertEquals(LagCause.NETWORK_PACKET_LOSS, circuitFallback.network.cause)
+
+        // Missing simulator sample with circuit metrics still surfaces circuit values while freshness remains NO_SAMPLE.
+        val noSimWithCircuit = LagMeterEvaluator.evaluate(
+            clientFps = 60,
+            simTelemetry = SimTelemetry(),
+            nowMs = nowMs,
+            circuitPingRttMs = 115L,
+            circuitPacketLossRatio = 0.01f,
+        )
+        assertEquals(SimStatsFreshness.NO_SAMPLE, noSimWithCircuit.freshness)
+        assertEquals(115L, noSimWithCircuit.effectivePingRttMs)
+        assertEquals(0.01f, noSimWithCircuit.effectivePacketLossRatio ?: -1f, 1e-5f)
+
+        // Missing simulator sample and absent circuit metrics resolve both to null.
+        val missingAll = LagMeterEvaluator.evaluate(
+            clientFps = 60,
+            simTelemetry = SimTelemetry(),
+            nowMs = nowMs,
+            circuitPingRttMs = -1L,
+            circuitPacketLossRatio = null,
+        )
+        assertNull(missingAll.effectivePingRttMs)
+        assertNull(missingAll.effectivePacketLossRatio)
     }
 }
