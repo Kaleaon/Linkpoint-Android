@@ -12,13 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +45,7 @@ import app.linkpoint.viewer.calendar.ReminderLeadTime
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.land.LandWatchdogTimeFormat
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -132,7 +128,7 @@ internal fun LandQuotaHudChip(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Warning,
+                imageVector = LinkpointIcons.Status.Warning,
                 contentDescription = null,
                 tint = cs.onErrorContainer,
                 modifier = Modifier.size(18.dp),
@@ -170,7 +166,7 @@ internal fun LandQuotaHudChip(
                     .testTag("land_quota_hud_dismiss_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = LinkpointIcons.Action.Close,
                     contentDescription = stringResource(R.string.land_watchdog_dismiss_cd),
                     tint = cs.onErrorContainer,
                 )
@@ -417,7 +413,7 @@ internal fun LandWatchdogPanelContent(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("land_watchdog_add_lease_button"),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.land_watchdog_add_lease))
             }
@@ -538,13 +534,13 @@ private fun RentLeaseCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.land_watchdog_action_edit),
-                    icon = Icons.Filled.Edit,
+                    icon = LinkpointIcons.Action.Edit,
                     onClick = onEdit,
                     modifier = Modifier.testTag("rent_lease_edit_${lease.id}"),
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.land_watchdog_action_delete),
-                    icon = Icons.Filled.Delete,
+                    icon = LinkpointIcons.Action.Trash,
                     onClick = onDelete,
                     modifier = Modifier.testTag("rent_lease_delete_${lease.id}"),
                 )

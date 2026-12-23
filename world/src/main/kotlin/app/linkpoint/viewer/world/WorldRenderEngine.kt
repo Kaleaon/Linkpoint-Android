@@ -57,79 +57,6 @@ private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
     MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
 
 /**
- * Selectable 3D rendering backend for Linkpoint's World viewport.
- */
-enum class RenderEngineBackend(
-    val key: String,
-    @param:StringRes val displayNameRes: Int,
-    val shortLabel: String,
-    @param:StringRes val subtitleRes: Int,
-    @param:StringRes val shortLabelRes: Int,
-) {
-    FILAMENT(
-        key = "filament",
-        displayNameRes = WorldHostBridge.stringRes(WorldStringKey.RENDER_ENGINE_FILAMENT_NAME),
-        shortLabel = "Filament",
-        subtitleRes = WorldHostBridge.stringRes(WorldStringKey.RENDER_ENGINE_FILAMENT_SUBTITLE),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_RENDER_ENGINE_BACKEND_FILAMENT_SHORT_LABEL),
-    ),
-    OPENGL_ES(
-        key = "opengl_es",
-        displayNameRes = WorldHostBridge.stringRes(WorldStringKey.RENDER_ENGINE_GLES_NAME),
-        shortLabel = "OpenGL ES",
-        subtitleRes = WorldHostBridge.stringRes(WorldStringKey.RENDER_ENGINE_GLES_SUBTITLE),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_RENDER_ENGINE_BACKEND_OPENGL_ES_SHORT_LABEL),
-    ),
-    ;
-
-    companion object {
-        val DEFAULT: RenderEngineBackend = FILAMENT
-
-        fun byKey(key: String?): RenderEngineBackend = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
-    }
-}
-
-/**
- * User-selectable graphics API preference for Filament's [WorldRenderer].
- */
-enum class FilamentGraphicsApi(
-    val key: String,
-    @param:StringRes val displayNameRes: Int,
-    val shortLabel: String,
-    @param:StringRes val subtitleRes: Int,
-    @param:StringRes val shortLabelRes: Int,
-) {
-    AUTO(
-        key = "auto",
-        displayNameRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_AUTO_NAME),
-        shortLabel = "Auto",
-        subtitleRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_AUTO_SUBTITLE),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_GRAPHICS_API_AUTO_SHORT_LABEL),
-    ),
-    VULKAN(
-        key = "vulkan",
-        displayNameRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_VULKAN_NAME),
-        shortLabel = "Vulkan",
-        subtitleRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_VULKAN_SUBTITLE),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_GRAPHICS_API_VULKAN_SHORT_LABEL),
-    ),
-    OPENGL_ES(
-        key = "opengl_es",
-        displayNameRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_OPENGL_ES_NAME),
-        shortLabel = "OpenGL ES",
-        subtitleRes = WorldHostBridge.stringRes(WorldStringKey.FILAMENT_API_OPENGL_ES_SUBTITLE),
-        shortLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_GRAPHICS_API_OPENGL_ES_SHORT_LABEL),
-    ),
-    ;
-
-    companion object {
-        val DEFAULT: FilamentGraphicsApi = AUTO
-
-        fun byKey(key: String?): FilamentGraphicsApi = entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DEFAULT
-    }
-}
-
-/**
  * Resolved native Filament graphics backend API active in [WorldRenderer].
  */
 enum class FilamentBackendApi(
@@ -244,8 +171,8 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     suspend fun awaitCubemapFaceReady(
         timeoutMs: Long = app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator.DEFAULT_FACE_READY_TIMEOUT_MS,
     ): Boolean
-    var onCameraPoseUpdated: ((eye: Vec3, center: Vec3) -> Unit)?
-    var onSpatialPoseUpdated: ((eye: Vec3, center: Vec3, avatarPos: Vec3) -> Unit)?
+    var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)?
+    var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)?
     var onWorldPick: ((PickHit) -> Unit)?
     var onStylusContextMenu: ((PickHit) -> Unit)?
         get() = null

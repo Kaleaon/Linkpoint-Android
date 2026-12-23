@@ -235,52 +235,52 @@ enum class DressingRoomLightingPreset(
     SOFT_STUDIO(
         keyDirection = normalizeStudioVec(-0.55f, -0.45f, -0.70f),
         keyColor = floatArrayOf(1.00f, 0.98f, 0.95f),
-        keyIntensity = 95_000f,
+        keyIntensity = 95_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         fillDirection = normalizeStudioVec(-0.40f, 0.75f, -0.52f),
         fillColor = floatArrayOf(0.82f, 0.89f, 1.00f),
-        fillIntensity = 38_000f,
+        fillIntensity = 38_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         rimDirection = normalizeStudioVec(0.75f, 0.20f, -0.62f),
         rimColor = floatArrayOf(0.92f, 0.96f, 1.00f),
-        rimIntensity = 52_000f,
+        rimIntensity = 52_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         ambientSh = floatArrayOf(0.42f, 0.44f, 0.48f),
         backdropRgba = floatArrayOf(0.11f, 0.13f, 0.17f, 1.0f),
     ),
     WARM_PORTRAIT(
         keyDirection = normalizeStudioVec(-0.60f, -0.50f, -0.62f),
         keyColor = floatArrayOf(1.00f, 0.88f, 0.74f),
-        keyIntensity = 105_000f,
+        keyIntensity = 105_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         fillDirection = normalizeStudioVec(-0.35f, 0.70f, -0.62f),
         fillColor = floatArrayOf(0.95f, 0.86f, 0.80f),
-        fillIntensity = 34_000f,
+        fillIntensity = 34_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         rimDirection = normalizeStudioVec(0.70f, -0.30f, -0.64f),
         rimColor = floatArrayOf(1.00f, 0.78f, 0.56f),
-        rimIntensity = 60_000f,
+        rimIntensity = 60_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         ambientSh = floatArrayOf(0.45f, 0.39f, 0.34f),
         backdropRgba = floatArrayOf(0.16f, 0.12f, 0.11f, 1.0f),
     ),
     RIM_DRAMA(
         keyDirection = normalizeStudioVec(-0.45f, -0.70f, -0.55f),
         keyColor = floatArrayOf(0.95f, 0.97f, 1.00f),
-        keyIntensity = 85_000f,
+        keyIntensity = 85_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         fillDirection = normalizeStudioVec(-0.30f, 0.80f, -0.50f),
         fillColor = floatArrayOf(0.45f, 0.58f, 0.82f),
-        fillIntensity = 20_000f,
+        fillIntensity = 20_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         rimDirection = normalizeStudioVec(0.82f, 0.25f, -0.51f),
         rimColor = floatArrayOf(0.70f, 0.86f, 1.00f),
-        rimIntensity = 92_000f,
+        rimIntensity = 92_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         ambientSh = floatArrayOf(0.24f, 0.28f, 0.36f),
         backdropRgba = floatArrayOf(0.06f, 0.08f, 0.12f, 1.0f),
     ),
     NEUTRAL_DAYLIGHT(
         keyDirection = normalizeStudioVec(-0.50f, -0.35f, -0.79f),
         keyColor = floatArrayOf(1.00f, 1.00f, 1.00f),
-        keyIntensity = 110_000f,
+        keyIntensity = 110_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         fillDirection = normalizeStudioVec(-0.45f, 0.65f, -0.61f),
         fillColor = floatArrayOf(0.94f, 0.96f, 1.00f),
-        fillIntensity = 48_000f,
+        fillIntensity = 48_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         rimDirection = normalizeStudioVec(0.72f, 0.15f, -0.68f),
         rimColor = floatArrayOf(0.98f, 0.99f, 1.00f),
-        rimIntensity = 40_000f,
+        rimIntensity = 40_000f / STUDIO_SUNNY16_EXPOSURE_SCALE,
         ambientSh = floatArrayOf(0.50f, 0.52f, 0.55f),
         backdropRgba = floatArrayOf(0.18f, 0.20f, 0.23f, 1.0f),
     ),
@@ -1243,6 +1243,7 @@ fun resolveOfflineAttachmentFace(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        isUnlit = pbr?.unlit == true,
     )
     val normalId = AvatarAppearanceResolver.resolveSecondaryTexture(
         id = pbr?.textures?.get(TextureSlot.NORMAL),
@@ -1469,6 +1470,7 @@ class OfflineDressingRoomRenderer(
         view = engine.createView()
         cameraEntity = EntityManager.get().create()
         camera = engine.createCamera(cameraEntity)
+        applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
             context = context,
@@ -1623,7 +1625,7 @@ class OfflineDressingRoomRenderer(
                 materials?.trimCaches(aggressive)
             },
             reclaimRetiredMaterials = {
-                val _ = materials?.reclaimUnusedRetired(emptySet())
+                reclaimUnusedRetiredMaterials()
             },
             markSceneDirty = {
                 frameScheduler.markSceneDirty()
@@ -2099,7 +2101,11 @@ class OfflineDressingRoomRenderer(
         val mats = materials ?: return
         clearDrawnScene()
 
-        val avatarObj = offlineScene.get(hydrated.avatarLocalId) ?: return
+        val avatarObj = offlineScene.get(hydrated.avatarLocalId)
+        if (avatarObj == null) {
+            reclaimUnusedRetiredMaterials()
+            return
+        }
         val appearance = offlineScene.avatarAppearance(hydrated.avatarFullId)
         val fallbackScaleZ = avatarObj.scale.z.takeIf { it > 0.2f } ?: DEFAULT_AVATAR_HEIGHT
         val decodedTextures = decodedTextureMetadata.ifEmpty { loaded?.textures.orEmpty() }
@@ -2353,6 +2359,21 @@ class OfflineDressingRoomRenderer(
                 addRenderableFace(sc, gpuFace, mi, transform)
             }
         }
+        reclaimUnusedRetiredMaterials()
+    }
+
+    private fun reclaimUnusedRetiredMaterials() {
+        val mats = materials ?: return
+        val rm = engine.renderableManager
+        val activeNativeObjects = HashSet<Long>(drawnEntities.size * 2)
+        collectActiveRenderableMaterialHandles(
+            entities = drawnEntities,
+            out = activeNativeObjects,
+            instanceOf = rm::getInstance,
+            primitiveCountOf = rm::getPrimitiveCount,
+            materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
+        )
+        val _ = mats.reclaimUnusedRetired(activeNativeObjects)
     }
 
     private fun addRenderableFace(
@@ -2500,5 +2521,29 @@ class OfflineDressingRoomRenderer(
             repeatV = 1f,
             glow = 0f,
         )
+    }
+}
+
+/**
+ * Collects all non-zero native [com.google.android.filament.MaterialInstance] handles bound to
+ * live Filament renderables in [entities] across every primitive slot.
+ */
+internal fun collectActiveRenderableMaterialHandles(
+    entities: Iterable<Int>,
+    out: MutableSet<Long>,
+    instanceOf: (Int) -> Int,
+    primitiveCountOf: (Int) -> Int,
+    materialHandleAt: (Int, Int) -> Long,
+) {
+    for (entity in entities) {
+        val ri = instanceOf(entity)
+        if (ri == 0) continue
+        val primCount = primitiveCountOf(ri)
+        for (i in 0 until primCount) {
+            val handle = materialHandleAt(ri, i)
+            if (handle != 0L) {
+                out += handle
+            }
+        }
     }
 }
