@@ -207,6 +207,8 @@ import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.LovenseApiResult
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.PairingPayload
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PoseStandController
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.core.tools.PoseStandState
@@ -3724,8 +3726,12 @@ class ViewerHost(
                 block()
             }
         },
-        onHeartbeat = { session.onBackgroundHeartbeat() },
-        wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+        onHeartbeat = {
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
+        wakeAutoReconnect = {
+            autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+        },
         elapsedRealtimeMs = SystemClock::elapsedRealtime,
     )
 
@@ -4936,6 +4942,9 @@ class ViewerHost(
 
     /** Inbound `linkpoint://pair/local-region?...` invite (e.g. via NFC tap) awaiting confirmation. */
     val pendingLocalRegionPairing = MutableStateFlow<app.linkpoint.core.tools.PairingPayload.LocalRegion?>(null)
+
+    /** Inbound resident pass, group invite, or L$ payment request queued while disconnected. */
+    val pendingDisconnectedPassPayload = MutableStateFlow<app.linkpoint.core.tools.PairingPayload?>(null)
 
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
@@ -9638,6 +9647,33 @@ class ViewerHost(
                 openPlacesDrawer(PlacesTab.ITINERARIES)
             }
 
+            override fun onOpenResidentPass(payload: app.linkpoint.core.tools.PairingPayload.ResidentPass) {
+                val label = payload.displayName?.takeIf { it.isNotBlank() }
+                    ?: session.knownName(payload.agentId).orEmpty()
+                openProfile(payload.agentId, label)
+            }
+
+            override fun onOpenGroupInvite(payload: app.linkpoint.core.tools.PairingPayload.GroupInvite) {
+                openGroupInspector(payload.groupId)
+            }
+
+            override fun onOpenPaymentRequest(payload: app.linkpoint.core.tools.PairingPayload.PaymentRequest) {
+                val label = payload.recipientName?.takeIf { it.isNotBlank() }
+                    ?: session.knownName(payload.recipientId).orEmpty()
+                openPaymentModal(
+                    PaymentTarget.Resident(
+                        id = payload.recipientId,
+                        name = label,
+                        prefilledAmountLinden = payload.amountLinden,
+                        prefilledMemo = payload.memo,
+                    ),
+                )
+            }
+
+            override fun onDisconnectedPassOrPayment(payload: app.linkpoint.core.tools.PairingPayload) {
+                pendingDisconnectedPassPayload.value = payload
+            }
+
             override fun onRecordBreadcrumb(category: String, message: String) {
                 bugReporter.recordBreadcrumb(category, message)
             }
@@ -9658,6 +9694,59 @@ class ViewerHost(
 
     fun dismissLocalRegionPairing() {
         pendingLocalRegionPairing.value = null
+    }
+
+    fun dismissPendingDisconnectedPassPayload() {
+        pendingDisconnectedPassPayload.value = null
+    }
+
+    /**
+     * Routes a decoded [app.linkpoint.core.tools.PairingPayload] from an in-app QR scanner
+     * through [uriRouter], preserving all confirmation and spend guardrails.
+     */
+    fun handleScannedPairingPayload(payload: PairingPayload): Boolean {
+        val rawUri = when (payload) {
+            is PairingPayload.Slurl -> payload.rawUrl
+
+            is PairingPayload.LocalRegion ->
+                PairingPayloadCodec.encodeLocalRegion(
+                    loginUrl = payload.loginUrl,
+                    inviteCode = payload.inviteCode,
+                    label = payload.label,
+                )
+
+            is PairingPayload.McpClient -> null
+
+            is PairingPayload.RoutineTrigger ->
+                PairingPayloadCodec.encodeRoutineTrigger(payload.routineId)
+
+            is PairingPayload.HopTour -> payload.rawPayload
+
+            is PairingPayload.ResidentPass ->
+                PairingPayloadCodec.encodeResidentPass(
+                    agentId = payload.agentId,
+                    displayName = payload.displayName,
+                )
+
+            is PairingPayload.GroupInvite ->
+                PairingPayloadCodec.encodeGroupInvite(
+                    groupId = payload.groupId,
+                    groupName = payload.groupName,
+                )
+
+            is PairingPayload.PaymentRequest ->
+                PairingPayloadCodec.encodePaymentRequest(
+                    recipientId = payload.recipientId,
+                    amountLinden = payload.amountLinden,
+                    recipientName = payload.recipientName,
+                    memo = payload.memo,
+                )
+        } ?: return false
+        return uriRouter.route(
+            rawUri = rawUri,
+            sourceLabel = "QR",
+            triggerSource = TriggerSource.Qr(),
+        )
     }
 
     /**
@@ -10066,6 +10155,11 @@ class ViewerHost(
         if (pendingText != null && directTarget != null) {
             pendingInboundTextShare.value = null
             applyDirectShareText(target = directTarget, text = pendingText.text)
+        }
+        val pendingPass = pendingDisconnectedPassPayload.value
+        if (pendingPass != null) {
+            pendingDisconnectedPassPayload.value = null
+            val _ = handleScannedPairingPayload(pendingPass)
         }
         if (pendingInboundUpload.value != null) {
             requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")

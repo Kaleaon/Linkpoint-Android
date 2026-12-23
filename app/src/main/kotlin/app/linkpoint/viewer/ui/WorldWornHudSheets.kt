@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +40,7 @@ import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -388,7 +386,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_teleport_history_back"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = LinkpointIcons.Nav.Back,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -403,7 +401,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                     .testTag("world_tools_open_full_places_history"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Explore,
+                    imageVector = LinkpointIcons.World.Compass,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

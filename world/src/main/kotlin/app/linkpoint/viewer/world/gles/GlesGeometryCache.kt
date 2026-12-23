@@ -63,6 +63,12 @@ object GlesGeometryBuilder {
         defaultScratchPool.clear()
     }
 
+    internal fun seedScratchPoolForTest(byteCount: Int = 8 * 1024) {
+        if (byteCount > 0) {
+            defaultScratchPool.release(defaultScratchPool.acquire(byteCount))
+        }
+    }
+
     fun prepareFacesForUpload(face: MeshFace, supportsUintIndices: Boolean): List<MeshFace> {
         if (face.vertexCount <= 0 || face.indices.size < 3) return emptyList()
         if (supportsUintIndices || face.vertexCount <= MAX_USHORT_VERTICES) return listOf(face)
