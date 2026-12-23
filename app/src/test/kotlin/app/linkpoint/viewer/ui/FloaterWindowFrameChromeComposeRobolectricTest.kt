@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -654,6 +655,112 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     .assertWidthIsAtLeast(48.dp)
             }
         }
+    }
+
+    @Test
+    fun pressFloaterRendersEditorialQuietChromeWithoutElbowBadgeAcrossAllFourStates() {
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var shadeClicks = 0
+        var minimiseClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_dark"),
+                layout = LayoutPacks.PRESS,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "press_notes",
+                        title = "Notecard",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shadeClicks++ },
+                        onMinimise = { minimiseClicks++ },
+                        onClose = { closeClicks++ },
+                    ) {
+                        Text(text = "Editorial body", modifier = Modifier.testTag("press_notes_body_text"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val actionTags = listOf("floater_shade_press_notes", "floater_minimise_press_notes", "floater_close_press_notes")
+
+        fun assertPressEditorialInvariants(chrome: ResolvedFloaterChrome, shaded: Boolean) {
+            assertEquals(DesktopHeaderStyle.EDITORIAL, chrome.headerStyle)
+            assertEquals(DesktopCornerStyle.QUIET, chrome.cornerStyle)
+            assertFalse(chrome.isSweepDesk)
+            assertFalse(chrome.isGlassChrome)
+            assertFalse(chrome.showElbowBar)
+            assertFalse(chrome.elbowBadge.visible)
+            assertEquals(3.dp, chrome.panelRadius)
+            assertEquals(2.dp, chrome.controlRadius)
+            assertEquals(1.dp, chrome.borderWidth)
+            assertEquals(RoundedCornerShape(if (shaded) 2.25.dp else 3.dp), chrome.shape)
+            assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
+            assertNotNull(chrome.border)
+            composeRule.onNodeWithTag("floater_elbow_badge_press_notes").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("desktop_floater_press_notes").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_press_notes").assertIsDisplayed()
+            for (tag in actionTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+            }
+        }
+
+        // State 1: Active + Expanded
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
+
+        // State 2: Inactive + Expanded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        assertPressEditorialInvariants(requireNotNull(capturedChrome), shaded = false)
+        val _ = composeRule.onNodeWithTag("floater_body_press_notes").assertIsDisplayed()
+
+        // State 3: Active + Shaded
+        composeRule.runOnIdle {
+            isFocused = true
+            isShaded = true
+        }
+        composeRule.waitForIdle()
+        val activeShaded = requireNotNull(capturedChrome)
+        assertPressEditorialInvariants(activeShaded, shaded = true)
+        composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_floater_press_notes")
+            .assertHeightIsEqualTo(activeShaded.titleBarHeight)
+
+        // State 4: Inactive + Shaded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        val inactiveShaded = requireNotNull(capturedChrome)
+        assertPressEditorialInvariants(inactiveShaded, shaded = true)
+        composeRule.onNodeWithTag("floater_body_press_notes").assertDoesNotExist()
+
+        // Interactive caption controls remain wired in shaded state
+        val _ = composeRule.onNodeWithTag("floater_shade_press_notes").performClick()
+        val _ = composeRule.onNodeWithTag("floater_minimise_press_notes").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_press_notes").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, shadeClicks)
+        assertEquals(1, minimiseClicks)
+        assertEquals(1, closeClicks)
     }
 
     @Test
