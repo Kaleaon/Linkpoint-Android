@@ -63,6 +63,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -615,7 +616,7 @@ private fun GridSearchScreenState.FilterControlsSection(
         if (stackControls) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 SearchQueryTextField(
                     searchState = searchState,
@@ -635,7 +636,7 @@ private fun GridSearchScreenState.FilterControlsSection(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 SearchQueryTextField(
                     searchState = searchState,
@@ -665,17 +666,17 @@ private fun GridSearchScreenState.FilterControlsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.commerce_grid_search_land_type),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         for (lt in GridSearchLandType.entries) {
                             ThemedHudChip(
@@ -692,7 +693,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedTextField(
                         value = maxPriceText,
@@ -717,7 +718,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                             .testTag("grid_search_filter_min_area"),
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(
                         text = stringResource(R.string.commerce_grid_search_sort),
                         style = MaterialTheme.typography.labelMedium,
@@ -750,7 +751,7 @@ private fun GridSearchScreenState.FilterControlsSection(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 ) {
                     ThemedButton(
                         onClick = {
@@ -1003,7 +1004,7 @@ private fun GridSearchScreenState.FilterControlsSection(
     statusMessage?.let { msg ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
                 text = msg,
@@ -1079,7 +1080,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("grid_search_results_list"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
                 item(key = "grid_search_reconnecting_banner") {
@@ -1089,7 +1090,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
             item(key = "grid_search_filter_controls") {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     FilterControlsSection(
                         isConnected = isConnected,
@@ -1639,7 +1640,7 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
                 ThemedButton(
                     onClick = {
@@ -1711,7 +1712,7 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
@@ -1753,8 +1754,8 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (info.ownerId != Messages.NULL_UUID) {
                     ThemedButton(
@@ -1894,7 +1895,7 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = info.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
@@ -1942,8 +1943,8 @@ private fun GridSearchScreenState.EventInspectorSheetSection(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -2163,7 +2164,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = profile.charter.ifBlank { stringResource(R.string.commerce_grid_search_no_group_charter) },
@@ -2183,7 +2184,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                 }
             }
             ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
             ) {
                 if (profile.founderId != Messages.NULL_UUID) {
                     ThemedButton(
@@ -2430,7 +2431,7 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = detail.description.ifBlank { stringResource(R.string.commerce_grid_search_no_description) },
@@ -2440,8 +2441,8 @@ private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (detail.creatorId != Messages.NULL_UUID) {
                     ThemedButton(

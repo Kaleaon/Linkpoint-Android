@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -29,6 +30,8 @@ import app.linkpoint.viewer.theme.MetallicVariant
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.SettingsThemeStyle
+import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -194,5 +197,72 @@ class ArtDecoChromeTest {
         val _ = composeRule.onNodeWithTag("panel_art_deco_rule_divider")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(6.dp)
+    }
+
+    @Test
+    fun artDecoFeaturedComboChipUsesRectangleShapeUnderRoundedActiveLayouts() {
+        val artDecoCombo = LayoutPacks.FEATURED_COMBOS.first { it.id == "art_deco_gold" }
+        val artDecoLayout = LayoutPacks.byKey(artDecoCombo.layoutKey)
+
+        for (roundedActiveLayout in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.M3_EXPRESSIVE)) {
+            assertEquals(
+                "Art Deco stepped chip must resolve RectangleShape even when ${roundedActiveLayout.key} is active",
+                RectangleShape,
+                resolveFeaturedComboChipShape(
+                    activeLayout = roundedActiveLayout,
+                    comboLayout = artDecoLayout,
+                ),
+            )
+            assertEquals(
+                "Stepped chip must guard against non-zero cornerSmall on stepped packs",
+                RectangleShape,
+                resolveFeaturedComboChipShape(
+                    activeLayout = roundedActiveLayout,
+                    comboLayout = artDecoLayout.copy(cornerSmall = 12.dp),
+                ),
+            )
+            assertEquals(
+                "Non-stepped featured chips must keep the active layout button shape",
+                SettingsThemeStyle.buttonShape(roundedActiveLayout),
+                resolveFeaturedComboChipShape(
+                    activeLayout = roundedActiveLayout,
+                    comboLayout = LayoutPacks.TERMINAL,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun artDecoFeaturedComboChipRendersWithTouchTargetUnderLiquidGlassAndSelectsRuleRail() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+        app.host.setLayout(LayoutPacks.LIQUID_GLASS.key)
+        app.host.setPalette("liquid_glass")
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsState()
+            val layoutKey by app.host.layout.collectAsState()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("featured_combo_art_deco_gold")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(LayoutPacks.RULE_RAIL.key, app.host.layout.value)
+        assertEquals("deco", app.host.palette.value)
     }
 }

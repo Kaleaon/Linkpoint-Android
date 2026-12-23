@@ -534,6 +534,11 @@
     <string name="social_chat_block_resident">区块居民</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_decline">递减</string>
+    <string name="social_chat_group_moderation_capability_unavailable">当前区域不支持群组管理。</string>
+    <string name="social_chat_group_moderation_invalid_target">群组或成员无效。</string>
+    <string name="social_chat_group_moderation_not_connected">未连接到网格。</string>
+    <string name="social_chat_group_moderation_self_mute_not_allowed">无法在群组中将自己静音。</string>
+    <string name="social_chat_group_moderation_simulator_rejected">模拟器拒绝了群组静音更新。</string>
     <string name="social_chat_group_roster">组 类 名册</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
     <string name="social_chat_group_roster_block_personally_cd">个人屏蔽 %1$s</string>
