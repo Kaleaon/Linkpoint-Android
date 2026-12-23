@@ -274,6 +274,7 @@
     <string name="enum_palette_family_all">全部( A)</string>
     <string name="enum_palette_family_console_amber">控制台与琥珀</string>
     <string name="enum_palette_family_daylight">日光</string>
+    <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
@@ -2252,6 +2253,7 @@
     <string name="settings_settings_theme_style_tagline_all">所有预设组中的精选色彩包</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、暖琥珀、绯红与战术指挥调色板</string>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">根据设备壁纸自适应采样的 Material You 配色</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">深邃宝石色调配金、银、铜与铂金</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高对比度遥测、荧光与霓虹深色主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

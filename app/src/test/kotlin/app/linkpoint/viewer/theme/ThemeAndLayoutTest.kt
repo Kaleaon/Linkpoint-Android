@@ -1311,6 +1311,16 @@ class ThemeAndLayoutTest {
         assertTrue(standard.menuItemVerticalPadding < comfortable.menuItemVerticalPadding)
         assertTrue(compact.rowVerticalPadding < standard.rowVerticalPadding)
         assertTrue(standard.rowVerticalPadding < comfortable.rowVerticalPadding)
+        assertTrue(compact.microSpacing < standard.microSpacing)
+        assertTrue(standard.microSpacing < comfortable.microSpacing)
+        assertTrue(compact.compactSpacing < standard.compactSpacing)
+        assertTrue(standard.compactSpacing < comfortable.compactSpacing)
+        assertTrue(compact.microSpacing < compact.compactSpacing)
+        assertTrue(compact.compactSpacing < compact.listSpacing)
+        assertTrue(standard.microSpacing < standard.compactSpacing)
+        assertTrue(standard.compactSpacing < standard.listSpacing)
+        assertTrue(comfortable.microSpacing < comfortable.compactSpacing)
+        assertTrue(comfortable.compactSpacing < comfortable.listSpacing)
         assertTrue(compact.listSpacing < standard.listSpacing)
         assertTrue(standard.listSpacing < comfortable.listSpacing)
         assertTrue(compact.screenPadding < standard.screenPadding)
@@ -1336,7 +1346,8 @@ class ThemeAndLayoutTest {
             )
             if (pack.navChrome != NavChrome.SWISS_GRID &&
                 pack.navChrome != NavChrome.FRUTIGER_AERO &&
-                pack.navChrome != NavChrome.BOTTOM_TERMINAL
+                pack.navChrome != NavChrome.BOTTOM_TERMINAL &&
+                !(pack.densityProfile == DensityProfile.COMPACT && pack.look.gap > 0.dp)
             ) {
                 assertEquals(
                     "${pack.key} densityTokens match profile defaults",

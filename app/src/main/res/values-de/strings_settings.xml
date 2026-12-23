@@ -281,6 +281,7 @@
     <string name="enum_palette_family_all">alle</string>
     <string name="enum_palette_family_console_amber">Konsole &amp; Bernstein</string>
     <string name="enum_palette_family_daylight">Tageslicht</string>
+    <string name="enum_palette_family_dynamic">Dynamisch</string>
     <string name="enum_palette_family_metal_jewel">Metall &amp; Juwel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Zugriff &amp; Rückgabe</string>
@@ -2309,6 +2310,7 @@
     <string name="settings_settings_theme_style_tagline_all">Alle kuratierten Farbpakete aus allen Preset-Gruppen</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS, warmes Bernstein, Purpur und taktische Kommandopaletten</string>
     <string name="settings_settings_theme_style_tagline_daylight">Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Adaptive Material You-Farben aus dem Geräte-Hintergrundbild</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

@@ -274,6 +274,7 @@
     <string name="enum_palette_family_all">すべて</string>
     <string name="enum_palette_family_console_amber">コンソール＆アンバー</string>
     <string name="enum_palette_family_daylight">昼光</string>
+    <string name="enum_palette_family_dynamic">ダイナミック</string>
     <string name="enum_palette_family_metal_jewel">メタル＆ジュエル</string>
     <string name="enum_palette_family_terminal_neon">ターミナル＆ネオン</string>
     <string name="enum_parcel_admin_tab_access">アクセスと返却</string>
@@ -2252,6 +2253,7 @@
     <string name="settings_settings_theme_style_tagline_all">すべてのプリセットグループの厳選カラーパック</string>
     <string name="settings_settings_theme_style_tagline_console_amber">LCARS、ウォームアンバー、クリムゾン、戦術コマンドのパレット</string>
     <string name="settings_settings_theme_style_tagline_daylight">読みやすいペーパー、エアロ、シビック、グレイシャルのライトテーマ</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">端末の壁紙から抽出されるアダプティブな Material You カラー</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ</string>
     <string name="settings_settings_theme_style_v">%1$s・v%2$s</string>

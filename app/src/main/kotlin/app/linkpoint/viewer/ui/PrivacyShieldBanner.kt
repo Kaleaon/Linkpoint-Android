@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,12 +88,12 @@ internal fun PrivacyShieldHeaderPill(
             shape = pillShape,
             containerColor = cs.tertiaryContainer,
             contentColor = cs.onTertiaryContainer,
-            border = BorderStroke(look.controlBorderWidth, cs.tertiary),
+            border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.System.PermissionsShield,
@@ -135,7 +134,7 @@ internal fun PrivacyShieldScreenshotBanner(
 
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        border = BorderStroke(look.controlBorderWidth, cs.primary.copy(alpha = 0.65f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.65f)),
         modifier = modifier
             .then(
                 if (applyTopInsetPadding) {
@@ -156,7 +155,7 @@ internal fun PrivacyShieldScreenshotBanner(
                 .fillMaxWidth()
                 .padding(start = 14.dp, top = 10.dp, end = 6.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Icon(
                 imageVector = LinkpointIcons.System.PermissionsShield,
@@ -166,7 +165,7 @@ internal fun PrivacyShieldScreenshotBanner(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
                     text = title,

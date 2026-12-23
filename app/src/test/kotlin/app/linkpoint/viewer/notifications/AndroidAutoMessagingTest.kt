@@ -357,6 +357,7 @@ class AndroidAutoMessagingTest {
             poster = fakePoster,
             clock = { 50_000L },
             stringsProvider = { BackgroundNotificationStrings() },
+            ioDispatcher = Dispatchers.Unconfined,
             isPrivacyShieldActive = { shieldActive },
             canShowNames = { canShowNames },
             canSendIm = { canSendIm },

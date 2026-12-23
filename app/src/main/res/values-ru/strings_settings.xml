@@ -295,6 +295,7 @@
     <string name="enum_palette_family_all">Все</string>
     <string name="enum_palette_family_console_amber">Консоль и янтарь</string>
     <string name="enum_palette_family_daylight">Дневной свет</string>
+    <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
@@ -2423,6 +2424,7 @@
     <string name="settings_settings_theme_style_tagline_all">Все отобранные цветовые пакеты из каждой группы пресетов</string>
     <string name="settings_settings_theme_style_tagline_console_amber">Палитры LCARS, тёплый янтарь, алый и тактическое командование</string>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_dynamic">Адаптивные цвета Material You на основе обоев устройства</string>
     <string name="settings_settings_theme_style_tagline_metal_jewel">Глубокие драгоценные тона с золотом, серебром, бронзой и платиной</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">Контрастные тёмные темы: телеметрия, фосфор и неон</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>

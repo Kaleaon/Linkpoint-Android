@@ -1516,6 +1516,10 @@
     <string name="social_voice_captions_error_recognizer_busy">기기 내 음성 인식기가 사용 중입니다.</string>
     <string name="social_voice_captions_error_unavailable">실시간 자막을 일시적으로 사용할 수 없습니다.</string>
     <string name="social_voice_captions_hide_cd">실시간 자막 숨기기</string>
+    <string name="social_voice_captions_layout_bar">바만 표시</string>
+    <string name="social_voice_captions_layout_both">모두 표시</string>
+    <string name="social_voice_captions_layout_cd">자막 레이아웃: %1$s. 두 번 탭하여 전환하세요.</string>
+    <string name="social_voice_captions_layout_spatial">공간</string>
     <string name="social_voice_captions_listening">수신 음성을 듣는 중…</string>
     <string name="social_voice_captions_model_download_confirm">다운로드</string>
     <string name="social_voice_captions_model_download_dismiss">닫기</string>
@@ -1533,6 +1537,7 @@
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
     <string name="social_voice_captions_saved">대화 기록이 저장되었습니다</string>
+    <string name="social_voice_captions_speaker_redacted">화자</string>
     <string name="social_voice_captions_spoken_language_auto">앱 기본값</string>
     <string name="social_voice_captions_spoken_language_chip">음성: %1$s</string>
     <string name="social_voice_captions_spoken_language_label">음성 언어</string>
