@@ -428,6 +428,10 @@
         <item quantity="one">%1$d unread notification</item>
         <item quantity="other">%1$d unread notifications</item>
     </plurals>
+    <string name="notif_vip_dnd_override_active">Do Not Disturb override is enabled in Android channel settings.</string>
+    <string name="notif_vip_dnd_override_open_settings">Open channel settings</string>
+    <string name="notif_vip_dnd_override_required_body">VIP friend IMs bypass in-world Busy mode, but Android requires enabling Override Do Not Disturb in system channel settings to break through device Do Not Disturb.</string>
+    <string name="notif_vip_dnd_override_required_title">Android Do Not Disturb override is off</string>
     <string name="notif_world_alert_fallback">World alert</string>
     <string name="outfits_attachment_actions_cd">Attachment options</string>
     <string name="outfits_worn_attachment_attach_to">Attach To…</string>

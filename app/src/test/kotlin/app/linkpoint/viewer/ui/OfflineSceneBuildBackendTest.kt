@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
@@ -852,5 +853,66 @@ class OfflineSceneBuildBackendTest {
         val afterUndoDupDrag = state.scene.get(duplicate.localId)!!
         assertEquals(dupOrigRot, afterUndoDupDrag.rotation)
         assertEquals(editedParams, afterUndoDupDrag.params)
+    }
+
+    @Test
+    fun duplicateLinkedChildSpawnsAtWorldTransformAndClearsParentId() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        assertTrue(backend.rezPrim(PrimPreset.SPHERE))
+        val prims = state.primsSnapshot()
+        val childId = prims[0].localId
+        val rootId = prims[1].localId
+
+        val rootPos = Vec3(120f, 130f, 25f)
+        val rootRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 90f))
+        val childWorldPos = Vec3(120f, 134f, 25f)
+        val childWorldRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 180f))
+
+        assertTrue(backend.editObjectTransform(rootId, position = rootPos, rotation = rootRot))
+        assertTrue(backend.editObjectTransform(childId, position = childWorldPos, rotation = childWorldRot))
+        assertTrue(backend.linkObjects(listOf(childId, rootId)))
+
+        val linkedChild = state.scene.get(childId)!!
+        assertEquals(rootId, linkedChild.parentId)
+
+        assertTrue(backend.duplicateObject(childId))
+        val dupId = state.primarySelectedId!!
+        assertTrue(dupId != childId && dupId != rootId)
+        val dup = state.scene.get(dupId)!!
+        assertEquals(0L, dup.parentId)
+        assertEquals(childWorldPos.x + 0.5f, dup.position.x, 1e-3f)
+        assertEquals(childWorldPos.y, dup.position.y, 1e-3f)
+        assertEquals(childWorldPos.z, dup.position.z, 1e-3f)
+        val expectedEuler = childWorldRot.toEulerDegrees()
+        val actualEuler = dup.rotation.toEulerDegrees()
+        assertEquals(expectedEuler.x, actualEuler.x, 0.5f)
+        assertEquals(expectedEuler.y, actualEuler.y, 0.5f)
+        assertEquals(expectedEuler.z, actualEuler.z, 0.5f)
+    }
+
+    @Test
+    fun duplicateLinkedChildFallsBackToLocalTransformWhenParentIsMissing() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val orphanId = state.allocateLocalId()
+        val orphanRot = Quat.fromEulerDegrees(Vec3(0f, 0f, 45f))
+        val orphan = SimObject(
+            localId = orphanId,
+            fullId = UUID(0L, orphanId),
+            parentId = 999_999L,
+            position = Vec3(10f, 20f, 30f),
+            rotation = orphanRot,
+        )
+        state.scene.putObject(orphan)
+
+        assertTrue(backend.duplicateObject(orphanId))
+        val dup = state.scene.get(state.primarySelectedId!!)!!
+        assertEquals(0L, dup.parentId)
+        assertEquals(10.5f, dup.position.x, 1e-4f)
+        assertEquals(20f, dup.position.y, 1e-4f)
+        assertEquals(30f, dup.position.z, 1e-4f)
+        assertEquals(orphanRot, dup.rotation)
     }
 }
