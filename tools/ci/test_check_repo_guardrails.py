@@ -4666,16 +4666,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow.read_text(encoding="utf-8")
         target = (
-            "          :app:checkDebugAarMetadata\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
+            "            :app:checkDebugAarMetadata \\\n"
+            "            --dependency-verification=strict \\\n"
+            "            --continue \\\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
             content.replace(
                 target,
-                "          :app:checkDebugAarMetadata\n"
-                "          --dependency-verification=strict\n",
+                "            :app:checkDebugAarMetadata \\\n"
+                "            --dependency-verification=strict \\\n",
                 1,
             ),
             encoding="utf-8",
@@ -4690,16 +4690,16 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow.read_text(encoding="utf-8")
         target = (
-            "          :app:testDebugUnitTest\n"
-            "          --dependency-verification=strict\n"
-            "          --continue\n"
+            "            :app:testDebugUnitTest \\\n"
+            "            --dependency-verification=strict \\\n"
+            "            --continue \\\n"
         )
         self.assertIn(target, content)
         workflow.write_text(
             content.replace(
                 target,
-                "          :app:testDebugUnitTest\n"
-                "          --dependency-verification=strict\n",
+                "            :app:testDebugUnitTest \\\n"
+                "            --dependency-verification=strict \\\n",
                 1,
             ),
             encoding="utf-8",
