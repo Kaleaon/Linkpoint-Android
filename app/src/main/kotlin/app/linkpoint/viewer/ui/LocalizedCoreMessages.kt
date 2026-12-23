@@ -908,6 +908,12 @@ private fun DirectDeliveryError.toSpec(): LocalizedStringSpec = when (this) {
 
     DirectDeliveryError.LoadFailed ->
         LocalizedStringSpec(R.string.inventory_marketplace_error_load_failed)
+
+    DirectDeliveryError.MissingStockFolder ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_missing_stock_folder)
+
+    DirectDeliveryError.StockFolderFetchFailed ->
+        LocalizedStringSpec(R.string.inventory_marketplace_error_stock_folder_fetch_failed)
 }
 
 internal fun DirectDeliveryError.toUiText(): UiText = toSpec().toUiText()

@@ -765,18 +765,37 @@ class LitShaderContractTest {
         for (spec in litShaders) {
             val src = mat(spec.fileName)
             assertTrue(
-                "${spec.fileName}: must compute analytic split-sum DFG envBrdf from probeRoughness and probeNdotV",
+                "${spec.fileName}: must declare 2-band diffuse SH irradiance uniforms uIblDiffuseSh0..3",
+                src.contains("name : uIblDiffuseSh0") &&
+                    src.contains("name : uIblDiffuseSh1") &&
+                    src.contains("name : uIblDiffuseSh2") &&
+                    src.contains("name : uIblDiffuseSh3"),
+            )
+            assertTrue(
+                "${spec.fileName}: must compute analytic split-sum DFG envBrdf with Lagarde specular AO and Jimenez multi-bounce AO",
                 src.contains("exp2(-9.28 * probeNdotV)") &&
                     src.contains("vec3 probeBrdf = probeF0 * envBrdf.x + vec3(envBrdf.y);") &&
-                    src.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * material.ambientOcclusion * probeBlend;"),
+                    src.contains("float surfaceAo = clamp(material.ambientOcclusion, 0.0, 1.0);") &&
+                    src.contains("float probeSpecAo = pbrSpecularAo(probeNdotV, surfaceAo, probeRoughness * probeRoughness);") &&
+                    src.contains("vec3 probeSpecOcclusion = pbrGtaoMultiBounce(probeSpecAo, probeF0);") &&
+                    src.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * probeSpecOcclusion * probeBlend;"),
+            )
+            assertTrue(
+                "${spec.fileName}: must restore dielectric diffuse IBL via 2-band SH and Jimenez multi-bounce AO",
+                src.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    src.contains("postAdd += probeContribution + probeDiffuseSh;"),
             )
             assertFalse(
                 "${spec.fileName}: must not use unattenuated Schlick Fresnel for box probe radiance",
                 src.contains("pow(1.0 - probeNdotV, 5.0)"),
             )
+            assertFalse(
+                "${spec.fileName}: must not attenuate material.reflectance inside local box probe path",
+                src.contains("material.reflectance *= sqrt(max(1.0 - probeBlend, 0.0));"),
+            )
             assertTrue(
-                "${spec.fileName}: must attenuate metallic ambientOcclusion by (1.0 - probeBlend) without 15% residual double-count",
-                src.contains("material.ambientOcclusion *= mix(1.0, max(1.0 - probeBlend, 0.0), material.metallic);"),
+                "${spec.fileName}: must attenuate ambientOcclusion uniformly by max(1.0 - probeBlend, 0.0) for dielectrics and metals",
+                src.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
             )
         }
     }

@@ -1429,6 +1429,41 @@ class OfflineDressingRoomRendererTest {
         assertEquals(FilamentBackendApi.OPENGL_ES, vulkanCrashFallback.activeFilamentApi)
         assertNotNull(vulkanCrashFallback.fallbackReason)
 
+        val initFailureLatch = VulkanAutoFallbackLatch(
+            category = VulkanAutoFallbackLatchCategory.INIT_FAILURE,
+            detail = "VK_ERROR_INITIALIZATION_FAILED",
+        )
+        val initFailureFallback = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initFailureLatch,
+        )
+        assertTrue(initFailureFallback.isFilamentSupported)
+        assertEquals(FilamentBackendApi.OPENGL_ES, initFailureFallback.activeFilamentApi)
+        assertEquals(
+            RenderFallbackReason.VulkanInitFailed("VK_ERROR_INITIALIZATION_FAILED"),
+            initFailureFallback.fallbackReason,
+        )
+
+        val explicitVulkanBypass = evaluateDressingRoomPreFlight(
+            vulkanCapability = vulkanCapable,
+            glesMajor = 3,
+            glesMinor = 2,
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            filamentInitError = null,
+            vulkanRuntimeFallbackActive = true,
+            vulkanRuntimeFallbackLatch = initFailureLatch,
+        )
+        assertTrue(explicitVulkanBypass.isFilamentSupported)
+        assertEquals(FilamentBackendApi.VULKAN, explicitVulkanBypass.activeFilamentApi)
+        assertNull(explicitVulkanBypass.fallbackReason)
+
         val legacyGlesBackend = evaluateDressingRoomPreFlight(
             vulkanCapability = vulkanCapable,
             glesMajor = 3,

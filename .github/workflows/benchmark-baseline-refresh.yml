@@ -125,9 +125,13 @@ jobs:
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
             --p95-hard-threshold-pct "${P95_HARD_THRESHOLD_PCT}" \
             --min-samples "${MIN_SAMPLES}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/benchmark_baseline_candidate.json
+            --validate-baseline build/reports/benchmark_baseline_candidate.json \
+            --require-commit \
+            --require-run-provenance
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}
@@ -213,9 +217,13 @@ jobs:
             --write-baseline build/reports/opensim_workload_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
+            --provenance-workflow "${GITHUB_WORKFLOW}" \
+            --provenance-run-id "${GITHUB_RUN_ID}" \
             --no-fail-on-regression
           python3 tools/ci/report_benchmarks.py \
-            --validate-baseline build/reports/opensim_workload_baseline_candidate.json
+            --validate-baseline build/reports/opensim_workload_baseline_candidate.json \
+            --require-commit \
+            --require-run-provenance
 
       - name: Upload OpenSim workload baseline candidate and raw samples
         if: ${{ !cancelled() }}
