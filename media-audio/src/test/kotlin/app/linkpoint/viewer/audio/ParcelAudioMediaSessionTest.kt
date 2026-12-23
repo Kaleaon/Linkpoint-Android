@@ -1,19 +1,26 @@
 package app.linkpoint.viewer.audio
 
+import android.content.Context
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.lang.reflect.Proxy
 
 @OptIn(UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
 class ParcelAudioMediaSessionTest {
 
     private class FakeManagedSession(
@@ -472,5 +479,147 @@ class ParcelAudioMediaSessionTest {
         assertFalse(controller.isSessionActive)
         assertFalse(controller.isStandbySessionActive)
         assertEquals(1, createdSessions[2].releaseCount)
+    }
+
+    @Test
+    fun `external session standby keeps ParcelAudioBridgePlayer ready without notification and returns to idle when standby ends`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val bridgePlayer = ParcelAudioBridgePlayer(Looper.getMainLooper(), router)
+        val externalSession = MediaSession.Builder(context, bridgePlayer)
+            .setId("test_external_headset_ptt_standby")
+            .build()
+        val controller = ParcelAudioMediaSessionController(
+            sessionFactory = { FakeManagedSession(it) },
+            onPlayCommand = {},
+            onPauseCommand = {},
+            onStopCommand = {},
+        )
+
+        try {
+            controller.attachExternalSession(externalSession) { active, isPlaying, metadata, standby ->
+                bridgePlayer.updatePlaybackState(
+                    isActive = active,
+                    isPlaying = isPlaying,
+                    metadata = metadata,
+                    standby = standby,
+                )
+            }
+
+            // 1. Active playback populates bridge player metadata, playlist, and notification state.
+            controller.sync(
+                player = createStubPlayer(),
+                active = true,
+                meta = StreamMeta(nowPlaying = "Track A"),
+                parcelName = "Club",
+                regionName = "Grid",
+                fallbackTitle = "Parcel audio",
+                isPlaying = true,
+                headsetPttStandby = true,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Player.STATE_READY, bridgePlayer.playbackState)
+            assertTrue(bridgePlayer.playWhenReady)
+            assertEquals("Track A", bridgePlayer.mediaMetadata.title?.toString())
+            assertEquals(1, bridgePlayer.mediaItemCount)
+            assertTrue(controller.isSessionActive)
+            assertFalse(controller.isStandbySessionActive)
+            assertTrue(controller.notificationState.value.active)
+
+            // 2. Stopping playback while headsetPttStandby is true keeps bridge player STATE_READY
+            // with playWhenReady=false, cleared metadata/playlist, and inactive notificationState.
+            controller.sync(
+                player = null,
+                active = false,
+                meta = StreamMeta(),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+                headsetPttStandby = true,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Player.STATE_READY, bridgePlayer.playbackState)
+            assertFalse(bridgePlayer.playWhenReady)
+            assertEquals(MediaMetadata.EMPTY, bridgePlayer.mediaMetadata)
+            assertNull(bridgePlayer.mediaMetadata.title)
+            assertEquals(MEDIA_ID_HEADSET_PTT_STANDBY, bridgePlayer.currentMediaItem?.mediaId)
+            assertEquals(MediaMetadata.EMPTY, bridgePlayer.currentMediaItem?.mediaMetadata)
+            assertTrue(controller.isSessionActive)
+            assertTrue(controller.isStandbySessionActive)
+            assertFalse(controller.notificationState.value.active)
+            assertNull(controller.notificationState.value.mediaSession)
+
+            // 3. Ending headsetPttStandby returns bridge player to STATE_IDLE.
+            controller.sync(
+                player = null,
+                active = false,
+                meta = StreamMeta(),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+                headsetPttStandby = false,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(Player.STATE_IDLE, bridgePlayer.playbackState)
+            assertFalse(bridgePlayer.playWhenReady)
+            assertEquals(0, bridgePlayer.mediaItemCount)
+            assertFalse(controller.isStandbySessionActive)
+            assertFalse(controller.notificationState.value.active)
+
+            // 4. release() and detachExternalSession() both clear standbySessionActive.
+            controller.sync(
+                player = null,
+                active = false,
+                meta = StreamMeta(),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+                headsetPttStandby = true,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(controller.isStandbySessionActive)
+            assertEquals(Player.STATE_READY, bridgePlayer.playbackState)
+
+            controller.release()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(controller.isStandbySessionActive)
+            assertEquals(Player.STATE_IDLE, bridgePlayer.playbackState)
+
+            controller.sync(
+                player = null,
+                active = false,
+                meta = StreamMeta(),
+                parcelName = null,
+                regionName = null,
+                fallbackTitle = "Parcel audio",
+                isPlaying = false,
+                headsetPttStandby = true,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(controller.isStandbySessionActive)
+
+            controller.detachExternalSession(externalSession)
+            assertFalse(controller.isStandbySessionActive)
+            assertFalse(controller.hasExternalSession)
+        } finally {
+            externalSession.release()
+            bridgePlayer.release()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 }
