@@ -179,6 +179,22 @@ class SharedAvatarPoseCoordinator(
             }
         }
 
+    @Volatile var alwaysShowFriends: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
+    @Volatile var friendAvatarIds: Set<UUID> = emptySet()
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = complexitySettingsCounter.incrementAndGet()
+            }
+        }
+
     /** Optional unified GriefGuard anomaly detector for crasher ARC & attachment-burst quarantine. */
     @Volatile var griefGuard: GriefGuardCoordinator? = null
         set(value) {
@@ -685,7 +701,8 @@ class SharedAvatarPoseCoordinator(
             if (alreadyQuarantined || override == AvatarRenderOverride.ALWAYS_JELLYDOLL) continue
             val existing = states[av.localId]
             if (existing?.baseJellyDolled == true) continue
-            if (override == AvatarRenderOverride.ALWAYS_RENDER) {
+            val isFriendExempt = alwaysShowFriends && av.fullId != null && av.fullId in friendAvatarIds
+            if (override == AvatarRenderOverride.ALWAYS_RENDER || isFriendExempt) {
                 alwaysRenderCount++
                 continue
             }
@@ -932,6 +949,7 @@ class SharedAvatarPoseCoordinator(
                 faceCountLookup = faceCountLookup,
             )
             val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+            val isFriend = o.fullId != null && o.fullId in friendAvatarIds
             val guard = griefGuard
             val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
             val evaluatedReport = AvatarComplexity.evaluate(
@@ -944,6 +962,8 @@ class SharedAvatarPoseCoordinator(
                 nameLookup = nameLookup,
                 forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
                 wasJellyDolled = false,
+                isFriend = isFriend,
+                alwaysShowFriends = alwaysShowFriends,
             )
             val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                 guard.recordAvatarComplexity(
@@ -962,7 +982,8 @@ class SharedAvatarPoseCoordinator(
                 evaluatedReport
             }
             val baseJelly = baseReport.isJellyDoll
-            val crowdDemoted = !isSelf && !baseJelly && crowdCapDemoted && override != AvatarRenderOverride.ALWAYS_RENDER
+            val friendExempt = alwaysShowFriends && isFriend && override != AvatarRenderOverride.ALWAYS_JELLYDOLL
+            val crowdDemoted = !isSelf && !baseJelly && crowdCapDemoted && override != AvatarRenderOverride.ALWAYS_RENDER && !friendExempt
             val effectiveJelly = !isSelf && (baseJelly || crowdDemoted)
             val report = if (baseReport.isJellyDoll == effectiveJelly) {
                 baseReport
@@ -1103,6 +1124,7 @@ class SharedAvatarPoseCoordinator(
                 }
                 if (arcDirty) {
                     val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
+                    val isFriend = o.fullId != null && o.fullId in friendAvatarIds
                     val guard = griefGuard
                     val alreadyQuarantined = !isSelf && o.fullId != null && guard?.isAvatarQuarantined(o.fullId) == true
                     val evaluatedReport = AvatarComplexity.evaluate(
@@ -1115,6 +1137,8 @@ class SharedAvatarPoseCoordinator(
                         nameLookup = nameLookup,
                         forceJellyDoll = !isSelf && (forceJellyDollNonSelf || alreadyQuarantined),
                         wasJellyDolled = existing.baseJellyDolled,
+                        isFriend = isFriend,
+                        alwaysShowFriends = alwaysShowFriends,
                     )
                     val quarantineIncident = if (!isSelf && o.fullId != null && guard != null) {
                         guard.recordAvatarComplexity(
@@ -1149,7 +1173,10 @@ class SharedAvatarPoseCoordinator(
                 }
             }
             val currentOverride = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
-            val crowdDemoted = !isSelf && !existing.baseJellyDolled && crowdCapDemoted && currentOverride != AvatarRenderOverride.ALWAYS_RENDER
+            val isFriendExempt = alwaysShowFriends && o.fullId != null && o.fullId in friendAvatarIds &&
+                currentOverride != AvatarRenderOverride.ALWAYS_JELLYDOLL
+            val crowdDemoted = !isSelf && !existing.baseJellyDolled && crowdCapDemoted &&
+                currentOverride != AvatarRenderOverride.ALWAYS_RENDER && !isFriendExempt
             val effectiveJelly = !isSelf && (existing.baseJellyDolled || crowdDemoted)
             existing.crowdCapJellyDolled = crowdDemoted
             existing.jellyDolled = effectiveJelly

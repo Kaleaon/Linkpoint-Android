@@ -45,7 +45,6 @@ import java.util.Properties
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -195,7 +194,9 @@ class LocalGridServer(
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
     private val libraryInventory = AccountInventory(LIBRARY_OWNER_ID, LIBRARY_ROOT_ID, isLibrary = true)
-    private val sceneObjects = CopyOnWriteArrayList<LocalScenePrim>(DEFAULT_SCENE_PRIMS)
+    private val sceneLock = Any()
+
+    @Volatile private var sceneObjects: List<LocalScenePrim> = DEFAULT_SCENE_PRIMS
 
     @Volatile private var sceneColliders: List<LocalSimPhysics.PrimCollider> = SCENE_COLLIDERS
     private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
@@ -373,18 +374,83 @@ class LocalGridServer(
         return result
     }
 
-    /** Replaces the local region's scene prims and broadcasts updated `ObjectUpdate` packets to peers. */
+    /**
+     * Replaces the local region's scene prims, unseats peers whose seated prim was removed or
+     * replaced, clears stale pending sit targets, sends `KillObject` for removed local IDs, and
+     * broadcasts updated `ObjectUpdate` packets to peers.
+     */
     fun replaceSceneObjects(prims: List<LocalScenePrim>) {
-        val newColliders = prims.map {
+        val nextPrims = prims.toList()
+        val newColliders = nextPrims.map {
             LocalSimPhysics.PrimCollider(it.localId, it.x, it.y, it.z, it.sx, it.sy, it.sz)
         }
-        sceneObjects.clear()
-        sceneObjects.addAll(prims)
-        sceneColliders = newColliders
+        val previousPrims = synchronized(sceneLock) {
+            val prev = sceneObjects
+            sceneObjects = nextPrims
+            sceneColliders = newColliders
+            prev
+        }
+        val newByLocalId = nextPrims.associateBy { it.localId }
+        val newFullIds = nextPrims.mapTo(HashSet(nextPrims.size)) { it.fullId }
+        val removedLocalIds = previousPrims
+            .mapNotNull { prev -> prev.localId.takeIf { it !in newByLocalId } }
+            .distinct()
+        val invalidatedSeatLocalIds = previousPrims
+            .mapNotNull { prev ->
+                val replacement = newByLocalId[prev.localId]
+                prev.localId.takeIf { replacement == null || replacement.fullId != prev.fullId }
+            }
+            .toHashSet()
+
         val peers = peerByAgent.values.toList()
+        val unseatedUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
         for (peer in peers) {
-            for (prim in prims) {
-                send(peer, primitiveUpdate(prim))
+            val unseated = synchronized(peer) {
+                val pending = peer.pendingSitTargetId
+                if (pending != null && pending !in newFullIds) {
+                    peer.pendingSitTargetId = null
+                }
+                val prev = peer.physics
+                val seatedId = prev.seatedOnLocalId
+                if (seatedId != 0L && (seatedId in invalidatedSeatLocalIds || seatedId !in newByLocalId)) {
+                    val next = LocalSimPhysics.step(
+                        state = prev,
+                        input = peer.input.copy(controlFlags = AgentControl.STAND_UP),
+                        colliders = newColliders,
+                        terrainHeight = TERRAIN_HEIGHT,
+                        dt = LocalSimPhysics.FIXED_DT,
+                    )
+                    peer.physics = next
+                    peer.input = peer.input.copy(controlFlags = peer.input.controlFlags and AgentControl.STAND_UP.inv())
+                    peer.yawDirty = false
+                    val prevAnims = animationsFor(prev)
+                    val nextAnims = animationsFor(next)
+                    val animsChanged = if (nextAnims != prevAnims) nextAnims else null
+                    next to animsChanged
+                } else {
+                    null
+                }
+            }
+            if (unseated != null) {
+                val (state, animsChanged) = unseated
+                unseatedUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
+            }
+        }
+
+        val killPackets = killObjects(removedLocalIds)
+        val primUpdates = nextPrims.map(::primitiveUpdate)
+        for (peer in peers) {
+            for ((avatarMsg, animMsg) in unseatedUpdates) {
+                send(peer, avatarMsg)
+                if (animMsg != null) {
+                    send(peer, animMsg)
+                }
+            }
+            for (killMsg in killPackets) {
+                send(peer, killMsg)
+            }
+            for (primMsg in primUpdates) {
+                send(peer, primMsg)
             }
         }
     }
@@ -1596,7 +1662,16 @@ class LocalGridServer(
 
     private fun resolveSitTarget(targetId: UUID?): LocalSimPhysics.PrimCollider? {
         if (targetId == null || targetId == Messages.NULL_UUID) return null
-        return sceneColliders.firstOrNull { UUID(0x1234, it.localId) == targetId }
+        val prim = sceneObjects.firstOrNull { it.fullId == targetId } ?: return null
+        return LocalSimPhysics.PrimCollider(prim.localId, prim.x, prim.y, prim.z, prim.sx, prim.sy, prim.sz)
+    }
+
+    private fun killObjects(localIds: List<Long>): List<Outgoing> = localIds.chunked(MAX_KILL_OBJECT_IDS).map { chunk ->
+        val writer = WireWriter().u8(chunk.size)
+        for (localId in chunk) {
+            writer.u32(localId)
+        }
+        Outgoing(Msg.KillObject, writer.toByteArray(), true)
     }
 
     private fun avatarSitResponse(
@@ -2197,6 +2272,7 @@ class LocalGridServer(
         )
 
         private const val CUT_STEP = 0.00002f
+        private const val MAX_KILL_OBJECT_IDS = 255
 
         internal fun encodePrimitiveUpdate(obj: LocalScenePrim): Outgoing {
             val p = obj.params

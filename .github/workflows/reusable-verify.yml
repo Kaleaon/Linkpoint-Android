@@ -490,7 +490,7 @@ jobs:
   app-lint-debug:
     name: Android App Debug Lint
     needs: [preflight]
-    if: needs.preflight.outputs.app == 'true'
+    if: github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -511,9 +511,6 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: false
-
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -563,24 +560,6 @@ jobs:
             media-audio/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
-      - name: Check local Gradle configuration cache (app-lint-debug)
-        id: check-config-cache
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          if [ -d .gradle/configuration-cache ] && [ -n "$(find .gradle/configuration-cache -type f ! -name '*.lock' ! -name 'gc.properties' -print -quit)" ]; then
-            echo "has_entries=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_entries=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Save Gradle configuration cache (app-lint-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.check-config-cache.outputs.has_entries == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .gradle/configuration-cache
-          key: gradle-config-cache-v2-${{ runner.os }}-app-lint-debug-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
-
   app-lint-release:
     name: Android App Release Lint
     needs: [preflight]
@@ -605,9 +584,6 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
         with:
           include-ndk: false
-
-      - name: Set up Filament matc
-        uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -1067,9 +1043,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
@@ -1089,8 +1064,13 @@ jobs:
             ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
             ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
 
+      # Only needed as a separate step on manual Publish override runs so AAR
+      # metadata and APK assembly failures remain blocking even when
+      # app-macrobenchmark-tests runs with continue-on-error: true. Standard
+      # runs execute all three tasks in a single ./gradlew invocation below.
       - name: Verify macrobenchmark AAR metadata and assemble APK
         id: app-macrobenchmark-check
+        if: ${{ inputs.instrumentation_non_blocking }}
         run: >-
           ./gradlew
           :macrobenchmark:checkBenchmarkAarMetadata
@@ -1111,21 +1091,32 @@ jobs:
         id: app-macrobenchmark-tests
         timeout-minutes: 80
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
-        run: >-
-          ./gradlew
-          :macrobenchmark:assembleBenchmark
-          :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
-          -Plinkpoint.benchmarkAbis=x86_64
-          "-Plinkpoint.ccachePath=$(command -v ccache)"
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
-          -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5
-          -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
-          --dependency-verification=strict
-          --build-cache
-          --no-daemon
-          --stacktrace
+        env:
+          INSTRUMENTATION_NON_BLOCKING: ${{ inputs.instrumentation_non_blocking }}
+        run: |
+          set -euo pipefail
+          GRADLE_ARGS=()
+          if [ "${INSTRUMENTATION_NON_BLOCKING:-false}" != "true" ]; then
+            GRADLE_ARGS+=(
+              :macrobenchmark:checkBenchmarkAarMetadata
+              :macrobenchmark:assembleBenchmark
+            )
+          fi
+          GRADLE_ARGS+=(
+            :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest
+          )
+          ./gradlew "${GRADLE_ARGS[@]}" \
+            -Plinkpoint.benchmarkAbis=x86_64 \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
+            -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.iterations=5 \
+            -Pandroid.testInstrumentationRunnerArguments.linkpoint.benchmark.suiteTier=${{ github.event_name == 'pull_request' && 'pr' || 'full' }} \
+            --dependency-verification=strict \
+            --build-cache \
+            --no-daemon \
+            --stacktrace
 
       - name: Print ccache statistics
         if: always() && !cancelled() && steps.restore-ccache.outcome != 'skipped'
@@ -1698,7 +1689,7 @@ jobs:
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_APP_TEST_LINT: ${{ needs.preflight.outputs.app == 'true' || needs.preflight.outputs.filament_matc == 'true' }}
           APP_TEST_LINT_RESULT: ${{ needs.app-test-and-lint.result }}
-          RUN_APP_LINT_DEBUG: ${{ needs.preflight.outputs.app == 'true' }}
+          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.preflight.outputs.app == 'true' }}
           APP_LINT_DEBUG_RESULT: ${{ needs.app-lint-debug.result }}
           RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.preflight.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}

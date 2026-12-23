@@ -318,11 +318,17 @@ abstract class ResolveVerificationDependenciesTask : org.gradle.api.DefaultTask(
     @org.gradle.api.tasks.TaskAction
     fun resolve() {
         val fileCount = resolvedArtifacts.files.size
+        val configNames = configurationNames.get()
         logger.lifecycle(
             "Resolved {} external verification artifact(s) across {} configuration(s) for {}.",
             fileCount,
-            configurationNames.get().size,
+            configNames.size,
             path,
+        )
+        logger.info(
+            "Verification configurations for {}: {}",
+            path,
+            configNames.joinToString(", "),
         )
     }
 }
@@ -338,11 +344,15 @@ verificationResolutionProjects.forEach { projectPath ->
                 description =
                     "Resolves all resolvable external dependency configurations for Gradle dependency verification " +
                     "without running unit tests, Android Lint analysis, or native C++ builds."
+                val testFixturesEnabled =
+                    (targetProject.extensions.findByName("android") as? com.android.build.api.dsl.TestedExtension)
+                        ?.testFixtures
+                        ?.enable == true
                 val resolvableConfigurations =
                     targetProject.configurations
                         .filter { config ->
                             config.isCanBeResolved &&
-                                !config.name.contains("testFixtures", ignoreCase = true)
+                                (testFixturesEnabled || !config.name.contains("testFixtures", ignoreCase = true))
                         }.sortedBy { it.name }
                 configurationNames.set(resolvableConfigurations.map { it.name })
                 resolvableConfigurations.forEach { config ->

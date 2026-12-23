@@ -160,6 +160,8 @@ object AppMediaAudioHostBridge {
             isViewerServiceAvailable = { ViewerService.isRunning && ViewerService.activeInstance != null },
             showIncomingCallInViewerService = { notification -> ViewerService.showIncomingCallNotification(notification) },
             dismissIncomingCallInViewerService = { ViewerService.dismissIncomingCallNotification() },
+            ensureMediaNotificationChannel = ViewerService::ensureNotificationChannel,
+            mediaNotificationChannelId = { ViewerService.MEDIA_CHANNEL },
             getVoiceNotificationChannelState = { ctx ->
                 (ctx.applicationContext as? LinkpointApp)?.hostOrNull?.let { host ->
                     VoiceNotificationHostChannelState(

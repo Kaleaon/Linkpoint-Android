@@ -210,6 +210,12 @@ object MediaAudioHostBridge {
     private var dismissIncomingCallInViewerServiceImpl: () -> Boolean = { false }
 
     @Volatile
+    private var ensureMediaNotificationChannelImpl: (Context) -> Unit = { _ -> }
+
+    @Volatile
+    private var mediaNotificationChannelIdImpl: () -> String = { "parcel_media" }
+
+    @Volatile
     private var getVoiceNotificationChannelStateImpl: (Context) -> VoiceNotificationHostChannelState? = { null }
 
     @Volatile
@@ -287,6 +293,8 @@ object MediaAudioHostBridge {
         isViewerServiceAvailable: () -> Boolean = { false },
         showIncomingCallInViewerService: (Notification) -> Boolean = { false },
         dismissIncomingCallInViewerService: () -> Boolean = { false },
+        ensureMediaNotificationChannel: (Context) -> Unit = { _ -> },
+        mediaNotificationChannelId: () -> String = { "parcel_media" },
         getVoiceNotificationChannelState: (Context) -> VoiceNotificationHostChannelState? = { null },
         getVoiceCallActionCallbacks: (Context) -> VoiceCallActionHostCallbacks? = { null },
         performPttHaptic: (View?, Boolean, Boolean) -> Unit = { _, _, _ -> },
@@ -321,6 +329,8 @@ object MediaAudioHostBridge {
         isViewerServiceAvailableImpl = isViewerServiceAvailable
         showIncomingCallInViewerServiceImpl = showIncomingCallInViewerService
         dismissIncomingCallInViewerServiceImpl = dismissIncomingCallInViewerService
+        ensureMediaNotificationChannelImpl = ensureMediaNotificationChannel
+        mediaNotificationChannelIdImpl = mediaNotificationChannelId
         getVoiceNotificationChannelStateImpl = getVoiceNotificationChannelState
         getVoiceCallActionCallbacksImpl = getVoiceCallActionCallbacks
         performPttHapticImpl = performPttHaptic
@@ -484,6 +494,16 @@ object MediaAudioHostBridge {
     fun dismissIncomingCallInViewerService(): Boolean {
         ensureInitialized()
         return dismissIncomingCallInViewerServiceImpl()
+    }
+
+    fun ensureMediaNotificationChannel(context: Context) {
+        ensureInitialized()
+        ensureMediaNotificationChannelImpl(context)
+    }
+
+    fun mediaNotificationChannelId(): String {
+        ensureInitialized()
+        return mediaNotificationChannelIdImpl()
     }
 
     fun getVoiceNotificationChannelState(context: Context): VoiceNotificationHostChannelState? {
