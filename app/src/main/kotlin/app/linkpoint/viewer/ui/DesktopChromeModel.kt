@@ -12,7 +12,7 @@ import app.linkpoint.viewer.layout.LpLayoutState
  * Top-level desktop menu identifiers matching `FMENU` in `linkpoint-design`.
  */
 internal enum class DesktopMenuId(
-    @StringRes val labelRes: Int,
+    @param:StringRes val labelRes: Int,
     val testTagKey: String,
 ) {
     FILE(R.string.shell_desktop_menu_file, "file"),
