@@ -947,6 +947,7 @@ class DesktopFloatersHostTest {
             DesktopMenuAction.OpenCache to "cache",
             DesktopMenuAction.OpenMyProfile to "profile",
             DesktopMenuAction.OpenPlaces to "teleport",
+            DesktopMenuAction.OpenAreaSearch to "objects",
         )
         for ((action, expectedFloaterId) in menuActionToFloater) {
             composeRule.runOnIdle {
@@ -1104,6 +1105,215 @@ class DesktopFloatersHostTest {
         composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
         assertEquals("radar", resolveFocusedDesktopFloaterId(host.layoutState.value))
         composeRule.onNodeWithTag("desktop_floater_pill_radar_active").assertIsDisplayed()
+    }
+
+    @Test
+    fun desktopFloaters_moreMenuActionsAndStartButtonUseModalOverlayAndRecoverWorld() {
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+        var moreModalOpen by mutableStateOf(false)
+        val dismissedPendingIds = mutableListOf<Long>()
+
+        val dismissMoreModal: () -> Unit = {
+            moreModalOpen = false
+            host.pendingMoreNavigation.value?.let {
+                dismissedPendingIds += it.first
+                host.consumeMoreNavigation(it.first)
+            }
+            host.reportMoreSubscreen(null)
+        }
+        val openMoreModal: (String?) -> Unit = { moreScreen ->
+            currentDestination = NavDestination.WORLD
+            moreModalOpen = true
+            if (moreScreen.isNullOrBlank()) {
+                val _ = host.requestAppNavigation(clearMoreScreen = true)
+            } else {
+                val _ = host.requestAppNavigation(moreScreen = moreScreen)
+            }
+        }
+        val openFloater: (String) -> Unit = { floaterId ->
+            if (moreModalOpen) {
+                dismissMoreModal()
+            }
+            openDesktopFloaterInWorkspace(
+                floaterId = floaterId,
+                host = host,
+                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            )
+        }
+        val selectDestination: (NavDestination) -> Unit = { tapped ->
+            handleDesktopFloatersDestinationSelection(
+                tapped = tapped,
+                isMoreModalOpen = moreModalOpen,
+                performUiAudio = {},
+                performHaptic = {},
+                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                onOpenFloater = openFloater,
+                onOpenMoreHubModal = { openMoreModal(null) },
+                onDismissMoreModal = dismissMoreModal,
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                if (currentDestination == NavDestination.WORLD) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                        },
+                        activeModalTitle = if (moreModalOpen) "More" else null,
+                        onDismissModal = if (moreModalOpen) dismissMoreModal else null,
+                        modalContent = if (moreModalOpen) {
+                            {
+                                MoreScreen(
+                                    host = host,
+                                    returnDestination = NavDestination.WORLD,
+                                    onReturnToDestination = { dismissMoreModal() },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        panelContentOverride = { panelId ->
+                            Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 1. Start button (NavDestination.MORE) opens the More hub modal while keeping WORLD active.
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertTrue(moreModalOpen)
+        assertNull(host.pendingTabNavigation.value)
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+        assertNull(host.activeMoreSubscreen.value)
+
+        // 2. Opening UploadAsset while the Start hub modal is open replaces the modal route cleanly.
+        composeRule.runOnIdle {
+            executeDesktopMenuAction(
+                action = DesktopMenuAction.UploadAsset,
+                host = host,
+                session = host.session,
+                onOpenAppearance = {},
+                onSelectDestination = selectDestination,
+                onToggleFloater = {},
+                isDesktopFloatersMode = true,
+                onOpenFloater = openFloater,
+                onOpenMoreModal = openMoreModal,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertTrue(moreModalOpen)
+        assertNull(host.pendingTabNavigation.value)
+        assertEquals("ASSET_UPLOAD", host.activeMoreSubscreen.value)
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("more_return_tab_chip").assertIsDisplayed()
+
+        // Clicking Return to World dismisses the modal without unmounting DesktopFloatersHost.
+        composeRule.onNodeWithTag("more_return_tab_chip").performClick()
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+        assertNull(host.pendingMoreNavigation.value)
+        assertNull(host.activeMoreSubscreen.value)
+        composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+
+        // 3. All four More-backed menu actions open the modal overlay without leaving WORLD.
+        val modalMenuActions = listOf(
+            DesktopMenuAction.UploadAsset to "ASSET_UPLOAD",
+            DesktopMenuAction.OpenAbout to "HELP_GRID_STATUS",
+            DesktopMenuAction.OpenGestures to "GESTURES",
+            DesktopMenuAction.ShowKeyboardShortcuts to "CONTROLS",
+        )
+        for ((action, expectedMoreScreen) in modalMenuActions) {
+            composeRule.runOnIdle {
+                executeDesktopMenuAction(
+                    action = action,
+                    host = host,
+                    session = host.session,
+                    onOpenAppearance = {},
+                    onSelectDestination = selectDestination,
+                    onToggleFloater = {},
+                    isDesktopFloatersMode = true,
+                    onOpenFloater = openFloater,
+                    onOpenMoreModal = openMoreModal,
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals("Menu action $action must keep WORLD active", NavDestination.WORLD, currentDestination)
+            assertTrue("Menu action $action must open desktop More modal", moreModalOpen)
+            assertNull("Menu action $action must not request tab navigation", host.pendingTabNavigation.value)
+            assertEquals("Menu action $action must route More modal to $expectedMoreScreen", expectedMoreScreen, host.activeMoreSubscreen.value)
+            composeRule.onNodeWithTag("desktop_modal_overlay_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+        }
+
+        // Dismissing while a pending More request is queued clears pendingMoreNavigation cleanly.
+        composeRule.runOnIdle {
+            val _ = host.requestAppNavigation(moreScreen = "GESTURES")
+            dismissMoreModal()
+        }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertNull(host.pendingMoreNavigation.value)
+        assertTrue(dismissedPendingIds.isNotEmpty())
+
+        // 4. Start button toggles the modal closed when clicked a second time.
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertTrue(moreModalOpen)
+        composeRule.runOnIdle { selectDestination(NavDestination.MORE) }
+        composeRule.waitForIdle()
+        assertFalse(moreModalOpen)
+        assertEquals(NavDestination.WORLD, currentDestination)
+
+        // 5. handleDesktopFloatersDestinationSelection recovers to WORLD from non-WORLD destinations
+        //    and dismisses any open More modal when opening a floater.
+        val recoveryCases = listOf(
+            Triple(NavDestination.MORE, NavDestination.OUTFITS, "outfits"),
+            Triple(NavDestination.MAP, NavDestination.MAP, "map"),
+            Triple(NavDestination.PARCEL, NavDestination.PARCEL, "parcel"),
+        )
+        for ((strandedFrom, tapped, expectedFloaterId) in recoveryCases) {
+            composeRule.runOnIdle {
+                currentDestination = strandedFrom
+                moreModalOpen = true
+                selectDestination(tapped)
+            }
+            composeRule.waitForIdle()
+            assertEquals("Selecting $tapped from $strandedFrom must recover WORLD", NavDestination.WORLD, currentDestination)
+            assertFalse("Selecting $tapped must close desktop More modal", moreModalOpen)
+            composeRule.onNodeWithTag("desktop_floaters_host").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_floater_$expectedFloaterId").assertIsDisplayed()
+        }
+
+        // 6. Verify More-screen to floater panel ID mapping used by WorldScreen.onOpenMoreDestination.
+        assertEquals("settings", resolveDesktopFloaterPanelIdForMoreScreen("SETTINGS"))
+        assertEquals("cache", resolveDesktopFloaterPanelIdForMoreScreen("CACHE"))
+        assertEquals("diagnostics", resolveDesktopFloaterPanelIdForMoreScreen("DIAGNOSTICS"))
+        assertEquals("objects", resolveDesktopFloaterPanelIdForMoreScreen("AREA_SEARCH"))
+        assertEquals("parcel", resolveDesktopFloaterPanelIdForMoreScreen("PARCEL"))
+        assertEquals("inventory", resolveDesktopFloaterPanelIdForMoreScreen("INVENTORY"))
+        assertEquals("groups", resolveDesktopFloaterPanelIdForMoreScreen("GROUPS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("ASSET_UPLOAD"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("HELP_GRID_STATUS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("GESTURES"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("CONTROLS"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("MCP_AGENT"))
+        assertNull(resolveDesktopFloaterPanelIdForMoreScreen("ASSET_BLACKLIST"))
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
