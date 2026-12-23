@@ -305,6 +305,13 @@
     <string name="inventory_preview_stop">停止</string>
     <string name="inventory_sheet_edit_script">スクリプトを編集</string>
     <string name="inventory_sheet_view_script">スクリプトを表示</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="other">ゴミ箱内の%1$d件のアイテムを完全に削除しますか？この操作は元に戻せません。</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">ゴミ箱は空です</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="other">ゴミ箱に%1$d件のアイテム</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">キャンセル</string>
     <string name="mic_permission_recovery_dictation_body">マイクの権限がオフになっています。チャットメッセージを音声入力するには、Android設定を開いてマイクへのアクセスを許可してください。</string>
     <string name="mic_permission_recovery_dictation_title">音声入力用のマイクアクセス</string>

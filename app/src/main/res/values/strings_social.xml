@@ -320,6 +320,15 @@
     <string name="inventory_preview_stop">Stop</string>
     <string name="inventory_sheet_edit_script">Edit Script</string>
     <string name="inventory_sheet_view_script">View Script</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Permanently delete %1$d item in Trash? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d items in Trash? This cannot be undone.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Trash is empty</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d item in Trash</item>
+        <item quantity="other">%1$d items in Trash</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Cancel</string>
     <string name="mic_permission_recovery_dictation_body">Microphone permission is turned off. Open Android Settings to allow microphone access so you can dictate chat messages.</string>
     <string name="mic_permission_recovery_dictation_title">Microphone access for dictation</string>

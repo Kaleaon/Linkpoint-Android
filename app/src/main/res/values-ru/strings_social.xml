@@ -347,6 +347,19 @@
     <string name="inventory_preview_stop">Остановить</string>
     <string name="inventory_sheet_edit_script">Редактировать скрипт</string>
     <string name="inventory_sheet_view_script">Просмотреть скрипт</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="one">Навсегда удалить %1$d элемент в корзине? Это действие нельзя отменить.</item>
+        <item quantity="few">Навсегда удалить %1$d элемента в корзине? Это действие нельзя отменить.</item>
+        <item quantity="many">Навсегда удалить %1$d элементов в корзине? Это действие нельзя отменить.</item>
+        <item quantity="other">Навсегда удалить %1$d элемента в корзине? Это действие нельзя отменить.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">Корзина пуста</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="one">%1$d элемент в корзине</item>
+        <item quantity="few">%1$d элемента в корзине</item>
+        <item quantity="many">%1$d элементов в корзине</item>
+        <item quantity="other">%1$d элемента в корзине</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">Отмена</string>
     <string name="mic_permission_recovery_dictation_body">Доступ к микрофону отключён. Откройте настройки Android и разрешите доступ к микрофону, чтобы диктовать сообщения в чате.</string>
     <string name="mic_permission_recovery_dictation_title">Доступ к микрофону для диктовки</string>

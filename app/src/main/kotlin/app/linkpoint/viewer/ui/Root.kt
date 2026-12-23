@@ -1644,6 +1644,15 @@ private fun BoxScope.RootModalAndStatusOverlays(
             )
         },
     )
+    val mediaFilterSnapshot by host.mediaDomainFilter.collectAsStateWithLifecycle()
+    mediaFilterSnapshot.activePrompt?.let { prompt ->
+        MediaFilterConsentDialog(
+            prompt = prompt,
+            onDecision = { decision ->
+                host.respondToMediaFilterPrompt(prompt.domain, decision)
+            },
+        )
+    }
 }
 
 @Composable

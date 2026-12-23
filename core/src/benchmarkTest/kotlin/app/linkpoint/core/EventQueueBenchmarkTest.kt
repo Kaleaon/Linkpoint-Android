@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.EventQueue
@@ -157,8 +158,12 @@ class EventQueueBenchmarkTest {
             }
         }
 
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         repeat(warmupRounds) {
-            val _ = runPollPass()
+            val (_, passChecksum) = runPollPass()
+            blackhole.consume(passChecksum)
         }
 
         val samplesNs = LongArray(sampleCount)
@@ -167,9 +172,13 @@ class EventQueueBenchmarkTest {
             val (elapsed, passChecksum) = runPollPass()
             samplesNs[s] = elapsed
             checksum += passChecksum
+            blackhole.consume(passChecksum)
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected blackhole to consume event queue results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "EventQueueBenchmarkTest",

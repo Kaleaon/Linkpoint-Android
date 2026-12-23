@@ -519,8 +519,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         job_label: str,
         steps: list,
         config_scope: str,
-        build_scope: str,
+        build_cache_scopes: tuple[str, ...] = ("app-build", "core"),
     ) -> None:
+        self.assertTrue(build_cache_scopes, f"{job_label}: build_cache_scopes must be non-empty")
         for step in steps:
             if not isinstance(step, dict):
                 continue
@@ -570,19 +571,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             f"{job_label}: baseline refresh job must not save gradle-build-cache-v2",
         )
 
-        build_fallbacks_by_scope = {
-            "app-debug": ["app-debug-", "app-build-", "core-"],
-            "app-build": ["app-build-", "core-"],
-        }
-        self.assertIn(
-            build_scope,
-            build_fallbacks_by_scope,
-            f"{job_label}: unexpected build_scope {build_scope!r}",
-        )
-
         build_restore_idx, build_restore = build_restores[0]
         expected_build_key = (
-            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{build_scope}-"
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{build_cache_scopes[0]}-"
             "${{ github.sha }}-${{ github.run_attempt }}"
         )
         self.assertEqual(build_restore.get("id"), "restore-build-cache")
@@ -594,8 +585,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             if line.strip()
         ]
         expected_fallbacks = [
-            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{prefix}"
-            for prefix in build_fallbacks_by_scope[build_scope]
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{scope}-"
+            for scope in build_cache_scopes
         ]
         self.assertEqual(actual_fallbacks, expected_fallbacks)
 
@@ -765,7 +756,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-baseline",
             steps,
             "benchmarks",
-            "app-debug",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
 
     def test_app_lint_debug_runs_in_parallel_job_independent_of_unit_tests(self) -> None:
@@ -1183,6 +1174,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_bench_cmd = str(run_bench_steps[0].get("run") or "")
         for expected_flag in (
             ":core:benchmarkTest",
+            ":world:benchmarkTest",
             ":app:benchmarkTest",
             "--continue",
             "--dependency-verification=strict",
@@ -1635,7 +1627,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-pss-soak-baseline",
             steps,
             "app-instrumentation",
-            "app-debug",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-pss-soak-baseline",
@@ -1706,7 +1698,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "refresh-thermal-stability-baseline",
             steps,
             "app-instrumentation",
-            "app-debug",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-thermal-stability-baseline",
@@ -1791,8 +1783,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self._assert_read_only_refresh_gradle_caches(
             "refresh-macrobenchmark-baseline",
             steps,
-            "app-macrobenchmark",
-            "app-build",
+            "app-macrobenchmark-full",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-macrobenchmark-baseline",
@@ -1842,13 +1834,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             save_paths,
             {".gradle/configuration-cache", "~/.cache/ccache"},
         )
-        for s in save_steps:
-            self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
+        save_keys_by_path = {
+            s.get("with", {}).get("path"): str(s.get("with", {}).get("key") or "")
+            for s in save_steps
+        }
+        self.assertIn("baseline-profile-refresh", save_keys_by_path[".gradle/configuration-cache"])
+        self.assertIn("app-macrobenchmark", save_keys_by_path["~/.cache/ccache"])
         self._assert_read_only_refresh_gradle_caches(
             "generate-baseline-profile",
             steps,
-            "app-macrobenchmark",
-            "app-build",
+            "baseline-profile-refresh",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "generate-baseline-profile",
@@ -1907,6 +1903,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn(":world:benchmarkTest", jvm_runs)
+        self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
