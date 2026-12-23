@@ -894,56 +894,41 @@ internal fun Main(
         }
     }
 
-    var focusedDesktopFloaterId by rememberSaveable { mutableStateOf<String?>(null) }
     var desktopCamHudActive by rememberSaveable { mutableStateOf(false) }
 
+    val isDesktopFloatersMode: () -> Boolean = {
+        resolveSplitCockpitMode(
+            windowClass = windowClass,
+            desktopFloatersEnabled = desktopFloatersEnabled,
+        ) == SplitCockpitMode.DESKTOP_FLOATERS
+    }
+
+    val openDesktopFloater: (String) -> Unit = { floaterId ->
+        openDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+        )
+    }
+
     val toggleDesktopFloater: (String) -> Unit = { floaterId ->
-        val updated = host.layoutPackController.updateState { current ->
-            val panel = current.panels[floaterId]
-            when {
-                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
-                else -> LpLayoutModel.closePanel(current, floaterId)
-            }
-        }
-        val nextPanel = updated.panels[floaterId]
-        focusedDesktopFloaterId = if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            floaterId
-        } else if (focusedDesktopFloaterId == floaterId) {
-            null
-        } else {
-            focusedDesktopFloaterId
-        }
-        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            navigateForDesktopFloater(
-                floaterId = floaterId,
-                host = host,
-                onSelectDestination = handleSelectDestination,
-            )
-        }
+        toggleDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+            onSelectDestination = handleSelectDestination,
+        )
     }
 
     val clickDesktopFloaterPill: (String) -> Unit = { floaterId ->
-        val updated = host.layoutPackController.updateState { current ->
-            val panel = current.panels[floaterId]
-            when {
-                panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-                panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
-                focusedDesktopFloaterId == floaterId -> LpLayoutModel.minimisePanel(current, floaterId)
-                else -> current
-            }
-        }
-        val nextPanel = updated.panels[floaterId]
-        if (nextPanel != null && nextPanel.open && !nextPanel.minimised) {
-            focusedDesktopFloaterId = floaterId
-            navigateForDesktopFloater(
-                floaterId = floaterId,
-                host = host,
-                onSelectDestination = handleSelectDestination,
-            )
-        } else if (focusedDesktopFloaterId == floaterId) {
-            focusedDesktopFloaterId = null
-        }
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+            onSelectDestination = handleSelectDestination,
+        )
     }
 
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
@@ -954,6 +939,8 @@ internal fun Main(
             onOpenAppearance = { showAppearanceSheet = true },
             onSelectDestination = handleSelectDestination,
             onToggleFloater = toggleDesktopFloater,
+            isDesktopFloatersMode = isDesktopFloatersMode(),
+            onOpenFloater = openDesktopFloater,
         )
     }
 
@@ -1115,6 +1102,7 @@ internal fun Main(
                                     mountWorldViewport = mountWorldViewport,
                                     toggleZen = toggleZen,
                                     worldViewport = worldViewport,
+                                    showMinimisedTray = false,
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1395,10 +1383,9 @@ internal fun Main(
                             delay(30_000L)
                         }
                     }
-                    val desktopFloaters = remember(layoutState, focusedDesktopFloaterId) {
+                    val desktopFloaters = remember(layoutState) {
                         buildDesktopFloatersFromLayout(
                             layoutState = layoutState,
-                            focusedFloaterId = focusedDesktopFloaterId,
                         )
                     }
                     val desktopDockButtons = remember(
@@ -4796,6 +4783,10 @@ private fun MetroPivotShell(
                     }
                 } else {
                     // Authentic WP7 minimalist application bar strip with interactive ellipsis menu for secondary destinations
+                    val windowClass = currentLinkpointWindowClass()
+                    val balanceFoldedIntoHeaderOverflow =
+                        state.isUltraCompactWidth ||
+                            shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
@@ -4808,10 +4799,15 @@ private fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         MetroCompactAppBarRow(
-                            statusText = "${localizedTabLabel(
-                                state.selectedDestination,
-                                ShellTabLabelCasing.LOWERCASE,
-                            )}  ·  ${state.balance}",
+                            statusText = formatMetroCompactAppBarStatusText(
+                                destinationLabel = localizedTabLabel(
+                                    state.selectedDestination,
+                                    ShellTabLabelCasing.LOWERCASE,
+                                ),
+                                balance = state.balance,
+                                compactWorldMode = compactWorldMode,
+                                balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
+                            ),
                             actions = overflowActions,
                         )
                     }
