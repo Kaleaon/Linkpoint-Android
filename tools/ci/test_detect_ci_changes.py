@@ -3166,10 +3166,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
-        # p95-only confirmation rerun.
+        # p95-only confirmation rerun; wear-test-and-lint runs debug tasks and optional release
+        # tasks in separate ./gradlew invocations so main populates both config-cache entries.
         expected_no_daemon_counts = {
             "app-macrobenchmark": 2,
             "benchmarks": 2,
+            "wear-test-and-lint": 2,
         }
         for job_id, count in gradle_no_daemon_by_job.items():
             expected_count = expected_no_daemon_counts.get(job_id, 1)
@@ -3846,6 +3848,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
             root
             for root in (
                 cls.MAIN_KOTLIN_ROOT,
+                cls.REPO_ROOT / "viewer-contracts/src/main/kotlin",
                 cls.REPO_ROOT / "world/src/main/kotlin",
                 cls.REPO_ROOT / "viewer-data/src/main/kotlin",
                 cls.REPO_ROOT / "media-audio/src/main/kotlin",

@@ -64,32 +64,26 @@ internal fun WorldScreenState.WorldTheaterAndSnapshotOverlays() {
                         if (host.session.state.value == ConnectionState.CONNECTED) {
                             val nextFly = !host.session.isFlying.value
                             host.session.setFlying(nextFly)
-                            if (host.session.isFlying.value == nextFly) {
-                                LinkpointHaptics.performToggle(hostWindowView, nextFly, hapticsEnabled)
-                                if (!nextFly) {
-                                    upStepJob?.cancel()
-                                    stepUp = 0
-                                }
+                            if (host.session.isFlying.value == nextFly && !nextFly) {
+                                upStepJob?.cancel()
+                                stepUp = 0
                             }
                         }
                     },
                     onToggleAlwaysRun = {
                         if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanAlwaysRun) {
-                            val nextRun = !alwaysRun
-                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                            host.session.setAlwaysRun(nextRun)
+                            host.session.setAlwaysRun(!alwaysRun)
                         }
                     },
                     onSitOnGround = {
                         if (host.session.state.value == ConnectionState.CONNECTED && host.session.sitOnGround()) {
-                            performHaptic(HapticEffect.CHIP_TAP)
                             upStepJob?.cancel()
                             stepUp = 0
                         }
                     },
                     onStandUp = {
-                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanUnsit && host.session.standUp()) {
-                            performHaptic(HapticEffect.CONFIRM)
+                        if (host.session.state.value == ConnectionState.CONNECTED && rlvaCanUnsit) {
+                            val _ = host.session.standUp()
                         }
                     },
                     onToggleMovementStyle = {

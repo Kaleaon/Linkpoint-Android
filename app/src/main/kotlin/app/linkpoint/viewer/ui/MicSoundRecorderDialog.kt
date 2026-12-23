@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +47,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -803,7 +800,7 @@ internal fun MicSoundRecorderDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.upload_mic_encoding))
                     } else {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.upload_mic_use_clip))
                     }
@@ -958,7 +955,7 @@ private fun MicSoundRecorderDialogContent(
                         .testTag("mic_record_start_btn"),
                 ) {
                     Icon(
-                        if (recordedPcm == null) Icons.Filled.Mic else Icons.Filled.Refresh,
+                        if (recordedPcm == null) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Action.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -985,7 +982,7 @@ private fun MicSoundRecorderDialogContent(
                         .testTag("mic_record_play_btn"),
                 ) {
                     Icon(
-                        if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                        if (isPlaying) Icons.Filled.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
