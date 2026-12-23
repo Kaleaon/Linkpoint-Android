@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 
 internal const val DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS: Long = 100L
 internal const val DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS: Long = 100L
+internal const val DEFAULT_TEST_INVENTORY_OFFER_DELIVERY_TIMEOUT_MS: Long = 100L
 internal const val DEFAULT_TEST_LOGOUT_TIMEOUT_MS: Long = 100L
 internal const val DEFAULT_TEST_APPEARANCE_BAKE_RETRY_BASE_DELAY_MS: Long = 50L
 
@@ -110,6 +111,7 @@ internal fun createTestViewerSession(
     logoutTimeoutMs: Long = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
     udpLinkReplyTimeoutMs: Long = DEFAULT_TEST_UDP_LINK_REPLY_TIMEOUT_MS,
     udpFolderFetchTimeoutMs: Long = DEFAULT_TEST_UDP_FOLDER_FETCH_TIMEOUT_MS,
+    inventoryOfferDeliveryTimeoutMs: Long = DEFAULT_TEST_INVENTORY_OFFER_DELIVERY_TIMEOUT_MS,
     maxMediaFrameQueueBytes: Long = DeviceTierDefaults.forTier(deviceTier).mediaFrameQueueMaxBytes,
     presenceNoticeFormatter: PresenceNoticeFormatter = PresenceNoticeFormatter.Default,
     mirrorScriptDebugToLocalChat: () -> Boolean = { false },
@@ -118,6 +120,7 @@ internal fun createTestViewerSession(
 ): ViewerSession {
     require(udpLinkReplyTimeoutMs > 0L) { "udpLinkReplyTimeoutMs must be positive" }
     require(udpFolderFetchTimeoutMs > 0L) { "udpFolderFetchTimeoutMs must be positive" }
+    require(inventoryOfferDeliveryTimeoutMs > 0L) { "inventoryOfferDeliveryTimeoutMs must be positive" }
     require(logoutTimeoutMs > 0L) { "logoutTimeoutMs must be positive" }
     require(appearanceBakeRetryBaseDelayMs > 0L) { "appearanceBakeRetryBaseDelayMs must be positive" }
     return ViewerSession(
@@ -157,5 +160,6 @@ internal fun createTestViewerSession(
     ).apply {
         this.udpLinkReplyTimeoutMs = udpLinkReplyTimeoutMs
         this.udpFolderFetchTimeoutMs = udpFolderFetchTimeoutMs
+        this.inventoryOfferDeliveryTimeoutMs = inventoryOfferDeliveryTimeoutMs
     }
 }

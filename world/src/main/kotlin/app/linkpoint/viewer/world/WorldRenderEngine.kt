@@ -339,7 +339,10 @@ interface WorldRenderEngine : RenderMemoryTrimmable {
     val isDisplayP3OutputActive: Boolean
         get() = false
 
-    fun isHdrSnapshotEligible(batterySaverActive: Boolean = batterySaverEnabled): Boolean = false
+    fun isHdrSnapshotEligible(
+        batterySaverActive: Boolean = batterySaverEnabled,
+        thermalProtectionActive: Boolean = false,
+    ): Boolean = false
 
     suspend fun captureHdrLinearFrame(
         maxEdgePx: Int = 2048,
