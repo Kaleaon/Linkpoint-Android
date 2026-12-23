@@ -603,6 +603,7 @@ internal fun PipBoyTerminalLogRow(
                             role = Role.Button,
                             onClickLabel = messageActionLabel,
                             onLongClickLabel = messageActionLabel,
+                            hapticEffect = HapticEffect.CHIP_TAP,
                             onClick = onOpenActions,
                             onLongClick = onOpenActions,
                         )

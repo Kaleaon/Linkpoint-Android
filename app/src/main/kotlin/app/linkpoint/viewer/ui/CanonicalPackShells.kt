@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -135,8 +134,8 @@ internal fun SwissGridShell(
                 baseGap = swissSpacing.railItemSpacing,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = resolveSwissGridBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
-                primaryItemMinHeight = 56.dp,
-                secondaryItemMinHeight = 56.dp,
+                primaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                secondaryItemMinHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
             ) {
@@ -148,14 +147,15 @@ internal fun SwissGridShell(
                 ShellStackedRailWordmark(
                     state = state,
                     modifier = Modifier
-                        .padding(horizontal = swissSpacing.railItemSpacing)
+                        .padding(
+                            start = swissSpacing.railItemSpacing,
+                            end = swissSpacing.railItemSpacing,
+                            bottom = if (isCompressed) 0.dp else swissSpacing.wordmarkBottomSpacing,
+                        )
                         .testTag("shell_swiss_wordmark"),
                     foregroundColor = cs.onSurface,
                     surfaceColor = cs.surfaceContainerLow,
                 )
-                if (!isCompressed) {
-                    Spacer(Modifier.height(swissSpacing.wordmarkBottomSpacing))
-                }
                 NavDestination.ALL_ITEMS.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     val tabColors = resolveSwissGridTabColors(cs, active)

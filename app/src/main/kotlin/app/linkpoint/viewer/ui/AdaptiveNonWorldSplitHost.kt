@@ -342,30 +342,59 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
+        val barBackground = if (isStargate) look.panelSurface else cs.surfaceContainerLow
+        val barFrameModifier = if (stargateColors != null) {
+            Modifier.stargateTacticalFrame(
+                borderColor = stargateColors.border,
+                chevronColor = stargateColors.chevronActive,
+                chamferSize = 5.dp,
+                showChevronNotches = false,
+            )
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .background(barBackground)
+                .then(barFrameModifier)
                 .audioClickable(role = Role.Button) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (sidePaneVisible) {
-                    LinkpointIcons.Nav.ChevronDown
-                } else {
-                    LinkpointIcons.Nav.ChevronUp
-                },
-                contentDescription = stringResource(
-                    if (sidePaneVisible) {
-                        R.string.shell_side_pane_hide
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                if (stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        chevronCount = 3,
+                        accentColor = cs.primary,
+                        surfaceBackground = barBackground,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
+                    )
+                }
+                Icon(
+                    imageVector = if (sidePaneVisible) {
+                        LinkpointIcons.Nav.ChevronDown
                     } else {
-                        R.string.shell_side_pane_show
+                        LinkpointIcons.Nav.ChevronUp
                     },
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = stargateColors?.labelColor ?: cs.onSurfaceVariant,
+                )
+            }
         }
     }
 
