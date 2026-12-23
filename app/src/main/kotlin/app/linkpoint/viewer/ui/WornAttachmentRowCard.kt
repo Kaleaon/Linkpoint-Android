@@ -131,7 +131,7 @@ internal fun WornAttachmentRowCard(
                 if (!showInlineTouch) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_info_detach),
-                        icon = LinkpointIcons.Action.Unlink,
+                        icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             stringResource(R.string.social_info_detach),
@@ -176,7 +176,7 @@ internal fun WornAttachmentRowCard(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.social_info_detach),
-                        icon = LinkpointIcons.Action.Unlink,
+                        icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             stringResource(R.string.social_info_detach),
