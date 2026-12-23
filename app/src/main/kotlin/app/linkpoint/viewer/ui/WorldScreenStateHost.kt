@@ -342,6 +342,9 @@ import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GyroCameraController
 import app.linkpoint.viewer.world.HudOption
+import app.linkpoint.viewer.world.HudPickHit
+import app.linkpoint.viewer.world.HudTapMacro
+import app.linkpoint.viewer.world.HudTapMacroResolver
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeGraphicsLoader
@@ -374,6 +377,7 @@ import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
@@ -621,6 +625,62 @@ internal class WorldScreenState(
     var lastRegionIdentity by mutableStateOf<Pair<UUID?, Long>?>(host.session.region.value?.let { it.regionId to it.handle })
     var hudMenuOpen by mutableStateOf(false)
     var hudEditLayoutMode by mutableStateOf(false)
+    var hudLoupeModeEnabled by mutableStateOf(false)
+    var hudMacroRecordModeEnabled by mutableStateOf(false)
+    var hudLoupeActive by mutableStateOf(false)
+    var hudLoupeX by mutableFloatStateOf(0f)
+    var hudLoupeY by mutableFloatStateOf(0f)
+    var hudLoupePinOnRelease by mutableStateOf(false)
+    var hudLoupeSnapshotBitmap by mutableStateOf<Bitmap?>(null)
+    var pendingMacroDraftHit by mutableStateOf<HudPickHit?>(null)
+    var hudLoupeSnapshotJob: Job? = null
+
+    fun clearHudLoupeSession() {
+        hudLoupeActive = false
+        hudLoupeSnapshotJob?.cancel()
+        hudLoupeSnapshotJob = null
+        val oldBitmap = hudLoupeSnapshotBitmap
+        hudLoupeSnapshotBitmap = null
+        if (oldBitmap != null && !oldBitmap.isRecycled) {
+            oldBitmap.recycle()
+        }
+    }
+
+    fun triggerHudMacroWithFeedback(macro: HudTapMacro) {
+        val result = host.triggerHudTapMacro(macro)
+        performHaptic(if (result.succeeded) HapticEffect.CONFIRM else HapticEffect.REJECT)
+        val snackbarHost = worldSnackbarHost
+        if (snackbarHost != null) {
+            scope.launch {
+                val _ = snackbarHost.showSnackbar(result.message)
+            }
+        }
+    }
+
+    fun savePendingHudMacro(label: String) {
+        val hit = pendingMacroDraftHit ?: return
+        pendingMacroDraftHit = null
+        val fallbackHud = wornHuds.firstOrNull { it.localId == hit.hudRootId }
+        val macro = HudTapMacroResolver.captureFromHit(
+            hit = hit,
+            scene = host.session.scene,
+            knownName = host.session::knownName,
+            label = label,
+            fallbackHudOption = fallbackHud,
+        )
+        if (macro != null && host.addHudTapMacro(macro)) {
+            performHaptic(HapticEffect.CONFIRM)
+            val msg = ctx.getString(R.string.world_hud_macro_saved_toast, macro.label)
+            val snackbarHost = worldSnackbarHost
+            if (snackbarHost != null) {
+                scope.launch {
+                    val _ = snackbarHost.showSnackbar(msg)
+                }
+            }
+        } else {
+            performHaptic(HapticEffect.REJECT)
+        }
+    }
     var hud2dEditLayoutMode by mutableStateOf(false)
     var active2dDragGuide by mutableStateOf<Hud2dActiveDragGuide?>(null)
     val hud2dClusterSizesDp = mutableStateMapOf<Hud2dClusterId, Pair<Float, Float>>()
@@ -685,6 +745,7 @@ internal class WorldScreenState(
     var avatarPoseState by mutableStateOf(host.avatarPoseState.value)
     var cinematicLook by mutableStateOf(host.cinematicLook.value)
     var severeThermalActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal)
+    var thermalProtectionActive by mutableStateOf(host.displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive)
     var passthroughLens by mutableStateOf(CameraPassthroughLens.REAR)
     var passthroughPermissionGranted by mutableStateOf(
         ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -704,6 +765,12 @@ internal class WorldScreenState(
     var vramBudgetMb by mutableIntStateOf(host.vramBudgetMb.value)
     var stereoEnabled by mutableStateOf(host.stereoPreviewEnabled.value)
     var batterySaver by mutableStateOf(host.batterySaverEnabled.value)
+    var effectiveBatterySaver by mutableStateOf(
+        SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = host.batterySaverEnabled.value,
+            telemetry = host.displayPowerMonitor.telemetry.value,
+        ),
+    )
     var isInPip by mutableStateOf(host.isInPictureInPictureMode.value)
     var externalPresentationState by mutableStateOf(host.externalPresentationState.value)
     var keepWorldInBackground by mutableStateOf(host.keepWorldSceneInBackground.value)
@@ -1247,7 +1314,12 @@ internal class WorldScreenState(
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
-        val format = SnapshotCapture.clampFormatForDevice(selectedSnapshotFormat, deviceTier, batterySaver)
+        val format = SnapshotCapture.clampFormatForDevice(
+            format = selectedSnapshotFormat,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+        )
         val resolution = SnapshotCapture.clampResolutionForTier(selectedSnapshotResolution, deviceTier)
         val metadata = currentSnapshotMetadata()
         val preferredColorSpace = if (renderer.isDisplayP3OutputActive) {
@@ -1277,10 +1349,11 @@ internal class WorldScreenState(
                             resolution = res,
                             metadata = metadata,
                             deviceTier = deviceTier,
-                            batterySaverEnabled = batterySaver,
+                            batterySaverEnabled = effectiveBatterySaver,
                             preferredColorSpace = preferredColorSpace,
                             hdrLinearFrameProvider = if (
-                                fmt == SnapshotFormat.ULTRA_HDR && renderer.isHdrSnapshotEligible(batterySaver)
+                                fmt == SnapshotFormat.ULTRA_HDR &&
+                                renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive)
                             ) {
                                 { renderer.captureHdrLinearFrame() }
                             } else {
@@ -1289,6 +1362,7 @@ internal class WorldScreenState(
                             customSize = customSnapshotSize,
                             journalStore = host.snapshotJournalStore,
                             accountScope = host.activeAccountKey(),
+                            thermalProtectionActive = thermalProtectionActive,
                         )
                     },
                     onCapturingChanged = { capturingPhoto = it },
@@ -1358,9 +1432,10 @@ internal class WorldScreenState(
                 val bmp = captureViewportSnapshotBitmap(
                     sv = sv,
                     renderer = renderer,
-                    requestHdr = renderer.isHdrSnapshotEligible(batterySaver),
-                    batterySaver = batterySaver,
+                    requestHdr = renderer.isHdrSnapshotEligible(effectiveBatterySaver, thermalProtectionActive),
+                    batterySaver = effectiveBatterySaver,
                     passthroughCameraBackgroundProvider = passthroughBgProvider,
+                    thermalProtectionActive = thermalProtectionActive,
                 )
                 if (bmp != null) {
                     val activeGrade = app.linkpoint.core.scene.CinematicLook.resolve(host.cinematicLook.value)
@@ -1377,8 +1452,9 @@ internal class WorldScreenState(
                             sv = sv,
                             renderer = renderer,
                             requestHdr = false,
-                            batterySaver = batterySaver,
+                            batterySaver = effectiveBatterySaver,
                             passthroughCameraBackgroundProvider = passthroughBgProvider,
+                            thermalProtectionActive = thermalProtectionActive,
                         )
                     } else {
                         null
@@ -1390,7 +1466,7 @@ internal class WorldScreenState(
                         SnapshotCapture.isMotionExportSupported(
                             is360Panorama = false,
                             deviceTier = host.deviceTierState.value,
-                            batterySaverEnabled = batterySaver,
+                            batterySaverEnabled = effectiveBatterySaver,
                             severeThermalActive = host.displayPowerMonitor.telemetry.value.powerState.isSevereThermal,
                         )
                     ) {
@@ -1656,7 +1732,17 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, maxArc, avatarOverrides) { renderer.setAvatarComplexitySettings(maxArc, avatarOverrides) }
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    LaunchedEffect(renderer, maxArc, avatarOverrides, alwaysShowFriends, friendIds) {
+        renderer.setAvatarComplexitySettings(
+            maxArc = maxArc,
+            overrides = avatarOverrides,
+            alwaysShowFriends = alwaysShowFriends,
+            friendIds = friendIds,
+        )
+    }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val griefPanicShield by host.griefPanicShieldState.collectAsStateWithLifecycle()
@@ -1859,6 +1945,7 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.avatarPoseState = avatarPoseState
     this.cinematicLook = cinematicLook
     this.severeThermalActive = displayPowerTelemetry.powerState.isSevereThermal
+    this.thermalProtectionActive = displayPowerTelemetry.powerState.isThermalProtectionActive
     LaunchedEffect(isWorldResumed) {
         if (isWorldResumed) {
             passthroughPermissionGranted = ctx.checkSelfPermission(Manifest.permission.CAMERA) ==
@@ -1880,6 +1967,79 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
                 else -> passthroughNoticeOverride
             }
             host.updateCinematicLook(cinematicLook.copy(studioBackdrop = StudioBackdropMode.WORLD))
+        }
+    }
+    LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
+        renderer.hudLoupeModeEnabled = hudLoupeModeEnabled || hudMacroRecordModeEnabled
+    }
+    DisposableEffect(renderer, surfaceViewRef) {
+        renderer.onHudLoupeStart = { x, y ->
+            hudLoupeX = x
+            hudLoupeY = y
+            hudLoupePinOnRelease = hudMacroRecordModeEnabled
+            hudLoupeActive = true
+            performHaptic(HapticEffect.CHIP_TAP)
+            hudLoupeSnapshotJob?.cancel()
+            val sv = surfaceViewRef
+            if (sv != null && sv.width > 0 && sv.height > 0) {
+                hudLoupeSnapshotJob = scope.launch {
+                    val bmp = runCatching {
+                        captureViewportSnapshotBitmap(
+                            sv = sv,
+                            renderer = renderer,
+                            requestHdr = false,
+                            batterySaver = batterySaver,
+                        )
+                    }.getOrNull()
+                    if (hudLoupeActive && bmp != null) {
+                        val previous = hudLoupeSnapshotBitmap
+                        hudLoupeSnapshotBitmap = bmp
+                        if (previous != null && previous !== bmp && !previous.isRecycled) {
+                            previous.recycle()
+                        }
+                    } else if (bmp != null && !bmp.isRecycled) {
+                        bmp.recycle()
+                    }
+                }
+            }
+            true
+        }
+        renderer.onHudLoupeMove = { x, y ->
+            hudLoupeX = x
+            hudLoupeY = y
+        }
+        renderer.onHudLoupeCommit = { x, y ->
+            val shouldPin = hudLoupePinOnRelease || hudMacroRecordModeEnabled
+            clearHudLoupeSession()
+            val hit = renderer.commitHudLoupeTap(x, y)
+            if (hit != null) {
+                performHaptic(HapticEffect.CONFIRM)
+                if (shouldPin) {
+                    pendingMacroDraftHit = hit
+                    hudMacroRecordModeEnabled = false
+                }
+            } else {
+                performHaptic(HapticEffect.REJECT)
+                if (rlvaEnabled && (!host.session.rlva.canShowHud() || !host.session.rlva.canTouchHud(null))) {
+                    val msg = ctx.getString(R.string.world_hud_rlva_touch_locked_notice)
+                    val snackbarHost = worldSnackbarHost
+                    if (snackbarHost != null) {
+                        scope.launch {
+                            val _ = snackbarHost.showSnackbar(msg)
+                        }
+                    }
+                }
+            }
+        }
+        renderer.onHudLoupeCancel = {
+            clearHudLoupeSession()
+        }
+        onDispose {
+            renderer.onHudLoupeStart = null
+            renderer.onHudLoupeMove = null
+            renderer.onHudLoupeCommit = null
+            renderer.onHudLoupeCancel = null
+            clearHudLoupeSession()
         }
     }
     DisposableEffect(renderer, cameraPassthroughState.active) {
@@ -1906,6 +2066,10 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     this.vramBudgetMb = vramBudgetMb
     this.stereoEnabled = stereoEnabled
     this.batterySaver = batterySaver
+    this.effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaver,
+        telemetry = displayPowerTelemetry,
+    )
     this.isInPip = isInPip
     this.externalPresentationState = externalPresentationState
     this.keepWorldInBackground = keepWorldInBackground
@@ -2190,6 +2354,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     liveCaptionHeightPx: Int,
     protectedTopEndBounds: HudRect,
     trailingDrawerClearance: Dp,
+    imeBottomInsetDp: Dp = 0.dp,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()

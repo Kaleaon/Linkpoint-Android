@@ -26,7 +26,10 @@
     <string name="automation_custom_chip">Custom</string>
     <string name="automation_custom_cooldown_label" tools:ignore="PluralsCandidate">Custom cooldown (%1$d–%2$d sec)</string>
     <string name="automation_custom_debounce_label" tools:ignore="PluralsCandidate">Custom delay (%1$d–%2$d sec)</string>
-    <string name="automation_custom_range_error" tools:ignore="PluralsCandidate">Enter a whole number between %1$d and %2$d seconds.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Enter a whole number between %1$d and %2$d second.</item>
+        <item quantity="other">Enter a whole number between %1$d and %2$d seconds.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Custom Routine</string>
     <string name="automation_custom_routines_heading">Custom Routines</string>
     <string name="automation_custom_seconds_chip">Custom: %1$ds</string>
@@ -466,6 +469,8 @@
     <string name="land_watchdog_field_box_name">Rent Box Name</string>
     <string name="land_watchdog_field_cycle_days">Cycle (d)</string>
     <string name="land_watchdog_field_expiry">Expiry (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Expiry Date</string>
+    <string name="land_watchdog_field_expiry_time">Expiry Time</string>
     <string name="land_watchdog_field_parcel_name">Parcel Name</string>
     <string name="land_watchdog_field_slurl">Rent Box SLURL</string>
     <string name="land_watchdog_group_fallback">Group Land</string>
@@ -595,10 +600,14 @@
     <string name="render_fallback_vulkan_unsupported">This device reports Vulkan %1$d.%2$d, while Linkpoint requires Vulkan 1.1+. Filament automatically switched to OpenGL ES.</string>
     <string name="sketchpad_brush_size_label">Size: %1$dpx</string>
     <string name="sketchpad_clear_cd">Clear sketchpad canvas</string>
+    <string name="sketchpad_clear_undo_action">Undo</string>
+    <string name="sketchpad_cleared_undo_banner">Canvas cleared</string>
     <string name="sketchpad_color_swatch_cd">Select brush color %1$d</string>
     <string name="sketchpad_opacity_label">Alpha: %1$d%%</string>
     <string name="sketchpad_promote_action">Promote</string>
     <string name="sketchpad_redo_cd">Redo stroke</string>
+    <string name="sketchpad_reload_error">Could not update the live texture preview. Your strokes are safe — try again.</string>
+    <string name="sketchpad_reload_retry_action">Retry</string>
     <string name="sketchpad_reset_view_cd">Reset zoom and pan</string>
     <string name="sketchpad_resolution_status">Canvas: %1$d×%2$d px (tier cap %3$d px) · L$0 live reload</string>
     <string name="sketchpad_status_finger_fallback">Touch draws · 2-finger pan/zoom · Live reloads: %1$d</string>
@@ -646,6 +655,16 @@
     <string name="teleport_error_sitting">You cannot teleport while sitting. Stand up and try again.</string>
     <string name="teleport_error_too_many_requests">Too many teleport requests. Please wait a moment and try again.</string>
     <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
+    <string name="teleport_keypad_axis_x" translatable="false">X</string>
+    <string name="teleport_keypad_axis_y" translatable="false">Y</string>
+    <string name="teleport_keypad_axis_z" translatable="false">Z</string>
+    <string name="teleport_keypad_backspace_cd">Backspace</string>
+    <string name="teleport_keypad_bounds_error">Coordinate must be %1$d–%2$d</string>
+    <string name="teleport_keypad_clear" translatable="false">CLR</string>
+    <string name="teleport_keypad_clear_cd">Clear coordinate</string>
+    <string name="teleport_keypad_confirm">Apply</string>
+    <string name="teleport_keypad_presets_label">Quick presets</string>
+    <string name="teleport_keypad_title">Coordinate Keypad</string>
     <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
     <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
     <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
@@ -656,6 +675,23 @@
     <string name="teleport_milestone_prepare">Prepare</string>
     <string name="teleport_milestone_resolve">Resolve</string>
     <string name="teleport_progress_cd">Teleport progress</string>
+    <string name="teleport_recovery_attempt_badge">Attempt #%1$d</string>
+    <string name="teleport_recovery_dismiss_cd">Dismiss teleport recovery alert</string>
+    <string name="teleport_recovery_pane_title">Teleport recovery alert</string>
+    <string name="teleport_recovery_retry_transfer">Retry Transfer</string>
+    <string name="teleport_recovery_target_label">TARGET: %1$s</string>
+    <string name="teleport_recovery_timed_out_title">Teleport timed out</string>
+    <string name="teleport_screen_agents_in_region">%1$d in region</string>
+    <string name="teleport_screen_current_region_label">Current region: %1$s</string>
+    <string name="teleport_screen_filter_all">All</string>
+    <string name="teleport_screen_filter_favorites">Favorites</string>
+    <string name="teleport_screen_keypad_coords">Keypad Coords</string>
+    <string name="teleport_screen_location_masked">Location hidden</string>
+    <string name="teleport_screen_pin_landmark_cd">Pin %1$s to favorites</string>
+    <string name="teleport_screen_resolve_teleport">Resolve &amp; Teleport</string>
+    <string name="teleport_screen_set_home_here">Set Home Here</string>
+    <string name="teleport_screen_slurl_placeholder" translatable="false">secondlife://Region/128/128/26</string>
+    <string name="teleport_screen_unpin_landmark_cd">Unpin %1$s from favorites</string>
     <string name="teleport_transfer_failed">Unable to complete transfer</string>
     <string name="teleport_within_region">Teleporting within %1$s</string>
     <plurals name="unpack_accepted_unconfirmed_from">
@@ -1436,6 +1472,11 @@
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Pasted face parameters — tap Apply to send</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
+    <string name="world_build_studio_features_animesh_child_disabled">Animated Mesh can only be toggled on the root object.</string>
+    <string name="world_build_studio_features_animesh_disabled">Animated Mesh disabled</string>
+    <string name="world_build_studio_features_animesh_enable">Enable Animated Mesh</string>
+    <string name="world_build_studio_features_animesh_enabled">Animated Mesh enabled</string>
+    <string name="world_build_studio_features_animesh_root_hint">Rigged mesh animation runs on the root object.</string>
     <string name="world_build_studio_features_flexible_apply">Apply Flexible Path</string>
     <string name="world_build_studio_features_flexible_disabled">Flexible path disabled</string>
     <string name="world_build_studio_features_flexible_drag">Drag</string>
@@ -1469,6 +1510,21 @@
     <string name="world_build_studio_features_physics_shape_prim">Prim</string>
     <string name="world_build_studio_features_physics_unavailable">Physics readback unavailable on this region; changes are write-only.</string>
     <string name="world_build_studio_features_physics_updated">Physics properties updated</string>
+    <string name="world_build_studio_features_probe_ambiance">Ambiance</string>
+    <string name="world_build_studio_features_probe_apply">Apply</string>
+    <string name="world_build_studio_features_probe_disabled">Reflection probe disabled</string>
+    <string name="world_build_studio_features_probe_enable">Enable Reflection Probe</string>
+    <string name="world_build_studio_features_probe_mesh_disabled">Reflection probes are not supported on mesh objects.</string>
+    <string name="world_build_studio_features_probe_near_clip">Near Clip (m)</string>
+    <string name="world_build_studio_features_probe_update_dynamic">Dynamic</string>
+    <string name="world_build_studio_features_probe_update_dynamic_mirror">Dynamic Mirror</string>
+    <string name="world_build_studio_features_probe_update_mirror">Mirror</string>
+    <string name="world_build_studio_features_probe_update_static">Static</string>
+    <string name="world_build_studio_features_probe_update_type">Update Type</string>
+    <string name="world_build_studio_features_probe_updated">Reflection probe updated</string>
+    <string name="world_build_studio_features_probe_volume_box">Box</string>
+    <string name="world_build_studio_features_probe_volume_sphere">Sphere</string>
+    <string name="world_build_studio_features_probe_volume_type">Volume Type</string>
     <string name="world_build_studio_features_projector_ambiance">Ambiance</string>
     <string name="world_build_studio_features_projector_apply">Apply Projector</string>
     <string name="world_build_studio_features_projector_clear">Clear Projector</string>
@@ -1480,10 +1536,12 @@
     <string name="world_build_studio_features_projector_texture">Projector Texture UUID</string>
     <string name="world_build_studio_features_projector_updated">Light projector updated</string>
     <string name="world_build_studio_features_read_only">You do not have modify permission for this object.</string>
+    <string name="world_build_studio_features_section_animesh">Animated Mesh</string>
     <string name="world_build_studio_features_section_flexible">Flexible Path</string>
     <string name="world_build_studio_features_section_light">Point Light</string>
     <string name="world_build_studio_features_section_physics">Physics</string>
     <string name="world_build_studio_features_section_projector">Light Projector</string>
+    <string name="world_build_studio_features_section_reflection_probe">Reflection Probe</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Fix invalid number fields before applying</string>
     <string name="world_build_studio_flag_locked">Locked</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>
@@ -2343,6 +2401,29 @@
     <string name="world_hud_stats_shadows_suffix"> · shadows</string>
     <string name="world_hud_status_drop_requested">Drop requested for %1$s.</string>
     <string name="world_hud_toggle_cd">Toggle %1$s visibility</string>
+    <string name="world_inline_cam_front">FRONT</string>
+    <string name="world_inline_cam_front_cd">Snap camera to front view</string>
+    <string name="world_inline_cam_mouselook">MOUSELOOK</string>
+    <string name="world_inline_cam_mouselook_cd">Switch camera to mouselook mode</string>
+    <string name="world_inline_cam_orbit">ORBIT</string>
+    <string name="world_inline_cam_orbit_cd">Switch camera to orbit mode</string>
+    <string name="world_inline_gfx_battery_cd">Battery mode: %1$s. Tap to toggle.</string>
+    <string name="world_inline_gfx_battery_full">FULL</string>
+    <string name="world_inline_gfx_battery_label">BATTERY</string>
+    <string name="world_inline_gfx_battery_saver">SAVER</string>
+    <string name="world_inline_gfx_draw_cd">Draw distance: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_draw_label">DRAW</string>
+    <string name="world_inline_gfx_fps_cd">Frame rate cap: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_fps_label">FPS</string>
+    <string name="world_inline_gfx_quality_cd">Graphics quality: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_quality_label">QUALITY</string>
+    <string name="world_inline_gfx_shadows_all">ALL</string>
+    <string name="world_inline_gfx_shadows_cd">Shadows: %1$s. Tap to cycle.</string>
+    <string name="world_inline_gfx_shadows_label">SHADOWS</string>
+    <string name="world_inline_gfx_shadows_off">OFF</string>
+    <string name="world_inline_gfx_shadows_sun">SUN</string>
+    <string name="world_inline_subview_cam_cd">Camera presets</string>
+    <string name="world_inline_subview_gfx_cd">Quick graphics controls</string>
     <string name="world_inspector_action_derender">Derender</string>
     <string name="world_inspector_action_reset_scripts">Reset Scripts</string>
     <string name="world_inspector_card_geometry">Transform &amp; Geometry</string>
@@ -2678,6 +2759,30 @@
     <string name="world_map_tile_offline_water">Offline water tile at %1$d, %2$d</string>
     <string name="world_map_tile_unnamed">Region at grid %1$d, %2$d</string>
     <string name="world_map_waiting_region_data">Waiting for region data.</string>
+    <string name="world_media_filter_action_add">Add</string>
+    <string name="world_media_filter_action_allow_once">Allow Once</string>
+    <string name="world_media_filter_action_always_allow">Always Allow Domain</string>
+    <string name="world_media_filter_action_always_block">Always Block Domain</string>
+    <string name="world_media_filter_action_deny_once">Deny Once</string>
+    <string name="world_media_filter_clear_session_decisions">Clear Session Decisions</string>
+    <string name="world_media_filter_counts_summary">%1$d allowed, %2$d blocked</string>
+    <string name="world_media_filter_domain_input_label">Domain</string>
+    <string name="world_media_filter_domain_input_placeholder" translatable="false">stream.somafm.com</string>
+    <string name="world_media_filter_empty_allowed">No allowed media domains yet.</string>
+    <string name="world_media_filter_empty_blocked">No blocked media domains yet.</string>
+    <string name="world_media_filter_enable_summary">Ask before connecting to unknown audio or media hosts</string>
+    <string name="world_media_filter_enable_title">Enable media filter</string>
+    <string name="world_media_filter_invalid_domain_error">Enter a valid public domain name.</string>
+    <string name="world_media_filter_ip_warning">Your device IP will be visible to this server.</string>
+    <string name="world_media_filter_manage_button">Manage Media Sites</string>
+    <string name="world_media_filter_manage_title">Manage Media Sites</string>
+    <string name="world_media_filter_prompt_title">Allow media from this domain?</string>
+    <string name="world_media_filter_remove_domain_cd">Remove %1$s</string>
+    <string name="world_media_filter_source_parcel_media">Parcel Media</string>
+    <string name="world_media_filter_source_parcel_music">Parcel Music</string>
+    <string name="world_media_filter_source_shared_media">Shared Media</string>
+    <string name="world_media_filter_tab_allowed">Allowed (%1$d)</string>
+    <string name="world_media_filter_tab_blocked">Blocked (%1$d)</string>
     <string name="world_minimap_about_land">About Land</string>
     <string name="world_minimap_action_inspect_target">Inspect %1$s</string>
     <string name="world_minimap_action_teleport_center">Teleport to region center</string>
@@ -3348,6 +3453,8 @@
     <string name="world_shared_media_detail_state">Media State</string>
     <string name="world_shared_media_details_heading">Object &amp; Media Details</string>
     <string name="world_shared_media_dismiss_banner_cd">Dismiss status notice</string>
+    <string name="world_shared_media_error_domain_blocked">Blocked by media filter. Manage allowed sites in Sound settings.</string>
+    <string name="world_shared_media_error_domain_pending">Waiting for your approval to load media from this domain.</string>
     <string name="world_shared_media_error_https_downgrade">Navigation from a secure HTTPS page to an unencrypted HTTP address was blocked.</string>
     <string name="world_shared_media_error_navigation_blocked">Navigation was blocked by this object’s media permissions or whitelist.</string>
     <string name="world_shared_media_error_navigation_disabled">Navigation is disabled by this object’s media permissions.</string>
@@ -3461,6 +3568,8 @@
     </plurals>
     <string name="world_sound_local_3d_panel_title">3D In-World Local Sounds</string>
     <string name="world_sound_local_sounds">Local Sounds: %1$s / %2$s</string>
+    <string name="world_sound_media_filter_blocked_status">Blocked by media filter: %1$s</string>
+    <string name="world_sound_media_filter_pending_status">Awaiting media filter approval: %1$s</string>
     <string name="world_sound_media_kind_audio">Audio</string>
     <string name="world_sound_media_kind_video_or_web">Video or web page</string>
     <string name="world_sound_media_meta_loops">%1$s · loops</string>

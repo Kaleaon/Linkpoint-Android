@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.AvatarPrefetchHooks
@@ -129,21 +130,22 @@ class AvatarPrefetchBenchmarkTest {
                 collectRequests(denseScene, BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS),
             )
 
+            val blackhole = BenchmarkBlackhole()
+            val initialBlackholeState = blackhole.flush()
+
             fun measureNs(scene: SceneStore, iterations: Int): Long {
                 val hooks = AvatarPrefetchHooks()
                 val startNs = System.nanoTime()
-                var sink = 0
                 repeat(iterations) {
-                    sink += engine.prefetchAvatarAssets(
+                    val count = engine.prefetchAvatarAssets(
                         scene = scene,
                         selfId = selfId,
                         hooks = hooks,
                         maxAvatars = BackgroundAssetCacheEngine.CONSTRAINED_PREFETCH_MAX_AVATARS,
                     )
+                    blackhole.consume(count)
                 }
-                val elapsed = System.nanoTime() - startNs
-                if (sink == Int.MIN_VALUE) println(sink)
-                return elapsed
+                return System.nanoTime() - startNs
             }
 
             // Warmup, interleaved so neither scene gets a colder JIT than the other.
@@ -208,6 +210,10 @@ class AvatarPrefetchBenchmarkTest {
                 unit = "ratio",
                 samples = ratioSamples,
             )
+
+            val flushedBlackhole = blackhole.flush()
+            assertTrue("Expected blackhole to consume prefetch counts", blackhole.consumedCount > 0L)
+            assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
             // Adding 15,000 world prims must not cause O(worldPrims) scaling (full snapshot would be >10x slower).
             assertTrue(

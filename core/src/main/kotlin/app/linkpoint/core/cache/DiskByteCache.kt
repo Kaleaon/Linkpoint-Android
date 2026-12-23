@@ -762,17 +762,7 @@ class DiskByteCache(
 
     companion object {
         internal const val TOUCH_THROTTLE_MS: Long = 60_000L
-        internal fun hashedFileName(key: String): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
-            val hex = StringBuilder(digest.size * 2 + 4)
-            for (b in digest) {
-                val i = b.toInt() and 0xFF
-                if (i < 16) hex.append('0')
-                hex.append(i.toString(16))
-            }
-            hex.append(".dat")
-            return hex.toString()
-        }
+        internal fun hashedFileName(key: String): String = "${MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8)).toHexString()}.dat"
 
         fun deleteDirectoryContents(dir: File) {
             val _ = deleteDirectoryContentsChecked(dir)

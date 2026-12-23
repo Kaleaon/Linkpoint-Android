@@ -1,0 +1,535 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlin.math.roundToInt
+
+internal val WORLD_INLINE_DRAW_DISTANCE_STEPS: List<Float> = listOf(64f, 96f, 128f, 192f, 256f)
+
+private val WORLD_INLINE_STRIP_MAX_WIDTH: Dp = 336.dp
+private val WORLD_INLINE_SEATED_EXTRA_CLEARANCE: Dp = 56.dp
+
+/**
+ * Pure-Kotlin visibility gate for the inline 3D viewport `CAM` / `GFX` sub-view pill and strip.
+ * Hides whenever zen mode, PiP, IME, or any blocking/docked sheet or pick overlay is active.
+ */
+internal fun shouldShowWorldInlineSubViewOverlay(
+    zenMode: Boolean,
+    isInPip: Boolean,
+    imeVisible: Boolean,
+    anyOverlayOpen: Boolean,
+    dockedViewportHostActive: Boolean,
+    hasSelectedPick: Boolean,
+    hasQuickTouchBanner: Boolean,
+    hud2dEditLayoutMode: Boolean,
+): Boolean = !zenMode &&
+    !isInPip &&
+    !imeVisible &&
+    !anyOverlayOpen &&
+    !dockedViewportHostActive &&
+    !hasSelectedPick &&
+    !hasQuickTouchBanner &&
+    !hud2dEditLayoutMode
+
+/** Cycles draw distance across [WORLD_INLINE_DRAW_DISTANCE_STEPS], wrapping back to `64f`. */
+internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRAW_DISTANCE_STEPS.firstOrNull { it > currentMeters + 0.5f }
+    ?: WORLD_INLINE_DRAW_DISTANCE_STEPS.first()
+
+/** Resolves the preset label displayed in the inline `QUALITY` tile for [snapshot]. */
+internal fun displayInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset = WorldRenderOptimization.matchingPreset(snapshot)
+    ?: GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(snapshot))
+
+/** Cycles to the next [GraphicsPreset] in the 7-step ladder, wrapping around to [GraphicsPreset.LOW]. */
+internal fun nextInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset {
+    val current = displayInlineGraphicsPreset(snapshot)
+    val entries = GraphicsPreset.entries
+    return entries[(current.ordinal + 1) % entries.size]
+}
+
+/** Cycles [FrameRateCap] in declaration order, wrapping back to [FrameRateCap.AUTO]. */
+internal fun nextInlineFrameRateCap(currentCap: FrameRateCap): FrameRateCap {
+    val entries = FrameRateCap.entries
+    return entries[(currentCap.ordinal + 1) % entries.size]
+}
+
+/** Cycles Filament shadow detail (`0` None -> `1` Sun/Moon -> `2` Sun/Moon + Projectors -> `0`). */
+internal fun nextInlineShadowDetail(currentDetail: Int): Int = (currentDetail.coerceIn(0, 2) + 1) % 3
+
+/**
+ * Stateful host connecting [WorldInlineSubViewOverlay] to live [ViewerHost] graphics flows and
+ * [ScreenSubViewRegistry.SCREEN_WORLD] sub-view selection.
+ */
+@Composable
+internal fun WorldInlineSubViewOverlayHost(
+    host: ViewerHost,
+    worldSubView: String,
+    camMode: CameraMode,
+    onSnapFront: () -> Unit,
+    onSelectOrbit: () -> Unit,
+    onSelectMouselook: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
+    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
+    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
+    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
+    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
+    val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
+    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
+    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
+    val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
+    val predictivePreloading by host.predictiveTexturePreloading.collectAsStateWithLifecycle()
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
+    val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
+
+    val graphicsSnapshot = remember(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolution,
+        shadowDetail,
+        shadowScale,
+        glowOn,
+        bounceLightLevel,
+        adaptiveExposure,
+        skyIbl,
+        gpuSkinning,
+        vramBudgetMb,
+        maxTextureDimension,
+        maxAvatarComplexity,
+        antiAliasingMode,
+        ssaoQuality,
+        ssrEnabled,
+        keepWorldInBackground,
+        predictivePreloading,
+        auroraSettings.godRaysEnabled,
+        auroraSettings.skyAuroraEnabled,
+        pbrMaterialsEnabled,
+    ) {
+        GraphicsQualitySnapshot(
+            drawDistanceMeters = drawDistanceMeters,
+            maxDrawnObjects = maxDrawnObjects,
+            lodFactor = lodFactor,
+            dynamicResolutionEnabled = dynamicResolution,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowScale,
+            glowOn = glowOn,
+            bounceLightLevel = bounceLightLevel,
+            adaptiveExposure = adaptiveExposure,
+            dynamicSkyIbl = skyIbl,
+            gpuSkinningEnabled = gpuSkinning,
+            vramBudgetMb = vramBudgetMb,
+            maxAvatarComplexity = maxAvatarComplexity,
+            antiAliasingMode = antiAliasingMode,
+            ssaoQuality = ssaoQuality,
+            ssrEnabled = ssrEnabled,
+            maxTextureDimension = maxTextureDimension,
+            keepWorldSceneInBackground = keepWorldInBackground,
+            predictiveTexturePreloading = predictivePreloading,
+            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
+            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
+            pbrMaterialsEnabled = pbrMaterialsEnabled,
+        )
+    }
+
+    val displayPreset = remember(graphicsSnapshot) {
+        displayInlineGraphicsPreset(graphicsSnapshot)
+    }
+
+    WorldInlineSubViewOverlay(
+        worldSubView = worldSubView,
+        camMode = camMode,
+        drawDistanceMeters = drawDistanceMeters,
+        qualityPreset = displayPreset,
+        frameRateCap = frameRateCap,
+        shadowDetail = shadowDetail,
+        batterySaverEnabled = batterySaverEnabled,
+        onSelectSubView = { subViewId ->
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, subViewId)
+        },
+        onSnapFront = onSnapFront,
+        onSelectOrbit = onSelectOrbit,
+        onSelectMouselook = onSelectMouselook,
+        onCycleDrawDistance = {
+            host.setDrawDistanceMeters(nextInlineDrawDistanceMeters(drawDistanceMeters))
+        },
+        onCycleQuality = {
+            host.applyGraphicsPreset(nextInlineGraphicsPreset(graphicsSnapshot))
+        },
+        onCycleFrameRateCap = {
+            host.setFrameRateCap(nextInlineFrameRateCap(frameRateCap))
+        },
+        onCycleShadowDetail = {
+            host.setShadowDetail(nextInlineShadowDetail(shadowDetail))
+        },
+        onToggleBatterySaver = {
+            host.setBatterySaverEnabled(!batterySaverEnabled)
+        },
+        modifier = modifier,
+    )
+}
+
+/**
+ * Non-blocking lower-third inline `CAM` / `GFX` sub-view toggle pill and compact control strip:
+ * - `"cam"` displays the `FRONT`, `ORBIT`, and `MOUSELOOK` camera preset chips.
+ * - `"gfx"` swaps in the 3-over-2 grid of live tap-to-cycle graphics readout tiles
+ *   (`DRAW`, `QUALITY`, `FPS` over `SHADOWS`, `BATTERY`).
+ */
+@Composable
+internal fun WorldInlineSubViewOverlay(
+    worldSubView: String,
+    camMode: CameraMode,
+    drawDistanceMeters: Float,
+    qualityPreset: GraphicsPreset,
+    frameRateCap: FrameRateCap,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    onSelectSubView: (String) -> Unit,
+    onSnapFront: () -> Unit,
+    onSelectOrbit: () -> Unit,
+    onSelectMouselook: () -> Unit,
+    onCycleDrawDistance: () -> Unit,
+    onCycleQuality: () -> Unit,
+    onCycleFrameRateCap: () -> Unit,
+    onCycleShadowDetail: () -> Unit,
+    onToggleBatterySaver: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val isGfxActive = worldSubView == "gfx"
+
+    Column(
+        modifier = modifier
+            .widthIn(max = WORLD_INLINE_STRIP_MAX_WIDTH)
+            .testTag("world_inline_subview_overlay"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+    ) {
+        // Inline CAM / GFX segmented toggle pill
+        ThemedHudSurface(
+            modifier = Modifier.testTag("world_inline_subview_pill"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.shell_subview_world_camera_short),
+                    selected = !isGfxActive,
+                    accent = cs.primary,
+                    role = Role.Tab,
+                    contentDescription = stringResource(R.string.world_inline_subview_cam_cd),
+                    onClick = { onSelectSubView("cam") },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("world_inline_subview_cam"),
+                )
+                ThemedHudChip(
+                    label = stringResource(R.string.shell_subview_world_graphics_short),
+                    selected = isGfxActive,
+                    accent = cs.primary,
+                    role = Role.Tab,
+                    contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
+                    onClick = { onSelectSubView("gfx") },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .testTag("world_inline_subview_gfx"),
+                )
+            }
+        }
+
+        if (isGfxActive) {
+            WorldInlineGfxReadoutStrip(
+                drawDistanceMeters = drawDistanceMeters,
+                qualityPreset = qualityPreset,
+                frameRateCap = frameRateCap,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                onCycleDrawDistance = onCycleDrawDistance,
+                onCycleQuality = onCycleQuality,
+                onCycleFrameRateCap = onCycleFrameRateCap,
+                onCycleShadowDetail = onCycleShadowDetail,
+                onToggleBatterySaver = onToggleBatterySaver,
+            )
+        } else {
+            WorldInlineCamPresetRow(
+                camMode = camMode,
+                onSnapFront = onSnapFront,
+                onSelectOrbit = onSelectOrbit,
+                onSelectMouselook = onSelectMouselook,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldInlineCamPresetRow(
+    camMode: CameraMode,
+    onSnapFront: () -> Unit,
+    onSelectOrbit: () -> Unit,
+    onSelectMouselook: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedFlowActionRow(
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+        modifier = Modifier.testTag("world_inline_cam_row"),
+    ) {
+        ThemedHudChip(
+            label = stringResource(R.string.world_inline_cam_front),
+            selected = false,
+            accent = cs.primary,
+            contentDescription = stringResource(R.string.world_inline_cam_front_cd),
+            onClick = onSnapFront,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .testTag("world_inline_cam_front"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.world_inline_cam_orbit),
+            selected = camMode == CameraMode.ORBIT,
+            accent = cs.primary,
+            contentDescription = stringResource(R.string.world_inline_cam_orbit_cd),
+            onClick = onSelectOrbit,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .testTag("world_inline_cam_orbit"),
+        )
+        ThemedHudChip(
+            label = stringResource(R.string.world_inline_cam_mouselook),
+            selected = camMode == CameraMode.MOUSELOOK,
+            accent = cs.primary,
+            contentDescription = stringResource(R.string.world_inline_cam_mouselook_cd),
+            onClick = onSelectMouselook,
+            modifier = Modifier
+                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .testTag("world_inline_cam_mouselook"),
+        )
+    }
+}
+
+@Composable
+private fun WorldInlineGfxReadoutStrip(
+    drawDistanceMeters: Float,
+    qualityPreset: GraphicsPreset,
+    frameRateCap: FrameRateCap,
+    shadowDetail: Int,
+    batterySaverEnabled: Boolean,
+    onCycleDrawDistance: () -> Unit,
+    onCycleQuality: () -> Unit,
+    onCycleFrameRateCap: () -> Unit,
+    onCycleShadowDetail: () -> Unit,
+    onToggleBatterySaver: () -> Unit,
+) {
+    val drawValue = "${drawDistanceMeters.roundToInt()} m"
+    val qualityValue = stringResource(qualityPreset.shortLabelRes)
+    val fpsValue = stringResource(frameRateCap.labelRes())
+    val shadowsValue = when (shadowDetail.coerceIn(0, 2)) {
+        0 -> stringResource(R.string.world_inline_gfx_shadows_off)
+        1 -> stringResource(R.string.world_inline_gfx_shadows_sun)
+        else -> stringResource(R.string.world_inline_gfx_shadows_all)
+    }
+    val batteryValue = if (batterySaverEnabled) {
+        stringResource(R.string.world_inline_gfx_battery_saver)
+    } else {
+        stringResource(R.string.world_inline_gfx_battery_full)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("world_inline_gfx_strip"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Top row: DRAW, QUALITY, FPS
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WorldInlineGfxReadoutTile(
+                label = stringResource(R.string.world_inline_gfx_draw_label),
+                value = drawValue,
+                accessibleDescription = stringResource(R.string.world_inline_gfx_draw_cd, drawValue),
+                highlighted = false,
+                onClick = onCycleDrawDistance,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("world_inline_gfx_draw"),
+            )
+            WorldInlineGfxReadoutTile(
+                label = stringResource(R.string.world_inline_gfx_quality_label),
+                value = qualityValue,
+                accessibleDescription = stringResource(R.string.world_inline_gfx_quality_cd, qualityValue),
+                highlighted = false,
+                onClick = onCycleQuality,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("world_inline_gfx_quality"),
+            )
+            WorldInlineGfxReadoutTile(
+                label = stringResource(R.string.world_inline_gfx_fps_label),
+                value = fpsValue,
+                accessibleDescription = stringResource(R.string.world_inline_gfx_fps_cd, fpsValue),
+                highlighted = false,
+                onClick = onCycleFrameRateCap,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("world_inline_gfx_fps"),
+            )
+        }
+
+        // Bottom row: centered SHADOWS, BATTERY
+        Row(
+            modifier = Modifier.fillMaxWidth(0.68f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WorldInlineGfxReadoutTile(
+                label = stringResource(R.string.world_inline_gfx_shadows_label),
+                value = shadowsValue,
+                accessibleDescription = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue),
+                highlighted = shadowDetail > 0,
+                onClick = onCycleShadowDetail,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("world_inline_gfx_shadows"),
+            )
+            WorldInlineGfxReadoutTile(
+                label = stringResource(R.string.world_inline_gfx_battery_label),
+                value = batteryValue,
+                accessibleDescription = stringResource(R.string.world_inline_gfx_battery_cd, batteryValue),
+                highlighted = batterySaverEnabled,
+                onClick = onToggleBatterySaver,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("world_inline_gfx_battery"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldInlineGfxReadoutTile(
+    label: String,
+    value: String,
+    accessibleDescription: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val performHaptic = rememberHapticPerformer()
+
+    ThemedHudSurface(
+        accentColor = if (highlighted) cs.primary else cs.outlineVariant,
+        modifier = modifier
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .clip(look.cardShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibleDescription
+                role = Role.Button
+            }
+            .clickable(
+                role = Role.Button,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    onClick()
+                },
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (highlighted) cs.primary else cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveWorldInlineSubViewBottomPadding(
+    baseBottomCenterPadding: Dp,
+    isSeated: Boolean,
+): Dp = if (isSeated) {
+    baseBottomCenterPadding + WORLD_INLINE_SEATED_EXTRA_CLEARANCE
+} else {
+    baseBottomCenterPadding
+}
