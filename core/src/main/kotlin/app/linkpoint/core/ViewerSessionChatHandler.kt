@@ -1,12 +1,10 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
-import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
@@ -15,12 +13,10 @@ import app.linkpoint.core.model.GroupModerationResult
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.MuteFlags
-import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeParser
-import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages

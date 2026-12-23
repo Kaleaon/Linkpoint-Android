@@ -244,7 +244,14 @@ data class CacheOverview(
     val sharedReclaimableExternalBytes: Long = sharedExternalBytesUsed,
     val sharedPreservedExternalBytes: Long = (sharedExternalBytesUsed - sharedReclaimableExternalBytes).coerceAtLeast(0L),
     val clearAllReclaimableBytes: Long = allGridsReclaimableBytes + sharedReclaimableExternalBytes,
-)
+) {
+    /**
+     * Total bytes counted against [totalLimitBytes] across all grids and shared external storage.
+     * Matches [AssetCacheManager.allGridsTotalBytesUsed] for the same snapshot.
+     */
+    val enforcedGlobalBytesUsed: Long
+        get() = allGridsBytesUsed.coerceAtLeast(0L) + sharedExternalBytesUsed.coerceAtLeast(0L)
+}
 
 /**
  * Thread-safe persistent LRU disk cache backed by atomic `.tmp` -> `.dat` file writes.
@@ -1466,7 +1473,9 @@ class AssetCacheManager(
             val contributorSnapshot = runCatching { contributor.readSnapshot() }
                 .getOrDefault(ExternalStorageSnapshot())
             val sharedBytes = contributorSnapshot.sharedBytes.coerceAtLeast(0L)
-            sharedContributorBytes[contributor.id] = sharedBytes
+            if (sharedBytes > 0L) {
+                sharedContributorBytes[contributor.id] = sharedBytes
+            }
             when (contributor.clearLifecycle) {
                 ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
                 ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
@@ -2330,6 +2339,7 @@ class AssetCacheManager(
         const val CONTRIBUTOR_LINDEN_LEDGER: String = "linden_ledger"
         const val CONTRIBUTOR_OFFLINE_OUTBOX: String = "offline_outbox"
         const val CONTRIBUTOR_NOTECARD_DRAFTS: String = "notecard_drafts"
+        const val CONTRIBUTOR_INVENTORY_SNAPSHOTS: String = "inventory_snapshots"
         const val CONTRIBUTOR_TRACK_JOURNAL: String = "track_journal"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS: String = "snapshot_journal_thumbnails"
         const val CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX: String = "snapshot_journal_index"

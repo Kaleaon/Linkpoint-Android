@@ -1,10 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -18,7 +22,10 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -27,6 +34,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.world.ViewportHoverTarget
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -388,6 +396,218 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("minimap_resident_callout").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Kira Vance").assertIsDisplayed()
+    }
+
+    @Test
+    fun projectedLookAtFrameStyleAdaptsToPacksAndMeetsWcagAaChromeContrastAcrossAllPalettes() {
+        val packs = listOf(
+            LayoutPacks.CYBERPUNK to HudOverlayCornerStyle.CHAMFER,
+            LayoutPacks.STARGATE to HudOverlayCornerStyle.CHAMFER,
+            LayoutPacks.METRO to HudOverlayCornerStyle.SHARP,
+            LayoutPacks.POLISHED to HudOverlayCornerStyle.ROUNDED,
+        )
+        for ((pack, expectedCornerStyle) in packs) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val style = resolveProjectedLookAtFrameStyle(
+                    layout = pack,
+                    look = look,
+                    colorScheme = cs,
+                    extraColors = extra,
+                )
+                assertEquals(
+                    "${palette.key}/${pack.key}: unexpected LookAt corner style",
+                    expectedCornerStyle,
+                    style.cornerStyle,
+                )
+                if (expectedCornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                    assertTrue(
+                        "${palette.key}/${pack.key}: chamferCutDp must be >= 4.dp",
+                        style.chamferCutDp >= 4.dp,
+                    )
+                } else {
+                    assertEquals(0.dp, style.chamferCutDp)
+                }
+                val contrast = ColorContrast.contrastRatio(
+                    style.borderColor,
+                    style.fillColor.copy(alpha = 1f),
+                )
+                assertTrue(
+                    "${palette.key}/${pack.key}: LookAt border contrast $contrast < ${ColorContrast.WCAG_AA_CHROME}",
+                    contrast >= ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hudOverlayLayoutControlStylesAdaptToPacksAndMeetWcagAaChromeContrastAcrossAllPalettes() {
+        val packs = listOf(
+            LayoutPacks.CYBERPUNK to HudOverlayCornerStyle.CHAMFER,
+            LayoutPacks.STARGATE to HudOverlayCornerStyle.CHAMFER,
+            LayoutPacks.METRO to HudOverlayCornerStyle.SHARP,
+            LayoutPacks.POLISHED to HudOverlayCornerStyle.ROUNDED,
+        )
+        for ((pack, expectedCornerStyle) in packs) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+
+                val previewStyle = resolveHudOverlayLayoutPreviewStyle(pack, look, cs)
+                assertEquals(
+                    "${palette.key}/${pack.key}: preview corner style mismatch",
+                    expectedCornerStyle,
+                    previewStyle.cornerStyle,
+                )
+                val previewContrast = ColorContrast.contrastRatio(
+                    previewStyle.safeAreaBorderColor,
+                    previewStyle.frameFillColor.copy(alpha = 1f),
+                )
+                assertTrue(
+                    "${palette.key}/${pack.key}: preview safe-area border contrast $previewContrast < ${ColorContrast.WCAG_AA_CHROME}",
+                    previewContrast >= ColorContrast.WCAG_AA_CHROME,
+                )
+
+                val gridStyle = resolveHud2dSnapGridStyle(pack, look)
+                assertEquals(expectedCornerStyle, gridStyle.cornerStyle)
+                val outlineStyle = resolveHud2dClusterOutlineStyle(pack, look)
+                assertEquals(expectedCornerStyle, outlineStyle.cornerStyle)
+
+                when (expectedCornerStyle) {
+                    HudOverlayCornerStyle.CHAMFER -> {
+                        assertTrue(previewStyle.frameCornerDp >= 6.dp)
+                        assertTrue(previewStyle.safeAreaCornerDp >= 4.dp)
+                        assertTrue(previewStyle.blockCornerDp >= 2.dp)
+                        assertTrue(gridStyle.outerCornerDp >= 8.dp)
+                        assertTrue(gridStyle.activeCellCornerDp >= 4.dp)
+                        assertTrue(outlineStyle.outlineCornerDp >= 6.dp)
+                    }
+
+                    HudOverlayCornerStyle.SHARP -> {
+                        assertEquals(0.dp, previewStyle.frameCornerDp)
+                        assertEquals(0.dp, previewStyle.safeAreaCornerDp)
+                        assertEquals(0.dp, previewStyle.blockCornerDp)
+                        assertEquals(0.dp, gridStyle.outerCornerDp)
+                        assertEquals(0.dp, gridStyle.activeCellCornerDp)
+                        assertEquals(0.dp, outlineStyle.outlineCornerDp)
+                    }
+
+                    HudOverlayCornerStyle.ROUNDED -> {
+                        assertTrue(previewStyle.frameCornerDp > 0.dp)
+                        assertTrue(gridStyle.outerCornerDp > 0.dp)
+                        assertTrue(outlineStyle.outlineCornerDp > 0.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun projectedLookAtCrosshairOverlayRendersUnderCyberpunkStargateMetroAndPolished() {
+        val crosshairsFlow = MutableStateFlow(
+            listOf(
+                ProjectedLookAtCrosshair(
+                    sourceId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+                    displayName = "Aria Vance",
+                    colorArgb = 0xFF00F0FF.toInt(),
+                    screenX = 200f,
+                    screenY = 260f,
+                    sourceScreenX = 120f,
+                    sourceScreenY = 180f,
+                    distanceMeters = 7.5f,
+                ),
+            ),
+        )
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedLookAtCrosshairOverlay(
+                        crosshairsFlow = crosshairsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        showLines = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertExists()
+
+        for (nextPack in listOf(LayoutPacks.STARGATE, LayoutPacks.METRO, LayoutPacks.POLISHED)) {
+            composeRule.runOnUiThread { layoutPack = nextPack }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertExists()
+        }
+    }
+
+    @Test
+    fun hudOverlayLayoutPreviewSnapGridAndDraggableClusterRenderUnderCyberpunkAndStargate() {
+        var layoutPack by mutableStateOf(LayoutPacks.CYBERPUNK)
+        val settings = HudOverlayLayoutSettings(
+            horizontalPadding = 0.08f,
+            topPadding = 0.10f,
+            bottomPadding = 0.12f,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("vaporwave"), layout = layoutPack) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    HudOverlayLayoutControls(
+                        settings = settings,
+                        onGlobalScaleChange = {},
+                        onHorizontalPaddingChange = {},
+                        onTopPaddingChange = {},
+                        onBottomPaddingChange = {},
+                        onSelectPreset = {},
+                        onReset = {},
+                        tagPrefix = "chamfer_hud_layout",
+                    )
+                    Box(modifier = Modifier.size(320.dp, 240.dp)) {
+                        Hud2dSnapGridOverlay(
+                            layoutSettings = settings,
+                            activeDragGuide = Hud2dActiveDragGuide(
+                                clusterId = Hud2dClusterId.MINIMAP,
+                                snappedPosition = Hud2dClusterPosition(0.75f, 0.25f),
+                            ),
+                        )
+                        Hud2dClusterSlotBox(
+                            clusterId = Hud2dClusterId.MINIMAP,
+                            editMode = true,
+                            viewportWidthDp = 320.dp,
+                            viewportHeightDp = 240.dp,
+                            layoutSettings = settings.withClusterPosition(
+                                Hud2dClusterId.MINIMAP,
+                                Hud2dClusterPosition(0.75f, 0.25f),
+                            ),
+                            thumbstickPlacement = ThumbstickPlacement.LEFT,
+                            protectedTopEndBounds = null,
+                            defaultAlignment = Alignment.TopEnd,
+                            onCommitPosition = { _, _ -> },
+                            onResetClusterPosition = {},
+                            onDragGuideChange = {},
+                        ) {
+                            Text("Minimap")
+                        }
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("chamfer_hud_layout_controls").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_cluster_minimap").assertExists()
+
+        composeRule.runOnUiThread { layoutPack = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("chamfer_hud_layout_controls").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertExists()
+        val _ = composeRule.onNodeWithTag("world_hud_2d_cluster_minimap").assertExists()
     }
 
     private fun compositeOver(fg: Color, bg: Color): Color {

@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,7 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -69,8 +65,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,10 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerIdentity
-import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
-import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -101,7 +93,6 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.disconnectBannerActions
@@ -131,7 +122,6 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
-import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -155,7 +145,6 @@ import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
@@ -167,7 +156,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -192,7 +180,6 @@ import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -2531,12 +2518,52 @@ private fun ColumnScope.LoginStartLocationSection(
                         imported.stops.size,
                     )
                 }
+
+                is PairingPayload.ResidentPass -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_pass_signin_hint)
+                }
+
+                is PairingPayload.GroupInvite -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(R.string.shell_login_qr_group_signin_hint)
+                }
+
+                is PairingPayload.PaymentRequest -> {
+                    host.pendingDisconnectedPassPayload.value = payload
+                    qrScanNotice = qrContext.getString(
+                        R.string.shell_login_qr_pay_signin_hint,
+                        payload.amountLinden,
+                    )
+                }
             }
         },
         onScanError = { message ->
             qrScanNotice = message
         },
     )
+
+    val pendingDisconnectedPass by host.pendingDisconnectedPassPayload.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDisconnectedPass) {
+        when (val pending = pendingDisconnectedPass) {
+            is PairingPayload.ResidentPass -> {
+                qrScanNotice = qrContext.getString(R.string.shell_login_qr_pass_signin_hint)
+            }
+
+            is PairingPayload.GroupInvite -> {
+                qrScanNotice = qrContext.getString(R.string.shell_login_qr_group_signin_hint)
+            }
+
+            is PairingPayload.PaymentRequest -> {
+                qrScanNotice = qrContext.getString(
+                    R.string.shell_login_qr_pay_signin_hint,
+                    pending.amountLinden,
+                )
+            }
+
+            else -> Unit
+        }
+    }
 
     val pendingHostLocalRegion by host.pendingLocalRegionPairing.collectAsStateWithLifecycle()
     val activeLocalRegionConfirm = pendingScannedLocalRegion ?: pendingHostLocalRegion
@@ -4314,6 +4341,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
         keys = arrayOf(
@@ -4323,6 +4351,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            inventorySnapshotRevision,
         ),
     ) {
         value = withContext(Dispatchers.IO) {
@@ -4333,6 +4362,7 @@ private fun rememberHasOfflineCompanionData(
                 outfitLookbookStore = host.outfitLookbookStore,
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
+                offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
             )
         }
     }
