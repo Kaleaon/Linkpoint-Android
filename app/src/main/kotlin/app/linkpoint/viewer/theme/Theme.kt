@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewParent
 import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -1382,6 +1383,25 @@ fun SyncDialogWindowSystemBars() {
                 isAppearanceLightStatusBars = isLightUi
                 isAppearanceLightNavigationBars = isLightUi
             }
+        }
+        onDispose {}
+    }
+}
+
+/**
+ * Clears Android's dialog window dimming (`FLAG_DIM_BEHIND` and `dimAmount`) when [dimBehind] is
+ * `false` so non-scrimmed HUD drawers (e.g., [AdaptiveSheetArchetype.WORLD_HUD_DRAWER]) leave the
+ * live 3D viewport bright and un-dimmed.
+ */
+@Composable
+internal fun SyncDialogWindowDimBehind(dimBehind: Boolean) {
+    if (LocalInspectionMode.current || dimBehind) return
+    val view = LocalView.current
+    DisposableEffect(view, dimBehind) {
+        val window = findDialogWindow(view)
+        if (window != null) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0f)
         }
         onDispose {}
     }
