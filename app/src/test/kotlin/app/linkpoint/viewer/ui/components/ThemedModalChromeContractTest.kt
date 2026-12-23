@@ -697,7 +697,6 @@ class ThemedModalChromeContractTest {
         "AnimationExplorerPanel.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "AreaSearchPanel.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 2),
         "AvatarComplexityComponents.kt" to RawChromeBudget(rawSurface = 2, hardcodedBorderStroke = 2),
-        "AvatarHealthSheet.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
         "BomLayerManagerTab.kt" to RawChromeBudget(rawSurface = 1, hardcodedBorderStroke = 1),
         "BuyLandModal.kt" to RawChromeBudget(rawSurface = 3, hardcodedBorderStroke = 3),
         "CameraTextureCaptureDialog.kt" to RawChromeBudget(rawSurface = 0, hardcodedBorderStroke = 1),

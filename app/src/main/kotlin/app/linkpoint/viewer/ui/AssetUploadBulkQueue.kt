@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -581,7 +580,7 @@ internal object BulkUploadRunner {
     }
 }
 
-/** Dual pill picker action bar matching the approved Material 3 Bulk Upload Studio mockup. */
+/** Dual picker action bar matching the Bulk Upload Studio layout. */
 @Composable
 internal fun BulkUploadActionBar(
     busy: Boolean,
@@ -597,7 +596,6 @@ internal fun BulkUploadActionBar(
             onClick = onAddPhotos,
             enabled = !busy,
             variant = ThemedButtonVariant.OUTLINED,
-            shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -615,7 +613,6 @@ internal fun BulkUploadActionBar(
             onClick = onAddFiles,
             enabled = !busy,
             variant = ThemedButtonVariant.OUTLINED,
-            shape = CircleShape,
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -1282,7 +1279,6 @@ internal fun BulkUploadBottomTray(
                     onClick = onRetryFailed,
                     enabled = hasUploadCap,
                     variant = ThemedButtonVariant.OUTLINED,
-                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -1328,7 +1324,6 @@ internal fun BulkUploadBottomTray(
             ThemedButton(
                 onClick = onQuoteOrConfirmUpload,
                 enabled = primaryEnabled,
-                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
