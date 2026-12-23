@@ -10,8 +10,11 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyState
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
@@ -26,15 +29,50 @@ import kotlin.math.sqrt
  * Pure-JVM 128x128 2D split-sum GGX BRDF integration LUT generator (Karis 2013) with
  * `GL_RG16F` half-float and `GL_RGBA8` fallback packers.
  *
- * The float LUT is computed lazily at most once per process and cached immutably so EGL context
- * recreation only re-uploads the cached bytes to a fresh GL texture.
+ * The float LUT and packed direct upload buffers are computed lazily at most once per process and
+ * cached immutably so EGL context recreation only re-uploads cached bytes to a fresh GL texture
+ * without reallocating or repacking.
  */
 internal object GlesBrdfLutGenerator {
     const val LUT_SIZE: Int = 128
     const val SAMPLE_COUNT: Int = 128
 
+    private val rg16fCacheBuildCounter = AtomicInteger(0)
+    private val rgba8CacheBuildCounter = AtomicInteger(0)
+
     /** Cached 128x128x2 linear float array (`[scale, bias]` per texel, row-major in roughness). */
     val cachedFloatData: FloatArray by lazy { generateFloatData(LUT_SIZE, SAMPLE_COUNT) }
+
+    private val cachedRg16fBufferStorage: ByteBuffer by lazy {
+        val _ = rg16fCacheBuildCounter.incrementAndGet()
+        packRg16fBuffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+    }
+
+    private val cachedRgba8BufferStorage: ByteBuffer by lazy {
+        val _ = rgba8CacheBuildCounter.incrementAndGet()
+        packRgba8Buffer(cachedFloatData).asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+    }
+
+    /** Number of times the process-wide cached `GL_RG16F` direct buffer was packed (at most 1). */
+    internal val rg16fCacheBuildCount: Int
+        get() = rg16fCacheBuildCounter.get()
+
+    /** Number of times the process-wide cached `GL_RGBA8` fallback direct buffer was packed (0 or 1). */
+    internal val rgba8CacheBuildCount: Int
+        get() = rgba8CacheBuildCounter.get()
+
+    /**
+     * Returns a read-only native-order duplicate view of the process-cached 64 KiB `GL_RG16F`
+     * direct buffer so GL uploads stay position-isolated without reallocating or repacking.
+     */
+    fun cachedRg16fBuffer(): ByteBuffer = cachedRg16fBufferStorage.duplicate().order(ByteOrder.nativeOrder())
+
+    /**
+     * Returns a read-only native-order duplicate view of the lazily process-cached 64 KiB
+     * `GL_RGBA8` fallback direct buffer so fallback uploads stay position-isolated without
+     * reallocating or repacking.
+     */
+    fun cachedRgba8Buffer(): ByteBuffer = cachedRgba8BufferStorage.duplicate().order(ByteOrder.nativeOrder())
 
     /**
      * Evaluates the split-sum GGX BRDF integral `(scale, bias)` at `(nDotV, roughness)`.
@@ -455,18 +493,203 @@ internal class GlesSkyIblWorker(
 }
 
 /**
+ * Immutable bundle of process-cached static GLES 3.0 IBL upload buffers (128x128 BRDF LUT +
+ * 32x32 6-mip neutral sky cubemap).
+ */
+internal class PreparedStaticIblAssets(
+    private val rg16fBrdfBufferProvider: () -> ByteBuffer,
+    private val rgba8BrdfBufferProvider: () -> ByteBuffer,
+    val neutralCubemap: GlesCubemapPacker.PackedCubemap,
+) {
+    fun rg16fBrdfBufferView(): ByteBuffer = rg16fBrdfBufferProvider()
+
+    fun rgba8BrdfBufferView(): ByteBuffer = rgba8BrdfBufferProvider()
+}
+
+/**
+ * Process-wide asynchronous cache for static GLES 3.0 IBL assets.
+ *
+ * Runs [prepareAssets] at most once on a background worker thread and publishes the packed buffers
+ * via a lock-free [AtomicReference] so [GlesSkyIblManager.initGlResources] never blocks the UI/GL
+ * thread on BRDF LUT integration or neutral cubemap synthesis.
+ */
+internal class GlesStaticIblCache(
+    private val executor: Executor = defaultStaticIblExecutor,
+    private val prepareAssets: () -> PreparedStaticIblAssets = GlesSkyIblManager::prepareDefaultStaticIblAssets,
+) {
+    private val started = AtomicBoolean(false)
+    private val ready = AtomicReference<PreparedStaticIblAssets?>(null)
+
+    val isReady: Boolean
+        get() = ready.get() != null
+
+    fun getIfReady(): PreparedStaticIblAssets? = ready.get()
+
+    /**
+     * Submits the one-time background preparation task if not already ready or in flight.
+     * Returns `true` when a new background task was submitted.
+     */
+    fun ensureStarted(): Boolean {
+        if (ready.get() != null) return false
+        if (!started.compareAndSet(false, true)) return false
+        try {
+            executor.execute {
+                try {
+                    val prepared = prepareAssets()
+                    ready.set(prepared)
+                } catch (t: Throwable) {
+                    started.set(false)
+                    if (t is Error) throw t
+                }
+            }
+            return true
+        } catch (t: Throwable) {
+            started.set(false)
+            if (t is Error) throw t
+            return false
+        }
+    }
+
+    companion object {
+        private val defaultStaticIblExecutor: Executor = Executor { command ->
+            Thread(command, "linkpoint-gles-static-ibl").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+}
+
+/**
+ * Minimal GLES 2.0/3.0 call seam used by [GlesSkyIblManager] so unit tests can deterministically
+ * verify async texture upload, `GL_RGBA8` fallback, `uIblParams` gating, and teardown behavior
+ * on the pure JVM without requiring an EGL context.
+ */
+internal interface GlesIblGlOps {
+    fun genTexture(): Int
+
+    fun deleteTextures(count: Int, textures: IntArray)
+
+    fun activeTexture(textureUnitEnum: Int)
+
+    fun bindTexture(target: Int, textureId: Int)
+
+    fun texParameteri(target: Int, pname: Int, param: Int)
+
+    fun pixelStorei(pname: Int, param: Int)
+
+    fun texImage2D(
+        target: Int,
+        level: Int,
+        internalFormat: Int,
+        width: Int,
+        height: Int,
+        border: Int,
+        format: Int,
+        type: Int,
+        pixels: ByteBuffer,
+    )
+
+    fun getError(): Int
+
+    fun uniform1i(location: Int, x: Int)
+
+    fun uniform3fv(location: Int, count: Int, value: FloatArray, offset: Int)
+
+    fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float)
+}
+
+private object AndroidGlesIblGlOps : GlesIblGlOps {
+    override fun genTexture(): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        return ids[0]
+    }
+
+    override fun deleteTextures(count: Int, textures: IntArray) {
+        GLES20.glDeleteTextures(count, textures, 0)
+    }
+
+    override fun activeTexture(textureUnitEnum: Int) {
+        GLES20.glActiveTexture(textureUnitEnum)
+    }
+
+    override fun bindTexture(target: Int, textureId: Int) {
+        GLES20.glBindTexture(target, textureId)
+    }
+
+    override fun texParameteri(target: Int, pname: Int, param: Int) {
+        GLES20.glTexParameteri(target, pname, param)
+    }
+
+    override fun pixelStorei(pname: Int, param: Int) {
+        GLES20.glPixelStorei(pname, param)
+    }
+
+    override fun texImage2D(
+        target: Int,
+        level: Int,
+        internalFormat: Int,
+        width: Int,
+        height: Int,
+        border: Int,
+        format: Int,
+        type: Int,
+        pixels: ByteBuffer,
+    ) {
+        GLES20.glTexImage2D(
+            target,
+            level,
+            internalFormat,
+            width,
+            height,
+            border,
+            format,
+            type,
+            pixels,
+        )
+    }
+
+    override fun getError(): Int = GLES20.glGetError()
+
+    override fun uniform1i(location: Int, x: Int) {
+        GLES20.glUniform1i(location, x)
+    }
+
+    override fun uniform3fv(location: Int, count: Int, value: FloatArray, offset: Int) {
+        GLES20.glUniform3fv(location, count, value, offset)
+    }
+
+    override fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float) {
+        GLES20.glUniform4f(location, x, y, z, w)
+    }
+}
+
+/**
  * OpenGL ES 3.0 Sky IBL manager: owns the GGX-prefiltered sky `GL_TEXTURE_CUBE_MAP`
  * (dynamic EEP sky + static neutral fallback), the 128x128 2D split-sum BRDF LUT, and the
  * 9-band L2 spherical harmonics diffuse irradiance coefficients.
  *
  * Strictly uses core OpenGL ES 3.0 APIs (`GL_R11F_G11F_B10F` + `GL_RG16F`, with automatic
  * `GL_RGBA8` fallback on drivers that reject half-float uploads) and never blocks the GL
- * render thread on [DynamicCubemap.generate].
+ * render thread on BRDF LUT integration or [DynamicCubemap.generate].
  */
-class GlesSkyIblManager(
-    workerExecutor: ExecutorService? = null,
-    private val cubemapSize: Int = DynamicCubemap.BASE_SIZE,
+class GlesSkyIblManager internal constructor(
+    workerExecutor: ExecutorService?,
+    private val cubemapSize: Int,
+    private val staticIblCache: GlesStaticIblCache,
+    private val glOps: GlesIblGlOps,
 ) {
+    constructor(
+        workerExecutor: ExecutorService? = null,
+        cubemapSize: Int = DynamicCubemap.BASE_SIZE,
+    ) : this(
+        workerExecutor = workerExecutor,
+        cubemapSize = cubemapSize,
+        staticIblCache = sharedStaticIblCache,
+        glOps = AndroidGlesIblGlOps,
+    )
+
     private val worker = GlesSkyIblWorker(
         executor = workerExecutor ?: Executors.newSingleThreadExecutor { r ->
             Thread(r, "linkpoint-gles-sky-ibl").apply { isDaemon = true }
@@ -482,6 +705,8 @@ class GlesSkyIblManager(
     private var dynamicCubemapLevels: Int = DynamicCubemap.levelsFor(cubemapSize)
     private var dynamicCubemapReady: Boolean = false
     private var dynamicModeEnabled: Boolean = true
+    private var glResourcesInitialized: Boolean = false
+    private var invalidated: Boolean = false
 
     private var cubemapUseRgba8Fallback: Boolean = false
     private var brdfLutUseRgba8Fallback: Boolean = false
@@ -503,11 +728,22 @@ class GlesSkyIblManager(
     val isUsingRgba8BrdfFallback: Boolean
         get() = brdfLutUseRgba8Fallback
 
-    /** Creates and uploads the 128x128 BRDF LUT and static neutral sky cubemap on the GL thread. */
+    /**
+     * Initializes static IBL GL resources without blocking the caller thread.
+     *
+     * When the process-wide packed BRDF LUT and neutral cubemap buffers are already prepared, they
+     * are uploaded immediately on the active GL context. Otherwise, background preparation is
+     * started and [pollAndUpload] uploads the textures as soon as synthesis finishes.
+     */
     fun initGlResources() {
-        createBrdfLutTexture()
-        createNeutralCubemapTexture()
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        if (invalidated) return
+        glResourcesInitialized = true
+        val prepared = staticIblCache.getIfReady()
+        if (prepared != null) {
+            val _ = uploadStaticResources(prepared)
+        } else {
+            val _ = staticIblCache.ensureStarted()
+        }
     }
 
     /**
@@ -521,6 +757,7 @@ class GlesSkyIblManager(
         ambient: FloatArray,
         dynamicEnabled: Boolean,
     ) {
+        if (invalidated) return
         dynamicModeEnabled = dynamicEnabled
         if (!dynamicEnabled) {
             worker.invalidate()
@@ -537,29 +774,40 @@ class GlesSkyIblManager(
     }
 
     /**
-     * Polls for a completed background cubemap and uploads all 6 faces across all mip levels on
-     * the GL render thread. Returns `true` when a new dynamic cubemap was uploaded.
+     * Polls for completed background static IBL assets (BRDF LUT + neutral cubemap) and dynamic
+     * sky cubemaps, uploading them on the GL render thread. Returns `true` when any texture was
+     * uploaded.
      */
     fun pollAndUpload(): Boolean {
+        if (invalidated) return false
+        var uploadedAny = false
+        if (glResourcesInitialized && (brdfLutTexId == 0 || neutralCubemapTexId == 0)) {
+            val prepared = staticIblCache.getIfReady()
+            if (prepared != null) {
+                if (uploadStaticResources(prepared)) {
+                    uploadedAny = true
+                }
+            } else {
+                val _ = staticIblCache.ensureStarted()
+            }
+        }
         if (!dynamicModeEnabled) {
             val _ = worker.takeReady()
-            return false
+            return uploadedAny
         }
-        val ready = worker.takeReady() ?: return false
+        val ready = worker.takeReady() ?: return uploadedAny
         if (dynamicCubemapTexId == 0) {
-            val ids = IntArray(1)
-            GLES20.glGenTextures(1, ids, 0)
-            dynamicCubemapTexId = ids[0]
+            dynamicCubemapTexId = glOps.genTexture()
         }
         if (dynamicCubemapTexId == 0) {
             worker.clearRequestedOnFailure(ready.fingerprint)
-            return false
+            return uploadedAny
         }
         val uploaded = uploadCubemapToHandle(dynamicCubemapTexId, ready.packed)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        glOps.activeTexture(GLES20.GL_TEXTURE0)
         if (!uploaded) {
             worker.clearRequestedOnFailure(ready.fingerprint)
-            return false
+            return uploadedAny
         }
         dynamicCubemapLevels = ready.packed.levels
         dynamicCubemapReady = true
@@ -577,7 +825,7 @@ class GlesSkyIblManager(
         envMapUnit: Int,
         brdfLutUnit: Int,
         ambiance: Float,
-        activateTextureUnit: (Int) -> Unit = { unit -> GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit) },
+        activateTextureUnit: (Int) -> Unit = { unit -> glOps.activeTexture(GLES20.GL_TEXTURE0 + unit) },
     ) {
         val paramsLoc = program.uniform("uIblParams")
         val useDynamic = dynamicModeEnabled && dynamicCubemapReady && dynamicCubemapTexId != 0
@@ -588,32 +836,32 @@ class GlesSkyIblManager(
 
         if (activeCubemap == 0 || brdfLutTexId == 0) {
             if (paramsLoc >= 0) {
-                GLES20.glUniform4f(paramsLoc, 0f, 0f, 0f, 1f)
+                glOps.uniform4f(paramsLoc, 0f, 0f, 0f, 1f)
             }
             return
         }
 
         val shLoc = program.uniform("uIblSh")
         if (shLoc >= 0) {
-            GLES20.glUniform3fv(shLoc, 9, activeSh, 0)
+            glOps.uniform3fv(shLoc, 9, activeSh, 0)
         }
         if (paramsLoc >= 0) {
             val maxMip = (activeLevels - 1).coerceAtLeast(0).toFloat()
             val clampedAmbiance = if (ambiance.isFinite()) ambiance.coerceAtLeast(0f) else 1f
-            GLES20.glUniform4f(paramsLoc, 1f, maxMip, activeIntensity, clampedAmbiance)
+            glOps.uniform4f(paramsLoc, 1f, maxMip, activeIntensity, clampedAmbiance)
         }
 
         val envLoc = program.uniform("uIblEnvMap")
         if (envLoc >= 0) {
             activateTextureUnit(envMapUnit)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, activeCubemap)
-            GLES20.glUniform1i(envLoc, envMapUnit)
+            glOps.bindTexture(GLES20.GL_TEXTURE_CUBE_MAP, activeCubemap)
+            glOps.uniform1i(envLoc, envMapUnit)
         }
         val lutLoc = program.uniform("uBrdfLut")
         if (lutLoc >= 0) {
             activateTextureUnit(brdfLutUnit)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, brdfLutTexId)
-            GLES20.glUniform1i(lutLoc, brdfLutUnit)
+            glOps.bindTexture(GLES20.GL_TEXTURE_2D, brdfLutTexId)
+            glOps.uniform1i(lutLoc, brdfLutUnit)
         }
         // Always restore GL_TEXTURE0 after binding IBL samplers.
         activateTextureUnit(0)
@@ -621,6 +869,8 @@ class GlesSkyIblManager(
 
     /** Drops GL handles without calling `glDeleteTextures` and stops the background worker. */
     fun handleContextLost() {
+        invalidated = true
+        glResourcesInitialized = false
         brdfLutTexId = 0
         neutralCubemapTexId = 0
         dynamicCubemapTexId = 0
@@ -633,13 +883,15 @@ class GlesSkyIblManager(
 
     /** Deletes GL textures on the active context and shuts down the background worker. */
     fun destroy() {
+        invalidated = true
+        glResourcesInitialized = false
         val toDelete = IntArray(3)
         var count = 0
         if (brdfLutTexId != 0) toDelete[count++] = brdfLutTexId
         if (neutralCubemapTexId != 0) toDelete[count++] = neutralCubemapTexId
         if (dynamicCubemapTexId != 0) toDelete[count++] = dynamicCubemapTexId
         if (count > 0) {
-            GLES20.glDeleteTextures(count, toDelete, 0)
+            glOps.deleteTextures(count, toDelete)
         }
         brdfLutTexId = 0
         neutralCubemapTexId = 0
@@ -649,25 +901,39 @@ class GlesSkyIblManager(
         worker.shutdown()
     }
 
-    private fun createBrdfLutTexture() {
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        val texId = ids[0]
+    private fun uploadStaticResources(prepared: PreparedStaticIblAssets): Boolean {
+        var uploadedAny = false
+        if (brdfLutTexId == 0) {
+            createBrdfLutTexture(prepared)
+            if (brdfLutTexId != 0) uploadedAny = true
+        }
+        if (neutralCubemapTexId == 0) {
+            createNeutralCubemapTexture(prepared)
+            if (neutralCubemapTexId != 0) uploadedAny = true
+        }
+        if (uploadedAny) {
+            glOps.activeTexture(GLES20.GL_TEXTURE0)
+        }
+        return uploadedAny
+    }
+
+    private fun createBrdfLutTexture(prepared: PreparedStaticIblAssets) {
+        val texId = glOps.genTexture()
         if (texId == 0) return
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+        glOps.activeTexture(GLES20.GL_TEXTURE0)
+        glOps.bindTexture(GLES20.GL_TEXTURE_2D, texId)
+        glOps.texParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        glOps.texParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        glOps.texParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        glOps.texParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        glOps.pixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
 
         drainGlErrors()
         var uploaded = false
         if (!brdfLutUseRgba8Fallback) {
-            val rg16fBuf = GlesBrdfLutGenerator.packRg16fBuffer()
-            GLES20.glTexImage2D(
+            val rg16fBuf = prepared.rg16fBrdfBufferView()
+            glOps.texImage2D(
                 GLES20.GL_TEXTURE_2D,
                 0,
                 GLES30.GL_RG16F,
@@ -678,7 +944,7 @@ class GlesSkyIblManager(
                 GLES30.GL_HALF_FLOAT,
                 rg16fBuf,
             )
-            if (GLES20.glGetError() == GLES20.GL_NO_ERROR) {
+            if (glOps.getError() == GLES20.GL_NO_ERROR) {
                 uploaded = true
             } else {
                 drainGlErrors()
@@ -686,8 +952,8 @@ class GlesSkyIblManager(
             }
         }
         if (!uploaded) {
-            val rgba8Buf = GlesBrdfLutGenerator.packRgba8Buffer()
-            GLES20.glTexImage2D(
+            val rgba8Buf = prepared.rgba8BrdfBufferView()
+            glOps.texImage2D(
                 GLES20.GL_TEXTURE_2D,
                 0,
                 GLES30.GL_RGBA8,
@@ -698,29 +964,27 @@ class GlesSkyIblManager(
                 GLES20.GL_UNSIGNED_BYTE,
                 rgba8Buf,
             )
-            uploaded = GLES20.glGetError() == GLES20.GL_NO_ERROR
+            uploaded = glOps.getError() == GLES20.GL_NO_ERROR
             drainGlErrors()
         }
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glOps.bindTexture(GLES20.GL_TEXTURE_2D, 0)
         if (uploaded) {
             brdfLutTexId = texId
         } else {
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            glOps.deleteTextures(1, intArrayOf(texId))
         }
     }
 
-    private fun createNeutralCubemapTexture() {
-        val ids = IntArray(1)
-        GLES20.glGenTextures(1, ids, 0)
-        val texId = ids[0]
+    private fun createNeutralCubemapTexture(prepared: PreparedStaticIblAssets) {
+        val texId = glOps.genTexture()
         if (texId == 0) return
 
-        val uploaded = uploadCubemapToHandle(texId, cachedNeutralPackedCubemap)
+        val uploaded = uploadCubemapToHandle(texId, prepared.neutralCubemap)
         if (uploaded) {
             neutralCubemapTexId = texId
-            neutralCubemapLevels = cachedNeutralPackedCubemap.levels
+            neutralCubemapLevels = prepared.neutralCubemap.levels
         } else {
-            GLES20.glDeleteTextures(1, intArrayOf(texId), 0)
+            glOps.deleteTextures(1, intArrayOf(texId))
         }
     }
 
@@ -728,16 +992,16 @@ class GlesSkyIblManager(
         texId: Int,
         packed: GlesCubemapPacker.PackedCubemap,
     ): Boolean {
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, texId)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_R, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, (packed.levels - 1).coerceAtLeast(0))
-        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
+        glOps.activeTexture(GLES20.GL_TEXTURE0)
+        glOps.bindTexture(GLES20.GL_TEXTURE_CUBE_MAP, texId)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_R, GLES20.GL_CLAMP_TO_EDGE)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
+        glOps.texParameteri(GLES20.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, (packed.levels - 1).coerceAtLeast(0))
+        glOps.pixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 4)
 
         drainGlErrors()
         var uploaded = false
@@ -747,7 +1011,7 @@ class GlesSkyIblManager(
                 val s = packed.levelSize(level)
                 for (face in 0 until DynamicCubemap.FACE_COUNT) {
                     val buf = packed.r11g11b10fFaces[level][face].duplicate().order(ByteOrder.nativeOrder())
-                    GLES20.glTexImage2D(
+                    glOps.texImage2D(
                         GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
                         level,
                         GLES30.GL_R11F_G11F_B10F,
@@ -758,7 +1022,7 @@ class GlesSkyIblManager(
                         GLES30.GL_UNSIGNED_INT_10F_11F_11F_REV,
                         buf,
                     )
-                    if (level == 0 && face == 0 && GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+                    if (level == 0 && face == 0 && glOps.getError() != GLES20.GL_NO_ERROR) {
                         drainGlErrors()
                         cubemapUseRgba8Fallback = true
                         ok = false
@@ -767,7 +1031,7 @@ class GlesSkyIblManager(
                 }
             }
             if (ok) {
-                if (GLES20.glGetError() == GLES20.GL_NO_ERROR) {
+                if (glOps.getError() == GLES20.GL_NO_ERROR) {
                     uploaded = true
                 } else {
                     drainGlErrors()
@@ -788,7 +1052,7 @@ class GlesSkyIblManager(
                         texelCount = texels,
                         dst = scratch,
                     )
-                    GLES20.glTexImage2D(
+                    glOps.texImage2D(
                         GLES20.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face,
                         level,
                         GLES30.GL_RGBA8,
@@ -801,17 +1065,17 @@ class GlesSkyIblManager(
                     )
                 }
             }
-            uploaded = GLES20.glGetError() == GLES20.GL_NO_ERROR
+            uploaded = glOps.getError() == GLES20.GL_NO_ERROR
             drainGlErrors()
         }
 
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
+        glOps.bindTexture(GLES20.GL_TEXTURE_CUBE_MAP, 0)
         return uploaded
     }
 
     private fun drainGlErrors() {
         var guard = 0
-        while (GLES20.glGetError() != GLES20.GL_NO_ERROR && guard++ < 16) {
+        while (glOps.getError() != GLES20.GL_NO_ERROR && guard++ < 16) {
             // Drain stale GL errors prior to probing format support.
         }
     }
@@ -828,7 +1092,7 @@ class GlesSkyIblManager(
         const val TERRAIN_BRDF_LUT_TEXTURE_UNIT: Int = 10
 
         /** Static neutral cubemap resolution (32x32, 6 mips) for fast startup and `dynamicSkyIbl = false`. */
-        private const val NEUTRAL_CUBEMAP_SIZE: Int = 32
+        internal const val NEUTRAL_CUBEMAP_SIZE: Int = 32
 
         private val neutralSky: Sky = Env.DEFAULT_SKY
         private val neutralState: SkyState = Env.skyState(neutralSky)
@@ -846,10 +1110,18 @@ class GlesSkyIblManager(
             DynamicSH.iblIntensity(neutralAmbient, neutralSky.reflectionProbeAmbiance)
         }
 
-        /** Cached static neutral packed cubemap (computed once per process). */
-        private val cachedNeutralPackedCubemap: GlesCubemapPacker.PackedCubemap by lazy {
-            GlesCubemapPacker.packR11G11B10F(
+        /** Process-wide asynchronous cache for the static BRDF LUT and 32x32 neutral cubemap. */
+        private val sharedStaticIblCache: GlesStaticIblCache = GlesStaticIblCache()
+
+        internal fun prepareDefaultStaticIblAssets(): PreparedStaticIblAssets {
+            val _ = GlesBrdfLutGenerator.cachedRg16fBuffer()
+            val neutralPacked = GlesCubemapPacker.packR11G11B10F(
                 DynamicCubemap.generate(neutralSky, neutralState, size = NEUTRAL_CUBEMAP_SIZE),
+            )
+            return PreparedStaticIblAssets(
+                rg16fBrdfBufferProvider = GlesBrdfLutGenerator::cachedRg16fBuffer,
+                rgba8BrdfBufferProvider = GlesBrdfLutGenerator::cachedRgba8Buffer,
+                neutralCubemap = neutralPacked,
             )
         }
 
