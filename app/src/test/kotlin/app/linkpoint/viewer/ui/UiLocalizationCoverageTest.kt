@@ -3623,6 +3623,7 @@ class UiLocalizationCoverageTest {
         val buildStudioSrc =
             listOf(
                 "BuildStudioSheet.kt",
+                "BuildStudioSections.kt",
                 "BuildStudioPermissionsTab.kt",
             ).joinToString("\n") { readUtf8(File(uiDir, it)) }
         assertTrue(
