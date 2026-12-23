@@ -93,7 +93,7 @@ class ContactsScreenComposeRobolectricTest {
 
             assertEquals(PeopleHubTab.CONTACTS.name, app.host.activePeopleHubTab.value)
             assertEquals(
-                ScreenSubViewRegistry.SCREEN_CONTACTS,
+                null,
                 resolveSubViewKey(
                     destination = NavDestination.FRIENDS,
                     activeMoreSubscreen = null,
@@ -101,6 +101,10 @@ class ContactsScreenComposeRobolectricTest {
                     activePeopleHubTab = app.host.activePeopleHubTab.value,
                 ),
             )
+            val _ = composeRule.onNodeWithTag("people_subscreen_filter_strip_contacts").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contacts_tab_friends").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contacts_tab_groups").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("contacts_tab_blocked").assertIsDisplayed()
         } finally {
             app.host.deleteContact(contact.id)
         }

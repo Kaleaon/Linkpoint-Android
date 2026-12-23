@@ -147,7 +147,6 @@ import app.linkpoint.viewer.theme.DEFAULT_FOCUS_RING_WIDTH
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
-import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -157,6 +156,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -289,13 +289,11 @@ internal fun rememberWindowHeightDp(): Dp {
 
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
         windowWidthDp = windowWidthDp,
-        fontScale = density.fontScale,
-        largeTypeEnabled = largeTypeEnabled,
+        fontScale = effectiveScale,
     )
 }
 
@@ -334,16 +332,14 @@ internal fun rememberAdaptiveRailWidth(
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
-    val density = LocalDensity.current
-    val largeTypeEnabled = LocalLargeTypeEnabled.current
+    val effectiveScale = currentEffectiveFontScale()
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
-        fontScale = density.fontScale,
+        fontScale = effectiveScale,
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
-        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
@@ -1327,6 +1323,7 @@ internal fun ShellTabBadge(
     destination: NavDestination,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    testTag: String = "nav_tab_badge_${destination.testTagKey}",
 ) {
     val label = formatShellBadgeCount(count) ?: return
     val cs = MaterialTheme.colorScheme
@@ -1341,7 +1338,7 @@ internal fun ShellTabBadge(
         contentColor = contentColor,
         modifier = modifier
             .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .testTag("nav_tab_badge_${destination.testTagKey}")
+            .testTag(testTag)
             .clearAndSetSemantics { contentDescription = unreadSemantics },
     ) {
         Box(
@@ -2001,6 +1998,7 @@ internal fun ScrollableShellRail(
     baseHeaderHeight: Dp = 0.dp,
     primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
     primarySubItemMinHeight: Dp = 44.dp,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
     secondaryItemMinHeight: Dp = primaryItemMinHeight,
     secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
     extraFixedHeight: Dp = 0.dp,
@@ -2052,6 +2050,7 @@ internal fun ScrollableShellRail(
             baseGap = baseGap,
             primaryItemMinHeight = primaryItemMinHeight,
             primarySubItemMinHeight = primarySubItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
             secondaryItemMinHeight = secondaryItemMinHeight,
             secondarySubItemMinHeight = secondarySubItemMinHeight,
             extraFixedHeight = extraFixedHeight,
@@ -2247,6 +2246,8 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
     modifier: Modifier = Modifier,
     colors: NavigationRailItemColors = NavigationRailItemDefaults.colors(),
     indicatorColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedIndicatorContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
     selectedTextColor: Color = MaterialTheme.colorScheme.onSurface,
     unselectedTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -2262,11 +2263,13 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             modifier = modifier.railItemModifier(selected = selected, applyMinHeight = false),
         )
     } else {
+        val resolvedContentColor = if (selected) selectedIndicatorContentColor else unselectedTextColor
         ShellTabSurface(
             selected = selected,
             onClick = onClick,
-            shape = LocalLinkpointLook.current.buttonShape,
+            shape = indicatorShape,
             color = if (selected) indicatorColor else Color.Transparent,
+            contentColor = resolvedContentColor,
             modifier = modifier
                 .railItemModifier(selected = selected, minHeight = itemHeight)
                 .heightIn(min = itemHeight)
@@ -2281,7 +2284,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 icon()
                 ProvideTextStyle(
                     MaterialTheme.typography.labelSmall.copy(
-                        color = if (selected) selectedTextColor else unselectedTextColor,
+                        color = resolvedContentColor,
                     ),
                 ) {
                     label()

@@ -306,7 +306,7 @@ internal fun NonWorldSplitHost(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (stargateColors != null) {
                     StargateChevronTelemetryAccent(
