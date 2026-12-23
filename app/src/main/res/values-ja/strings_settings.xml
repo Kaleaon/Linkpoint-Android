@@ -24,7 +24,9 @@
     <string name="avatar_render_settings_always_show_friends_title">フレンドを常に通常表示</string>
     <string name="avatar_render_settings_clear_all">すべて消去</string>
     <string name="avatar_render_settings_clear_all_confirm">すべて消去</string>
-    <string name="avatar_render_settings_clear_all_message">このグリッドに保存された %1$d 件の住人別描画設定をすべて削除しますか？</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="other">このグリッドに保存されている %1$d 件の住人別描画上書き設定をすべて削除しますか？</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">すべてのアバター描画設定を消去しますか？</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">別の名前、UUID、またはフィルターを試してください。</string>
     <string name="avatar_render_settings_empty_filtered_title">一致する住人がいません</string>
@@ -39,7 +41,9 @@
     <string name="avatar_render_settings_open_button">アバター描画設定</string>
     <string name="avatar_render_settings_open_button_with_count">アバター描画設定 (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">住人名または UUID を検索</string>
-    <string name="avatar_render_settings_updated_days_ago">%1$d 日前に更新</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="other">%1$d 日前に更新</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">先週更新</string>
     <string name="avatar_render_settings_updated_on">%1$s に更新</string>
     <string name="avatar_render_settings_updated_today">今日更新</string>
@@ -1537,6 +1541,21 @@
     <string name="settings_lovense_toy_item">• %1$s (%2$s、電池:%3$s)</string>
     <string name="settings_lovense_trusted_owners_header">信頼できる所有者(%1$d)</string>
     <string name="settings_lovense_unreachable">到達不可</string>
+    <string name="settings_lsl_preproc_clear_folder">フォルダを解除</string>
+    <string name="settings_lsl_preproc_enable_summary">LSLスクリプトのプレビュー、コンパイル、一括再コンパイル時に #include、マクロ、Firestorm構文を展開します。</string>
+    <string name="settings_lsl_preproc_enable_title">LSLプリプロセッサを有効化</string>
+    <string name="settings_lsl_preproc_lazy_lists_summary">list[index] の読み取りと代入を標準LSLリスト呼び出しに変換します。</string>
+    <string name="settings_lsl_preproc_lazy_lists_title">遅延リスト</string>
+    <string name="settings_lsl_preproc_local_folder_not_set">未設定（インベントリのみから解決）</string>
+    <string name="settings_lsl_preproc_local_folder_title">ローカル #include フォルダ</string>
+    <string name="settings_lsl_preproc_optimizer_summary">アップロード前に未使用のグローバル変数とユーザー関数を除去します。</string>
+    <string name="settings_lsl_preproc_optimizer_title">デッドコード最適化</string>
+    <string name="settings_lsl_preproc_panel_title">ビルドとLSLプリプロセッサ</string>
+    <string name="settings_lsl_preproc_pick_folder">フォルダを選択</string>
+    <string name="settings_lsl_preproc_subtitle_disabled">無効</string>
+    <string name="settings_lsl_preproc_subtitle_enabled">有効</string>
+    <string name="settings_lsl_preproc_switch_summary">Firestorm の switch() ブロックを標準LSLの条件分岐に変換します。</string>
+    <string name="settings_lsl_preproc_switch_title">switch() 文</string>
     <string name="settings_manage_auto_replace_lists_button">自動置換リストを管理 (%1$d)</string>
     <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
     <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
@@ -2125,6 +2144,7 @@
     <string name="settings_search_keywords_language">言語 ロケール 翻訳 地域 日本語</string>
     <string name="settings_search_keywords_local_region">ローカル リージョン サンドボックス シミュレーター ホスト グリッド</string>
     <string name="settings_search_keywords_lovense">触覚 トイ ブルートゥース 強度 パルス ローカルネットワーク</string>
+    <string name="settings_search_keywords_lsl_preprocessor">ビルド スクリプト プリプロセッサ インクルード 最適化 遅延リスト</string>
     <string name="settings_search_keywords_maturity">レーティング 一般 モデレート アダルト アカウント テレポート 年齢</string>
     <string name="settings_search_keywords_notifications">通知 アラート メッセージ グループ 音声 バブル サウンド レーダー チャンネル</string>
     <string name="settings_search_keywords_security">セキュリティ 生体認証 指紋 支払い ロック解除 アカウント</string>
