@@ -389,12 +389,12 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn(
                     "always()",
                     config_save_if,
-                    f"{job_id}: config cache save must use always()",
+                    f"{job_id}: config cache save must use always() to survive downstream test/lint failures",
                 )
                 self.assertIn(
                     "!cancelled()",
                     config_save_if,
-                    f"{job_id}: config cache save must guard on !cancelled()",
+                    f"{job_id}: config cache save must skip cancelled runs",
                 )
                 self.assertNotIn(
                     "success()",
@@ -415,22 +415,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     )
                     self.assertIn("steps.app-build-gradle.outputs.save_config_cache == 'true'", config_save_if)
                 else:
+                    self.assertIn(
+                        "steps.check-config-cache.outputs.has_entries == 'true'",
+                        config_save_if,
+                        f"{job_id}: v2 config cache save must require local non-empty check",
+                    )
+
                     check_steps = [
                         (idx, s)
                         for idx, s in enumerate(steps)
                         if isinstance(s, dict) and s.get("id") == "check-config-cache"
                     ]
-                    self.assertEqual(
-                        len(check_steps),
-                        1,
-                        f"{job_id}: expected 1 check-config-cache step before config cache save",
-                    )
+                    self.assertEqual(len(check_steps), 1, f"{job_id}: expected 1 check-config-cache step")
                     check_idx, check_step = check_steps[0]
-                    save_config_idx = steps.index(config_saves[0])
+                    save_idx = next(
+                        idx for idx, s in enumerate(steps) if s is config_saves[0]
+                    )
                     self.assertLess(
                         check_idx,
-                        save_config_idx,
-                        f"{job_id}: check-config-cache must precede config cache save",
+                        save_idx,
+                        f"{job_id}: check-config-cache must run before Save Gradle configuration cache",
                     )
                     check_if = str(check_step.get("if") or "")
                     self.assertIn("always()", check_if)
@@ -438,9 +442,21 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", check_if)
                     self.assertIn("steps.restore-config-cache.outcome == 'success'", check_if)
                     self.assertIn("steps.restore-config-cache.outputs.cache-hit != 'true'", check_if)
-                    self.assertIn("steps.check-config-cache.outputs.non_empty == 'true'", config_save_if)
+                    check_run = str(check_step.get("run") or "")
+                    self.assertIn("! -name '*.lock'", check_run)
+                    self.assertIn("! -name 'gc.properties'", check_run)
+                    self.assertIn("has_entries=true", check_run)
+                    self.assertIn("has_entries=false", check_run)
+                    if job_id == "import-build-compile":
+                        self.assertIn(
+                            "${RUNNER_TEMP}/import-build-verify/import-build/.gradle/configuration-cache",
+                            check_run,
+                        )
+                    else:
+                        self.assertIn(".gradle/configuration-cache", check_run)
                 if job_id == "app-test-and-lint":
                     self.assertIn("needs.preflight.outputs.app == 'true'", config_save_if)
+                    self.assertIn("needs.preflight.outputs.app == 'true'", check_if)
                 if job_id == "app-instrumentation":
                     self.assertNotIn(
                         "steps.app-instrumentation-tests.outcome == 'success'",
@@ -549,7 +565,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         job_label: str,
         steps: list,
         config_scope: str,
+        build_cache_scopes: tuple[str, ...] = ("app-build", "core"),
     ) -> None:
+        self.assertTrue(build_cache_scopes, f"{job_label}: build_cache_scopes must be non-empty")
         for step in steps:
             if not isinstance(step, dict):
                 continue
@@ -601,7 +619,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         build_restore_idx, build_restore = build_restores[0]
         expected_build_key = (
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-"
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{build_cache_scopes[0]}-"
             "${{ github.sha }}-${{ github.run_attempt }}"
         )
         self.assertEqual(build_restore.get("id"), "restore-build-cache")
@@ -613,8 +631,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             if line.strip()
         ]
         expected_fallbacks = [
-            "gradle-build-cache-v2-${{ runner.os }}-app-build-",
-            "gradle-build-cache-v2-${{ runner.os }}-core-",
+            f"gradle-build-cache-v2-${{{{ runner.os }}}}-{scope}-"
+            for scope in build_cache_scopes
         ]
         self.assertEqual(actual_fallbacks, expected_fallbacks)
 
@@ -1201,6 +1219,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         run_bench_cmd = str(run_bench_steps[0].get("run") or "")
         for expected_flag in (
             ":core:benchmarkTest",
+            ":world:benchmarkTest",
             ":app:benchmarkTest",
             "--continue",
             "--dependency-verification=strict",
@@ -1452,6 +1471,29 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertIn("github.event_name != 'pull_request'", save_if)
                 self.assertIn("steps.restore-ccache.outcome == 'success'", save_if)
                 self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", save_if)
+                if job_id == "app-macrobenchmark":
+                    self.assertIn("steps.app-macrobenchmark-check.outcome == 'success'", save_if)
+                elif job_id == "app-instrumentation":
+                    self.assertIn("steps.check-ccache.outputs.has_entries == 'true'", save_if)
+                    check_ccache_steps = [
+                        (idx, s)
+                        for idx, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "check-ccache"
+                    ]
+                    self.assertEqual(len(check_ccache_steps), 1)
+                    check_ccache_idx, check_ccache_step = check_ccache_steps[0]
+                    self.assertLess(check_ccache_idx, save_idx)
+                    check_ccache_if = str(check_ccache_step.get("if") or "")
+                    self.assertIn("always()", check_ccache_if)
+                    self.assertIn("!cancelled()", check_ccache_if)
+                    self.assertIn("github.event_name != 'pull_request'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outcome == 'success'", check_ccache_if)
+                    self.assertIn("steps.restore-ccache.outputs.cache-hit != 'true'", check_ccache_if)
+                    self.assertIn("steps.app-instrumentation-tests.outcome != 'skipped'", check_ccache_if)
+                    check_ccache_run = str(check_ccache_step.get("run") or "")
+                    self.assertIn(".cache/ccache", check_ccache_run)
+                    self.assertIn("has_entries=true", check_ccache_run)
+                    self.assertIn("has_entries=false", check_ccache_run)
 
                 gradle_steps = [
                     (idx, s)
@@ -1808,7 +1850,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self._assert_read_only_refresh_gradle_caches(
             "refresh-macrobenchmark-baseline",
             steps,
-            "app-macrobenchmark",
+            "app-macrobenchmark-full",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "refresh-macrobenchmark-baseline",
@@ -1858,12 +1901,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             save_paths,
             {".gradle/configuration-cache", "~/.cache/ccache"},
         )
-        for s in save_steps:
-            self.assertIn("app-macrobenchmark", str(s.get("with", {}).get("key") or ""))
+        save_keys_by_path = {
+            s.get("with", {}).get("path"): str(s.get("with", {}).get("key") or "")
+            for s in save_steps
+        }
+        self.assertIn("baseline-profile-refresh", save_keys_by_path[".gradle/configuration-cache"])
+        self.assertIn("app-macrobenchmark", save_keys_by_path["~/.cache/ccache"])
         self._assert_read_only_refresh_gradle_caches(
             "generate-baseline-profile",
             steps,
-            "app-macrobenchmark",
+            "baseline-profile-refresh",
+            build_cache_scopes=("app-debug", "app-build", "core"),
         )
         self._assert_refresh_ccache_wiring(
             "generate-baseline-profile",
@@ -1922,6 +1970,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
+        self.assertIn(":world:benchmarkTest", jvm_runs)
+        self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)

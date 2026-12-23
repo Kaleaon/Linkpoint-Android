@@ -193,6 +193,29 @@ class CloudMaterialTest {
         )
     }
 
+    @Test fun domeScatteringUsesHighpToPreventFp16Overflow() {
+        assertTrue(
+            "clouds.mat must copy dir into highp before 15000m dome projection",
+            src.contains("highp vec3 relDir = dir;"),
+        )
+        assertTrue(
+            "clouds.mat must compute relPos in highp",
+            src.contains("highp vec3 relPos = relDir * 15000.0 + vec3(0.0, 0.0, 50.0);"),
+        )
+        assertTrue(
+            "clouds.mat must evaluate normalize(relPos) in highp",
+            src.contains("highp vec3 relNorm = normalize(relPos);"),
+        )
+        assertTrue(
+            "clouds.mat must evaluate length(relPos) in highp",
+            src.contains("highp float relLen = length(relPos);"),
+        )
+        assertTrue(
+            "clouds.mat must compute densityDist in highp",
+            src.contains("highp float densityDist = relLen * materialParams.uDensityMultiplier;"),
+        )
+    }
+
     @Test fun skipsInactiveBlendAndDiscardsBeforeScattering() {
         assertTrue(
             "clouds.mat must skip uCloudNoiseNext when uBlendFactor <= 0.001",
