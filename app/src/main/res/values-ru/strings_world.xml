@@ -13,7 +13,12 @@
     <string name="automation_custom_chip">Своё</string>
     <string name="automation_custom_cooldown_label">Своя пауза (%1$d–%2$d с)</string>
     <string name="automation_custom_debounce_label">Своя задержка (%1$d–%2$d с)</string>
-    <string name="automation_custom_range_error">Введите целое число от %1$d до %2$d секунд.</string>
+    <plurals name="automation_custom_range_error">
+        <item quantity="one">Введите целое число от %1$d до %2$d секунды.</item>
+        <item quantity="few">Введите целое число от %1$d до %2$d секунд.</item>
+        <item quantity="many">Введите целое число от %1$d до %2$d секунд.</item>
+        <item quantity="other">Введите целое число от %1$d до %2$d секунды.</item>
+    </plurals>
     <string name="automation_custom_routine_default_name">Пользовательская рутина</string>
     <string name="automation_custom_routines_heading">Пользовательские сценарии</string>
     <string name="automation_custom_seconds_chip">Своё: %1$d с</string>
@@ -388,6 +393,8 @@
     <string name="land_watchdog_field_box_name">Название терминала аренды</string>
     <string name="land_watchdog_field_cycle_days">Цикл (дн.)</string>
     <string name="land_watchdog_field_expiry">Истекает (YYYY-MM-DD HH:MM)</string>
+    <string name="land_watchdog_field_expiry_date">Дата истечения</string>
+    <string name="land_watchdog_field_expiry_time">Время истечения</string>
     <string name="land_watchdog_field_parcel_name">Название участка</string>
     <string name="land_watchdog_field_slurl">SLURL терминала аренды</string>
     <string name="land_watchdog_group_fallback">Земля группы</string>

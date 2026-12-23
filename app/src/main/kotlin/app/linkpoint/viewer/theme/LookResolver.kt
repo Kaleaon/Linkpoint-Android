@@ -1906,6 +1906,7 @@ object LookResolver {
         }
         val surfaceTreatment = surfaceTreatmentFor(layout)
         val chromeProfile = chromeProfileFor(layout)
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
         val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
         val rawOverlay = paletteEffects?.overlays
@@ -1928,7 +1929,7 @@ object LookResolver {
         } else {
             baseTint
         }
-        val frostedCardEnvelope = if (look.card == CardStyle.FROSTED) {
+        val frostedCardEnvelope = if (isFrosted) {
             val frostedCardTint = ColorContrast.resolveLiquidGlassTint(
                 baseTint = withPaletteOverlay(cardContrastSurface),
                 alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
@@ -1946,7 +1947,7 @@ object LookResolver {
             emptyList()
         }
         val cardContentColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 colorScheme.onSurface,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_TEXT,
@@ -1979,7 +1980,7 @@ object LookResolver {
             else -> colorScheme.outlineVariant
         }
         val safeBorderColor = when {
-            look.card == CardStyle.FROSTED -> ColorContrast.ensureMinContrastAgainstAll(
+            isFrosted -> ColorContrast.ensureMinContrastAgainstAll(
                 rawBorderColor,
                 frostedCardEnvelope,
                 ColorContrast.WCAG_AA_CHROME,
