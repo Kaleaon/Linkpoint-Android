@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -430,5 +433,169 @@ class InventoryHeaderAndFilterSheetUiTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun filterSheetDateSectionSupportsSinceLogoffRelativeAgeFilteringAndReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val oldItem = clothingItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000011"),
+            name = "Old Winter Coat",
+            creationDate = nowSec - (5 * 86_400),
+        )
+        val freshItem = scriptItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000012"),
+            name = "Fresh Arrival Script",
+            creationDate = nowSec - 600,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(oldItem, freshItem),
+            ),
+            loaded = setOf(rootId, folderId),
+        )
+        // Clear any persisted last logoff so fallback helper text is verified first.
+        host.prefs.setLastLogoffEpochSec(host.activeAccountKey(), 0L)
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open filter sheet and verify Date controls and fallback helper note.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Date").assertIsDisplayed()
+        composeRule.onNodeWithText("No prior logoff yet; using current login time.").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_date_newer_than").assertIsSelected().assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_hours").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_days").assertIsEnabled()
+
+        // Enabling Since logoff disables Hours, Days, and direction chips.
+        composeRule.onNodeWithTag("inventory_filter_since_logoff").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_date_hours").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_days").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_newer_than").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_filter_date_older_than").assertIsNotEnabled()
+
+        // Turn Since logoff off, select Older than 1 day, and verify only Old Winter Coat matches.
+        composeRule.onNodeWithTag("inventory_filter_since_logoff").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_date_older_than").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_date_days").performTextReplacement("1")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Old Winter Coat")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Old Winter Coat").assertIsDisplayed()
+        composeRule.onNodeWithText("Fresh Arrival Script").assertDoesNotExist()
+
+        // Re-open sheet and tap Reset -> clears date filter and badge.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun openingInboxDemoFolderInListModeClearsDemosOnlyFilterAndEntersBrowseMode() {
+        verifyOpeningInboxDemoFolderClearsFilters(InventoryLayoutMode.LIST)
+    }
+
+    @Test
+    fun openingInboxDemoFolderInGridModeClearsDemosOnlyFilterAndEntersBrowseMode() {
+        verifyOpeningInboxDemoFolderClearsFilters(InventoryLayoutMode.GRID)
+    }
+
+    private fun verifyOpeningInboxDemoFolderClearsFilters(layoutMode: InventoryLayoutMode) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.prefs.inventoryLayoutMode = layoutMode.prefValue
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val demoFolderId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+        val nonDemoChildItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000051"),
+            parentId = demoFolderId,
+            name = "Full Coat Mesh",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val unrelatedDemoItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000052"),
+            parentId = folderId,
+            name = "Unrelated Demo Shirt",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 5,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+                inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
+                demoFolderId to InventoryFolder(demoFolderId, inboxId, "Demo Coat Pack", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(unrelatedDemoItem),
+                demoFolderId to listOf(nonDemoChildItem),
+            ),
+            loaded = setOf(rootId, folderId, inboxId, demoFolderId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "inbox")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Enable demosOnly filter from the filter sheet while on Inbox tab.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_demos_only")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("Demo Coat Pack").assertIsDisplayed()
+
+        // Open the demo folder from Inbox -> switches to All tab, clears demosOnly, and browses folder contents.
+        composeRule.onNodeWithText("Demo Coat Pack").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_filters_clear").assertDoesNotExist()
+        composeRule.onNodeWithText("Full Coat Mesh").assertIsDisplayed()
+        composeRule.onNodeWithText("Unrelated Demo Shirt").assertDoesNotExist()
     }
 }
