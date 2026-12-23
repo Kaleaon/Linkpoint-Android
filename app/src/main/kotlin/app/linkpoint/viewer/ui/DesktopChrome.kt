@@ -556,6 +556,7 @@ internal fun DesktopTaskbar(
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
