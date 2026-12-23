@@ -2579,6 +2579,7 @@
     <string name="world_hud_panel_title">HUDs usados</string>
     <string name="world_hud_quick_chip">Rápido</string>
     <string name="world_hud_quick_prefs_restore_cd">Abrir preferências rápidas e visibilidade do HUD</string>
+    <string name="world_hud_reattach_loading">Verificando inventário…</string>
     <string name="world_hud_reattach_unavailable">Reanexar indisponível (não está no inventário)</string>
     <string name="world_hud_recenter_xr_chip">Centralizar XR</string>
     <string name="world_hud_restore_chip">Mostrar HUD</string>

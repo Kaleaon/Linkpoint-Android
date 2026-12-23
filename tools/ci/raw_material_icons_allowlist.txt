@@ -21,7 +21,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/BlockedListScreen.kt 7
 app/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt 8
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/BomLayerManagerTab.kt 3
-app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 28
+app/src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt 17
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioAlignUi.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt 10
 app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioControlRows.kt 2
@@ -117,7 +117,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt 37
 app/src/main/kotlin/app/linkpoint/viewer/ui/MyEnvironmentsPickerSheet.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt 10
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 28
+app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 9
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBuySheet.kt 5
 app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectInspectorCards.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 2
@@ -135,7 +135,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBanDurationDialog.kt 6
 app/src/main/kotlin/app/linkpoint/viewer/ui/PbrPackUploadCoordinator.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 67
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 38
-app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 30
+app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 16
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 48
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt 4
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlanetScreen.kt 1
@@ -189,7 +189,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt 3
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScriptDebugAndGyro.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt 31
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpit.kt 30
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpit.kt 14
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportSurface.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldZenToggleAndRenderReasons.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt 4

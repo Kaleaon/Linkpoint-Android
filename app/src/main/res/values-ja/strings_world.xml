@@ -2387,6 +2387,7 @@
     <string name="world_hud_panel_title">装着中のHUD</string>
     <string name="world_hud_quick_chip">クイック</string>
     <string name="world_hud_quick_prefs_restore_cd">クイック設定と HUD 表示設定を開く</string>
+    <string name="world_hud_reattach_loading">インベントリを確認中…</string>
     <string name="world_hud_reattach_unavailable">再装着できません（インベントリに見つかりません）</string>
     <string name="world_hud_recenter_xr_chip">XR を再中央配置</string>
     <string name="world_hud_restore_chip">HUD を表示</string>

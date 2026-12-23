@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,12 +16,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupMember
+import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -306,5 +313,286 @@ class GroupRosterModerationComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("The simulator rejected the group mute update.").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("group_roster_error_dismiss").performClick()
         composeRule.onNodeWithTag("group_roster_error_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun buildGroupRosterParticipantsMapsRoleTitlesOwnerFlagsAndActiveVoiceState() {
+        val ownerId = UUID.randomUUID()
+        val officerId = UUID.randomUUID()
+        val memberId = UUID.randomUUID()
+        val unknownRoleId = UUID.randomUUID()
+
+        val liveParticipants = mapOf(
+            ownerId to GroupSessionParticipant(ownerId, "Avery Vance", isModerator = true),
+            officerId to GroupSessionParticipant(officerId, "Kira Solis", isModerator = true),
+            memberId to GroupSessionParticipant(memberId, "Marcus Thorne", isModerator = false),
+            unknownRoleId to GroupSessionParticipant(unknownRoleId, "Devon Park", isModerator = false),
+        )
+        val groupMembers = listOf(
+            GroupMember(
+                agentId = ownerId,
+                contribution = 0,
+                onlineStatus = "Online",
+                agentPowers = 0L,
+                title = "  Founder  ",
+                isOwner = true,
+            ),
+            GroupMember(
+                agentId = officerId,
+                contribution = 0,
+                onlineStatus = "Online",
+                agentPowers = 0L,
+                title = "Officer",
+                isOwner = false,
+            ),
+            GroupMember(
+                agentId = memberId,
+                contribution = 0,
+                onlineStatus = "Online",
+                agentPowers = 0L,
+                title = "—",
+                isOwner = false,
+            ),
+        )
+        val voiceParticipants = mapOf(
+            officerId to VoiceParticipant(agentId = officerId, level = 0.8f, speaking = true),
+            memberId to VoiceParticipant(agentId = memberId, level = 0.0f, speaking = false),
+        )
+
+        val roster = buildGroupRosterParticipants(
+            lines = emptyList(),
+            friends = emptyList(),
+            nearby = emptyList(),
+            contacts = emptyList(),
+            mutedIds = emptySet(),
+            selfId = ownerId,
+            liveParticipants = liveParticipants,
+            groupMembers = groupMembers,
+            voiceParticipants = voiceParticipants,
+        ).associateBy { it.id }
+
+        val owner = roster.getValue(ownerId)
+        assertEquals("Founder", owner.roleTitle)
+        assertTrue(owner.isOwner)
+        assertFalse(owner.isVoiceSpeaking)
+
+        val officer = roster.getValue(officerId)
+        assertEquals("Officer", officer.roleTitle)
+        assertFalse(officer.isOwner)
+        assertTrue(officer.isVoiceSpeaking)
+
+        val member = roster.getValue(memberId)
+        assertNull(member.roleTitle)
+        assertFalse(member.isOwner)
+        assertFalse(member.isVoiceSpeaking)
+
+        val unknownRole = roster.getValue(unknownRoleId)
+        assertNull(unknownRole.roleTitle)
+        assertFalse(unknownRole.isOwner)
+        assertFalse(unknownRole.isVoiceSpeaking)
+    }
+
+    @Test
+    fun rosterRendersRoleBadgesVoicePillAndOfficerGatedEjectProtectingSelfAndOwners() {
+        val selfId = UUID.randomUUID()
+        val otherOwnerId = UUID.randomUUID()
+        val speakingOfficerId = UUID.randomUUID()
+        val memberId = UUID.randomUUID()
+        val pendingEjectMemberId = UUID.randomUUID()
+
+        val participants = listOf(
+            GroupRosterParticipant(
+                id = selfId,
+                name = "Avery Vance",
+                isOnline = true,
+                isNearby = false,
+                isFriend = false,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = true,
+                messageCount = 1,
+                isModerator = true,
+                isLiveSessionMember = true,
+                roleTitle = null,
+                isOwner = true,
+            ),
+            GroupRosterParticipant(
+                id = otherOwnerId,
+                name = "Elena Cruz",
+                isOnline = true,
+                isNearby = false,
+                isFriend = false,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = false,
+                messageCount = 1,
+                isModerator = true,
+                isLiveSessionMember = true,
+                roleTitle = "Co-Owner",
+                isOwner = true,
+            ),
+            GroupRosterParticipant(
+                id = speakingOfficerId,
+                name = "Kira Solis",
+                isOnline = true,
+                isNearby = false,
+                isFriend = false,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = false,
+                messageCount = 2,
+                isModerator = true,
+                isLiveSessionMember = true,
+                roleTitle = "Officer",
+                isVoiceSpeaking = true,
+            ),
+            GroupRosterParticipant(
+                id = memberId,
+                name = "Marcus Thorne",
+                isOnline = true,
+                isNearby = false,
+                isFriend = false,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = false,
+                messageCount = 1,
+                isTextMuted = true,
+                isLiveSessionMember = true,
+                roleTitle = "Member",
+            ),
+            GroupRosterParticipant(
+                id = pendingEjectMemberId,
+                name = "Nadia Chen",
+                isOnline = true,
+                isNearby = false,
+                isFriend = false,
+                isSavedContact = false,
+                isBlocked = false,
+                isSelf = false,
+                messageCount = 1,
+                isLiveSessionMember = true,
+                roleTitle = null,
+            ),
+        )
+
+        val ejectRequests = mutableListOf<Pair<UUID, String>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GroupRosterPanel(
+                    groupName = "Builders Guild",
+                    participants = participants,
+                    onClose = {},
+                    onOpenProfile = { _, _ -> },
+                    onToggleBlock = { _, _, _ -> },
+                    canModerate = false,
+                    canEject = true,
+                    pendingEjectIds = setOf(pendingEjectMemberId),
+                    onRequestEject = { id, name -> ejectRequests += id to name },
+                )
+            }
+        }
+
+        // Role badges render for owner (fallback "Owner"), co-owner, officer, and member,
+        // while omitted when role metadata is unloaded.
+        val _ = composeRule.onNodeWithTag("group_roster_role_$selfId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roster_role_$otherOwnerId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roster_role_$speakingOfficerId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roster_voice_$speakingOfficerId").assertIsDisplayed()
+        composeRule.onNodeWithTag("group_roster_voice_$selfId").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_roster_voice_$otherOwnerId").assertDoesNotExist()
+
+        // Eject-only officer (canModerate = false, canEject = true) gets overflow menu without mute buttons.
+        composeRule.onNodeWithTag("group_roster_mute_text_$speakingOfficerId").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_roster_mute_voice_$speakingOfficerId").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_roster_more_$selfId").assertDoesNotExist()
+
+        // Owner cannot be ejected even when canEject = true.
+        val _ = composeRule.onNodeWithTag("group_roster_more_$otherOwnerId").performClick()
+        composeRule.onNodeWithTag("group_roster_eject_$otherOwnerId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_roster_profile_$otherOwnerId").performClick()
+
+        // Regular member can be ejected via overflow menu.
+        val _ = composeRule.onNodeWithTag("group_roster_list")
+            .performScrollToNode(hasTestTag("group_roster_row_$memberId"))
+        val _ = composeRule.onNodeWithTag("group_roster_role_$memberId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_roster_more_$memberId").performClick()
+        val _ = composeRule.onNodeWithTag("group_roster_eject_$memberId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(listOf(memberId to "Marcus Thorne"), ejectRequests)
+
+        // Member with in-flight eject has disabled eject item and no role badge when roleTitle is null.
+        val _ = composeRule.onNodeWithTag("group_roster_list")
+            .performScrollToNode(hasTestTag("group_roster_row_$pendingEjectMemberId"))
+        composeRule.onNodeWithTag("group_roster_role_$pendingEjectMemberId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_roster_more_$pendingEjectMemberId").performClick()
+        val _ = composeRule.onNodeWithTag("group_roster_eject_$pendingEjectMemberId")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun groupRosterStateCollectorSuppressesVoiceSpeakingOnSpatialChannel() {
+        val groupId = UUID.randomUUID()
+        val speakerId = UUID.randomUUID()
+        val friendsFlow = MutableStateFlow(emptyList<app.linkpoint.core.model.Friend>())
+        val nearbyFlow = MutableStateFlow(emptyList<NearbyAvatar>())
+        val contactsFlow = MutableStateFlow(emptyList<app.linkpoint.core.tools.Contact>())
+        val membersFlow = MutableStateFlow(
+            mapOf(
+                groupId to GroupMembersState(
+                    groupId = groupId,
+                    members = listOf(
+                        GroupMember(
+                            agentId = speakerId,
+                            contribution = 0,
+                            onlineStatus = "Online",
+                            agentPowers = 0L,
+                            title = "Officer",
+                            isOwner = false,
+                        ),
+                    ),
+                    complete = true,
+                ),
+            ),
+        )
+        val voiceFlow = MutableStateFlow(
+            mapOf(
+                speakerId to VoiceParticipant(agentId = speakerId, level = 0.7f, speaking = true),
+            ),
+        )
+        val isSpatialFlow = MutableStateFlow(false)
+        var latestParticipants: List<GroupRosterParticipant> = emptyList()
+
+        composeRule.setContent {
+            GroupRosterStateCollector(
+                lines = emptyList(),
+                friendsFlow = friendsFlow,
+                nearbyFlow = nearbyFlow,
+                contactsFlow = contactsFlow,
+                mutedIds = emptySet(),
+                selfId = null,
+                liveParticipants = mapOf(
+                    speakerId to GroupSessionParticipant(speakerId, "Kira Solis", isModerator = true),
+                ),
+                groupId = groupId,
+                groupMembersFlow = membersFlow,
+                voiceParticipantsFlow = voiceFlow,
+                isSpatialVoiceFlow = isSpatialFlow,
+            ) { participants ->
+                latestParticipants = participants
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, latestParticipants.size)
+        assertEquals("Officer", latestParticipants.single().roleTitle)
+        assertTrue(latestParticipants.single().isVoiceSpeaking)
+
+        isSpatialFlow.value = true
+        composeRule.waitForIdle()
+        assertFalse(latestParticipants.single().isVoiceSpeaking)
     }
 }

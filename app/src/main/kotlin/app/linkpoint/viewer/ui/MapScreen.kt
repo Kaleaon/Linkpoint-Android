@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -879,6 +878,8 @@ fun MapScreen(host: ViewerHost) {
                     activeInspectorSheet(Modifier.weight(0.85f).fillMaxHeight(), false, Dp.Unspecified)
                 }
             } else {
+                val showPortraitBottomChrome = MapScreenAccessibility.shouldShowPortraitBottomChrome(availH.value)
+                val reservedBottomDp = if (showPortraitBottomChrome) 68f else 0f
                 val expandedMaxHeight = MapScreenAccessibility.computeExpandedInspectorMaxHeightDp(availH.value).dp
                 Column(
                     Modifier
@@ -891,27 +892,34 @@ fun MapScreen(host: ViewerHost) {
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        worldMapCanvas(Modifier.fillMaxSize(), true, true, 68f)
-                        activeInspectorSheet(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                            true,
-                            expandedMaxHeight,
-                        )
+                        worldMapCanvas(Modifier.fillMaxSize(), true, true, reservedBottomDp)
+                        if (showPortraitBottomChrome || isInspectorExpanded) {
+                            activeInspectorSheet(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth(),
+                                true,
+                                expandedMaxHeight,
+                            )
+                        }
                         LinkpointSnackbarHost(
                             hostState = snack,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(horizontal = 12.dp, vertical = 72.dp),
+                                .padding(
+                                    horizontal = 12.dp,
+                                    vertical = if (showPortraitBottomChrome) 72.dp else 8.dp,
+                                ),
                         )
                     }
-                    MapPortraitActionFooter(
-                        isConnected = isConnected,
-                        canTeleport = isConnected && destination.isNotBlank(),
-                        onTeleport = triggerTeleport,
-                        onBookmark = openBookmarkDialog,
-                    )
+                    if (showPortraitBottomChrome) {
+                        MapPortraitActionFooter(
+                            isConnected = isConnected,
+                            canTeleport = isConnected && destination.isNotBlank(),
+                            onTeleport = triggerTeleport,
+                            onBookmark = openBookmarkDialog,
+                        )
+                    }
                 }
             }
         }
@@ -1778,7 +1786,7 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.tertiaryContainer,
                         contentColor = cs.onTertiaryContainer,
                         borderColor = cs.tertiary,
@@ -1827,7 +1835,7 @@ private fun WorldMapCanvasPanel(
                         )
                         onDestinationChange("$regionName/${lm.localX.toInt()}/${lm.localY.toInt()}/${lm.localZ.toInt()}")
                     },
-                    shape = CircleShape,
+                    shape = mapLook.badgeShape,
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
@@ -1877,7 +1885,7 @@ private fun WorldMapCanvasPanel(
                     }
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = CircleShape,
+                        shape = mapLook.badgeShape,
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                         modifier = Modifier.size(28.dp),
