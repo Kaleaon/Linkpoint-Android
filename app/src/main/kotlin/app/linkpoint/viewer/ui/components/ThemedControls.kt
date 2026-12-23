@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -102,6 +103,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -1928,6 +1930,17 @@ fun ThemedSurface(
         role == ThemedSurfaceRole.PANEL -> layout.cornerLarge
         else -> layout.cornerMedium
     }
+    val asymmetricCornerRadii = resolveThemedSurfaceCornerRadii(style.shape)
+    val effectiveCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.topStart, asymmetricCornerRadii.topEnd)
+    } else {
+        cornerRadius
+    }
+    val effectiveBottomCornerRadius = if (asymmetricCornerRadii != null) {
+        maxOf(asymmetricCornerRadii.bottomStart, asymmetricCornerRadii.bottomEnd)
+    } else {
+        cornerRadius
+    }
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,
         role = role,
@@ -1976,7 +1989,7 @@ fun ThemedSurface(
                 resolvedContainer = style.containerColor,
                 isLight = lp.isLight,
                 colorScheme = cs,
-                cornerRadius = cornerRadius,
+                cornerRadius = effectiveCornerRadius,
                 bevelThickness = bevelThicknessFor(look, layout),
                 glassEnabled = glassEnabled,
                 useShaderBackdrop = surfacePolicy.useShaderBackdrop,
@@ -1986,7 +1999,9 @@ fun ThemedSurface(
                 overlayOpacity = look.paletteOverlayOpacity,
                 overlayBlendMode = look.paletteOverlayBlendMode,
                 isSharpBevel = LookResolver.isSharpBevel(layout),
+                bottomCornerRadius = effectiveBottomCornerRadius,
                 drawRim = surfacePolicy.surfaceBorder == null,
+                cornerRadii = asymmetricCornerRadii,
             )
         } else {
             Modifier
@@ -2000,6 +2015,28 @@ fun ThemedSurface(
             content()
         }
     }
+}
+
+/**
+ * Extracts explicit four-corner radii when [shape] is a [RoundedCornerShape] with distinct
+ * corners (e.g., top-rounded sheets with `0.dp` bottom corners or side sheets). Returns `null`
+ * for symmetric shapes so callers keep their default uniform radius.
+ */
+internal fun resolveThemedSurfaceCornerRadii(shape: Shape): SurfaceCornerRadii? {
+    if (shape !is RoundedCornerShape) return null
+    val probeDensity = Density(1f)
+    val probeSize = Size(1000f, 1000f)
+    val topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    val bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp
+    if (topStart == topEnd && topEnd == bottomEnd && bottomEnd == bottomStart) return null
+    return SurfaceCornerRadii(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
 }
 
 /**
