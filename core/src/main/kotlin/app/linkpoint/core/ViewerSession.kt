@@ -584,6 +584,8 @@ class ViewerSession(
             maxDimension = localTextureBudget.maxDimension,
             maxEntries = localTextureBudget.maxEntries,
             maxTotalBytes = localTextureBudget.maxTotalBytes,
+            maxDiskEntries = localTextureBudget.maxDiskEntries,
+            maxDiskBytes = localTextureBudget.maxDiskBytes,
         )
 
         taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
@@ -1264,6 +1266,19 @@ class ViewerSession(
         }
     }
 
+    private val _outfitsInventorySnapshot = MutableStateFlow(OutfitsInventorySnapshot())
+
+    /**
+     * Scoped inventory projection for the Outfits screen, updated only when COF, My Outfits,
+     * active base outfit link, or saved outfit folders/contents change.
+     */
+    val outfitsInventorySnapshot: StateFlow<OutfitsInventorySnapshot> = _outfitsInventorySnapshot.asStateFlow()
+
+    private val outfitsPublishLock = Any()
+    private var lastOutfitsInventoryState: InventoryState? = null
+    private var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
+    private var lastOutfitsLibraryRootId: UUID? = null
+
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
     private var lastPublishedFavoriteOrder: List<UUID> = emptyList()
@@ -1297,10 +1312,11 @@ class ViewerSession(
         scope.launch(Dispatchers.Unconfined) {
             _inventory.collect {
                 // Updates originating from updateInventoryState() publish derived landmarks
-                // immediately after releasing inventoryLock so lock hold time never includes
-                // landmark extraction or downstream StateFlow emission.
+                // and outfits snapshots immediately after releasing inventoryLock so lock hold
+                // time never includes extraction or downstream StateFlow emission.
                 if (!Thread.holdsLock(inventoryLock)) {
                     publishDerivedLandmarks()
+                    publishDerivedOutfitsSnapshot()
                 }
             }
         }
@@ -1340,6 +1356,112 @@ class ViewerSession(
             _favoriteLandmarks.value = nextFavorites
             _allLandmarks.value = nextAll
             syncResolvedLandmarksCache(nextFavorites, nextAll)
+        }
+    }
+
+    private fun publishDerivedOutfitsSnapshot() {
+        synchronized(outfitsPublishLock) {
+            val effective = _inventory.value
+            if (effective === lastOutfitsInventoryState) return
+            val current = _outfitsInventorySnapshot.value
+            val sameFoldersRef = effective.folders === lastOutfitsFoldersRef
+            val sameLibraryRoot = effective.libraryRootId == lastOutfitsLibraryRootId
+            if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                val cofId = current.cofId
+                val myOutfitsId = current.myOutfitsId
+                val nextCofItems = cofId?.let { effective.items[it] }.orEmpty()
+                val nextCofLoaded = cofId != null && cofId in effective.loaded
+                val nextMyOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded
+                var outfitsChanged = false
+                for (folder in current.savedOutfitFolders) {
+                    val fid = folder.id
+                    val prevItems = current.outfitFolderItems[fid].orEmpty()
+                    val nextItems = effective.items[fid].orEmpty()
+                    if (prevItems !== nextItems && prevItems != nextItems) {
+                        outfitsChanged = true
+                        break
+                    }
+                    if ((fid in current.loadedOutfitFolderIds) != (fid in effective.loaded)) {
+                        outfitsChanged = true
+                        break
+                    }
+                }
+                if (
+                    (nextCofItems === current.cofItems || nextCofItems == current.cofItems) &&
+                    nextCofLoaded == current.cofLoaded &&
+                    nextMyOutfitsLoaded == current.myOutfitsLoaded &&
+                    !outfitsChanged
+                ) {
+                    lastOutfitsInventoryState = effective
+                    return
+                }
+            }
+
+            val cofId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.cofId
+            } else {
+                effective.personalSystemFolderId(FT_CURRENT_OUTFIT)
+            }
+            val myOutfitsId = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.myOutfitsId
+            } else {
+                effective.personalSystemFolderId(48)
+            }
+            val cofItems = cofId?.let { effective.items[it] }.orEmpty()
+            var activeBaseOutfitId: UUID? = null
+            for (item in cofItems) {
+                if (item.assetType != AT_LINK_FOLDER) continue
+                val resolvedFolderId = effective.resolveLinkedFolderId(item)
+                if (resolvedFolderId != null) {
+                    activeBaseOutfitId = resolvedFolderId
+                    break
+                }
+            }
+            val activeOutfitTitle =
+                activeBaseOutfitId?.let { effective.folders[it]?.name?.trim() }?.takeIf { it.isNotEmpty() }
+            val savedOutfitFolders = if (sameFoldersRef && sameLibraryRoot && lastOutfitsInventoryState != null) {
+                current.savedOutfitFolders
+            } else {
+                myOutfitsId?.let { effective.children(it) }.orEmpty()
+            }
+            val outfitFolderItems = if (savedOutfitFolders.isEmpty()) {
+                emptyMap()
+            } else {
+                LinkedHashMap<UUID, List<InventoryItem>>(savedOutfitFolders.size).apply {
+                    for (folder in savedOutfitFolders) {
+                        effective.items[folder.id]?.let { put(folder.id, it) }
+                    }
+                }
+            }
+            val loadedOutfitFolderIds = if (savedOutfitFolders.isEmpty()) {
+                emptySet()
+            } else {
+                LinkedHashSet<UUID>(savedOutfitFolders.size).apply {
+                    for (folder in savedOutfitFolders) {
+                        if (folder.id in effective.loaded) {
+                            val _ = add(folder.id)
+                        }
+                    }
+                }
+            }
+            val next = OutfitsInventorySnapshot(
+                cofId = cofId,
+                myOutfitsId = myOutfitsId,
+                activeBaseOutfitId = activeBaseOutfitId,
+                activeOutfitTitle = activeOutfitTitle,
+                cofItems = cofItems,
+                savedOutfitFolders = savedOutfitFolders,
+                outfitFolderItems = outfitFolderItems,
+                cofLoaded = cofId != null && cofId in effective.loaded,
+                myOutfitsLoaded = myOutfitsId != null && myOutfitsId in effective.loaded,
+                loadedOutfitFolderIds = loadedOutfitFolderIds,
+            )
+            lastOutfitsInventoryState = effective
+            lastOutfitsFoldersRef = effective.folders
+            lastOutfitsLibraryRootId = effective.libraryRootId
+            if (next != current) {
+                _outfitsInventorySnapshot.value = next
+            }
         }
     }
 
@@ -1668,6 +1790,7 @@ class ViewerSession(
         }
         if (changed) {
             publishDerivedLandmarks()
+            publishDerivedOutfitsSnapshot()
         }
     }
 
@@ -4299,7 +4422,7 @@ class ViewerSession(
         val isGroupCall: Boolean,
     )
 
-    internal data class ChatSessionRequestResult(
+    data class ChatSessionRequestResult(
         val ok: Boolean,
         val body: Map<String, Any?>? = null,
         val voiceChannelInfo: app.linkpoint.core.voice.VoiceChannelInfo? = null,
@@ -5013,7 +5136,7 @@ class ViewerSession(
     val materialFlushNeeded: Boolean get() = materialWriter.flushNeeded
 
     /** Objects of the current region, kept up to date from the simulator's object messages. */
-    val scene = SceneStore()
+    val scene = SceneStore(selfIdProvider = { agentIdBacking })
 
     /** Session-scoped client-only Local Textures & PBR Materials (Firestorm parity) for zero-L$ prim preview. */
     val localTextures = app.linkpoint.core.image.LocalTextureRegistry.forDeviceTier(
@@ -5296,7 +5419,7 @@ class ViewerSession(
     /** True when the most recent session disconnect was triggered by a simulator `KickUser` packet. */
     val lastDisconnectWasKick: Boolean get() = lastDisconnectWasKickBacking
 
-    suspend fun connect(result: LoginResult, grid: Grid? = null) {
+    suspend fun connect(result: LoginResult, grid: Grid? = null, isAutoReconnect: Boolean = false) {
         check(_state.value == ConnectionState.DISCONNECTED) { "Already connected" }
         lastDisconnectWasKickBacking = false
         _state.value = ConnectionState.CONNECTING
@@ -5496,7 +5619,11 @@ class ViewerSession(
                 }
             }
             syncSimulatorAlwaysRun()
-            val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+            val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
+            syncAgentPauseOnConnected(
+                immediateBackgroundPause = isAutoReconnect || matchingSnapshot != null,
+                syncPresence = false,
+            )
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
             addSessionJob(scope.launch { processRlvaSharedEffectsLoop(rlvCh) })
@@ -6539,6 +6666,10 @@ class ViewerSession(
         arrivedAt = monotonicClock()
         scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
         val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+        // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+        for ((child, _) in initialChildUpdates) {
+            child.circuit.flushPendingSends()
+        }
         // The grid announces the new neighbours (including the region we just left) once we are in.
         closeChildren()
         processPendingChildren()
@@ -16143,9 +16274,15 @@ class ViewerSession(
         if (m.targetId == Messages.NULL_UUID) {
             synchronized(sitStateLock) {
                 pendingSitRequest = null
-                pendingSitTarget = null
-                pendingSitUntilMs = 0L
-                _sitCamera.value = null
+                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                val stillSeatedOnObject = parented || (_isSeated.value && !_isGroundSitting.value)
+                if (!stillSeatedOnObject) {
+                    if (pendingSitTarget == PendingSitTarget.OBJECT) {
+                        pendingSitTarget = null
+                        pendingSitUntilMs = 0L
+                    }
+                    _sitCamera.value = null
+                }
             }
             _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             return
@@ -24193,15 +24330,20 @@ class ViewerSession(
     )
 
     /**
-     * Attach an object/mesh inventory item to [attachmentPt] (0 = Default) via `RezSingleAttachmentFromInv`,
+     * Attach an object/mesh inventory item to [attachmentPt] via `RezSingleAttachmentFromInv`,
      * returning a typed [OutfitActionResult].
+     * Defaults to [Messages.ATTACHMENT_ADD_FLAG] (`0x80`), which stacks additively on the default
+     * point (`0`) without replacing existing attachments or stacked wearable layers, matching
+     * [attachInventoryItem] and [wearItemResult].
      * When [add] is true (or bit `0x80` is set in [attachmentPt]), sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG])
      * to stack without replacing existing attachments on that point, and syncs a link into the Current Outfit Folder.
+     * Passing an explicit [attachmentPt] without bit `0x80` (for example `0` for Default Replace or `2` for Head Replace)
+     * or `add = false` runs in replace mode.
      * Clothing (`assetType == 5`) and body parts (`assetType == 13`) are automatically routed to [wearItemResult].
      */
     fun attachInventoryItemResult(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -24216,7 +24358,7 @@ class ViewerSession(
 
     private fun attachInventoryItemResultInternal(
         item: InventoryItem,
-        attachmentPt: Int = 0,
+        attachmentPt: Int = Messages.ATTACHMENT_ADD_FLAG,
         add: Boolean = (attachmentPt and Messages.ATTACHMENT_ADD_FLAG) != 0,
     ): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
@@ -30869,6 +31011,94 @@ class ViewerSession(
     }
 
     /**
+     * Fetch raw JPEG 2000 texture bytes for `.oxp` backup export, checking the disk cache first,
+     * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
+     */
+    suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        val cacheKey = textureAssetCacheKey(textureId)
+        val rawTextureCache = textureDiskCache ?: assetDiskCache
+        val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val expectedDirGen = rawTextureCache?.dirGeneration()
+        val textureCap = (_capabilities.value["GetTexture"] ?: _capabilities.value["ViewerAsset"])?.takeIf { it.isNotBlank() }
+        val bytes = if (textureCap != null) {
+            val sep = if ('?' in textureCap) '&' else '?'
+            val url = "${textureCap}${sep}texture_id=$textureId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                resp.body
+            } else {
+                fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            fetchRawTextureBytesViaUdp(textureId)?.takeIf { it.isNotEmpty() }
+        }
+        if (bytes != null) {
+            withContext(Dispatchers.IO) {
+                rawTextureCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
+            }
+        }
+        return bytes
+    }
+
+    /**
+     * Fetch raw asset bytes (PBR material, sound, animation, notecard, or script) for `.oxp`
+     * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
+     */
+    suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
+        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
+        if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
+            return fetchRawTextureBytesForExport(assetId)
+        }
+        val paramName = when (assetType) {
+            1, 17 -> "sound_id"
+            7 -> "notecard_id"
+            10 -> "lsltext_id"
+            20 -> "animatn_id"
+            57 -> "material_id"
+            else -> "asset_id"
+        }
+        val cacheKey = if (assetType == 10) scriptAssetCacheKey(assetId) else "${paramName}_$assetId"
+        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
+        if (cached != null && cached.isNotEmpty()) return cached
+        if (_state.value != ConnectionState.CONNECTED) return null
+        val expectedDirGen = assetDiskCache?.dirGeneration()
+        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        val bytes = if (cap != null) {
+            val sep = if ('?' in cap) '&' else '?'
+            val url = "${cap}${sep}$paramName=$assetId"
+            val resp = try {
+                http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (resp != null && resp.ok && resp.body.isNotEmpty()) {
+                resp.body
+            } else {
+                fetchAssetBytesViaUdp(assetId, assetType)?.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            fetchAssetBytesViaUdp(assetId, assetType)?.takeIf { it.isNotEmpty() }
+        }
+        if (bytes != null) {
+            withContext(Dispatchers.IO) {
+                assetDiskCache?.put(cacheKey, bytes, expectedDirGeneration = expectedDirGen)
+            }
+        }
+        return bytes
+    }
+
+    /**
      * Fetch the raw bytes of a task-inventory asset (such as a modifiable LSL script or prim
      * notecard whose asset UUID is masked to `UUID(0, 0)` by the simulator) via UDP
      * `TransferRequest` (`LLTST_SIM_INV_ITEM = 3`).
@@ -33242,6 +33472,21 @@ class ViewerSession(
     }
 
     /**
+     * Assign a new estate covenant notecard by asset UUID (or pass [Messages.NULL_UUID] to reset
+     * the covenant) via `EstateOwnerMessage("estatechangecovenantid", ...)`, then request a
+     * refreshed covenant reply.
+     */
+    fun changeEstateCovenant(assetId: UUID) {
+        sendEstateOwnerMessage("estatechangecovenantid", listOf(assetId.toString()))
+        requestEstateCovenant()
+    }
+
+    /** Send an estate-wide instant message to residents across all regions in the estate. */
+    fun sendEstateMessage(senderName: String, message: String) {
+        sendEstateOwnerMessage("instantmessage", listOf(senderName, message))
+    }
+
+    /**
      * Commit estate-level settings via the `EstateChangeInfo` HTTPS capability when available,
      * falling back to UDP `EstateOwnerMessage("estatechangeinfo", ...)` on OpenSim or if the
      * capability is unavailable.
@@ -34567,6 +34812,58 @@ class ViewerSession(
                 ),
             )
         }
+    }
+
+    /**
+     * Invite additional residents into an active ad-hoc conference session by posting
+     * `ChatSessionRequest` with `method = "invite"`, `session-id = conferenceSessionId`, and
+     * `params = filteredIds`. Newly accepted participants are merged into [conferenceSessions]
+     * via incoming `ChatterBoxSessionAgentListUpdates`.
+     */
+    suspend fun inviteToConferenceSession(
+        conferenceSessionId: UUID,
+        participantIds: Collection<UUID>,
+    ): ChatSessionRequestResult {
+        if (_state.value != ConnectionState.CONNECTED) {
+            return ChatSessionRequestResult(
+                ok = false,
+                errorDetail = "Not connected",
+            )
+        }
+        if (conferenceSessionId == Messages.NULL_UUID) {
+            return ChatSessionRequestResult(
+                ok = false,
+                errorDetail = "Invalid conference session",
+            )
+        }
+        val conference = _conferenceSessions.value[conferenceSessionId]
+            ?: return ChatSessionRequestResult(
+                ok = false,
+                errorDetail = "Conference session is no longer active",
+            )
+        val capUrl = _capabilities.value["ChatSessionRequest"]?.takeIf { it.isNotBlank() }
+            ?: return ChatSessionRequestResult(
+                ok = false,
+                errorDetail = "ChatSessionRequest capability unavailable",
+            )
+        val filteredIds = LinkedHashSet<UUID>(participantIds.size)
+        for (id in participantIds) {
+            if (id != Messages.NULL_UUID && id != agentId && id !in conference.participantIds) {
+                val _ = filteredIds.add(id)
+            }
+        }
+        if (filteredIds.isEmpty()) {
+            return ChatSessionRequestResult(
+                ok = false,
+                errorDetail = "No eligible participants to invite",
+            )
+        }
+        return postChatSessionRequest(
+            capUrl = capUrl,
+            method = "invite",
+            groupSessionId = conferenceSessionId,
+            params = filteredIds.toList(),
+        )
     }
 
     /** Accept the inventory attachment on a received [GroupNotice] (`IM_GROUP_NOTICE_INVENTORY_ACCEPTED`, dialog = 33). */
@@ -38999,13 +39296,17 @@ class ViewerSession(
             }
         }
         if (shouldSendPause && !tearingDown && _state.value == ConnectionState.CONNECTED) {
-            val identity = snapshotSessionIdentity() ?: return@launch
-            val root = circuit ?: return@launch
-            val serial = pauseSerial.incrementAndGet()
-            root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
-            sendActiveThrottleToAllCircuits()
-            sendAgentUpdate(includeChildrenWhenPaused = true)
+            sendAgentPauseToActiveCircuit()
         }
+    }
+
+    private fun sendAgentPauseToActiveCircuit() {
+        val identity = snapshotSessionIdentity() ?: return
+        val root = circuit ?: return
+        val serial = pauseSerial.incrementAndGet()
+        root.send(Messages.agentPause(identity.agentId, identity.sessionId, serial))
+        sendActiveThrottleToAllCircuits()
+        sendAgentUpdate(includeChildrenWhenPaused = true)
     }
 
     private fun resetAgentPauseState(rescheduleIfBackgrounded: Boolean = false): Job? {
@@ -39031,21 +39332,34 @@ class ViewerSession(
         return cancelledJob
     }
 
-    private fun syncAgentPauseOnConnected() {
-        val shouldResume = synchronized(pauseLock) {
-            if (tearingDown || _state.value != ConnectionState.CONNECTED) {
-                false
-            } else if (_inForeground.value) {
-                pauseTimerJob?.cancel()
-                pauseTimerJob = null
-                val wasPaused = _agentPaused.value
-                updateAgentPaused(false)
-                wasPaused
-            } else {
-                if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
+    private fun syncAgentPauseOnConnected() = syncAgentPauseOnConnected(
+        immediateBackgroundPause = _reconnectSnapshotActive.value,
+        syncPresence = true,
+    )
+
+    private fun syncAgentPauseOnConnected(
+        immediateBackgroundPause: Boolean,
+        syncPresence: Boolean = true,
+    ) {
+        var shouldResume = false
+        var shouldPauseNow = false
+        synchronized(pauseLock) {
+            if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+                if (_inForeground.value) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    shouldResume = _agentPaused.value
+                    updateAgentPaused(false)
+                } else if (immediateBackgroundPause) {
+                    pauseTimerJob?.cancel()
+                    pauseTimerJob = null
+                    if (!_agentPaused.value) {
+                        updateAgentPaused(true)
+                        shouldPauseNow = true
+                    }
+                } else if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
                     pauseTimerJob = launchBackgroundPauseTimer()
                 }
-                false
             }
         }
         if (shouldResume && !tearingDown && _state.value == ConnectionState.CONNECTED) {
@@ -39057,8 +39371,10 @@ class ViewerSession(
                 sendActiveThrottleToAllCircuits()
                 sendAgentUpdate()
             }
+        } else if (shouldPauseNow && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+            sendAgentPauseToActiveCircuit()
         }
-        if (!tearingDown && _state.value == ConnectionState.CONNECTED) {
+        if (syncPresence && !tearingDown && _state.value == ConnectionState.CONNECTED) {
             evaluateBackgroundAutoAwayIfConnected()
             syncPresenceInactivityMonitor(resetActivityClock = true)
         }

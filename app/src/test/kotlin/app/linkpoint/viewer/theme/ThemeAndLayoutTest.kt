@@ -471,7 +471,7 @@ class ThemeAndLayoutTest {
     fun featuredDesignCombosResolveToValidLayoutsAndPalettes() {
         assertTrue("Expected curated featured design combos", LayoutPacks.FEATURED_COMBOS.size >= 12)
         val layoutKeys = LayoutPacks.ALL.map { it.key }.toSet()
-        val paletteKeys = Palettes.ALL.map { it.key }.toSet()
+        val paletteKeys = Palettes.ALL.map { it.key }.toSet() + Palettes.MATERIAL_YOU_KEY
         val comboIds = LayoutPacks.FEATURED_COMBOS.map { it.id }
         assertEquals("Featured combo IDs must be unique", comboIds.size, comboIds.toSet().size)
         for (combo in LayoutPacks.FEATURED_COMBOS) {
@@ -627,7 +627,11 @@ class ThemeAndLayoutTest {
                         accentColor,
                         ColorContrast.WCAG_AA_CHROME,
                     )
-                    val expectedCueThickness = if (layout.navChrome == NavChrome.TOP_PIVOT) 3.dp else 2.dp
+                    val expectedCueThickness = when (layout.navChrome) {
+                        NavChrome.TOP_PIVOT -> 3.dp
+                        NavChrome.BRUTALIST -> 1.dp
+                        else -> 2.dp
+                    }
                     assertEquals(
                         "$tag active ThemedHudChip cue thickness",
                         expectedCueThickness,

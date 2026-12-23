@@ -142,6 +142,8 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             resolution = selectedSnapshotResolution,
             customSnapshotSize = customSnapshotSize,
             deviceTier = deviceTier,
+            captureMode = phototoolsCaptureMode,
+            videoResolution = selectedVideoResolution,
         )
 
         WorldViewportLookCompareHost(this@WorldViewportLabelsAndReticle)

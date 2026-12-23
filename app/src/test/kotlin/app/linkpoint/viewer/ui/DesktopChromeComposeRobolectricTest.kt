@@ -12,9 +12,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,9 +24,11 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -52,6 +57,7 @@ import app.linkpoint.viewer.buildDesktopKeyboardShortcutGroups
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.DesktopCornerStyle
+import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -63,6 +69,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import org.junit.Assert.assertEquals
@@ -91,6 +98,8 @@ class DesktopChromeComposeRobolectricTest {
     private fun makeDesktopState(
         isWide: Boolean = true,
         isCompactHeight: Boolean = false,
+        selectedDestination: NavDestination = NavDestination.WORLD,
+        onSelectDestination: (NavDestination) -> Unit = {},
         desktopChrome: DesktopChromeState = DesktopChromeState(enabled = true, clockText = "14:25"),
         onOpenBalance: () -> Unit = {},
         onOpenAppearance: () -> Unit = {},
@@ -106,8 +115,8 @@ class DesktopChromeComposeRobolectricTest {
         onOpenMyProfile = {},
         onOpenAppearance = onOpenAppearance,
         onLogout = {},
-        selectedDestination = NavDestination.WORLD,
-        onSelectDestination = {},
+        selectedDestination = selectedDestination,
+        onSelectDestination = onSelectDestination,
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         telemetry = ShellTelemetrySummary(
@@ -160,6 +169,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
+
+        // Non-Win95 layout packs must NOT render win95_start_button
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
 
         val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
@@ -277,9 +289,9 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("Hello Ahern"), sentMessages)
 
         // Floater pills (active, unfocused, minimized)
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performClick()
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").performClick()
-        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized").performScrollTo().performClick()
         assertEquals(listOf("inventory", "friends", "radar"), clickedPills)
 
         // CAM HUD toggle
@@ -294,12 +306,21 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun win95ClassicShell_rendersInteractiveMenusAndDesktopTaskbarInDesktopMode() {
         val actions = mutableListOf<DesktopMenuAction>()
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        val floaters = defaultDesktopFloaters().map { floater ->
+            if (floater.id == "inventory") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+            } else {
+                floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
 
         composeRule.setContent {
             LinkpointTheme(
-                palette = Palettes.ALL.first(),
+                palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
             ) {
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
@@ -307,8 +328,11 @@ class DesktopChromeComposeRobolectricTest {
                         navChrome = NavChrome.WIN95_CLASSIC,
                         state = makeDesktopState(
                             isWide = true,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
                             desktopChrome = DesktopChromeState(
                                 enabled = true,
+                                floaters = floaters,
                                 onMenuAction = { actions += it },
                             ),
                         ),
@@ -322,11 +346,104 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
+
+        // Start button satisfies 48dp touch target, focus ring traversal, and selects MORE
+        val startBounds = composeRule.onNodeWithTag("win95_start_button").getUnclippedBoundsInRoot()
+        assertTrue("win95_start_button width ${startBounds.width} >= 48.dp", startBounds.width >= 47.5.dp)
+        assertTrue("win95_start_button height ${startBounds.height} >= 48.dp", startBounds.height >= 47.5.dp)
+        val _ = composeRule.onNodeWithTag("win95_start_button").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+
+        // Menu headers and taskbar controls support keyboard focus traversal
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsFocused()
+
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsFocused()
 
         val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_world").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_item_world_teleport_home").performClick()
         assertEquals(listOf(DesktopMenuAction.TeleportHome), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "+de")
+    fun desktopChrome_rendersLocalizedMenuAndDockLabelsFromStringResources() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(enabled = true),
+                        ),
+                    ) {
+                        Text("Win95 Localized Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // German menu headers loaded from values-de/strings_shell.xml
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertTextContains("Datei")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_edit").assertTextContains("Bearbeiten")
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_build").assertTextContains("Bauen")
+
+        // German dock button labels loaded from values-de/strings_shell.xml
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertTextContains("FLUG")
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_sun").assertTextContains("SONNE")
+
+        // Open World menu and verify German menu item label
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_world").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_world_teleport_home")
+            .assertTextContains("Nach Hause teleportieren")
+    }
+
+    @Test
+    fun desktopTaskbar_supportsCustomLeadingContentSlot() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(),
+                        leadingContent = {
+                            Text("Custom", modifier = Modifier.testTag("custom_taskbar_leading"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("custom_taskbar_leading").assertIsDisplayed()
+        composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
     }
 
     @Test
@@ -685,12 +802,13 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_active_indicator", useUnmergedTree = true).assertExists()
 
         // 4. All 8 default dock buttons expose their localized content description, ToggleableState, and non-color cues.
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         DesktopDockButtonId.DEFAULT_DOCK_IDS.forEach { dockId ->
             val btnNode = composeRule.onNodeWithTag("desktop_dock_btn_${dockId.id}")
             val config = btnNode.fetchSemanticsNode().config
             assertEquals(
                 "Dock button ${dockId.id} must expose full contentDescription",
-                listOf(ApplicationProvider.getApplicationContext<TestLinkpointApp>().getString(dockId.contentDescriptionRes)),
+                listOf(appContext.getString(dockId.contentDescriptionRes)),
                 config.getOrNull(SemanticsProperties.ContentDescription),
             )
             assertEquals(Role.Button, config.getOrNull(SemanticsProperties.Role))
@@ -743,8 +861,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = desktopWorldHeader.performClick()
         composeRule.waitForIdle()
         assertEquals("Expanded", desktopWorldHeader.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertEquals(
-            listOf(ApplicationProvider.getApplicationContext<TestLinkpointApp>().getString(DesktopDockButtonId.FLY.contentDescriptionRes)),
+            listOf(appContext.getString(DesktopDockButtonId.FLY.contentDescriptionRes)),
             composeRule.onNodeWithTag("desktop_dock_btn_fly")
                 .fetchSemanticsNode()
                 .config
@@ -990,6 +1109,166 @@ class DesktopChromeComposeRobolectricTest {
             assertEquals(0.dp, adaptation.cameraHud.shadow.blurRadius)
             assertEquals(0.dp, adaptation.sweep.titleCapRadius)
         }
+    }
+
+    @Test
+    fun artDecoFloaterWindowFrame_usesGeometricSteppedChromeAndInteractiveControls() {
+        val decoPalette = Palettes.byKey("deco")
+        val colorScheme = buildLinkpointColorScheme(decoPalette, LayoutPacks.RULE_RAIL)
+        val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = LookResolver.resolveFloaterChrome(
+                    layout = LayoutPacks.RULE_RAIL,
+                    colorScheme = colorScheme,
+                    isActive = isActive,
+                    isShaded = isShaded,
+                    desktopAdaptation = decoAdaptation,
+                )
+                assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertTrue("deco + RULE_RAIL must enable isGeometricStepped", chrome.isGeometricStepped)
+                assertEquals(RectangleShape, chrome.shape)
+                assertEquals(26.dp, chrome.titleBarHeight)
+                assertEquals(1.dp, chrome.borderWidth)
+                assertNotNull(chrome.border)
+                assertEquals(RectangleShape, chrome.actionButtonShape)
+            }
+        }
+
+        var shaded by mutableStateOf(false)
+        var minimisedCount = 0
+        var closedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = shaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = { shaded = !shaded },
+                        onMinimise = { minimisedCount++ },
+                        onClose = { closedCount++ },
+                    ) {
+                        Text("Art Deco Floater Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        // Caption buttons retain >= 48.dp width and full 26.dp titlebar height under stepped framing.
+        for (buttonTag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
+            val _ = composeRule.onNodeWithTag(buttonTag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(26.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("floater_shade_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(shaded)
+        composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
+        val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
+        assertEquals(1, minimisedCount)
+        assertEquals(1, closedCount)
+    }
+
+    @Test
+    fun artDecoFloaterChrome_preservesBevelTitlebarSweepPrecedenceAndAccessibilityDegradation() {
+        val decoPalette = Palettes.byKey("deco")
+        val decoAdaptation = requireNotNull(decoPalette.desktopAdaptation)
+
+        for (pack in listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95, LayoutPacks.LCARS)) {
+            val scheme = buildLinkpointColorScheme(decoPalette, pack)
+            val chrome = LookResolver.resolveFloaterChrome(
+                layout = pack,
+                colorScheme = scheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = decoAdaptation,
+            )
+            assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+            assertFalse(
+                "${pack.key} must retain its own bevel/titlebar/sweep chrome over geometric stepped",
+                chrome.isGeometricStepped,
+            )
+        }
+
+        val metallic = requireNotNull(decoPalette.effects?.metallic)
+        val reducedStyle = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = true,
+            highContrast = false,
+        )
+        assertFalse("Reduced motion must degrade metallic gradient to solid gold", reducedStyle.useGradient)
+        assertEquals(listOf(Color(0xFFD4AF37)), reducedStyle.gradientStops)
+
+        val highContrastStyle = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = false,
+            highContrast = true,
+        )
+        assertFalse("High contrast must degrade metallic gradient to solid gold", highContrastStyle.useGradient)
+        assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+                decorativeMotionAllowed = false,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "reduced_chat",
+                        title = "Nearby Chat",
+                        rect = LpRect(24, 24, 360, 260),
+                        viewport = LpViewport(1024, 768),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("Reduced Motion Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
     }
 
     @Test

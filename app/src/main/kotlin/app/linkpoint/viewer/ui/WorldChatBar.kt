@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1994,13 +1995,14 @@ fun WorldChatBar(
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = if (inputFocused) cs.primary else cs.secondary,
-                    surfaceBackground = containerColor,
+                    surfaceBackground = chatBarSurfaceConfig.containerColor,
                 )
                 Modifier
                     .fillMaxWidth()
                     .stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
+                        chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
                     )
             }
 
@@ -2103,6 +2105,7 @@ fun WorldChatBar(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -2200,6 +2203,7 @@ fun WorldChatBar(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                             )
                         }
@@ -2228,14 +2232,15 @@ fun WorldChatBar(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                             )
                         }
                     }
-                    if (pack.navChrome == NavChrome.PIP_BOY) {
+                    if (look.isCommandPromptChrome) {
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
-                    val inputFontFamily = if (pack.navChrome == NavChrome.PIP_BOY) look.monoFontFamily else null
+                    val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2636,6 +2641,12 @@ private fun NearbyChatOverlayStrip(
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
             )
+            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
+                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
+            } else {
+                surfaceAlpha
+            }
+            val pillContainerColor = look.panelSurface.copy(alpha = pillContainerAlpha)
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
                 pack = pack,
                 look = look,
@@ -2658,6 +2669,21 @@ private fun NearbyChatOverlayStrip(
                 NavChrome.PIP_BOY ->
                     Modifier.pipBoyCornerBrackets(color = cs.primary, armLength = 6.dp, strokeWidth = 1.5.dp)
 
+                NavChrome.STARGATE_COMMAND -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = pillContainerColor,
+                    )
+                    Modifier.stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                        chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                        strokeWidth = 1.25.dp,
+                        showChevronNotches = false,
+                    )
+                }
+
                 NavChrome.CYBERPUNK ->
                     Modifier.cyberpunkCornerTicks(
                         color = resolveWorldChatBarCyberpunkTickColor(
@@ -2672,16 +2698,11 @@ private fun NearbyChatOverlayStrip(
 
                 else -> Modifier
             }
-            val pillContainerAlpha = if (pack.navChrome == NavChrome.SKEUOMORPH) {
-                (surfaceAlpha + 0.08f).coerceAtMost(0.96f)
-            } else {
-                surfaceAlpha
-            }
 
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = look.panelSurface.copy(alpha = pillContainerAlpha),
+                containerColor = pillContainerColor,
                 contentColor = cs.onSurface,
                 border = pillBorder,
                 useDefaultBorder = false,
@@ -2840,6 +2861,8 @@ private fun WorldChatMiniFeed(
                                     fontWeight = FontWeight.Bold,
                                     color = if (entry.outgoing) cs.primary else cs.tertiary,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 120.dp),
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),

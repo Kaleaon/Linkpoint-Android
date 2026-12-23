@@ -159,7 +159,22 @@ class CatalogFormFactorVisualSnapshotTest {
         bucket: String,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val initialCacheOverview = app.host.cacheOverview.value
+        val deterministicZeroCacheOverview = app.host.cacheOverview.value.copy(
+            totalBytesUsed = 0L,
+            allGridsBytesUsed = 0L,
+            activeGridBytesUsed = 0L,
+            externalContributorBytes = emptyMap(),
+            externalContributorsTotalBytes = 0L,
+            sharedExternalBytesUsed = 0L,
+            sharedExternalContributorBytes = emptyMap(),
+            activeGridReclaimableBytes = 0L,
+            activeGridPreservedBytes = 0L,
+            allGridsReclaimableBytes = 0L,
+            allGridsPreservedBytes = 0L,
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = 0L,
+            clearAllReclaimableBytes = 0L,
+        )
         composeRule.mainClock.autoAdvance = false
 
         var activeEntry by mutableStateOf(entries.first())
@@ -184,7 +199,7 @@ class CatalogFormFactorVisualSnapshotTest {
             }
             advanceDeterministicFrames()
             if (entry.id == "cache") {
-                app.host.setCacheOverviewForTest(initialCacheOverview)
+                app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
                 advanceDeterministicFrames(frameCount = 2)
             }
             composeRule.onRoot().captureRoboImage(

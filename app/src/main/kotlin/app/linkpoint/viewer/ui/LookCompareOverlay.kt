@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -264,10 +263,15 @@ private fun PressAndHoldCompareChip(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .focusable(enabled = enabled)
+            .linkpointFocusable(shape = shape, enabled = enabled)
             .onKeyEvent { event ->
                 if (!enabled) return@onKeyEvent false
-                if (event.key == Key.Spacebar || event.key == Key.Enter) {
+                if (
+                    event.key == Key.Spacebar ||
+                    event.key == Key.Enter ||
+                    event.key == Key.DirectionCenter ||
+                    event.key == Key.NumPadEnter
+                ) {
                     when (event.type) {
                         KeyEventType.KeyDown -> {
                             currentOnBypassChange(true)

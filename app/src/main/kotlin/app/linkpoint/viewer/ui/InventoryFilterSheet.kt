@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -188,7 +189,7 @@ internal fun InventoryFilterSheet(
                                 selected = selected,
                                 enabled = enabled,
                                 onClick = { onToggleExtraAssetType(chip) },
-                                label = { Text(chip.label, maxLines = 1) },
+                                label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = if (selected) {
                                     { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else {

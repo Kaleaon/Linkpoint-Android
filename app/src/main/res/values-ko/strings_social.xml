@@ -75,19 +75,38 @@
     <string name="chat_ai_thread_resume">이 채팅에서 AI 지원 재개</string>
     <string name="chat_ai_tier_aicore">기기 내 AI 요약</string>
     <string name="chat_ai_tier_extractive">기기 내 하이라이트</string>
+    <string name="chat_conference_add_participant">참가자 추가</string>
+    <string name="chat_conference_add_participants">참가자 추가</string>
+    <string name="chat_conference_add_participants_subtitle">이 컨퍼런스에 주민 초대</string>
+    <string name="chat_conference_add_to_conference">컨퍼런스에 추가</string>
     <string name="chat_conference_decline">거절</string>
     <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
+    <string name="chat_conference_escalate_note">%1$s 및 선택한 주민과 새 컨퍼런스를 시작합니다. 기존 1:1 IM은 유지됩니다.</string>
+    <string name="chat_conference_escalate_start_failed">지금은 컨퍼런스를 시작할 수 없습니다.</string>
+    <string name="chat_conference_escalate_subtitle">%1$s와(과) 새 컨퍼런스 시작</string>
+    <string name="chat_conference_invite_action">초대</string>
+    <string name="chat_conference_invite_action_count">초대 (%1$d)</string>
+    <string name="chat_conference_invite_failed">선택한 참가자를 초대하지 못했습니다.</string>
     <string name="chat_conference_invite_from">%1$s님의 초대</string>
+    <plurals name="chat_conference_invite_sent">
+        <item quantity="other">참가자 %1$d명을 초대했습니다</item>
+    </plurals>
     <string name="chat_conference_invite_title">회의 초대</string>
     <string name="chat_conference_join">참여</string>
     <string name="chat_conference_leave">나가기</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="other">참가자 %1$d명</item>
     </plurals>
+    <string name="chat_conference_picker_empty">일치하는 주민을 찾을 수 없습니다.</string>
+    <string name="chat_conference_picker_empty_initial">초대 가능한 주변 주민이나 친구가 없습니다.</string>
+    <string name="chat_conference_picker_remove_chip_cd">%1$s 제거</string>
+    <string name="chat_conference_picker_search_placeholder">친구, 주변 또는 디렉터리 검색</string>
     <string name="chat_conference_roster">참가자</string>
     <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
     <string name="chat_conference_roster_title">회의 참가자</string>
     <string name="chat_conference_session_ended">이 컨퍼런스 세션이 종료되었습니다.</string>
+    <string name="chat_conference_start_action">컨퍼런스 시작</string>
+    <string name="chat_conference_start_action_count">컨퍼런스 시작 (%1$d)</string>
     <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
     <string name="chat_group_empty">그룹이 아직 없습니다. 그룹에 가입하거나 그룹 목록을 보내려면 그리드를 기다립니다.</string>
     <plurals name="chat_group_notice_count">
@@ -338,7 +357,7 @@
     <string name="notif_channel_local_chat_name">로컬 채팅</string>
     <string name="notif_channel_private_im_desc">Linkpoint가 백그라운드에 있을 때의 직접 IM 및 스크립트 오브젝트 IM</string>
     <string name="notif_channel_private_im_name">개인 IM</string>
-    <string name="notif_channel_vip_friend_im_desc">방해 금지 모드를 통과할 수 있는 즐겨찾기 VIP 친구의 직접 IM</string>
+    <string name="notif_channel_vip_friend_im_desc">즐겨찾기 VIP 친구의 직접 IM입니다. 방해 금지 모드를 통과하려면 Android 채널 설정에서 방해 금지 무시 옵션을 켜세요.</string>
     <string name="notif_channel_vip_friend_im_name">VIP 친구 IM</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
     <string name="notif_channel_world_alerts_name">월드 알림</string>

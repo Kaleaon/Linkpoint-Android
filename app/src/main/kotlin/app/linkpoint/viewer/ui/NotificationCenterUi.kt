@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.AttachFile
@@ -225,6 +223,7 @@ fun NotificationBellButton(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                     )
                 }
@@ -1341,119 +1340,122 @@ private fun NotificationHubContent(
         }
     }
 
-    Column(
-        modifier = if (filtered.isEmpty()) {
-            modifier.verticalScroll(rememberScrollState())
-        } else {
-            modifier
-        },
+    val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val summaryExtraBottomSpace = (10.dp - listSpacing).coerceAtLeast(0.dp)
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("notification_hub_list"),
+        verticalArrangement = Arrangement.spacedBy(listSpacing),
     ) {
-        NotificationHubSummaryBanner(
-            unreadCount = unreadCount,
-            totalCount = notifications.size,
-            hasClearableNotifications = hasClearableNotifications,
-            doNotDisturb = doNotDisturb,
-            showHubHeader = fullScreen,
-            onMarkAllRead = { host.session.markAllNotificationsRead() },
-            onClearRead = {
-                val removed = host.session.clearReadNotificationsWithSnapshot()
-                if (removed.isNotEmpty()) {
-                    val msg = ctx.resources.getQuantityString(
-                        R.plurals.shell_notification_center_cleared_undo,
-                        removed.size,
-                        removed.size,
-                    )
-                    val undoLabel = ctx.getString(R.string.shell_undo_action)
-                    host.scope.launch(Dispatchers.Main.immediate) {
-                        val _ = showUndoSnackbar(snack, msg, undoLabel) {
-                            host.session.restoreClearedNotifications(removed)
+        item(key = "notification_summary_banner") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                NotificationHubSummaryBanner(
+                    unreadCount = unreadCount,
+                    totalCount = notifications.size,
+                    hasClearableNotifications = hasClearableNotifications,
+                    doNotDisturb = doNotDisturb,
+                    showHubHeader = fullScreen,
+                    onMarkAllRead = { host.session.markAllNotificationsRead() },
+                    onClearRead = {
+                        val removed = host.session.clearReadNotificationsWithSnapshot()
+                        if (removed.isNotEmpty()) {
+                            val msg = ctx.resources.getQuantityString(
+                                R.plurals.shell_notification_center_cleared_undo,
+                                removed.size,
+                                removed.size,
+                            )
+                            val undoLabel = ctx.getString(R.string.shell_undo_action)
+                            host.scope.launch(Dispatchers.Main.immediate) {
+                                val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                    host.session.restoreClearedNotifications(removed)
+                                }
+                            }
                         }
-                    }
-                }
-            },
-            onToggleDoNotDisturb = { next -> host.session.setDoNotDisturb(next) },
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        if (!fullScreen) {
-            // Horizontal filter tabs (drawer quick-triage mode)
-            val filterEntries = NotificationFilterTab.entries.map { tab ->
-                SubViewEntry(
-                    id = tab.name.lowercase(),
-                    label = stringResource(tab.labelRes),
+                    },
+                    onToggleDoNotDisturb = { next -> host.session.setDoNotDisturb(next) },
                 )
+                if (summaryExtraBottomSpace > 0.dp) {
+                    Spacer(Modifier.height(summaryExtraBottomSpace))
+                }
             }
-            ThemedSegmentedSubViewBar(
-                entries = filterEntries,
-                selectedId = selectedFilter.name.lowercase(),
-                onSelect = { id ->
-                    NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
-                        if (selectedFilter != tab) {
-                            selectedFilter = tab
-                        }
-                    }
-                },
-                compact = true,
-                hideOnLcars = false,
-                modifier = Modifier.padding(bottom = LocalLinkpointLook.current.densityTokens.listSpacing),
-                testTagProvider = { entry -> "notification_filter_${entry.id}" },
-            )
         }
 
-        // Notification cards list
+        if (!fullScreen) {
+            item(key = "notification_filter_tabs") {
+                // Horizontal filter tabs (drawer quick-triage mode)
+                val filterEntries = NotificationFilterTab.entries.map { tab ->
+                    SubViewEntry(
+                        id = tab.name.lowercase(),
+                        label = stringResource(tab.labelRes),
+                    )
+                }
+                ThemedSegmentedSubViewBar(
+                    entries = filterEntries,
+                    selectedId = selectedFilter.name.lowercase(),
+                    onSelect = { id ->
+                        NotificationFilterTab.entries.firstOrNull { it.name.lowercase() == id }?.let { tab ->
+                            if (selectedFilter != tab) {
+                                selectedFilter = tab
+                            }
+                        }
+                    },
+                    compact = true,
+                    hideOnLcars = false,
+                    testTagProvider = { entry -> "notification_filter_${entry.id}" },
+                )
+            }
+        }
+
+        // Notification cards list or empty state
         if (filtered.isEmpty()) {
-            val isSystemView = activeNoticesSubView == "system"
-            val hasOtherInFullScreen = fullScreen && notifications.isNotEmpty()
-            val hasOtherInDrawer = !fullScreen && selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
-            val emptyMessage = if (fullScreen) {
-                stringResource(
-                    if (isSystemView) {
-                        R.string.shell_notification_hub_empty_system
-                    } else {
-                        R.string.shell_notification_hub_empty_im
-                    },
-                )
-            } else {
-                stringResource(
-                    R.string.shell_notification_center_no_notifications_in,
-                    stringResource(selectedFilter.labelRes),
-                )
-            }
-            val emptyActionLabel = when {
-                hasOtherInFullScreen -> stringResource(
-                    if (isSystemView) {
-                        R.string.shell_notification_hub_switch_to_im
-                    } else {
-                        R.string.shell_notification_hub_switch_to_system
-                    },
-                )
+            item(key = "notification_empty_state_item") {
+                val isSystemView = activeNoticesSubView == "system"
+                val hasOtherInFullScreen = fullScreen && notifications.isNotEmpty()
+                val hasOtherInDrawer = !fullScreen && selectedFilter != NotificationFilterTab.ALL && notifications.isNotEmpty()
+                val emptyMessage = if (fullScreen) {
+                    stringResource(
+                        if (isSystemView) {
+                            R.string.shell_notification_hub_empty_system
+                        } else {
+                            R.string.shell_notification_hub_empty_im
+                        },
+                    )
+                } else {
+                    stringResource(
+                        R.string.shell_notification_center_no_notifications_in,
+                        stringResource(selectedFilter.labelRes),
+                    )
+                }
+                val emptyActionLabel = when {
+                    hasOtherInFullScreen -> stringResource(
+                        if (isSystemView) {
+                            R.string.shell_notification_hub_switch_to_im
+                        } else {
+                            R.string.shell_notification_hub_switch_to_system
+                        },
+                    )
 
-                hasOtherInDrawer -> stringResource(R.string.shell_notification_center_show_all)
+                    hasOtherInDrawer -> stringResource(R.string.shell_notification_center_show_all)
 
-                else -> null
-            }
-            val emptyAction: (() -> Unit)? = when {
-                hasOtherInFullScreen -> {
-                    {
-                        host.subViews.select(
-                            ScreenSubViewRegistry.SCREEN_NOTICES,
-                            if (isSystemView) "im" else "system",
-                        )
+                    else -> null
+                }
+                val emptyAction: (() -> Unit)? = when {
+                    hasOtherInFullScreen -> {
+                        {
+                            host.subViews.select(
+                                ScreenSubViewRegistry.SCREEN_NOTICES,
+                                if (isSystemView) "im" else "system",
+                            )
+                        }
                     }
-                }
 
-                hasOtherInDrawer -> {
-                    { selectedFilter = NotificationFilterTab.ALL }
-                }
+                    hasOtherInDrawer -> {
+                        { selectedFilter = NotificationFilterTab.ALL }
+                    }
 
-                else -> null
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
+                    else -> null
+                }
                 LinkpointStateBlock(
                     message = emptyMessage,
                     actionLabel = emptyActionLabel,
@@ -1465,23 +1467,16 @@ private fun NotificationHubContent(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                items(filtered, key = { it.id }) { item ->
-                    NotificationCard(
-                        host = host,
-                        item = item,
-                        livePermissions = livePermissions,
-                        liveExperiencePermissions = liveExperiencePermissions,
-                        liveOffers = liveOffers,
-                        liveDialogs = liveDialogs,
-                        liveGroupNotices = liveGroupNotices,
-                    )
-                }
+            items(filtered, key = { it.id }) { item ->
+                NotificationCard(
+                    host = host,
+                    item = item,
+                    livePermissions = livePermissions,
+                    liveExperiencePermissions = liveExperiencePermissions,
+                    liveOffers = liveOffers,
+                    liveDialogs = liveDialogs,
+                    liveGroupNotices = liveGroupNotices,
+                )
             }
         }
     }
