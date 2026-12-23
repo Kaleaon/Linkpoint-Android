@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -9,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,10 +28,10 @@ fun KeywordAlertBadge(
     style: ResolvedKeywordAlertStyle,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.extraSmall,
-        color = style.badgeContainer,
-        border = BorderStroke(1.dp, style.badgeBorder),
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = style.badgeContainer,
+        borderColor = style.badgeBorder,
         modifier = modifier,
     ) {
         Row(

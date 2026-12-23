@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,6 +106,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1599,9 +1600,10 @@ private fun OfflineOutfitCard(
                     }
                 }
                 if (entry.isPinned) {
-                    Surface(
-                        shape = LocalLinkpointLook.current.badgeShape,
-                        color = cs.primaryContainer,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.primaryContainer,
+                        useDefaultBorder = false,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(8.dp)

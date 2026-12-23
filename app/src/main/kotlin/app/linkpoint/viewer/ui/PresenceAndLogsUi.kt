@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +48,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -127,6 +125,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -200,10 +200,11 @@ fun PresenceStatusChip(
     } else {
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
         shape = shape,
-        color = container,
-        border = BorderStroke(layout.borderWidth, border),
+        containerColor = container,
+        borderColor = border,
         modifier =
         modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -533,9 +534,9 @@ fun PresenceSettingsDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = cs.surfaceContainerLow,
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                containerColor = cs.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -1584,10 +1585,11 @@ private fun SavedAccountRow(
     onRemove: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = cardShape,
-        color = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
-        border = BorderStroke(borderWidth, if (isActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+        containerColor = if (isActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh.copy(alpha = 0.7f),
+        borderColor = if (isActive) cs.primary else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +33,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -224,10 +223,8 @@ internal fun ObjectWeightsBreakdownCard(
     refreshTestTag: String = "object_weights_refresh",
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
+    ThemedSurface(
+        containerColor = cs.surfaceContainer,
         modifier = modifier
             .fillMaxWidth()
             .testTag(cardTestTag),
@@ -350,10 +347,8 @@ internal fun ParcelScriptInfoSection(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+    ThemedSurface(
+        containerColor = cs.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_script_info_section"),

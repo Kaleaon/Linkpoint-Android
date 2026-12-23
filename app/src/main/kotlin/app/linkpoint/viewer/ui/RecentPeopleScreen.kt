@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -89,6 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -98,6 +99,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -652,12 +655,15 @@ private fun RecentPersonRow(
     }
 
     val density = LocalLinkpointLook.current.densityTokens
-    Surface(
+    ThemedClickableSurface(
+        onClick = onSelect,
+        role = ThemedSurfaceRole.TILE,
+        shape = RectangleShape,
         color = rowBg,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
-            .audioClickable(role = Role.Button, onClick = onSelect)
             .semantics { selected = isSelected }
             .testTag("recent_person_row_${person.id}"),
     ) {
@@ -705,10 +711,11 @@ private fun RecentPersonRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Surface(
-                        color = statusBg,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = statusBg,
                         shape = badgeShape,
-                        border = BorderStroke(1.dp, statusBorder),
+                        borderColor = statusBorder,
                         modifier = Modifier.testTag("recent_person_status_${person.id}"),
                     ) {
                         Text(

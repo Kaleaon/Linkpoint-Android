@@ -60,7 +60,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1400,10 +1399,12 @@ private fun MetroMoreLiveTile(
             val badgeTag = tile.badgeTag
             if (tile.badgeCount > 0 && badgeTag != null) {
                 val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                Surface(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
                     shape = RectangleShape,
-                    color = contentColor,
+                    containerColor = contentColor,
                     contentColor = backgroundColor,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag(badgeTag),
                 ) {
                     Text(
@@ -1751,12 +1752,15 @@ private fun MoreProfileCard(
     val avatarBorder = resolveMoreProfileAvatarBorder(look = look, colorScheme = cs)
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
-    Surface(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         shape = profileShape,
-        color = hubChrome.profileSurfaceColor,
+        containerColor = hubChrome.profileSurfaceColor,
         border = profileCardBorder,
+        useDefaultBorder = false,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
+        applySurfaceTreatment = false,
         modifier =
         Modifier
             .fillMaxWidth()

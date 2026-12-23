@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,6 +52,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -267,10 +267,9 @@ fun WardrobeLayerPickerSheet(
             }
 
             if (unloadedFolders.isNotEmpty()) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -340,9 +339,9 @@ fun WardrobeLayerPickerSheet(
             }
 
             if (currentCandidates.isEmpty()) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 ) {
                     Text(
@@ -387,13 +386,10 @@ private fun WardrobeCandidateRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.45f),
-        ),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = if (candidate.isAlreadyWorn) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        borderColor = if (candidate.isAlreadyWorn) cs.primary.copy(alpha = 0.55f) else null,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -421,9 +417,10 @@ private fun WardrobeCandidateRow(
                     )
                 }
                 if (candidate.isAlreadyWorn) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = cs.primaryContainer,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.primaryContainer,
+                        useDefaultBorder = false,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),

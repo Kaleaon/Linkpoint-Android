@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +70,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -599,9 +600,10 @@ private fun ScriptDebugTabItem(
                 overflow = TextOverflow.Ellipsis,
             )
             if (badgeCount != null && badgeCount > 0) {
-                Surface(
-                    color = cs.surfaceContainerHigh,
-                    shape = look.badgeShape,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
+                    useDefaultBorder = false,
                 ) {
                     Text(
                         text = badgeCount.toString(),

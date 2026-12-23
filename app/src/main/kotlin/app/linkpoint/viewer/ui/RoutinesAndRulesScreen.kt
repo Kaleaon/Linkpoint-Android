@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.nfc.NfcAdapter
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -123,6 +121,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -494,10 +493,9 @@ fun RoutinesAndRulesContent(
 
             if (killSwitchEngaged) {
                 val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-                Surface(
-                    color = errorColors.container,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+                ThemedSurface(
+                    containerColor = errorColors.container,
+                    borderColor = cs.error.copy(alpha = 0.5f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
@@ -699,10 +697,9 @@ fun RoutinesAndRulesContent(
                         fallbackLabel = running.stepLabel,
                     ),
                 )
-                Surface(
-                    color = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+                ThemedSurface(
+                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    borderColor = cs.primary.copy(alpha = 0.55f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
@@ -738,10 +735,9 @@ fun RoutinesAndRulesContent(
                     }
                 }
             } else if (bannerState != null) {
-                Surface(
-                    color = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.55f)),
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.primary.copy(alpha = 0.55f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .linkpointPoliteStatus(bannerState.message)

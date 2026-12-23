@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -2293,10 +2292,10 @@ private fun UploadStudioSharedSourceBanner(
             stringResource(R.string.inbound_share_banner_from_app, appLabel)
         } ?: stringResource(R.string.inbound_share_banner_generic)
     }
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+        borderColor = cs.primary.copy(alpha = 0.3f),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("upload_shared_source_banner"),

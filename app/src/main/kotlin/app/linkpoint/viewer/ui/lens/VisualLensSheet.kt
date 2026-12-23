@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.lens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -177,10 +175,8 @@ fun VisualLensSheet(
                     if (scanState.failedEngines.isNotEmpty()) {
                         VisualLensPartialFailureNotice(failedEngines = scanState.failedEngines)
                     }
-                    Surface(
-                        shape = look.cardShape,
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    ThemedSurface(
+                        containerColor = cs.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
@@ -612,10 +608,8 @@ private fun VisualLensExtractedTextSection(
             }
         }
 
-        Surface(
-            shape = look.cardShape,
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
             SelectionContainer {
@@ -714,10 +708,8 @@ private fun VisualLensTranslationFeedback(
     val look = LocalLinkpointLook.current
     when (translationState) {
         is VisualLensTranslationState.ModelDownloadRequired -> {
-            Surface(
-                shape = look.cardShape,
-                color = cs.subtleContainerTint(ContainerTone.SECONDARY),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedSurface(
+                containerColor = cs.subtleContainerTint(ContainerTone.SECONDARY),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()

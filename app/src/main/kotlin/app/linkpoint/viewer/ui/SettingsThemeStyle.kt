@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -211,15 +210,13 @@ fun SettingsAccentBadge(
     val shape = SettingsThemeStyle.badgeShape(layout)
     val bg = ColorContrast.blend(cs.surfaceContainerHigh, accent, 0.24f)
     val fg = ColorContrast.ensureMinContrast(accent, bg, ColorContrast.WCAG_AA_TEXT)
-    val border = if (layout.navChrome == NavChrome.TOP_PIVOT) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
         containerColor = bg,
         contentColor = fg,
-        border = border,
+        borderColor = if (layout.navChrome == NavChrome.TOP_PIVOT) null else accent.copy(alpha = 0.55f),
         useDefaultBorder = false,
     ) {
         val baseStyle = MaterialTheme.typography.labelSmall

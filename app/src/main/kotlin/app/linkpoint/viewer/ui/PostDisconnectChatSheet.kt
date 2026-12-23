@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
@@ -243,11 +243,11 @@ internal fun PostDisconnectChatSheet(
                 )
             }
 
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.subtleContainerTint(ContainerTone.ERROR),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = cs.error,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.40f)),
+                borderColor = cs.error.copy(alpha = 0.40f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("post_disconnect_chat_banner"),

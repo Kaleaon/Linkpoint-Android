@@ -14,7 +14,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +88,8 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -344,13 +344,10 @@ internal fun KeywordAlertsSettingsPanel(
                 }
             }
         }
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
-            border = BorderStroke(
-                1.dp,
-                if (isPreviewMatch) highlightStyle.bubbleBorder else cs.outlineVariant,
-            ),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = if (isPreviewMatch) highlightStyle.bubbleSurface else cs.surfaceContainer,
+            borderColor = if (isPreviewMatch) highlightStyle.bubbleBorder else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics {
@@ -660,10 +657,10 @@ internal fun NotificationsSettingsPanel(
     ) {
         if (!osNotificationsEnabled) {
             val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = errorColors.container,
-                border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                containerColor = errorColors.container,
+                borderColor = cs.error.copy(alpha = 0.5f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_notifications_blocked_banner"),
@@ -910,10 +907,10 @@ internal fun FriendPresenceAlertsSubsection(
             onCheckedChange = onSoundChange,
             modifier = Modifier.testTag("${testTagPrefix}_sound_toggle"),
         )
-        Surface(
-            color = cs.surfaceContainerLow,
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (localChatEnabled) 1f else 0.45f)
@@ -1064,9 +1061,10 @@ internal fun ConnectionSettingsPanel(
                 BatteryComplianceState.OPTIMIZED -> cs.surfaceVariant to cs.onSurfaceVariant
                 BatteryComplianceState.RESTRICTED -> cs.errorContainer to cs.onErrorContainer
             }
-            Surface(
-                color = badgeContainerColor,
-                shape = MaterialTheme.shapes.small,
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                containerColor = badgeContainerColor,
+                useDefaultBorder = false,
                 modifier = Modifier.testTag("settings_battery_optimization_badge"),
             ) {
                 Text(
@@ -1147,9 +1145,10 @@ internal fun ConnectionSettingsPanel(
                     color = cs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
-                    color = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
                     Text(

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -452,15 +451,18 @@ fun ParcelAudioBarContent(
         else -> Modifier
     }
 
-    Surface(
+    ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .then(surfaceTreatmentModifier)
             .testTag("parcel_audio_bar"),
+        role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
-        color = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        containerColor = if (useShaderBackdrop) Color.Transparent else baseContainerColor,
+        useDefaultBorder = false,
         tonalElevation = barElevation,
         shadowElevation = barElevation,
+        applySurfaceTreatment = false,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -629,9 +631,11 @@ fun ParcelAudioBarContent(
             if (alertText != null) {
                 val alertContainerColor = if (isErrorAlert) cs.errorContainer else cs.secondaryContainer
                 val alertContentColor = if (isErrorAlert) cs.onErrorContainer else cs.onSecondaryContainer
-                Surface(
-                    color = alertContainerColor,
-                    shape = look.badgeShape,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = alertContainerColor,
+                    contentColor = alertContentColor,
+                    useDefaultBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = horizontalPadding, end = horizontalPadding, bottom = verticalPadding)

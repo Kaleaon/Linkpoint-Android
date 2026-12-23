@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -27,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,11 +34,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -339,10 +338,9 @@ internal fun InventoryAssetPickerSheet(
             }
 
             if (visible.folders.isEmpty() && visible.items.isEmpty() && !loadingFolder) {
-                Surface(
-                    color = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f)),
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -361,14 +359,12 @@ internal fun InventoryAssetPickerSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(visible.folders, key = { "folder_${it.id}" }) { folder ->
-                        Surface(
+                        ThemedClickableSurface(
+                            onClick = { currentFolderId = folder.id },
+                            role = ThemedSurfaceRole.TILE,
                             color = cs.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { currentFolderId = folder.id }
                                 .testTag("inventory_picker_folder_${folder.id}"),
                         ) {
                             Row(
@@ -399,17 +395,15 @@ internal fun InventoryAssetPickerSheet(
                         val resolvedAssetId = BuildStudioTextureLogic.resolvePickerAssetId(inv, item)
                         if (resolvedAssetId != null) {
                             val displayName = BuildStudioTextureLogic.resolvePickerDisplayName(inv, item)
-                            Surface(
+                            ThemedClickableSurface(
+                                onClick = {
+                                    onSelect(resolvedAssetId, displayName)
+                                    onDismiss()
+                                },
+                                role = ThemedSurfaceRole.TILE,
                                 color = cs.surfaceContainerHigh,
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) {
-                                        onSelect(resolvedAssetId, displayName)
-                                        onDismiss()
-                                    }
                                     .testTag("inventory_picker_item_${item.id}"),
                             ) {
                                 Row(

@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -711,10 +710,11 @@ private fun SystemDialogSheetContainer(
                                 modifier = Modifier.linkpointHeading(),
                             )
                             if (queueSize > 1) {
-                                Surface(
-                                    shape = look.badgeShape,
-                                    color = cs.surfaceContainerHighest,
+                                ThemedSurface(
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = cs.surfaceContainerHighest,
                                     contentColor = cs.onSurfaceVariant,
+                                    useDefaultBorder = false,
                                     modifier = Modifier.testTag("system_dialog_queue_badge"),
                                 ) {
                                     Text(
@@ -1137,9 +1137,10 @@ private fun OfferSheetContent(
                             .weight(1f)
                             .linkpointHeading(),
                     )
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        useDefaultBorder = false,
                     ) {
                         Text(
                             text = assetTypeLabel,
@@ -1172,10 +1173,11 @@ private fun OfferSheetContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val paid = offer.membershipFee > 0
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag("group_invite_fee_badge"),
                 ) {
                     Text(

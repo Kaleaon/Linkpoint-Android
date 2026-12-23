@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -579,9 +580,10 @@ internal fun OfflineOutboxItemCard(
             }
 
             if (isStale) {
-                Surface(
-                    shape = LocalLinkpointLook.current.badgeShape,
-                    color = cs.tertiaryContainer,
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.tertiaryContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier.testTag("offline_outbox_stale_${item.id}"),
                 ) {
                     Row(
@@ -697,9 +699,10 @@ private fun OfflineOutboxStatusBadge(status: OfflineOutboxItemStatus) {
         OfflineOutboxItemStatus.SYNCING -> Triple(cs.primaryContainer, cs.onPrimaryContainer, R.string.offline_outbox_status_syncing)
         OfflineOutboxItemStatus.FAILED -> Triple(cs.errorContainer, cs.onErrorContainer, R.string.offline_outbox_status_failed)
     }
-    Surface(
-        shape = LocalLinkpointLook.current.badgeShape,
-        color = bg,
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = bg,
+        useDefaultBorder = false,
     ) {
         Text(
             text = stringResource(labelRes),

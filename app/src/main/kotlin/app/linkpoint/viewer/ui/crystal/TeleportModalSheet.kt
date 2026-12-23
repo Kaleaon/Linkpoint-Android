@@ -345,17 +345,14 @@ fun TeleportModalSheetContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = if (isFailed) {
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        containerColor = if (isFailed) {
                             errColor.copy(alpha = 0.14f)
                         } else {
                             cs.surfaceContainerHighest.copy(alpha = 0.72f)
                         },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f),
-                        ),
+                        borderColor = (if (isFailed) errColor else cs.primary).copy(alpha = 0.28f),
                     ) {
                         Box(
                             modifier = Modifier
