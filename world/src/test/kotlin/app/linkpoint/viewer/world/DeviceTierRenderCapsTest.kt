@@ -441,13 +441,26 @@ class DeviceTierRenderCapsTest {
 
     @Test
     fun `GlesWorldRenderer helpers gate optional passes and scale surface resolution on CONSTRAINED`() {
-        assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.CONSTRAINED))
-        assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = true, deviceTier = DeviceTier.STANDARD))
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalThrottling = false,
+            ),
+        )
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = true,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+            ),
+        )
         assertFalse(
             isGlesOptionalPostAllowed(
                 batterySaverEnabled = false,
                 deviceTier = DeviceTier.STANDARD,
                 allowOptionalPostFx = false,
+                thermalThrottling = false,
             ),
         )
         assertFalse(
@@ -455,10 +468,23 @@ class DeviceTierRenderCapsTest {
                 batterySaverEnabled = false,
                 deviceTier = DeviceTier.STANDARD,
                 gpuOverloaded = true,
+                thermalThrottling = false,
             ),
         )
-        assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.STANDARD))
-        assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.HIGH_END))
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                thermalThrottling = false,
+            ),
+        )
+        assertTrue(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = false,
+            ),
+        )
 
         assertEquals(
             RenderTierPolicy.CONSTRAINED_DYNAMIC_RES_MAX_SCALE,
@@ -865,6 +891,7 @@ class DeviceTierRenderCapsTest {
                     deviceTier = DeviceTier.CONSTRAINED,
                     allowOptionalPostFx = constrainedGov.currentSnapshot.allowOptionalPostFx,
                     gpuOverloaded = false,
+                    thermalThrottling = false,
                 ),
                 deviceTier = DeviceTier.CONSTRAINED,
                 allowWaterRefractionBudget = constrainedGov.currentSnapshot.allowWaterRefraction,
@@ -885,6 +912,7 @@ class DeviceTierRenderCapsTest {
                         deviceTier = tier,
                         allowOptionalPostFx = gov.currentSnapshot.allowOptionalPostFx,
                         gpuOverloaded = false,
+                        thermalThrottling = false,
                     ),
                     deviceTier = tier,
                     allowWaterRefractionBudget = gov.currentSnapshot.allowWaterRefraction,
@@ -908,6 +936,7 @@ class DeviceTierRenderCapsTest {
                         deviceTier = tier,
                         allowOptionalPostFx = balanced.allowOptionalPostFx,
                         gpuOverloaded = false,
+                        thermalThrottling = false,
                     ),
                     deviceTier = tier,
                     allowWaterRefractionBudget = balanced.allowWaterRefraction,
@@ -944,7 +973,13 @@ class DeviceTierRenderCapsTest {
             ),
             0.0001f,
         )
-        assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = DeviceTier.CONSTRAINED))
+        assertFalse(
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalThrottling = false,
+            ),
+        )
 
         // STANDARD and HIGH_END keep god rays and sky aurora when Battery Saver is off,
         // and disable both when Battery Saver is on.
@@ -966,7 +1001,13 @@ class DeviceTierRenderCapsTest {
                     capOptionalPostFx = normalCap,
                 ) > 0f,
             )
-            assertTrue(isGlesOptionalPostAllowed(batterySaverEnabled = false, deviceTier = tier))
+            assertTrue(
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = false,
+                    deviceTier = tier,
+                    thermalThrottling = false,
+                ),
+            )
 
             val saverCap = !batterySaverPower.allowOptionalPostFx || tierPolicy.capOptionalPostFx
             assertTrue(saverCap)
@@ -988,7 +1029,13 @@ class DeviceTierRenderCapsTest {
                 ),
                 0.0001f,
             )
-            assertFalse(isGlesOptionalPostAllowed(batterySaverEnabled = true, deviceTier = tier))
+            assertFalse(
+                isGlesOptionalPostAllowed(
+                    batterySaverEnabled = true,
+                    deviceTier = tier,
+                    thermalThrottling = false,
+                ),
+            )
         }
     }
 
