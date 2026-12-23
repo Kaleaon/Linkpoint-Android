@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -49,6 +46,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -101,12 +99,12 @@ internal fun PocketModeHeaderPill(
             shape = pillShape,
             containerColor = cs.secondaryContainer,
             contentColor = cs.onSecondaryContainer,
-            border = BorderStroke(look.controlBorderWidth, cs.outlineVariant),
+            borderColor = cs.outlineVariant,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Object,
@@ -264,6 +262,8 @@ internal fun PocketModeCommuterDeckContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val sectionGap = look.densityTokens.sectionSpacing
+    val listGap = look.densityTokens.listSpacing
     val cardShape = look.cardShape
     val buttonShape = MaterialTheme.shapes.small
     var localPttHeld by remember { mutableStateOf(false) }
@@ -281,7 +281,7 @@ internal fun PocketModeCommuterDeckContent(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
             // 1. Concise Status Summary Line
             Row(
@@ -309,9 +309,10 @@ internal fun PocketModeCommuterDeckContent(
             }
 
             // 2. Parcel Audio Card
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = cardShape,
-                color = cs.surfaceContainer,
+                containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -341,7 +342,7 @@ internal fun PocketModeCommuterDeckContent(
                     }
                     Spacer(Modifier.width(12.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(listGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val playPauseCd = stringResource(
@@ -351,10 +352,12 @@ internal fun PocketModeCommuterDeckContent(
                                 R.string.pocket_mode_parcel_audio_play_cd
                             },
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            color = cs.surfaceContainerHigh,
+                            containerColor = cs.surfaceContainerHigh,
                             contentColor = cs.primary,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(buttonShape)
@@ -385,10 +388,12 @@ internal fun PocketModeCommuterDeckContent(
                                 R.string.pocket_mode_parcel_audio_mute_cd
                             },
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            color = cs.surfaceContainerHigh,
+                            containerColor = cs.surfaceContainerHigh,
                             contentColor = if (isParcelAudioMuted) cs.primary else cs.onSurfaceVariant,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(buttonShape)
@@ -416,9 +421,10 @@ internal fun PocketModeCommuterDeckContent(
             }
 
             // 3. Spatial Voice & Push-to-Talk Card
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = cardShape,
-                color = cs.surfaceContainer,
+                containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -428,7 +434,7 @@ internal fun PocketModeCommuterDeckContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(sectionGap),
                 ) {
                     Column {
                         Text(
@@ -447,15 +453,17 @@ internal fun PocketModeCommuterDeckContent(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(listGap),
                     ) {
                         val micLabel = stringResource(
                             if (isMicMuted) R.string.pocket_mode_mic_muted else R.string.pocket_mode_mute_mic,
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            color = if (isMicMuted) cs.errorContainer else cs.surfaceContainerHigh,
+                            containerColor = if (isMicMuted) cs.errorContainer else cs.surfaceContainerHigh,
                             contentColor = if (isMicMuted) cs.onErrorContainer else cs.onSurface,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -494,10 +502,12 @@ internal fun PocketModeCommuterDeckContent(
                         val pttLabel = stringResource(
                             if (pttActive) R.string.pocket_mode_ptt_transmitting else R.string.pocket_mode_hold_to_talk,
                         )
-                        Surface(
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             shape = buttonShape,
-                            color = if (pttActive) cs.primaryContainer else cs.secondaryContainer,
+                            containerColor = if (pttActive) cs.primaryContainer else cs.secondaryContainer,
                             contentColor = if (pttActive) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                            useDefaultBorder = false,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -545,9 +555,10 @@ internal fun PocketModeCommuterDeckContent(
             }
 
             // 4. Nearby Residents Card
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
                 shape = cardShape,
-                color = cs.surfaceContainer,
+                containerColor = cs.surfaceContainer,
                 contentColor = cs.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -557,7 +568,7 @@ internal fun PocketModeCommuterDeckContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(listGap),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -613,7 +624,7 @@ internal fun PocketModeCommuterDeckContent(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             nearbyEntries.forEachIndexed { index, entry ->
                                 if (index > 0) {
-                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                    ThemedHorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                                 }
                                 val distLabel = entry.distanceMeters?.let {
                                     stringResource(R.string.pocket_mode_distance_m, it)
@@ -653,10 +664,12 @@ internal fun PocketModeCommuterDeckContent(
             }
 
             // 5. Primary Action Button: Resume 3D World
-            Surface(
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
                 shape = buttonShape,
-                color = cs.primaryContainer,
+                containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
+                useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
