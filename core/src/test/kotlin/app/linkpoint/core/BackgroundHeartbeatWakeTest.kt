@@ -2,20 +2,26 @@ package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AutoReconnectController
+import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.EventQueue
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.NetworkMonitor
+import app.linkpoint.core.net.ReconnectAttemptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -24,10 +30,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -52,19 +64,49 @@ class BackgroundHeartbeatWakeTest {
         raw = emptyMap(),
     )
 
+    private class FakeNetworkMonitor(online: Boolean = true) : NetworkMonitor {
+        private val _isOnline = MutableStateFlow(online)
+        override val isOnline: StateFlow<Boolean> = _isOnline
+        private val _isMetered = MutableStateFlow(false)
+        override val isMetered: StateFlow<Boolean> = _isMetered
+        private val _networkGeneration = MutableStateFlow(0L)
+        override val networkGeneration: StateFlow<Long> = _networkGeneration
+        override fun setOnlineStatus(online: Boolean) {
+            _isOnline.value = online
+        }
+    }
+
+    private class GatedDatagramSocket : DatagramSocket() {
+        val gateEnabled = AtomicBoolean(false)
+        val packetHitGate = CountDownLatch(1)
+        val releaseGate = CountDownLatch(1)
+        val transmittedPackets = AtomicInteger(0)
+
+        override fun send(p: DatagramPacket) {
+            if (gateEnabled.compareAndSet(true, false)) {
+                packetHitGate.countDown()
+                val _ = releaseGate.await(5, TimeUnit.SECONDS)
+            }
+            super.send(p)
+            val _ = transmittedPackets.incrementAndGet()
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun eventQueueWakeBackoffInterruptsRetryDelayWithoutAdvancingVirtualTime() = runTest {
+    fun eventQueueWakeBackoffAndAwaitRetryStartWaitsForRetryWithoutWaitingForLongPoll() = runTest {
         val pollCalls = AtomicInteger(0)
         val firstFailureRecorded = CompletableDeferred<Unit>()
-        val secondPollSucceeded = CompletableDeferred<Unit>()
+        val secondPollEntered = CompletableDeferred<Unit>()
+        val longPollGate = CompletableDeferred<Unit>()
         val http = FakeHttp { _, _ ->
             val attempt = pollCalls.incrementAndGet()
             if (attempt == 1) {
                 throw IOException("simulated transient failure")
             }
-            val _ = secondPollSucceeded.complete(Unit)
-            // Return 404 on the resumed poll so EventQueue.run() exits cleanly after proving the retry fired.
+            val _ = secondPollEntered.complete(Unit)
+            // Simulate a 30-second held long-poll that does NOT return during the keepalive wake.
+            longPollGate.await()
             HttpResponse(404, ByteArray(0))
         }
         val eq = EventQueue(
@@ -88,15 +130,32 @@ class BackgroundHeartbeatWakeTest {
             runCurrent()
             assertTrue("Expected first EventQueue poll to fail and enter backoff", firstFailureRecorded.isCompleted)
             assertEquals(1, pollCalls.get())
-            assertFalse(secondPollSucceeded.isCompleted)
+            assertFalse(secondPollEntered.isCompleted)
             assertEquals(0L, testScheduler.currentTime)
 
-            // Waking backoff must retry immediately with zero virtual-time advancement.
-            eq.wakeBackoff()
+            // Suspending wake must wait until retry attempt starts, NOT until the long-poll returns.
+            val wakeDeferred = async(StandardTestDispatcher(testScheduler)) {
+                eq.wakeBackoffAndAwaitRetryStart(timeoutMs = 3_500L)
+            }
             runCurrent()
-            assertTrue("Expected wakeBackoff() to interrupt 60s retry delay", secondPollSucceeded.isCompleted)
+
+            assertTrue("Expected wakeBackoffAndAwaitRetryStart to complete", wakeDeferred.isCompleted)
+            assertTrue("Expected wakeBackoffAndAwaitRetryStart to return true", wakeDeferred.await())
+            assertTrue("Expected retry poll to have entered http.post", secondPollEntered.isCompleted)
+            assertFalse("Must not wait for 30s long-poll response", longPollGate.isCompleted)
             assertEquals(0L, testScheduler.currentTime)
-            assertTrue(pollCalls.get() >= 2)
+            assertEquals(2, pollCalls.get())
+
+            // Calling again while already inside the long-poll (not in backoff) returns immediately.
+            val idleWake = async(StandardTestDispatcher(testScheduler)) {
+                eq.wakeBackoffAndAwaitRetryStart(timeoutMs = 3_500L)
+            }
+            runCurrent()
+            assertTrue(idleWake.isCompleted)
+            assertFalse("Not in backoff should return false immediately", idleWake.await())
+
+            val _ = longPollGate.complete(Unit)
+            runCurrent()
             job.cancel()
         } finally {
             eqScope.cancel()
@@ -105,16 +164,70 @@ class BackgroundHeartbeatWakeTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun onBackgroundHeartbeatWakesCircuitsAgentUpdateWatchdogAndBackedOffEventQueueWithoutAdvancingVirtualTime(): Unit = runBlocking {
+    fun autoReconnectWakeScheduledBackoffAndAwaitWaitsUntilLeavingScheduledOnStandardTestDispatcher() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val net = FakeNetworkMonitor(online = true)
+        val controller = AutoReconnectController(
+            scope = sc,
+            networkMonitor = net,
+            maxAttempts = 3,
+            baseDelayMs = 30_000L,
+            maxDelayMs = 30_000L,
+        )
+        val attemptEntered = CompletableDeferred<Unit>()
+        val attemptGate = CompletableDeferred<Unit>()
+
+        try {
+            val started = controller.start(
+                shouldContinue = { true },
+                attemptReconnect = {
+                    val _ = attemptEntered.complete(Unit)
+                    attemptGate.await()
+                    ReconnectAttemptResult.CONNECTED
+                },
+            )
+            assertTrue(started)
+            runCurrent()
+            assertTrue("Expected Scheduled state", controller.state.value is AutoReconnectState.Scheduled)
+            assertFalse(attemptEntered.isCompleted)
+
+            val wakeDeferred = async(dispatcher) {
+                controller.wakeScheduledBackoffAndAwait(timeoutMs = 3_500L)
+            }
+            // Before the non-eager dispatcher runs, wakeDeferred must NOT have completed yet.
+            assertFalse(wakeDeferred.isCompleted)
+
+            runCurrent()
+            assertTrue("Expected wakeScheduledBackoffAndAwait to complete", wakeDeferred.isCompleted)
+            assertTrue("Expected wakeScheduledBackoffAndAwait to return true", wakeDeferred.await())
+            assertTrue(
+                "Expected AutoReconnectController to leave Scheduled and enter Attempting",
+                controller.state.value is AutoReconnectState.Attempting,
+            )
+            assertTrue(attemptEntered.isCompleted)
+            assertEquals(0L, testScheduler.currentTime)
+
+            val _ = attemptGate.complete(Unit)
+            runCurrent()
+        } finally {
+            controller.cancel()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun onBackgroundHeartbeatAndFlushWaitsForLoopsAndRealAsyncUdpTransmission(): Unit = runBlocking {
         val rootSim = FakeSim("RootHeartbeatSim")
         val childSim = FakeSim("ChildHeartbeatSim")
-        val scheduler = TestCoroutineScheduler()
-        val dispatcher = UnconfinedTestDispatcher(scheduler)
-        val sc = CoroutineScope(SupervisorJob() + dispatcher)
+        val executor = Executors.newFixedThreadPool(2)
+        val asyncDispatcher = executor.asCoroutineDispatcher()
+        val sc = CoroutineScope(SupervisorJob() + asyncDispatcher)
         val fakeMono = AtomicLong(1_000L)
         val eqAttempts = AtomicInteger(0)
         val firstEqFailure = CompletableDeferred<Unit>()
-        val secondEqAttempt = CompletableDeferred<Unit>()
+        val secondEqEntered = CompletableDeferred<Unit>()
+        val eqLongPollGate = CompletableDeferred<Unit>()
 
         val http = FakeHttp { url, _ ->
             when (url) {
@@ -129,9 +242,10 @@ class BackgroundHeartbeatWakeTest {
                         val _ = firstEqFailure.complete(Unit)
                         throw IOException("simulated transient eq failure")
                     }
-                    val _ = secondEqAttempt.complete(Unit)
-                    // Throw again so the EventQueue enters backoff instead of spinning in a tight loop on UnconfinedTestDispatcher.
-                    throw IOException("park after retry")
+                    val _ = secondEqEntered.complete(Unit)
+                    // Hold like a real 30-second long-poll so the test proves heartbeat does not wait for HTTP reply.
+                    eqLongPollGate.await()
+                    HttpResponse(404, ByteArray(0))
                 }
 
                 else -> HttpResponse(404, ByteArray(0))
@@ -139,11 +253,13 @@ class BackgroundHeartbeatWakeTest {
         }
 
         var rootCircuit: Circuit? = null
+        var rootSocket: GatedDatagramSocket? = null
         val childCircuits = CopyOnWriteArrayList<Circuit>()
         val session = createTestViewerSession(
             http = http,
             scope = sc,
             circuitFactory = { s, h, p ->
+                val gated = if (p == rootSim.socket.localPort) GatedDatagramSocket().also { rootSocket = it } else null
                 Circuit(
                     scope = s,
                     remote = InetSocketAddress(InetAddress.getByName(h), p),
@@ -152,7 +268,8 @@ class BackgroundHeartbeatWakeTest {
                     monotonicClock = fakeMono::get,
                     pingIntervalMs = 5_000L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
-                    maintenanceDispatcher = dispatcher,
+                    maintenanceDispatcher = asyncDispatcher,
+                    socketFactory = { gated ?: DatagramSocket() },
                 ).also { c ->
                     if (p == rootSim.socket.localPort) {
                         rootCircuit = c
@@ -168,9 +285,9 @@ class BackgroundHeartbeatWakeTest {
         )
 
         try {
-            // While DISCONNECTED, onBackgroundHeartbeat() must be a safe no-op.
+            // While DISCONNECTED, onBackgroundHeartbeatAndFlush() must be a safe no-op.
             assertEquals(ConnectionState.DISCONNECTED, session.state.value)
-            session.onBackgroundHeartbeat()
+            session.onBackgroundHeartbeatAndFlush(timeoutMs = 1_000L)
             assertEquals(0L, session.agentUpdateLoopWakeCount.value)
             assertEquals(0L, session.watchdogWakeCount.value)
 
@@ -182,53 +299,190 @@ class BackgroundHeartbeatWakeTest {
             val childHandle = (256_256L shl 32) or 256_000L
             session.enableChild("127.0.0.1", childSim.socket.localPort, circuitCode = 99, handle = childHandle)
             val root = requireNotNull(rootCircuit)
+            val gatedSocket = requireNotNull(rootSocket)
             val child = childCircuits.single()
 
-            // Wait for the initial EventQueue poll failure so EventQueue.run() is suspended in its 60s retry backoff.
+            // Wait for initial EventQueue poll failure so EventQueue.run() is suspended in its 60s retry backoff.
             withTimeout(5_000L) { firstEqFailure.await() }
-            assertEquals(1, eqAttempts.get())
-            assertFalse(secondEqAttempt.isCompleted)
+            // Drain initial connect traffic so our gate intercepts the post-wake keepalive packets.
+            assertTrue(root.awaitSendQueueDrain(2_000L))
+            assertTrue(child.awaitSendQueueDrain(2_000L))
 
-            // Snapshot virtual time and wake counts before firing the background heartbeat.
-            val virtualTimeBefore = scheduler.currentTime
             val rootWakesBefore = root.maintenanceWakeCount
             val childWakesBefore = child.maintenanceWakeCount
             val agentWakesBefore = session.agentUpdateLoopWakeCount.value
             val watchdogWakesBefore = session.watchdogWakeCount.value
+            val packetsBefore = gatedSocket.transmittedPackets.get()
 
-            session.onBackgroundHeartbeat()
+            // Advance fake monotonic clock past ping silence so maintenanceLoop enqueues StartPingCheck too.
+            fakeMono.addAndGet(30_000L)
+            gatedSocket.gateEnabled.set(true)
 
-            // All four background loops must wake immediately with zero virtual-time advance.
-            assertEquals(
-                "Virtual time must not advance during onBackgroundHeartbeat()",
-                virtualTimeBefore,
-                scheduler.currentTime,
-            )
-            withTimeout(5_000L) { secondEqAttempt.await() }
+            val heartbeatJob = async(asyncDispatcher) {
+                session.onBackgroundHeartbeatAndFlush(timeoutMs = 3_500L)
+            }
+
+            // Wait until the woken UDP datagram reaches DatagramSocket.send() on Dispatchers.IO.
             assertTrue(
-                "Expected root Circuit.maintenanceLoop() to wake on background heartbeat",
+                "Expected post-wake UDP datagram to reach DatagramSocket.send()",
+                gatedSocket.packetHitGate.await(3, TimeUnit.SECONDS),
+            )
+            // While DatagramSocket.send() is still in flight, onBackgroundHeartbeatAndFlush() MUST still be suspended.
+            assertFalse(
+                "onBackgroundHeartbeatAndFlush() must not return before UDP socket transmission completes",
+                heartbeatJob.isCompleted,
+            )
+
+            // Release the UDP socket gate: heartbeat must now complete promptly without waiting for EventQueue long-poll.
+            gatedSocket.releaseGate.countDown()
+            withTimeout(3_000L) { heartbeatJob.await() }
+
+            assertTrue(
+                "Expected UDP packets to finish transmitting before heartbeat returned",
+                gatedSocket.transmittedPackets.get() > packetsBefore,
+            )
+            assertTrue(
+                "Expected root Circuit.maintenanceLoop() to complete a post-wake tick",
                 root.maintenanceWakeCount > rootWakesBefore,
             )
             assertTrue(
-                "Expected child Circuit.maintenanceLoop() to wake on background heartbeat",
+                "Expected child Circuit.maintenanceLoop() to complete a post-wake tick",
                 child.maintenanceWakeCount > childWakesBefore,
             )
             assertTrue(
-                "Expected ViewerSession.agentUpdateLoop() to wake on background heartbeat",
+                "Expected ViewerSession.agentUpdateLoop() to complete a post-wake tick",
                 session.agentUpdateLoopWakeCount.value > agentWakesBefore,
             )
             assertTrue(
-                "Expected ViewerSession.watchdog() to wake on background heartbeat",
+                "Expected ViewerSession.watchdog() to complete a post-wake tick",
                 session.watchdogWakeCount.value > watchdogWakesBefore,
             )
             assertTrue(
-                "Expected backed-off EventQueue.run() to retry on background heartbeat",
-                secondEqAttempt.isCompleted,
+                "Expected backed-off EventQueue.run() to begin its retry attempt",
+                secondEqEntered.isCompleted,
+            )
+            assertFalse(
+                "Expected heartbeat not to wait for EventQueue 30s long-poll completion",
+                eqLongPollGate.isCompleted,
             )
         } finally {
+            rootSocket?.releaseGate?.countDown()
+            val _ = eqLongPollGate.complete(Unit)
             sc.cancel()
+            val _ = executor.shutdownNow()
             rootSim.close()
             childSim.close()
+        }
+    }
+
+    @Test
+    fun onBackgroundHeartbeatAndFlushReturnsWithinTimeoutWhenSocketStalls(): Unit = runBlocking {
+        val rootSim = FakeSim("StalledSocketSim")
+        val executor = Executors.newFixedThreadPool(2)
+        val asyncDispatcher = executor.asCoroutineDispatcher()
+        val sc = CoroutineScope(SupervisorJob() + asyncDispatcher)
+        val fakeMono = AtomicLong(1_000L)
+        val stalledSocket = GatedDatagramSocket()
+        var rootCircuit: Circuit? = null
+
+        val session = createTestViewerSession(
+            http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+            scope = sc,
+            circuitFactory = { s, h, p ->
+                Circuit(
+                    scope = s,
+                    remote = InetSocketAddress(InetAddress.getByName(h), p),
+                    resendIntervalMs = 60_000L,
+                    ackIntervalMs = 200L,
+                    monotonicClock = fakeMono::get,
+                    pingIntervalMs = 5_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    maintenanceDispatcher = asyncDispatcher,
+                    socketFactory = { stalledSocket },
+                ).also { rootCircuit = it }
+            },
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+
+        try {
+            withTimeout(5_000L) {
+                session.connect(login(rootSim.socket.localPort, rootSim.agent))
+            }
+            assertTrue(requireNotNull(rootCircuit).awaitSendQueueDrain(2_000L))
+
+            // Stall the UDP socket on the next send and ensure the heartbeat returns cleanly within timeoutMs.
+            stalledSocket.gateEnabled.set(true)
+            val startNs = System.nanoTime()
+            withTimeout(2_000L) {
+                session.onBackgroundHeartbeatAndFlush(timeoutMs = 200L)
+            }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+            assertTrue("Expected stalled heartbeat to return well under 2,000ms (was ${elapsedMs}ms)", elapsedMs < 1_500L)
+        } finally {
+            stalledSocket.releaseGate.countDown()
+            sc.cancel()
+            val _ = executor.shutdownNow()
+            rootSim.close()
+        }
+    }
+
+    @Test
+    fun onBackgroundHeartbeatAndFlushExitsEarlyWhenCircuitClosesMidHeartbeat(): Unit = runBlocking {
+        val rootSim = FakeSim("DisconnectMidHeartbeatSim")
+        val executor = Executors.newFixedThreadPool(2)
+        val asyncDispatcher = executor.asCoroutineDispatcher()
+        val sc = CoroutineScope(SupervisorJob() + asyncDispatcher)
+        val fakeMono = AtomicLong(1_000L)
+        val gatedSocket = GatedDatagramSocket()
+        var rootCircuit: Circuit? = null
+
+        val session = createTestViewerSession(
+            http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+            scope = sc,
+            circuitFactory = { s, h, p ->
+                Circuit(
+                    scope = s,
+                    remote = InetSocketAddress(InetAddress.getByName(h), p),
+                    resendIntervalMs = 60_000L,
+                    ackIntervalMs = 200L,
+                    monotonicClock = fakeMono::get,
+                    pingIntervalMs = 5_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    maintenanceDispatcher = asyncDispatcher,
+                    socketFactory = { gatedSocket },
+                ).also { rootCircuit = it }
+            },
+            monotonicClock = fakeMono::get,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+
+        try {
+            withTimeout(5_000L) {
+                session.connect(login(rootSim.socket.localPort, rootSim.agent))
+            }
+            val root = requireNotNull(rootCircuit)
+            assertTrue(root.awaitSendQueueDrain(2_000L))
+
+            gatedSocket.gateEnabled.set(true)
+            val startNs = System.nanoTime()
+            val heartbeatJob = async(asyncDispatcher) {
+                session.onBackgroundHeartbeatAndFlush(timeoutMs = 3_500L)
+            }
+            assertTrue(gatedSocket.packetHitGate.await(3, TimeUnit.SECONDS))
+            assertFalse(heartbeatJob.isCompleted)
+
+            // Close the circuit and unblock the socket mid-heartbeat: must return early rather than waiting 3,500ms.
+            root.close()
+            gatedSocket.releaseGate.countDown()
+            withTimeout(2_000L) { heartbeatJob.await() }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+            assertTrue("Expected early exit on circuit close (was ${elapsedMs}ms)", elapsedMs < 2_500L)
+        } finally {
+            gatedSocket.releaseGate.countDown()
+            sc.cancel()
+            val _ = executor.shutdownNow()
+            rootSim.close()
         }
     }
 }

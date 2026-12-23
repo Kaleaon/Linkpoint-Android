@@ -1614,6 +1614,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             )
         for (relPath in groupFiles) {
             val content = resolveAppFile(relPath).readText()

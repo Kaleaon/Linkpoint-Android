@@ -155,6 +155,9 @@ data class DeviceTierDefaults(
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+    val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+    val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+    val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
     val chatLogGlobalMaxBytes: Long = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
     val systemSearchIndexingEnabled: Boolean = true,
     val appSearchMaxLandmarks: Int = STANDARD_APPSEARCH_MAX_LANDMARKS,
@@ -297,6 +300,12 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 32L * 1024L * 1024L
+        const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT: Int = 10_000
+        const val DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT: Int = 25_000
         const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
         const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
         const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
@@ -520,6 +529,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = false,
             appSearchMaxLandmarks = CONSTRAINED_APPSEARCH_MAX_LANDMARKS,
@@ -639,6 +651,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = STANDARD_APPSEARCH_MAX_LANDMARKS,
@@ -758,6 +773,9 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
+            inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
+            inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
             chatLogGlobalMaxBytes = DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES,
             systemSearchIndexingEnabled = true,
             appSearchMaxLandmarks = HIGH_END_APPSEARCH_MAX_LANDMARKS,
