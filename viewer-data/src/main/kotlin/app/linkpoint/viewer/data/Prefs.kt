@@ -902,6 +902,9 @@ class Prefs(
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
+        const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
+        const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
@@ -2128,6 +2131,21 @@ class Prefs(
     var radarAlertSound: Boolean
         get() = sp.getBoolean(KEY_RADAR_ALERT_SOUND, true)
         set(v) = sp.edit { putBoolean(KEY_RADAR_ALERT_SOUND, v) }
+
+    /** Show non-modal floating toasts when friends come online or go offline. */
+    var friendPresenceToast: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_TOAST, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_TOAST, v) }
+
+    /** Post friend online and offline presence notices as system messages in Local Chat. */
+    var friendPresenceLocalChat: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, false)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
+
+    /** Play a foreground chime when a friend comes online. */
+    var friendPresenceSound: Boolean
+        get() = sp.getBoolean(KEY_FRIEND_PRESENCE_SOUND, true)
+        set(v) = sp.edit { putBoolean(KEY_FRIEND_PRESENCE_SOUND, v) }
 
     /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
     var notifyIncomingVoiceCalls: Boolean
