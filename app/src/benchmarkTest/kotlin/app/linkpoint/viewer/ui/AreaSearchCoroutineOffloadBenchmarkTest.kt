@@ -237,7 +237,8 @@ class AreaSearchCoroutineOffloadBenchmarkTest {
                 suite = "AreaSearchCoroutineOffloadBenchmarkTest",
                 metric = "sub_meter_movement_frame_latency",
                 samplesNanos = movementFrameTimesNanos,
-                unit = "ms",
+                unit = "us/pass",
+                scaleDivisor = 1_000.0,
             )
             BenchmarkReporter.recordNanos(
                 suite = "AreaSearchCoroutineOffloadBenchmarkTest",

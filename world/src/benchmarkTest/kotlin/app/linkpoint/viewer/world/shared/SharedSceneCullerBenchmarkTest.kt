@@ -239,7 +239,8 @@ class SharedSceneCullerBenchmarkTest {
             suite = "SharedSceneCullerBenchmarkTest",
             metric = "select_draw_budget_250_cap",
             samplesNanos = budgetSamplesNs,
-            unit = "ms",
+            unit = "us/pass",
+            scaleDivisor = 1_000.0,
         )
     }
 }
