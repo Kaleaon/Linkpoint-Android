@@ -29,7 +29,14 @@
     <string name="avatar_render_settings_always_show_friends_title">إظهار الأصدقاء دائماً بشكل طبيعي</string>
     <string name="avatar_render_settings_clear_all">مسح الكل</string>
     <string name="avatar_render_settings_clear_all_confirm">مسح الكل</string>
-    <string name="avatar_render_settings_clear_all_message">إزالة جميع استثناءات العرض المحفوظة البالغة %1$d لهذه الشبكة؟</string>
+    <plurals name="avatar_render_settings_clear_all_message">
+        <item quantity="zero">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="one">هل تريد إزالة تجاوز العرض المحفوظ (%1$d) لهذه الشبكة؟</item>
+        <item quantity="two">هل تريد إزالة تجاوزَي العرض المحفوظين (%1$d) لهذه الشبكة؟</item>
+        <item quantity="few">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="many">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+        <item quantity="other">هل تريد إزالة جميع تجاوزات العرض المحفوظة (%1$d) لهذه الشبكة؟</item>
+    </plurals>
     <string name="avatar_render_settings_clear_all_title">مسح جميع استثناءات عرض الأفاتار؟</string>
     <string name="avatar_render_settings_empty_filtered_subtitle">جرّب اسماً أو معرّف UUID أو مرشّحاً آخر.</string>
     <string name="avatar_render_settings_empty_filtered_title">لا يوجد مقيمون مطابقون</string>
@@ -44,7 +51,14 @@
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
     <string name="avatar_render_settings_open_button_with_count">إعدادات عرض الأفاتار (%1$d)</string>
     <string name="avatar_render_settings_search_placeholder">البحث باسم المقيم أو معرّف UUID</string>
-    <string name="avatar_render_settings_updated_days_ago">تم التحديث قبل %1$d يوماً</string>
+    <plurals name="avatar_render_settings_updated_days_ago">
+        <item quantity="zero">تم التحديث قبل %1$d يوم</item>
+        <item quantity="one">تم التحديث قبل يوم واحد (%1$d)</item>
+        <item quantity="two">تم التحديث قبل يومين (%1$d)</item>
+        <item quantity="few">تم التحديث قبل %1$d أيام</item>
+        <item quantity="many">تم التحديث قبل %1$d يومًا</item>
+        <item quantity="other">تم التحديث قبل %1$d يوم</item>
+    </plurals>
     <string name="avatar_render_settings_updated_last_week">تم التحديث الأسبوع الماضي</string>
     <string name="avatar_render_settings_updated_on">تم التحديث في %1$s</string>
     <string name="avatar_render_settings_updated_today">تم التحديث اليوم</string>
@@ -1407,7 +1421,10 @@
     <string name="settings_graphics_max_objects_summary">يحد الأجسام المرئية الأقرب للكاميرا لمنع تقطع المعالج والرسوميات</string>
     <string name="settings_graphics_openxr_stereo">وضع OpenXR / ستيريو ثنائي العين</string>
     <string name="settings_graphics_openxr_stereo_summary_active">بيئة التشغيل: %1$s · نشط (%2$s مم IPD)</string>
+    <string name="settings_graphics_openxr_stereo_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
+    <string name="settings_graphics_openxr_stereo_summary_constrained">معطل على الأجهزة محدودة الموارد لتجنب حمل العرض الثنائي على معالج الرسوميات</string>
     <string name="settings_graphics_openxr_stereo_summary_off">بيئة التشغيل: %1$s · متوقف</string>
+    <string name="settings_graphics_openxr_stereo_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <plurals name="settings_graphics_panel_subtitle">
         <item quantity="zero">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>
         <item quantity="one">%1$s · مدى %2$dم · %3$d جسم · LOD %4$sx%5$s</item>

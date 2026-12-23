@@ -1368,6 +1368,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Imported %1$d prim (%2$d archive entries) from %3$s.</item>
         <item quantity="other">Imported %1$d prims (%2$d archive entries) from %3$s.</item>
     </plurals>
+    <string name="shell_dest_oar_limit_entries">Archive exceeds this device\'s %1$s entry limit.</string>
+    <string name="shell_dest_oar_limit_entry_size">An archive entry exceeds this device\'s %1$s file size limit.</string>
+    <string name="shell_dest_oar_limit_prims">Archive exceeds this device\'s %1$s prim limit.</string>
+    <string name="shell_dest_oar_limit_total_size">Archive exceeds this device\'s %1$s decompressed size limit.</string>
     <string name="shell_dest_oar_open_failed">Unable to open destination OAR file</string>
     <string name="shell_dest_password_reset_failed">Password reset failed: %1$s</string>
     <string name="shell_dest_password_updated">Updated password for %1$s.</string>
@@ -1743,9 +1747,13 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_web_link_clipboard_label">Web Link</string>
     <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
     <string name="shell_pipboy_telemetry_crt" translatable="false">CRT</string>
+    <string name="shell_pipboy_telemetry_hide">Hide telemetry</string>
     <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, signal strength %3$d of %4$d</string>
     <string name="shell_pipboy_telemetry_pos" translatable="false">POS</string>
+    <string name="shell_pipboy_telemetry_show">Show telemetry</string>
     <string name="shell_pipboy_telemetry_unavailable">Unavailable</string>
+    <string name="shell_rail_scroll_down">Scroll navigation rail down</string>
+    <string name="shell_rail_scroll_up">Scroll navigation rail up</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_redo_action">Redo</string>

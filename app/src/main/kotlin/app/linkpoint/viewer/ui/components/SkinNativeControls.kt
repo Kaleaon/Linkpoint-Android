@@ -2073,7 +2073,8 @@ fun SkinSlider(
                                     .size(width = 12.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .background(cs.primary, shape)
-                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape),
+                                    .border(1.dp, cs.onPrimary.copy(alpha = 0.7f), shape)
+                                    .testTag("skin_slider_thumb_terminal"),
                             )
                         }
 
@@ -2649,13 +2650,13 @@ internal fun resolveSkeuomorphHighlightColor(
 internal fun resolveSkeuomorphRecessedLighting(
     isLight: Boolean,
     scrim: Color,
-    surfaceContainerLowest: Color = Color.Unspecified,
+    surfaceContainerLowest: Color,
     specularHighlight: Color,
 ): SkeuomorphRecessedLighting = SkeuomorphRecessedLighting(
     topShadowColor = scrim.copy(alpha = if (isLight) 0.26f else 0.38f),
     bottomCatchlightColor = resolveSkeuomorphHighlightColor(
         isLight = isLight,
-        surfaceContainerLowest = if (surfaceContainerLowest == Color.Unspecified) specularHighlight else surfaceContainerLowest,
+        surfaceContainerLowest = surfaceContainerLowest,
         specularHighlight = specularHighlight,
     ).copy(alpha = if (isLight) 0.24f else 0.18f),
 )

@@ -182,7 +182,7 @@ class ArSpatialInspectorRenderer(
     private var arHdrIndirectLight: IndirectLight? = null
     private var arLightingOverrideActive: Boolean = false
 
-    private var arCoreSession: ArCorePassthroughSession? = null
+    private var arCoreEglBridge: ArCoreEglFrameBridge? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
     private var lastReportedTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -291,19 +291,17 @@ class ArSpatialInspectorRenderer(
         this.paused = paused
         if (paused) {
             cancelScheduledFrame()
-            arCoreSession?.pause()
-            arCoreSessionActive = false
+            deactivateArCoreSession()
         } else if (started && !destroyed) {
             scheduleNextFrame()
         }
     }
 
     fun setArModeEnabled(enabled: Boolean) {
-        val effective = enabled && activeFilamentApi == FilamentBackendApi.OPENGL_ES && sharedEglContext != null
-        if (arModeRequested == effective) return
-        arModeRequested = effective
+        if (arModeRequested == enabled) return
+        arModeRequested = enabled
         lightingDirty = true
-        if (!effective) {
+        if (!enabled) {
             deactivateArCoreSession()
         }
     }
@@ -311,7 +309,7 @@ class ArSpatialInspectorRenderer(
     fun setSubjectScale(scale: Float) {
         val clamped = ArCoreCoordinateBridge.clampSubjectScale(scale)
         subjectScaleRequested = clamped
-        arCoreSession?.setSubjectScale(clamped)
+        arCoreEglBridge?.setSubjectScale(clamped)
     }
 
     fun setSelectedLod(lod: ArSpatialMeshLod) {
@@ -324,7 +322,7 @@ class ArSpatialInspectorRenderer(
         if (liveLightMatchRequested == enabled) return
         liveLightMatchRequested = enabled
         if (!enabled) {
-            arCoreSession?.resetLightSmoother()
+            arCoreEglBridge?.resetLightSmoother()
             lightingDirty = true
         }
     }
@@ -342,7 +340,7 @@ class ArSpatialInspectorRenderer(
     fun adjustAnchorYaw(deltaYawRad: Float) {
         if (!deltaYawRad.isFinite()) return
         if (arModeRequested) {
-            arCoreSession?.adjustAnchorYaw(deltaYawRad)
+            arCoreEglBridge?.adjustAnchorYaw(deltaYawRad)
         } else {
             cameraState = cameraState.orbit(deltaYawRad, 0f)
         }
@@ -593,12 +591,6 @@ class ArSpatialInspectorRenderer(
 
     private fun stepArCoreFrame(dt: Float) {
         val sc = scene ?: return
-        val sharedEgl = sharedEglContext
-        if (sharedEgl == null) {
-            arModeRequested = false
-            onArSessionFailed?.invoke("Shared OpenGL ES context unavailable for ARCore")
-            return
-        }
 
         setFloorGridVisible(false)
         set3dBoundsWireframeVisible(false)
@@ -609,89 +601,110 @@ class ArSpatialInspectorRenderer(
             discard = true
         }
 
-        val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
-            context = context,
-            engine = engine,
-            scene = sc,
-            flatMaterialProvider = { materials?.flat },
-            sharedEglContext = sharedEgl,
-        ).also { arCoreSceneLayer = it }
-
-        if (!layer.ensureInitialized()) {
-            deactivateArCoreSession()
-            arModeRequested = false
-            onArSessionFailed?.invoke("ARCore Filament scene layer unavailable")
-            return
-        }
-
-        val session = arCoreSession ?: ArCorePassthroughSession(
+        val bridge = arCoreEglBridge ?: ArCoreEglFrameBridge(
             context = context,
             minScale = ArCoreCoordinateBridge.MIN_SUBJECT_SCALE,
             maxScale = ArCoreCoordinateBridge.MAX_SUBJECT_SCALE,
             defaultAnchorDistanceMeters = ArCoreCoordinateBridge.DEFAULT_TABLETOP_ANCHOR_DISTANCE_METERS,
         ).also {
             it.setSubjectScale(subjectScaleRequested)
-            arCoreSession = it
+            arCoreEglBridge = it
+        }
+        if (!bridge.isReady) {
+            val startResult = bridge.ensureStartedBounded(
+                initialWidth = width,
+                initialHeight = height,
+                lightEstimationEnabled = liveLightMatchRequested,
+            )
+            if (startResult is ArCoreBridgeStepResult.Failed) {
+                deactivateArCoreSession()
+                arModeRequested = false
+                onArSessionFailed?.invoke(startResult.message)
+                return
+            }
+            if (!bridge.isReady) {
+                return
+            }
+        }
+
+        val layer = arCoreSceneLayer ?: ArCoreFilamentSceneLayer(
+            context = context,
+            engine = engine,
+            scene = sc,
+            flatMaterialProvider = { materials?.flat },
+        ).also { arCoreSceneLayer = it }
+
+        if (!layer.ensureInitialized(
+                cameraTextureId = bridge.cameraTextureId,
+                initialWidth = bridge.activeStreamWidth,
+                initialHeight = bridge.activeStreamHeight,
+            )
+        ) {
+            deactivateArCoreSession()
+            arModeRequested = false
+            onArSessionFailed?.invoke("ARCore Filament scene layer unavailable")
+            return
         }
 
         if (!arCoreSessionActive) {
-            val err = session.resume(layer.cameraTextureId)
-            if (err != null) {
-                deactivateArCoreSession()
-                arModeRequested = false
-                onArSessionFailed?.invoke(err)
-                return
-            }
             layer.setVisible(true)
             enableKeyLightShadows(true)
             arCoreSessionActive = true
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: Surface.ROTATION_0
-        if (width > 0 && height > 0) {
-            session.setDisplayGeometry(displayRotation, width, height)
-        }
-
-        if (arResetAnchorRequested) {
+        val resetRequested = arResetAnchorRequested
+        if (resetRequested) {
             arResetAnchorRequested = false
-            session.resetAnchor(defaultScale = subjectScaleRequested)
         }
-
         val tapX = pendingTapX
         val tapY = pendingTapY
         if (tapX.isFinite() && tapY.isFinite()) {
             pendingTapX = Float.NaN
             pendingTapY = Float.NaN
-            val _ = session.hitTestAndAnchor(tapX, tapY)
         }
 
         val (nearPlane, farPlane) = ArCoreCoordinateBridge.computeSubjectNearFarPlanes(
-            subjectScale = session.subjectScale,
+            subjectScale = subjectScaleRequested,
             subjectRadiusMeters = subject.boundingRadiusMeters,
         )
 
-        val updateResult = sharedEgl.withCurrentContext {
-            session.updateFrame(
-                near = nearPlane,
-                far = farPlane,
-                dtSeconds = dt,
-                extractLightEstimate = liveLightMatchRequested,
-            )
-        } ?: ArCoreFrameUpdateResult.Failed("Shared OpenGL ES context unavailable during ARCore update")
+        val stepResult = bridge.stepFrameBounded(
+            displayRotation = displayRotation,
+            viewportWidth = width,
+            viewportHeight = height,
+            near = nearPlane,
+            far = farPlane,
+            dtSeconds = dt,
+            extractLightEstimate = liveLightMatchRequested,
+            resetAnchor = resetRequested,
+            tapX = tapX,
+            tapY = tapY,
+            resetScale = subjectScaleRequested,
+        )
 
-        val snapshot = when (updateResult) {
-            ArCoreFrameUpdateResult.NotReady -> return
-
-            is ArCoreFrameUpdateResult.Failed -> {
+        val payload = ArCorePassthroughSession.handleBridgeStepResult(
+            result = stepResult,
+            onTeardownAndDisable = {
                 deactivateArCoreSession()
                 arModeRequested = false
-                onArSessionFailed?.invoke(updateResult.message)
-                return
-            }
+            },
+            onSessionError = { message ->
+                onArSessionFailed?.invoke(message)
+            },
+        ) ?: return
 
-            is ArCoreFrameUpdateResult.Frame -> updateResult.snapshot
+        payload.acquiredBuffer?.let { acquired ->
+            val _ = layer.submitCameraHardwareBuffer(
+                hardwareBuffer = acquired.hardwareBuffer,
+                width = acquired.width,
+                height = acquired.height,
+                releaseExecutor = bridge.bufferReleaseExecutor,
+                onReleased = Runnable { acquired.release() },
+            )
         }
 
+        val snapshot = payload.snapshot
         if (snapshot.trackingStatus != lastReportedTracking) {
             lastReportedTracking = snapshot.trackingStatus
             val statusToReport = snapshot.trackingStatus
@@ -739,9 +752,8 @@ class ArSpatialInspectorRenderer(
     }
 
     private fun deactivateArCoreSession() {
-        arCoreSession?.pause()
-        arCoreSession?.close()
-        arCoreSession = null
+        arCoreEglBridge?.release()
+        arCoreEglBridge = null
         arCoreSceneLayer?.setVisible(false)
         arCoreSessionActive = false
         if (lastReportedTracking != ArCoreTrackingStatus.INACTIVE) {

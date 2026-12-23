@@ -17,11 +17,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +42,9 @@ import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
@@ -59,6 +65,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -887,5 +894,217 @@ class GroupDialogsAndLoadersComposeRobolectricTest {
             .assertIsDisplayed()
             .assert(hasButtonRole())
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
+    fun editGroupInfoDialogInsigniaPickerSelectClearManualUuidAndRestore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupId = UUID.fromString("50000000-0000-0000-0000-000000000101")
+        val rootId = UUID.fromString("50000000-0000-0000-0000-000000000110")
+        val texturesId = UUID.fromString("50000000-0000-0000-0000-000000000111")
+        val crestItemId = UUID.fromString("50000000-0000-0000-0000-000000000112")
+        val crestAssetId = UUID.fromString("50000000-0000-0000-0000-000000000113")
+        val crestItem = InventoryItem(
+            id = crestItemId,
+            parentId = texturesId,
+            name = "Guild Crest Texture",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Builders emblem",
+            assetId = crestAssetId,
+        )
+        setSessionConnected(app.host.session)
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                ),
+                items = mapOf(texturesId to listOf(crestItem)),
+                loaded = setOf(rootId, texturesId),
+            ),
+        )
+        val group = GroupInfo(id = groupId, name = "Builders Guild", acceptNotices = true)
+        var dismissed = 0
+
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EditGroupInfoDialog(
+                    host = app.host,
+                    group = group,
+                    profile = null,
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially unset, manual UUID collapsed, Choose and toggle meet >= 48dp touch target.
+        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        composeRule.onNodeWithTag("group_edit_insignia_clear").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_edit_insignia_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_choose")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_manual_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Tap Choose -> InventoryTexturePickerDialog opens -> pick Guild Crest Texture.
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_choose").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_picker_title)).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("profile_texture_picker_item_$crestItemId", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("profile_texture_picker_item_$crestItemId").performClick()
+        composeRule.waitForIdle()
+
+        // Resolved texture name is shown, Clear appears with >= 48dp touch height, and state survives recreation.
+        val _ = composeRule.onNodeWithText("Guild Crest Texture").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_clear")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Guild Crest Texture").assertIsDisplayed()
+
+        // Selecting an insignia marks the dialog dirty (hasUnsavedChanges) and triggers discard guard on Cancel.
+        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        val _ = composeRule.onNodeWithTag("group_edit_info_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+
+        // Tap Clear -> resets insignia to empty/unset and hides Clear.
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_clear").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        composeRule.onNodeWithTag("group_edit_insignia_clear").assertDoesNotExist()
+
+        // Expand manual UUID field, enter invalid UUID, collapse it, then tap Save -> auto-expands with error.
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_manual_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_edit_insignia_input").performTextInput("not-a-uuid")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_manual_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_edit_insignia_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_edit_info_save_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        val _ = composeRule.onNodeWithTag("group_edit_insignia_input").performScrollTo().assertIsDisplayed()
+
+        // Clear invalid UUID and save -> submits Messages.NULL_UUID cleanly and dismisses.
+        composeRule.onNodeWithTag("group_edit_insignia_input").performTextClearance()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_edit_info_save_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun createGroupDialogInsigniaPickerSelectClearManualUuidAndRestore() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val rootId = UUID.fromString("50000000-0000-0000-0000-000000000120")
+        val texturesId = UUID.fromString("50000000-0000-0000-0000-000000000121")
+        val emblemItemId = UUID.fromString("50000000-0000-0000-0000-000000000122")
+        val emblemAssetId = UUID.fromString("50000000-0000-0000-0000-000000000123")
+        val emblemItem = InventoryItem(
+            id = emblemItemId,
+            parentId = texturesId,
+            name = "Founders Banner",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "Group banner",
+            assetId = emblemAssetId,
+        )
+        setSessionConnected(app.host.session)
+        setSessionFlow(
+            app.host.session,
+            "_inventory",
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    texturesId to InventoryFolder(texturesId, rootId, "Textures", 0, 1),
+                ),
+                items = mapOf(texturesId to listOf(emblemItem)),
+                loaded = setOf(rootId, texturesId),
+            ),
+        )
+        var dismissed = 0
+
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CreateGroupDialog(
+                    host = app.host,
+                    onDismiss = { dismissed++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tap clickable insignia preview -> opens picker -> select Founders Banner.
+        val _ = composeRule.onNodeWithTag("group_create_insignia_preview")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_picker_title)).assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("profile_texture_picker_item_$emblemItemId", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("profile_texture_picker_item_$emblemItemId").performClick()
+        composeRule.waitForIdle()
+
+        // Selected texture persists across state restoration and triggers discard guard on Cancel.
+        val _ = composeRule.onNodeWithText("Founders Banner").assertIsDisplayed()
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Founders Banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, dismissed)
+        val _ = composeRule.onNodeWithTag("group_create_discard_keep_editing").performClick()
+        composeRule.waitForIdle()
+
+        // Clear resets to empty/unset.
+        val _ = composeRule.onNodeWithTag("group_create_insignia_clear")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.group_insignia_not_set)).assertIsDisplayed()
+        composeRule.onNodeWithTag("group_create_insignia_clear").assertDoesNotExist()
+
+        // Invalid manual UUID blocks fee confirmation and keeps manual input expanded; clearing allows confirmation.
+        composeRule.onNodeWithTag("group_create_name_input").performScrollTo().performTextInput("Builders Guild")
+        val _ = composeRule.onNodeWithTag("group_create_insignia_manual_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_create_insignia_input").performScrollTo().performTextInput("bad-uuid")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_create_submit_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("group_create_confirm_button").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("group_create_insignia_input").performScrollTo().assertIsDisplayed()
+
+        // Clear manual UUID -> Review & Create opens L$100 fee confirmation (ready for Messages.NULL_UUID submission).
+        composeRule.onNodeWithTag("group_create_insignia_input").performTextClearance()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_create_submit_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_create_confirm_button").assertIsDisplayed()
     }
 }
