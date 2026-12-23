@@ -1,5 +1,9 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -8,19 +12,27 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.ViewerEffectType
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 class ViewerEffectLookAtTest {
     private val stubHttp = object : Http {
@@ -268,5 +280,141 @@ class ViewerEffectLookAtTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun viewerSessionDeduplicatesStationaryPitchedCameraUnderLookAtPrivacy(): Unit = runBlocking {
+        val policies =
+            listOf(
+                LookAtPrivacyPolicy(dontSendLookAtToOthers = true, dontSendAnyLookAt = false),
+                LookAtPrivacyPolicy(dontSendLookAtToOthers = false, dontSendAnyLookAt = true),
+            )
+        for (policy in policies) {
+            FakeSim("LookAtPrivacySim").use { sim ->
+                val scheduler = TestCoroutineScheduler()
+                val dispatcher = UnconfinedTestDispatcher(scheduler)
+                val scope = CoroutineScope(SupervisorJob() + dispatcher)
+                val nowMs = AtomicLong(10_000L)
+                val session = createTestViewerSession(
+                    http = stubHttp,
+                    scope = scope,
+                    circuitFactory = { s, h, p ->
+                        Circuit(
+                            scope = s,
+                            remote = InetSocketAddress(InetAddress.getByName(h), p),
+                            resendIntervalMs = 60_000L,
+                            ackIntervalMs = 200L,
+                            monotonicClock = nowMs::get,
+                            pingIntervalMs = 60_000L,
+                            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            maintenanceDispatcher = dispatcher,
+                        )
+                    },
+                    clock = nowMs::get,
+                    monotonicClock = nowMs::get,
+                    foregroundIdleUpdateIntervalMs = 60_000L,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    session.connect(
+                        LoginResult(
+                            agentId = sim.agent.toString(),
+                            sessionId = UUID.randomUUID().toString(),
+                            secureSessionId = "",
+                            circuitCode = 77,
+                            simIp = "127.0.0.1",
+                            simPort = sim.socket.localPort,
+                            seedCapability = "",
+                            firstName = "Test",
+                            lastName = "Resident",
+                            regionX = sim.gridX * 256,
+                            regionY = sim.gridY * 256,
+                            message = "",
+                            buddies = emptyList(),
+                            inventoryRootId = null,
+                            mfaHash = null,
+                            raw = emptyMap(),
+                        ),
+                    )
+                    assertEquals(ConnectionState.CONNECTED, session.state.value)
+
+                    val eye = Vec3(100f, 100f, 30f)
+                    val pitchedTarget = Vec3(101f, 100f, 31f)
+                    session.setLookAtPrivacyPolicy(policy)
+                    sim.agentUpdates.clear()
+                    nowMs.addAndGet(500L)
+                    session.updateCameraPose(eye = eye, center = pitchedTarget)
+                    val initialPacket = sim.awaitState(what = "initial privacy-neutralized AgentUpdate") {
+                        sim.agentUpdates.lastOrNull { body ->
+                            val (center, atAxis) = decodeCameraCenterAndAtAxis(body)
+                            abs(center.x - eye.x) < 0.05f && abs(atAxis.z) < 1e-3f
+                        }
+                    }
+                    assertEquals(0f, decodeCameraCenterAndAtAxis(initialPacket).second.z, 1e-3f)
+
+                    // Simulate 10 stationary pitched frames spaced 200ms apart (past minUpdateIntervalMs):
+                    // none of them may emit an AgentUpdate packet.
+                    sim.agentUpdates.clear()
+                    repeat(10) {
+                        nowMs.addAndGet(200L)
+                        session.updateCameraPose(eye = eye, center = pitchedTarget)
+                    }
+
+                    // Translate camera eye to flush a known packet and verify zero stationary packets preceded it.
+                    val movedEye = Vec3(110f, 100f, 30f)
+                    val movedTarget = Vec3(111f, 100f, 31f)
+                    nowMs.addAndGet(200L)
+                    session.updateCameraPose(eye = movedEye, center = movedTarget)
+                    val movedPacket = sim.awaitState(what = "translated camera AgentUpdate") {
+                        sim.agentUpdates.lastOrNull { body ->
+                            val (center, _) = decodeCameraCenterAndAtAxis(body)
+                            abs(center.x - movedEye.x) < 0.05f
+                        }
+                    }
+                    assertEquals(0f, decodeCameraCenterAndAtAxis(movedPacket).second.z, 1e-3f)
+                    val stationaryUpdates = sim.agentUpdates.count { body ->
+                        val (center, _) = decodeCameraCenterAndAtAxis(body)
+                        abs(center.x - eye.x) < 0.05f
+                    }
+                    assertEquals(
+                        "stationary pitched frames under $policy must not emit redundant AgentUpdate packets",
+                        0,
+                        stationaryUpdates,
+                    )
+
+                    // Toggling LookAt privacy off immediately emits the preserved raw pitched orientation.
+                    sim.agentUpdates.clear()
+                    nowMs.addAndGet(200L)
+                    session.setLookAtPrivacyPolicy(LookAtPrivacyPolicy())
+                    val restoredPacket = sim.awaitState(what = "restored raw pitched AgentUpdate") {
+                        sim.agentUpdates.lastOrNull { body ->
+                            val (center, atAxis) = decodeCameraCenterAndAtAxis(body)
+                            abs(center.x - movedEye.x) < 0.05f && atAxis.z > 0.5f
+                        }
+                    }
+                    assertTrue(
+                        "disabling LookAt privacy must emit preserved raw pitch",
+                        decodeCameraCenterAndAtAxis(restoredPacket).second.z > 0.5f,
+                    )
+
+                    session.logout()
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    private fun decodeCameraCenterAndAtAxis(body: ByteArray): Pair<Vec3, Vec3> {
+        val r = WireReader(body)
+        val _ = r.uuid() // agentId
+        val _ = r.uuid() // sessionId
+        val _ = r.vec3() // bodyRot
+        val _ = r.vec3() // headRot
+        val _ = r.u8() // state
+        val center = r.vec3()
+        val at = r.vec3()
+        return Vec3(center[0], center[1], center[2]) to Vec3(at[0], at[1], at[2])
     }
 }

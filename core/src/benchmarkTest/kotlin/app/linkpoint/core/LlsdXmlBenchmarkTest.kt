@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdDate
@@ -65,24 +66,33 @@ class LlsdXmlBenchmarkTest {
 
         val parseSamplesNs = LongArray(sampleCount)
         val encodeSamplesNs = LongArray(sampleCount)
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
         var checksum = 0L
 
         for (s in 0 until sampleCount) {
             val tParse0 = System.nanoTime()
             repeat(opsPerSample) {
                 val map = Llsd.parseXml(xmlBytes).asLlsdMap()
-                checksum += map?.get("entries").asLlsdList()?.size ?: 0
+                val size = map?.get("entries").asLlsdList()?.size ?: 0
+                blackhole.consume(size)
+                checksum += size
             }
             parseSamplesNs[s] = System.nanoTime() - tParse0
 
             val tEnc0 = System.nanoTime()
             repeat(opsPerSample) {
-                checksum += Llsd.toXml(payload).length
+                val length = Llsd.toXml(payload).length
+                blackhole.consume(length)
+                checksum += length
             }
             encodeSamplesNs[s] = System.nanoTime() - tEnc0
         }
 
+        val flushedBlackhole = blackhole.flush()
         assertTrue("Expected positive checksum", checksum > 0L)
+        assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
+        assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
         BenchmarkReporter.recordNanos(
             suite = "LlsdXmlBenchmarkTest",

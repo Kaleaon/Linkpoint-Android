@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureUsage
@@ -321,6 +322,14 @@ class SharedRenderResourcePool(
     /** Asynchronous texture streaming & priority pre-fetching coordinator shared across backends. */
     val textureStreamer = if (streamerWorkerExecutor != null) {
         SharedTextureStreamer(this, workerExecutor = streamerWorkerExecutor, ownsExecutor = false)
+    } else if (isLowRamDevice) {
+        SharedTextureStreamer(
+            this,
+            workerExecutor = SharedTextureStreamer.createWorkerExecutor(
+                SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.CONSTRAINED),
+            ),
+            ownsExecutor = true,
+        )
     } else {
         SharedTextureStreamer(this)
     }
@@ -360,6 +369,7 @@ class SharedRenderResourcePool(
         )
         val evictedTextures = synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
         notifyTexturesEvicted(evictedTextures)
+        textureStreamer.updateWorkerConcurrency(profile.deviceTier)
         textureStreamer.updateMaxReadyForGpuBytes(SharedTextureStreamer.capForTexturePoolBytes(nextTexCap))
         synchronized(geometryLock) {
             evictGeometryToBudgetLocked(nextGeomCap)
