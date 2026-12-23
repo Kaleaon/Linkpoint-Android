@@ -1945,6 +1945,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Download incomplete: got %1$d of %2$d byte</item>
         <item quantity="other">Download incomplete: got %1$d of %2$d bytes</item>
     </plurals>
+    <string name="shell_update_download_detail_insufficient_storage">Not enough free storage (need %1$s, %2$s available)</string>
     <string name="shell_update_downloading_indeterminate">Downloading Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% of Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Downloading update</string>

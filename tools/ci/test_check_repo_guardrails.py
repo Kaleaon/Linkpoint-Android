@@ -43,11 +43,11 @@ FIXTURE_FILES = (
     "app/build.gradle.kts",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
     "gradle/libs.versions.toml",
-    "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "gradle/signing.gradle.kts",
     "gradle/verification-metadata.xml",
     "gradlew",
@@ -4164,6 +4164,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / rel_path
+                content = gradle_path.read_text(encoding="utf-8")
+                self.assertIn('id("linkpoint.android-library")', content)
+                gradle_path.write_text(
+                    content.replace('id("linkpoint.android-library")', "", 1),
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path}:", result.stderr)
+                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
+
         plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         for target, replacement, expected_err in (
             ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
@@ -4173,12 +4187,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 '"linkpoint.${camelModuleName}TestMaxParallelForks"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.<module>TestMaxParallelForks support",
+                "per-module TestMaxParallelForks support",
             ),
             (
                 '"linkpoint.${camelModuleName}TestMaxHeapSize"',
                 '"linkpoint.otherProp"',
-                "-Plinkpoint.<module>TestMaxHeapSize support",
+                "per-module TestMaxHeapSize support",
             ),
         ):
             with self.subTest(plugin=plugin_rel, case=expected_err):
