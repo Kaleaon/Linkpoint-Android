@@ -78,8 +78,14 @@ class BodyShapeStudioTest {
     val composeRule = createComposeRule()
 
     private fun readAppSource(relativePath: String): String {
-        val direct = File(relativePath)
-        val file = if (direct.exists()) direct else File("app/$relativePath")
+        val file = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../viewer-data/$relativePath"),
+            File("viewer-data/$relativePath"),
+            File("../media-audio/$relativePath"),
+            File("media-audio/$relativePath"),
+        ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
         val files = when (file.name) {
             "WorldScreen.kt" -> listOf(

@@ -336,9 +336,11 @@ object EventCalendarIntents {
         val description = buildString {
             val details = buildList {
                 if (lease.parcelName.isNotBlank()) add("Parcel: ${lease.parcelName.trim()}")
-                if (!lease.ownerName.isNullOrBlank()) add("Landlord: ${lease.ownerName.trim()}")
-                if (lease.amountLinden != null && lease.amountLinden > 0) {
-                    add("Rent: ${LocaleFormatters.isolateLtr("L$${lease.amountLinden}")}")
+                val ownerName = lease.ownerName
+                if (!ownerName.isNullOrBlank()) add("Landlord: ${ownerName.trim()}")
+                val amountLinden = lease.amountLinden
+                if (amountLinden != null && amountLinden > 0) {
+                    add("Rent: ${LocaleFormatters.isolateLtr("L$$amountLinden")}")
                 }
                 add("Cycle: ${lease.cycleDurationDays.coerceAtLeast(1)}d")
             }
