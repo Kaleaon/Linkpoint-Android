@@ -1965,51 +1965,81 @@ internal fun ShellBodyWithOverlayInsets(
     val overlayInsets = LocalShellOverlayInsets.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
-    val nonWorldTopPadding = if (isWorld) 0.dp else overlayInsets.calculateTopPadding()
-    val nonWorldStartPadding = if (isWorld) 0.dp else overlayInsets.calculateStartPadding(layoutDirection)
+    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+        imeVisible = imeVisible,
+        availableHeightDp = shellHeight,
+        audioState = parcelAudioState,
+    )
+    if (isWorld) {
+        var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
+        val worldOverlayTop = overlayInsets.calculateTopPadding()
+        val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
+        val worldOverlayBottom = overlayInsets.calculateBottomPadding()
+        val effectiveWorldTopInset = if (showParcelAudioBar) {
+            maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
+        } else {
+            worldOverlayTop
+        }
+        val worldContentOverlayInsets = if (effectiveWorldTopInset != worldOverlayTop) {
+            PaddingValues(
+                start = worldOverlayStart,
+                top = effectiveWorldTopInset,
+                end = worldOverlayEnd,
+                bottom = worldOverlayBottom,
+            )
+        } else {
+            overlayInsets
+        }
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
+                content()
+            }
+            if (showParcelAudioBar) {
+                val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
+                    startCovered = worldOverlayStart > 0.dp,
+                    topCovered = worldOverlayTop > 0.dp,
+                    endCovered = worldOverlayEnd > 0.dp,
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .onSizeChanged { parcelAudioOverlayBottomPx = it.height }
+                        .then(
+                            if (uncoveredAudioBarSides != null) {
+                                Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(
+                            start = worldOverlayStart,
+                            top = worldOverlayTop,
+                            end = worldOverlayEnd,
+                        ),
+                ) {
+                    ParcelAudioBar(
+                        host = host,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        return
+    }
+    val nonWorldTopPadding = overlayInsets.calculateTopPadding()
+    val nonWorldStartPadding = overlayInsets.calculateStartPadding(layoutDirection)
     Column(
         Modifier
             .fillMaxSize()
             .padding(start = nonWorldStartPadding, top = nonWorldTopPadding),
     ) {
-        if (
-            ParcelAudioBarLogic.shouldShowParcelAudioBar(
-                imeVisible = imeVisible,
-                availableHeightDp = shellHeight,
-                audioState = parcelAudioState,
-            )
-        ) {
-            val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
-            val worldOverlayTop = overlayInsets.calculateTopPadding()
-            val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
-            val uncoveredAudioBarSides = buildUncoveredTopHorizontalSides(
-                startCovered = worldOverlayStart > 0.dp,
-                topCovered = worldOverlayTop > 0.dp,
-                endCovered = worldOverlayEnd > 0.dp,
-            )
+        if (showParcelAudioBar) {
             ParcelAudioBar(
                 host = host,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (isWorld) {
-                            Modifier
-                                .then(
-                                    if (uncoveredAudioBarSides != null) {
-                                        Modifier.safeAreaChromePadding(uncoveredAudioBarSides)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(
-                                    start = worldOverlayStart,
-                                    top = worldOverlayTop,
-                                    end = worldOverlayEnd,
-                                )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2107,6 +2137,7 @@ internal fun RootDestinationBody(
                                     Alignment.CenterEnd
                                 },
                             )
+                            .then(if (isTabletopSplit) Modifier.shellOverlayBottomPadding() else Modifier)
                             .padding(8.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("split_cockpit_expand"),
@@ -2119,47 +2150,45 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OUTFITS -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    OutfitsAppearanceScreen(host)
-                }
+                OutfitsAppearanceScreen(host)
             }
 
             NavDestination.OBJECTS -> {
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
                 ResponsiveScreenContainer(
-                    contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding.withAddedBottom(
-                        LocalShellOverlayInsets.current.calculateBottomPadding(),
-                    ),
+                    contentPadding = if (hasShellOverlayBottom) {
+                        PaddingValues(
+                            start = densityTokens.screenPadding,
+                            top = densityTokens.screenPadding,
+                            end = densityTokens.screenPadding,
+                        )
+                    } else {
+                        densityTokens.screenContentPadding
+                    },
                 ) {
                     AreaSearchPanel(host = host)
                 }
             }
 
             NavDestination.PARCEL -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    ParcelAdminScreen(host)
-                }
+                ParcelAdminScreen(host)
             }
 
             NavDestination.TRANSACTIONS -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    TransactionsScreen(host)
-                }
+                TransactionsScreen(host)
             }
 
             NavDestination.MUTE_LIST -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    BlockedListScreen(host)
-                }
+                BlockedListScreen(host)
             }
 
             NavDestination.MORE -> {
-                Box(Modifier.fillMaxSize().padding(bottom = LocalShellOverlayInsets.current.calculateBottomPadding())) {
-                    MoreScreen(
-                        host = host,
-                        returnDestination = returnDestination,
-                        onReturnToDestination = onReturnToDestination,
-                    )
-                }
+                MoreScreen(
+                    host = host,
+                    returnDestination = returnDestination,
+                    onReturnToDestination = onReturnToDestination,
+                )
             }
         }
     }
@@ -5753,6 +5782,8 @@ internal fun resolveOrbitalCapsuleBorderColor(colorScheme: ColorScheme): Color {
     )
 }
 
+internal fun resolveOrbitalRailBaseHeaderHeight(mergeHeaderIntoRail: Boolean): Dp = if (mergeHeaderIntoRail) 58.dp else 10.dp
+
 /** 7. Orbital HUD: floating translucent spatial canopy + glowing capsule pill dock. */
 @Composable
 private fun OrbitalHudShell(
@@ -5784,17 +5815,17 @@ private fun OrbitalHudShell(
     val adaptiveRailWidth = rememberAdaptiveRailWidth(resolvePackRailBaseWidth(packGeometry))
     val canopyVerticalMargin = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else (panelGap * 0.6f).coerceAtLeast(4.dp)
     var canopyHeightPx by remember { mutableIntStateOf(0) }
+    var mergedBannerContentHeightPx by remember { mutableIntStateOf(0) }
+    var mergedBannerTotalHeightPx by remember { mutableIntStateOf(0) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
+    val mergedBannerHeightPx = if (mergedBannerContentHeightPx > 0) mergedBannerTotalHeightPx else 0
 
-    val topOverlayInsetDp = if (floatOverWorld && !compactPolicy.mergeHeaderIntoRail) {
-        if (canopyHeightPx > 0) {
-            with(density) { canopyHeightPx.toDp() }
-        } else {
-            packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
-        }
-    } else {
-        0.dp
+    val topOverlayInsetDp = when {
+        !floatOverWorld -> 0.dp
+        compactPolicy.mergeHeaderIntoRail -> with(density) { mergedBannerHeightPx.toDp() }
+        canopyHeightPx > 0 -> with(density) { canopyHeightPx.toDp() }
+        else -> packGeometry.toolbarHeightDp.dp + canopyVerticalMargin * 2
     }
     val bottomInset = if (floatOverWorld && !compactPolicy.useStartRail && !imeVisible) {
         if (dockHeightPx > 0) {
@@ -5835,7 +5866,7 @@ private fun OrbitalHudShell(
             ),
             baseGap = panelGap.coerceIn(4.dp, 10.dp),
             baseItemHeight = 68.dp,
-            baseHeaderHeight = 10.dp,
+            baseHeaderHeight = resolveOrbitalRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val isCompressed = fitMetrics.compressionPass > 0
@@ -6056,9 +6087,31 @@ private fun OrbitalHudShell(
             end = 0.dp,
             bottom = bottomInset,
         )
+        var coveredSafeAreaSides: WindowInsetsSides? = null
+        if (topOverlayInsetDp > 0.dp) {
+            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+        }
+        if (bottomInset > 0.dp) {
+            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+        }
+        if (startInset > 0.dp) {
+            coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+        }
+        val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides floatingInsets) {
-                Box(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .then(
+                        if (coveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(coveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides floatingInsets) {
                     content()
                 }
             }
@@ -6073,10 +6126,12 @@ private fun OrbitalHudShell(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(start = startInset)
+                            .onSizeChanged { mergedBannerTotalHeightPx = it.height }
                             .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
                     ) {
                         ShellTopBarFrame(
                             host = state.host,
+                            modifier = Modifier.onSizeChanged { mergedBannerContentHeightPx = it.height },
                             applyStatusBarsPadding = false,
                         ) {}
                     }
