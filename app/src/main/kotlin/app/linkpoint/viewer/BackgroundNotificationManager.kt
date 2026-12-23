@@ -87,7 +87,7 @@ enum class BackgroundNotificationChannel(
     VIP_FRIEND_IM(
         channelId = "vip_friend_im",
         displayName = "VIP Friend IMs",
-        description = "Direct instant messages from starred VIP friends that can break through Do Not Disturb",
+        description = "Direct instant messages from starred VIP friends (enable Override Do Not Disturb in Android channel settings to break through OS Do Not Disturb)",
         displayNameRes = R.string.notif_channel_vip_friend_im_name,
         descriptionRes = R.string.notif_channel_vip_friend_im_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
@@ -613,7 +613,9 @@ internal class UnreadNotificationStore(
         val cleanText = text.trim().take(MAX_LINE_LENGTH)
         if (cleanText.isEmpty()) return null
         val cleanSender = senderName.trim().ifEmpty { "You" }
-        convo.deliveryChannel = convo.baseChannel
+        if (convo.deliveryChannel != BackgroundNotificationChannel.VIP_FRIEND_IM) {
+            convo.deliveryChannel = convo.baseChannel
+        }
         convo.totalUnreadCount = 0
         convo.burstLines.clear()
         convo.lines.addLast(
@@ -1026,6 +1028,7 @@ internal interface BackgroundNotificationPoster {
         revision: Int,
         expectedToneUri: String?,
     ): Boolean = true
+    fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean = false
     fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
@@ -1266,6 +1269,14 @@ internal class AndroidBackgroundNotificationPoster(
         revision: Int,
         expectedToneUri: String?,
     ): Boolean = currentChannelSoundMatchesWithContext(context, channel, revision, expectedToneUri)
+
+    override fun canChannelBypassDnd(channel: BackgroundNotificationChannel): Boolean {
+        ensureChannelsRegistered()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        val existing = runCatching { nm.getNotificationChannel(activeChannelId(channel)) }.getOrNull()
+            ?: return false
+        return existing.canBypassDnd()
+    }
 
     private fun currentChannelSoundMatchesWithContext(
         targetContext: Context,
@@ -1580,7 +1591,7 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -1694,7 +1705,7 @@ internal class AndroidBackgroundNotificationPoster(
                 .addMessage(queuedMessage, timestampMs, selfPerson)
         }
 
-        val targetChannelId = activeChannelId(snapshot?.baseChannel ?: request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, snapshot))
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -1758,7 +1769,7 @@ internal class AndroidBackgroundNotificationPoster(
         )
         val failureText = localized.getString(R.string.notif_direct_reply_disconnected_text)
         val reconnectLabel = localized.getString(R.string.notif_direct_reply_disconnected_action)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val notification = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -1790,7 +1801,7 @@ internal class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val staleText = localized.getString(R.string.notif_direct_reply_session_changed_text)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
 
         val notification = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -1816,7 +1827,7 @@ internal class AndroidBackgroundNotificationPoster(
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val blockedText = localized.getString(R.string.notif_direct_reply_blocked_text)
-        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
         val contentTitle = if (isPrivacyShieldActive()) {
             localized.getString(R.string.privacy_shield_redacted_chat_sender)
         } else {
@@ -2146,6 +2157,27 @@ internal class AndroidBackgroundNotificationPoster(
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
+        /**
+         * Resolves the logical [BackgroundNotificationChannel] for an inline direct-reply update or
+         * error notification, preserving [BackgroundNotificationChannel.VIP_FRIEND_IM] from either
+         * [snapshot] or [DirectReplyRequest.channelId] before falling back to
+         * [DirectReplyTarget.toNotificationChannel].
+         */
+        internal fun resolveDirectReplyChannel(
+            request: DirectReplyRequest,
+            snapshot: UnreadConversationSnapshot? = null,
+        ): BackgroundNotificationChannel {
+            snapshot?.deliveryChannel?.let { return it }
+            val rawChannelId = request.channelId.trim()
+            if (
+                rawChannelId == BackgroundNotificationChannel.VIP_FRIEND_IM.channelId ||
+                rawChannelId.startsWith("${BackgroundNotificationChannel.VIP_FRIEND_IM.channelId}_v")
+            ) {
+                return BackgroundNotificationChannel.VIP_FRIEND_IM
+            }
+            return request.target.toNotificationChannel()
+        }
+
         internal fun resolveDirectReplyTarget(snapshot: UnreadConversationSnapshot): DirectReplyTarget? = when {
             snapshot.baseChannel == BackgroundNotificationChannel.PRIVATE_IM &&
                 snapshot.deepLink.destination == NotificationDestination.PRIVATE_IM &&
@@ -2366,6 +2398,14 @@ class BackgroundNotificationManager internal constructor(
         revision = revision,
         expectedToneUri = expectedToneUri,
     )
+
+    /**
+     * Returns `true` when Android's live `NotificationChannel` for [channel] currently has
+     * Do Not Disturb override enabled (`NotificationChannel.canBypassDnd()`).
+     */
+    fun canChannelBypassDnd(
+        channel: BackgroundNotificationChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+    ): Boolean = poster.canChannelBypassDnd(channel)
 
     internal fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
 

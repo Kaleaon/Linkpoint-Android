@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -56,8 +59,14 @@ internal fun FriendDetailSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val vipFriendIds by host.vipFriendIds.collectAsStateWithLifecycle()
     val isVip = friend.id in vipFriendIds
+    val vipDndBypassEnabled = rememberVipDndBypassEnabled(
+        host = host,
+        enabled = isVip,
+    )
     val saved = contacts.any { it.id == friend.id.toString() }
     val blocked = friend.id in mutedIds
     val resolvedSetInfo = ContactSets.resolve(contactSetState, friend.id, isBlocked = blocked)
@@ -282,6 +291,30 @@ internal fun FriendDetailSheetContent(
                         ),
                         onClick = { host.toggleVipFriend(friend.id) },
                         modifier = Modifier.testTag("friend_vip_${friend.id}"),
+                    )
+                }
+                if (isVip && vipDndBypassEnabled != null) {
+                    VipDndOverrideStatusBanner(
+                        canBypassDnd = vipDndBypassEnabled,
+                        onOpenChannelSettings = {
+                            launchChannelSettingsAsync(
+                                scope = scope,
+                                context = ctx,
+                                ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
+                                buildIntent = {
+                                    val revision = (
+                                        host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM]
+                                            ?: 1
+                                        ).coerceAtLeast(1)
+                                    BackgroundNotificationManager.buildChannelSettingsIntent(
+                                        packageName = ctx.packageName,
+                                        channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                        revision = revision,
+                                    )
+                                },
+                            )
+                        },
+                        testTagPrefix = "friend_vip_dnd",
                     )
                 }
             }
