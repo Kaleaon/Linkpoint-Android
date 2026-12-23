@@ -1227,6 +1227,9 @@
     <string name="inventory_multi_select_done">Mode de sélection de sortie</string>
     <string name="inventory_multi_select_select_all">Tout sélectionner</string>
     <string name="inventory_multi_select_toggle">Sélectionner des éléments</string>
+    <string name="inventory_nav_back_cd">Précédent</string>
+    <string name="inventory_nav_forward_cd">Suivant</string>
+    <string name="inventory_nav_target_missing">Le dossier précédent n\'est plus disponible.</string>
     <string name="inventory_open_folder_action">Ouvrir le dossier</string>
     <string name="inventory_open_item_action">Ouvrir l\'élément</string>
     <string name="inventory_picker_root_my_inventory">Mon inventaire</string>
@@ -1281,6 +1284,8 @@
     <string name="inventory_protected_folders_unprotect_cd">Retirer la protection de %1$s</string>
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
+    <string name="inventory_redo_applied">%1$s rétabli</string>
+    <string name="inventory_redo_target_missing">Impossible de rétablir : l\'élément ou le dossier n\'existe plus.</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
     <string name="inventory_section_library">Bibliothèque</string>
     <string name="inventory_section_marketplace">Annonces Marketplace</string>
@@ -1359,6 +1364,14 @@
     <string name="inventory_tab_recent">Récent</string>
     <string name="inventory_tab_worn">Orée</string>
     <string name="inventory_takeoff_failed">Impossible de retirer %1$s. Veuillez réessayer.</string>
+    <string name="inventory_undo_action_move">le déplacement</string>
+    <string name="inventory_undo_action_rename">le renommage</string>
+    <string name="inventory_undo_action_trash">la mise à la Corbeille</string>
+    <string name="inventory_undo_applied">%1$s annulé</string>
+    <string name="inventory_undo_moved">%1$s déplacé</string>
+    <string name="inventory_undo_renamed">Renommé en %1$s</string>
+    <string name="inventory_undo_target_missing">Impossible d\'annuler : l\'élément ou le dossier n\'existe plus.</string>
+    <string name="inventory_undo_trashed">%1$s déplacé vers la Corbeille</string>
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>
@@ -1746,8 +1759,10 @@
     <string name="outfits_collapse_contents_cd">Masquer le contenu de la tenue</string>
     <string name="outfits_detach_all">Tout détacher</string>
     <string name="outfits_detach_all_confirm_body">Détache tous les attachements corporels portés en une étape. Les HUD et les attachements verrouillés par RLVa restent portés.</string>
+    <string name="outfits_detach_all_confirm_body_with_huds">Détache tous les attachements corporels et les HUD portés en une étape. Les attachements verrouillés par RLVa restent portés.</string>
     <string name="outfits_detach_all_confirm_title">Détacher tous les attachements ?</string>
     <string name="outfits_detach_all_fallback_success">Attachements détachés</string>
+    <string name="outfits_detach_all_include_huds_label">Détacher aussi les HUD portés</string>
     <string name="outfits_diagnostics_collapse_cd">Réduire les diagnostics d\'apparence</string>
     <string name="outfits_diagnostics_expand_cd">Développer les diagnostics d\'apparence</string>
     <string name="outfits_diagnostics_section_subtitle">Recuisson des textures BoM et outils d\'état de l\'avatar</string>
