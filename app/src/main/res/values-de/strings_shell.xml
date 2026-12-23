@@ -773,6 +773,7 @@
     <string name="parcel_prim_usage_label">Prims %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">Parzellen-Prim-Nutzung</string>
     <string name="parcel_shared_media_title">Geteilte Medien</string>
+    <string name="persistent_map_mini_footer">Nordausrichtung · Sichtweite %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">Bei aktivem Datenschutzschild ausgeblendet</string>
     <string name="privacy_shield_redacted_notification_title">Private Benachrichtigung</string>
     <string name="privacy_shield_redacted_spoken_group_chat">Neue Gruppennachricht</string>
@@ -1995,6 +1996,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_label_distance">Entfernung</string>
     <string name="split_detail_label_flags">Optionen</string>
     <string name="split_detail_label_folders">Ordner</string>
+    <string name="split_detail_label_heading">Kurs</string>
     <string name="split_detail_label_items">Objekte</string>
     <string name="split_detail_label_nearby_objects">Objekte in der Nähe</string>
     <string name="split_detail_label_position">Position</string>

@@ -113,6 +113,7 @@ data class FormFactorMatrixConfig(
     val layoutPack: LayoutPack = LayoutPacks.DEFAULT,
     val palette: PaletteDef = Palettes.ALL.first(),
     val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    val checkMidWordWrap: Boolean = viewportWidthDp < 360f,
 )
 
 /**
