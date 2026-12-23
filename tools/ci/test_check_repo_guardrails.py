@@ -4132,16 +4132,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
 
     def test_extracted_module_unit_test_memory_and_fork_guardrails(self) -> None:
-        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         modules = (
-            (
-                ":viewer-data",
-                "viewer-data/build.gradle.kts",
-            ),
-            (
-                ":media-audio",
-                "media-audio/build.gradle.kts",
-            ),
+            (":viewer-data", "viewer-data/build.gradle.kts"),
+            (":media-audio", "media-audio/build.gradle.kts"),
         )
         for module_name, rel_path in modules:
             with self.subTest(module=module_name, case="rejects_hardcoded_2g_heap"):
@@ -4149,7 +4142,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gradle_path = fixture / rel_path
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
-                    content + '\nandroid { testOptions { unitTests.all { it.maxHeapSize = "2g" } } }\n',
+                    content + '\ntasks.withType<Test>().configureEach { maxHeapSize = "2g" }\n',
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4163,7 +4156,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 content = gradle_path.read_text(encoding="utf-8")
                 gradle_path.write_text(
                     content
-                    + "\nval badForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)\n",
+                    + "\ntasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1) }\n",
                     encoding="utf-8",
                 )
                 result = self._run_guardrails(fixture)
@@ -4171,20 +4164,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"{rel_path}:", result.stderr)
                 self.assertIn("availableProcessors() must be evaluated inside doFirst", result.stderr)
 
-        with self.subTest(case="convention_plugin_rejects_hardcoded_2g_heap"):
-            fixture = self._create_repo_fixture()
-            plugin_path = fixture / plugin_rel
-            content = plugin_path.read_text(encoding="utf-8")
-            self.assertIn("test.maxHeapSize = testMaxHeapSize", content)
-            plugin_path.write_text(
-                content.replace("test.maxHeapSize = testMaxHeapSize", 'test.maxHeapSize = "2g"', 1),
-                encoding="utf-8",
-            )
-            result = self._run_guardrails(fixture)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(f"{plugin_rel}:", result.stderr)
-            self.assertIn('must not hardcode maxHeapSize = "2g"', result.stderr)
+            with self.subTest(module=module_name, case="rejects_removing_convention_plugin_without_inline_flags"):
+                fixture = self._create_repo_fixture()
+                gradle_path = fixture / rel_path
+                content = gradle_path.read_text(encoding="utf-8")
+                self.assertIn('id("linkpoint.android-library")', content)
+                gradle_path.write_text(
+                    content.replace('id("linkpoint.android-library")', "", 1),
+                    encoding="utf-8",
+                )
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{rel_path}:", result.stderr)
+                self.assertIn("G1GC flag (-XX:+UseG1GC)", result.stderr)
 
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
         for target, replacement, expected_err in (
             ('"-XX:+UseG1GC",', "", "G1GC flag (-XX:+UseG1GC)"),
             ('"-XX:MaxMetaspaceSize=1024m",', "", "metaspace cap (-XX:MaxMetaspaceSize=1024m)"),
@@ -4201,7 +4195,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "per-module TestMaxHeapSize support",
             ),
         ):
-            with self.subTest(case=expected_err):
+            with self.subTest(plugin=plugin_rel, case=expected_err):
                 fixture = self._create_repo_fixture()
                 plugin_path = fixture / plugin_rel
                 content = plugin_path.read_text(encoding="utf-8")
