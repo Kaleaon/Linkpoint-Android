@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +50,7 @@ import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -177,7 +176,7 @@ internal fun VipDndOverrideStatusBanner(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Filled.CheckCircle,
+                imageVector = LinkpointIcons.Status.Confirm,
                 contentDescription = null,
                 tint = lp.ok,
                 modifier = Modifier.size(16.dp),
@@ -204,7 +203,7 @@ internal fun VipDndOverrideStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NotificationsOff,
+                        imageVector = LinkpointIcons.Comms.NotificationsMuted,
                         contentDescription = null,
                         tint = lp.warn,
                         modifier = Modifier.size(18.dp),
