@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -255,8 +254,8 @@ internal fun WornHudPanel(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
                 onClick = onShowAll,
@@ -369,7 +368,7 @@ internal fun WornHudPanel(
             val frontBadgeLabel = stringResource(R.string.world_hud_front_badge)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in wornHuds) {
                     val isShown = canShowHuds && option.localId in visibleHudIds
@@ -399,12 +398,12 @@ internal fun WornHudPanel(
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedSwitch(
                                     checked = isShown,
@@ -419,7 +418,7 @@ internal fun WornHudPanel(
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                                 ) {
                                     Text(
                                         text = option.label,
@@ -441,8 +440,8 @@ internal fun WornHudPanel(
                             }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 if (showBringToFront) {
                                     ThemedButton(
@@ -522,7 +521,7 @@ internal fun WornHudPanel(
                                     enabled = canMutateAttachments,
                                     variant = ThemedButtonVariant.OUTLINED,
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                                    border = BorderStroke(1.dp, cs.error.copy(alpha = 0.55f)),
+                                    border = LocalLinkpointLook.current.borderStroke(color = cs.error.copy(alpha = 0.55f)),
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("world_hud_detach_${option.localId}"),
@@ -558,7 +557,7 @@ internal fun WornHudPanel(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.world_hud_macro_strip_toggle_label),
@@ -590,7 +589,7 @@ internal fun WornHudPanel(
             val deleteCd = stringResource(R.string.world_hud_macro_delete_cd)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 hudTapMacros.forEachIndexed { idx, macro ->
                     ThemedCard(
@@ -600,7 +599,7 @@ internal fun WornHudPanel(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         AdaptiveContentActionRow(
-                            horizontalSpacing = 4.dp,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                             content = {
                                 ThemedChip(
                                     onClick = { onTriggerMacro(macro) },
@@ -687,7 +686,7 @@ internal fun WornHudPanel(
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 for (option in detachedHuds) {
                     val availability = reattachAvailability(option)
@@ -705,11 +704,11 @@ internal fun WornHudPanel(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Text(
                                     text = option.label,

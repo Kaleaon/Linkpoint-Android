@@ -39,6 +39,7 @@ class LandHoldingsController(
         val transactionId: UUID,
     ) {
         val parcels = ArrayList<GroupParcelInfo>()
+        var receivedReply: Boolean = false
     }
 
     private val lock = Any()
@@ -110,6 +111,7 @@ class LandHoldingsController(
             val buf = parcelBuffer ?: return false
             if (buf.transactionId != activeTx) return false
 
+            buf.receivedReply = true
             for (parcel in reply.parcels) {
                 buf.parcels += parcel
             }
@@ -198,14 +200,15 @@ class LandHoldingsController(
                 val current = _state.value
                 if (!current.loading) return@synchronized
                 val buf = parcelBuffer
-                val snapshot = if (buf != null && buf.transactionId == transactionId) buf.parcels.toList() else emptyList()
+                val receivedForTx = buf != null && buf.transactionId == transactionId && buf.receivedReply
+                val snapshot = if (receivedForTx) buf.parcels.toList() else emptyList()
                 _state.value = current.copy(
-                    parcels = if (current.hasReceivedReply) snapshot else current.parcels,
-                    totalParcelArea = if (current.hasReceivedReply) snapshot.sumOf { it.actualArea } else current.totalParcelArea,
-                    totalBillableArea = if (current.hasReceivedReply) snapshot.sumOf { it.billableArea } else current.totalBillableArea,
+                    parcels = if (receivedForTx) snapshot else current.parcels,
+                    totalParcelArea = if (receivedForTx) snapshot.sumOf { it.actualArea } else current.totalParcelArea,
+                    totalBillableArea = if (receivedForTx) snapshot.sumOf { it.billableArea } else current.totalBillableArea,
                     loading = false,
-                    complete = current.hasReceivedReply,
-                    error = if (current.hasReceivedReply) null else LandRequestError.TimedOut,
+                    complete = receivedForTx,
+                    error = if (receivedForTx) null else LandRequestError.TimedOut,
                 )
             }
         }

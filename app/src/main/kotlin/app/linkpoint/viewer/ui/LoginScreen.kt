@@ -1127,7 +1127,7 @@ private fun ColumnScope.LoginBrandHeader(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     repeat(7) { idx ->
@@ -1194,7 +1194,7 @@ private fun ColumnScope.LoginBrandHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_winamp"),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Row(
                     modifier = Modifier
@@ -1752,7 +1752,7 @@ private fun ColumnScope.LoginStatusBanners(
                             tint = disconnectColors.content,
                             modifier = Modifier.size(22.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             Text(
                                 text = stringResource(
                                     if (notice.kicked) {
@@ -2716,7 +2716,7 @@ private fun ColumnScope.LoginRememberAndTosSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
         ThemedCheckboxRow(
             title = stringResource(R.string.shell_login_remember_name),
             checked = rememberMe,
@@ -2755,7 +2755,7 @@ private fun ColumnScope.LoginRememberAndTosSection(
         // Terms of Service presentation + explicit acceptance (TPV compliance).
         // Login stays blocked until the user accepts THIS grid's terms; acceptance
         // is persisted per grid and is the only source of the agree_to_tos assertion.
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
             if (grid.termsUrl.isNotBlank()) {
                 ThemedButton(
                     onClick = { val _ = runCatching { uriHandler.openUri(grid.termsUrl) } },
