@@ -58,6 +58,7 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.VerticalDivider
@@ -85,6 +86,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -101,6 +103,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -123,11 +126,13 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import java.util.Locale
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
 enum class ThemedButtonVariant {
@@ -1679,6 +1684,7 @@ fun ThemedTabRow(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val isPivot = look.look.seg == SegStyle.PIVOT
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedGlass = isFrostedSurface && glassEnabled && containerColor != Color.Transparent
     val tabRowStyle = resolveThemedTabRowStyle(look)
@@ -1712,7 +1718,7 @@ fun ThemedTabRow(
             polarity = RetroBevelPolarity.SUNKEN,
             doubleBevel = false,
         )
-    val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass) {
+    val tabRowDivider: @Composable () -> Unit = if (useFrostedGlass || !tabRowStyle.showDivider) {
         {}
     } else {
         {
@@ -1730,12 +1736,22 @@ fun ThemedTabRow(
             contentColor = contentColor,
             edgePadding = 0.dp,
             indicator = {
-                TabRowDefaults.PrimaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                    width = Dp.Unspecified,
-                    color = contentColor,
-                    shape = indicatorShape,
-                )
+                if (isPivot) {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        height = 2.dp,
+                        color = contentColor,
+                        shape = RectangleShape,
+                    )
+                } else {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        color = contentColor,
+                        shape = indicatorShape,
+                    )
+                }
             },
             divider = tabRowDivider,
             tabs = tabs,
@@ -1747,12 +1763,22 @@ fun ThemedTabRow(
             containerColor = effectiveContainerColor,
             contentColor = contentColor,
             indicator = {
-                TabRowDefaults.PrimaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
-                    width = Dp.Unspecified,
-                    color = contentColor,
-                    shape = indicatorShape,
-                )
+                if (isPivot) {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        height = 2.dp,
+                        color = contentColor,
+                        shape = RectangleShape,
+                    )
+                } else {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
+                        width = Dp.Unspecified,
+                        color = contentColor,
+                        shape = indicatorShape,
+                    )
+                }
             },
             divider = tabRowDivider,
             tabs = tabs,
@@ -1780,13 +1806,23 @@ fun ThemedTab(
 ) {
     val look = LocalLinkpointLook.current
     val performUiAudio = LocalUiAudioFeedback.current
-    val baseLabelStyle = MaterialTheme.typography.labelLarge
+    val isPivot = look.look.seg == SegStyle.PIVOT
+    val baseLabelStyle = if (isPivot) {
+        MaterialTheme.typography.titleSmall
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val tabBevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource, selectedOrChecked = selected)
     val styledText: (@Composable () -> Unit)? = text?.let { content ->
         {
             val tabTextStyle = baseLabelStyle.copy(
-                fontWeight = if (selected) FontWeight.Bold else baseLabelStyle.fontWeight,
+                fontWeight = when {
+                    isPivot && selected -> FontWeight.SemiBold
+                    isPivot -> FontWeight.Normal
+                    selected -> FontWeight.Bold
+                    else -> baseLabelStyle.fontWeight
+                },
             )
             CompositionLocalProvider(LocalTextStyle provides tabTextStyle) {
                 content()
@@ -1819,6 +1855,50 @@ fun ThemedTab(
             interactionSource = resolvedInteractionSource,
         )
     }
+}
+
+/**
+ * String-label overload of [ThemedTab] that automatically applies locale-aware lowercasing
+ * under [SegStyle.PIVOT] while keeping single-line ellipsized labels.
+ */
+@Composable
+fun ThemedTab(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
+    selectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
+    unselectedContentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).unselectedContentColor,
+    interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = UiInteractionSound.TAB_SWITCH,
+) {
+    val look = LocalLinkpointLook.current
+    val currentLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val displayLabel = if (look.look.seg == SegStyle.PIVOT) {
+        label.lowercase(currentLocale)
+    } else {
+        label
+    }
+    ThemedTab(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        text = {
+            Text(
+                text = displayLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        icon = icon,
+        selectedContentColor = selectedContentColor,
+        unselectedContentColor = unselectedContentColor,
+        interactionSource = interactionSource,
+        sound = sound,
+    )
 }
 
 /**
