@@ -2575,7 +2575,7 @@
     <plurals name="world_gesture_editor_wait_error_empty">
         <item quantity="zero">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل مدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل مدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل مدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل مدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل مدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل مدة بين 0 و%1$d ثانية.</item>
@@ -2583,7 +2583,7 @@
     <plurals name="world_gesture_editor_wait_error_invalid">
         <item quantity="zero">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="one">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
-        <item quantity="two">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
+        <item quantity="two">أدخل رقمًا صالحًا بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">أدخل رقمًا صالحًا بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
         <item quantity="other">أدخل رقمًا صالحًا بين 0 و%1$d ثانية.</item>
@@ -2591,7 +2591,7 @@
     <plurals name="world_gesture_editor_wait_error_range">
         <item quantity="zero">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="one">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
-        <item quantity="two">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
+        <item quantity="two">يجب أن تكون المدة بين 0 وثانيتين (%1$d).</item>
         <item quantity="few">يجب أن تكون المدة بين 0 و%1$d ثوانٍ.</item>
         <item quantity="many">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
         <item quantity="other">يجب أن تكون المدة بين 0 و%1$d ثانية.</item>
@@ -3595,7 +3595,7 @@
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="zero">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="one">تم ضبط %1$d عظمة محلياً</item>
-        <item quantity="two">تم ضبط %1$d عظمة محلياً</item>
+        <item quantity="two">تم ضبط عظمتين (%1$d) محلياً</item>
         <item quantity="few">تم ضبط %1$d عظام محلياً</item>
         <item quantity="many">تم ضبط %1$d عظمة محلياً</item>
         <item quantity="other">تم ضبط %1$d عظمة محلياً</item>
@@ -3633,7 +3633,7 @@
     <plurals name="world_poser_capture_landmarks_detected">
         <item quantity="zero">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="one">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
-        <item quantity="two">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
+        <item quantity="two">تم اكتشاف نقطتين مرجعيتين (%1$d) · %2$s</item>
         <item quantity="few">تم اكتشاف %1$d نقاط مرجعية · %2$s</item>
         <item quantity="many">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
         <item quantity="other">تم اكتشاف %1$d نقطة مرجعية · %2$s</item>
@@ -3663,7 +3663,7 @@
     <plurals name="world_poser_capture_success">
         <item quantity="zero">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="one">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
-        <item quantity="two">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
+        <item quantity="two">تم تطبيق مفصلين (%1$d) من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="few">تم تطبيق %1$d مفاصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="many">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
         <item quantity="other">تم تطبيق %1$d مفصل من التقاط الوضعية (اضغط تراجع للإلغاء).</item>
@@ -3679,7 +3679,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="zero">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="one">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
-        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
+        <item quantity="two">تم تصدير ملف .anim v1.0 صالح (مفصلان، %1$d).</item>
         <item quantity="few">تم تصدير ملف .anim v1.0 صالح (%1$d مفاصل).</item>
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
@@ -3694,7 +3694,7 @@
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="zero">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="one">%1$d عظمة نشطة · معاينة محلية</item>
-        <item quantity="two">%1$d عظمة نشطة · معاينة محلية</item>
+        <item quantity="two">عظمتان نشطتان (%1$d) · معاينة محلية</item>
         <item quantity="few">%1$d عظام نشطة · معاينات محلية</item>
         <item quantity="many">%1$d عظمة نشطة · معاينة محلية</item>
         <item quantity="other">%1$d عظمة نشطة · معاينة محلية</item>
@@ -3705,7 +3705,7 @@
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="zero">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="one">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
-        <item quantity="two">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
+        <item quantity="two">مفصلان (%1$d) · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="few">%1$d مفاصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="many">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
         <item quantity="other">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
@@ -3908,7 +3908,7 @@
     <plurals name="world_script_dialog_byte_count">
         <item quantity="zero">%1$d / %2$d بايت</item>
         <item quantity="one">%1$d / %2$d بايت</item>
-        <item quantity="two">%1$d / %2$d بايت</item>
+        <item quantity="two">%1$d / %2$d بايتان</item>
         <item quantity="few">%1$d / %2$d بايتات</item>
         <item quantity="many">%1$d / %2$d بايت</item>
         <item quantity="other">%1$d / %2$d بايت</item>
@@ -4039,7 +4039,7 @@
     <plurals name="world_sound_local_3d_panel_subtitle_active">
         <item quantity="zero">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="one">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
-        <item quantity="two">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
+        <item quantity="two">قناتان نشطتان (%1$d) · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="few">%1$d قنوات نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="many">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
         <item quantity="other">%1$d قناة نشطة · أصوات قصيرة وحلقات 30 ث</item>
