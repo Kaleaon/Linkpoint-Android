@@ -12,8 +12,8 @@ import java.util.Locale
  * Writes one JSON file per benchmark suite into the directory specified by the
  * `linkpoint.benchmark.reportDir` system property (defaulting to `build/reports/benchmarks`).
  * Each file contains a suite-level envelope with commit metadata and one record per benchmark
- * case (`suite`, `metric`, `unit`, `direction`, `sampleCount`, `median`, `p95`, `min`, `max`,
- * and `commit`).
+ * case (`suite`, `metric`, `unit`, `direction`, `sampleCount`, `median`, `p05`, `p95`, `min`,
+ * `max`, and `commit`).
  */
 object BenchmarkReporter {
     const val REPORT_DIR_PROPERTY: String = "linkpoint.benchmark.reportDir"
@@ -39,6 +39,7 @@ object BenchmarkReporter {
         val direction: Direction,
         val sampleCount: Int,
         val median: Double,
+        val p05: Double = median,
         val p95: Double,
         val min: Double,
         val max: Double,
@@ -64,6 +65,7 @@ object BenchmarkReporter {
         val sorted = samples.copyOf()
         sorted.sort()
         val median = computeMedian(sorted)
+        val p05 = computePercentile(sorted, 5)
         val p95 = computePercentile(sorted, 95)
         recordInternal(
             suite = suite,
@@ -72,6 +74,7 @@ object BenchmarkReporter {
             direction = direction,
             sampleCount = sorted.size,
             median = median,
+            p05 = p05,
             p95 = p95,
             min = sorted.first(),
             max = sorted.last(),
@@ -135,6 +138,7 @@ object BenchmarkReporter {
         unit: String,
         value: Double,
         sampleCount: Int = 1,
+        p05: Double = value,
         p95: Double = value,
         min: Double = value,
         max: Double = value,
@@ -148,6 +152,7 @@ object BenchmarkReporter {
             direction = direction,
             sampleCount = sampleCount,
             median = value,
+            p05 = p05,
             p95 = p95,
             min = min,
             max = max,
@@ -209,6 +214,7 @@ object BenchmarkReporter {
         direction: Direction,
         sampleCount: Int,
         median: Double,
+        p05: Double,
         p95: Double,
         min: Double,
         max: Double,
@@ -216,7 +222,7 @@ object BenchmarkReporter {
         require(suite.isNotBlank()) { "suite must not be blank" }
         require(metric.isNotBlank()) { "metric must not be blank" }
         require(unit.isNotBlank()) { "unit must not be blank" }
-        require(median.isFinite() && p95.isFinite() && min.isFinite() && max.isFinite()) {
+        require(median.isFinite() && p05.isFinite() && p95.isFinite() && min.isFinite() && max.isFinite()) {
             "Benchmark values for $suite::$metric must be finite"
         }
 
@@ -228,6 +234,7 @@ object BenchmarkReporter {
             direction = direction,
             sampleCount = sampleCount,
             median = median,
+            p05 = p05,
             p95 = p95,
             min = min,
             max = max,
@@ -274,6 +281,7 @@ object BenchmarkReporter {
             append("      \"direction\": ").append(jsonString(rec.direction.wireValue)).append(",\n")
             append("      \"sampleCount\": ").append(rec.sampleCount).append(",\n")
             append("      \"median\": ").append(formatNumber(rec.median)).append(",\n")
+            append("      \"p05\": ").append(formatNumber(rec.p05)).append(",\n")
             append("      \"p95\": ").append(formatNumber(rec.p95)).append(",\n")
             append("      \"min\": ").append(formatNumber(rec.min)).append(",\n")
             append("      \"max\": ").append(formatNumber(rec.max)).append(",\n")

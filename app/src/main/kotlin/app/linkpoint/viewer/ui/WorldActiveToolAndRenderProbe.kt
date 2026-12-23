@@ -56,6 +56,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     GRIEF_GUARD_TRAY(WorldToolPresentationMode.MODAL_SHEET),
     GESTURES(WorldToolPresentationMode.MODAL_SHEET),
+    TARGET_PICKER(WorldToolPresentationMode.MODAL_SHEET),
     ANIMATION_EXPLORER(WorldToolPresentationMode.DOCKED_VIEWPORT),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     SCRIPT_DEBUG(WorldToolPresentationMode.DOCKED_VIEWPORT),
