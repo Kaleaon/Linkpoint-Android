@@ -1202,7 +1202,27 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_dock_sun_cd">Abrir ajustes del entorno</string>
     <string name="shell_desktop_dock_voice">VOZ</string>
     <string name="shell_desktop_dock_voice_cd">Activar o desactivar controles de voz</string>
+    <string name="shell_desktop_floater_cache">Caché</string>
+    <string name="shell_desktop_floater_chat">Chat</string>
+    <string name="shell_desktop_floater_diagnostics">Diagnósticos</string>
+    <string name="shell_desktop_floater_friends">Amigos</string>
+    <string name="shell_desktop_floater_grid_console">Consola de red</string>
+    <string name="shell_desktop_floater_groups">Grupos</string>
+    <string name="shell_desktop_floater_inventory">Inventario</string>
+    <string name="shell_desktop_floater_map">Mapa</string>
+    <string name="shell_desktop_floater_mute_list">Bloqueados</string>
+    <string name="shell_desktop_floater_notices">Avisos</string>
+    <string name="shell_desktop_floater_objects">Objetos</string>
+    <string name="shell_desktop_floater_offline_grid">Rejilla de distribución</string>
     <string name="shell_desktop_floater_open">Abrir</string>
+    <string name="shell_desktop_floater_outfits">Atuendos</string>
+    <string name="shell_desktop_floater_parcel">Parcela</string>
+    <string name="shell_desktop_floater_profile">Perfil</string>
+    <string name="shell_desktop_floater_radar">Radar</string>
+    <string name="shell_desktop_floater_search">Buscar</string>
+    <string name="shell_desktop_floater_settings">Ajustes</string>
+    <string name="shell_desktop_floater_teleport">Teletransporte</string>
+    <string name="shell_desktop_floater_transactions">Transacciones</string>
     <string name="shell_desktop_menu_build">Construir</string>
     <string name="shell_desktop_menu_edit">Editar</string>
     <string name="shell_desktop_menu_file">Archivo</string>
@@ -1667,6 +1687,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">%1$d sin leer</item>
     </plurals>
     <string name="shell_notification_web_link_clipboard_label">Enlace web</string>
+    <string name="shell_pipboy_telemetry_cell_cd">%1$s: %2$s</string>
+    <string name="shell_pipboy_telemetry_link_cd">%1$s: %2$s, intensidad de señal %3$d de %4$d</string>
+    <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>

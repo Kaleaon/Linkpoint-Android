@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -765,6 +767,203 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_layout_mode_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun computePipBoyCompactInspectorBudgetEnforcesMinListHeightAndScalesCap() {
+        val tall = computePipBoyCompactInspectorBudget(780.dp)
+        assertTrue("Tall phone should allow expanding inspector", tall.canExpand)
+        assertTrue("Tall phone should preserve 180.dp fields cap", tall.maxFieldsHeight == 180.dp)
+
+        val mediumShort = computePipBoyCompactInspectorBudget(340.dp)
+        assertTrue("Medium-short viewport should allow expanding inspector with scaled cap", mediumShort.canExpand)
+        assertTrue(
+            "Medium-short viewport should reserve >= 120.dp for list (maxDockHeight=${mediumShort.maxDockHeight})",
+            340.dp - mediumShort.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+        assertTrue(
+            "Medium-short fields cap (${mediumShort.maxFieldsHeight}) should scale below 180.dp",
+            mediumShort.maxFieldsHeight < 180.dp && mediumShort.maxFieldsHeight >= PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP.dp,
+        )
+
+        val shortSplit = computePipBoyCompactInspectorBudget(248.dp)
+        assertFalse("Short split-screen should auto-collapse inspector when fields cannot fit", shortSplit.canExpand)
+        assertTrue(
+            "Short split-screen maxDockHeight (${shortSplit.maxDockHeight}) must reserve >= 120.dp for list",
+            248.dp - shortSplit.maxDockHeight >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun shortSplitScreenAutoCollapsesCompactInspectorAndPreservesListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 360f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 360.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into folder and tap an item; dock must stay auto-collapsed to its 48dp toggle header.
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertDoesNotExist()
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 412x360dp split-screen, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun mediumShortCompactViewportScalesInspectorAndPreservesListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmarksFolderId = UUID.fromString("00000000-0000-4000-8000-000000000112")
+        val localLandmark = landmarkItem.copy(parentId = landmarksFolderId)
+        setSessionInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                ),
+                items = linkedMapOf(
+                    landmarksFolderId to listOf(localLandmark),
+                ),
+                loaded = setOf(rootId, landmarksFolderId),
+            ),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(412f, 480f, WindowPostureState.FLAT),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(412.dp, 480.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Landmarks").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Megaton Plaza").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_fields").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_action_more")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val listBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 412x480dp viewport, was ${listBounds.height}",
+            listBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+    }
+
+    @Test
+    fun landscapePhoneAndTallTabletKeepSideBySidePipBoyInspectorAndUsableListHeight() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var widthDp by mutableStateOf(915.dp)
+        var heightDp by mutableStateOf(412.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(915f, 412f, WindowPostureState.FLAT))
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutClass,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(widthDp, heightDp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Landscape phone (915dp x 412dp)
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        val landscapeListBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 915x412dp, was ${landscapeListBounds.height}",
+            landscapeListBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
+
+        // Tall tablet (915dp x 700dp)
+        composeRule.runOnUiThread {
+            widthDp = 915.dp
+            heightDp = 700.dp
+            layoutClass = classifyWindowLayout(915f, 700f, WindowPostureState.FLAT)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        val tabletListBounds = composeRule.onNodeWithTag("inventory_content_list")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected inventory_content_list height >= 120.dp on 915x700dp, was ${tabletListBounds.height}",
+            tabletListBounds.height >= DEFAULT_MIN_PANE_SIZE_DP.dp,
+        )
     }
 
     @Test
