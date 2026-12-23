@@ -636,6 +636,13 @@ object LayoutPacks {
     /** Curated signature combinations from linkpoint-design and classic app skins for one-tap selection. */
     val FEATURED_COMBOS: List<FeaturedDesignCombo> = listOf(
         FeaturedDesignCombo(
+            id = "m3_expressive_dark",
+            label = "M3 Expressive",
+            layoutKey = M3_EXPRESSIVE.key,
+            paletteKey = "material_design_dark",
+            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
+        ),
+        FeaturedDesignCombo(
             id = "terminal_ink",
             label = "Ink Terminal",
             layoutKey = TERMINAL.key,
@@ -725,13 +732,6 @@ object LayoutPacks {
             layoutKey = M3_EXPRESSIVE.key,
             paletteKey = Palettes.MATERIAL_YOU_KEY,
             labelRes = R.string.settings_theme_combo_material_you_label,
-        ),
-        FeaturedDesignCombo(
-            id = "m3_expressive_dark",
-            label = "M3 Expressive",
-            layoutKey = M3_EXPRESSIVE.key,
-            paletteKey = "material_design_dark",
-            labelRes = R.string.settings_theme_combo_m3_expressive_dark_label,
         ),
         FeaturedDesignCombo(
             id = "lcars_tng",
