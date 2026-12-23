@@ -54,11 +54,15 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.metadataFontSize
@@ -76,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -180,25 +185,41 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+    val aeroColors = if (isGloss) {
+        resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    } else {
+        null
+    }
     ThemedSurface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = DESKTOP_MENU_BAR_HEIGHT)
             .then(
-                if (isBevel) {
-                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
-                } else {
-                    Modifier
+                when {
+                    isBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+
+                    isGloss -> Modifier.frutigerAeroGloss(
+                        base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = true),
+                        accent = cs.secondary,
+                        highlight = cs.onSurface,
+                        cornerRadius = 0.dp,
+                        glassEnabled = true,
+                    )
+
+                    else -> Modifier
                 },
             )
             .testTag("desktop_menu_bar"),
         shape = RectangleShape,
-        containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
+        containerColor = if (isGloss) Color.Transparent else cs.surfaceContainer,
+        contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
+        border = if (isGloss) null else resolveDesktopBarBorder(state.look, cs.outlineVariant),
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -214,9 +235,14 @@ internal fun DesktopMenuBar(
         ) {
             DesktopMenuButtonsRow(
                 desktopChrome = state.desktopChrome,
+                glossedContentColor = aeroColors?.headerTitleColor,
+                glossedExpandedContentColor = aeroColors?.activeTabForeground,
                 modifier = Modifier.weight(1f),
             )
-            DesktopMenuTelemetryStrip(state = state)
+            DesktopMenuTelemetryStrip(
+                state = state,
+                aeroColors = aeroColors,
+            )
         }
     }
 }
@@ -230,6 +256,8 @@ internal fun DesktopMenuBar(
 internal fun DesktopMenuButtonsRow(
     desktopChrome: DesktopChromeState,
     modifier: Modifier = Modifier,
+    glossedContentColor: Color? = null,
+    glossedExpandedContentColor: Color? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -302,7 +330,11 @@ internal fun DesktopMenuButtonsRow(
                         isOpen -> cs.primaryContainer
                         else -> cs.surfaceContainer.copy(alpha = 0f)
                     },
-                    contentColor = if (isOpen && !isBevel) cs.onPrimaryContainer else cs.onSurface,
+                    contentColor = when {
+                        isBevel -> cs.onSurface
+                        isOpen -> glossedExpandedContentColor ?: cs.onPrimaryContainer
+                        else -> glossedContentColor ?: cs.onSurface
+                    },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     frameModifier = if (isBevel) {
                         Modifier.bevel3DFrame(
@@ -436,8 +468,10 @@ internal fun DesktopMenuButtonsRow(
 @Composable
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
+    aeroColors: FrutigerAeroShellContrastColors? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val telemetry = state.telemetry
@@ -449,6 +483,20 @@ internal fun DesktopMenuTelemetryStrip(
     val fpsText = if (fpsValue != null) "$fpsValue FPS" else "— FPS"
     val balanceLabel = state.balance.ifBlank { "L$ —" }
     val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
+
+    val balanceColor = if (aeroColors != null) {
+        ColorContrast.bestOnGlossedColor(
+            base = cs.surfaceContainerHigh,
+            highlight = lp.specularHighlight,
+            preferred = cs.primary,
+            alternate = aeroColors.headerTitleColor,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    } else {
+        cs.primary
+    }
+    val regionColor = aeroColors?.headerTitleColor ?: cs.onSurface
+    val secondaryTelemetryColor = aeroColors?.inactiveTabForeground ?: cs.onSurfaceVariant
 
     val controlShape = LocalLinkpointShapes.current.extraSmall
     Row(
@@ -466,7 +514,7 @@ internal fun DesktopMenuTelemetryStrip(
                 text = balanceLabel,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
                 fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
+                color = balanceColor,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -475,7 +523,7 @@ internal fun DesktopMenuTelemetryStrip(
         Text(
             text = regionText,
             style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurface,
+            color = regionColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -485,7 +533,7 @@ internal fun DesktopMenuTelemetryStrip(
         Text(
             text = fpsText,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
-            color = cs.onSurfaceVariant,
+            color = secondaryTelemetryColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -494,7 +542,7 @@ internal fun DesktopMenuTelemetryStrip(
         Text(
             text = clockLabel,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
-            color = cs.onSurfaceVariant,
+            color = secondaryTelemetryColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -508,7 +556,7 @@ internal fun DesktopMenuTelemetryStrip(
             Icon(
                 imageVector = LinkpointIcons.System.ThemeStudio,
                 contentDescription = stringResource(R.string.shell_desktop_theme_studio),
-                tint = cs.onSurfaceVariant,
+                tint = secondaryTelemetryColor,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -549,12 +597,21 @@ internal fun DesktopTaskbar(
         }
     }
 
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val compactGap = (density.listSpacing / 2).coerceAtLeast(2.dp)
+    val glassEnabled = LocalGlassEffectsEnabled.current
     val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
     val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
     val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
+    val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+    val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
+    val aeroColors = if (isGloss) {
+        resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
+    } else {
+        null
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -567,12 +624,30 @@ internal fun DesktopTaskbar(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = if (isBevel) 48.dp else DESKTOP_CHROME_TASKBAR_HEIGHT)
-                .then(if (isBevel) Modifier.bevel3DFrame(raised = true, thickness = 2.dp) else Modifier)
+                .then(
+                    when {
+                        isBevel -> Modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+
+                        isGloss -> Modifier.frutigerAeroGloss(
+                            base = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.86f, glassEnabled = true),
+                            accent = cs.secondary,
+                            highlight = cs.onSurface,
+                            cornerRadius = 0.dp,
+                            glassEnabled = true,
+                        )
+
+                        else -> Modifier
+                    },
+                )
                 .testTag("desktop_taskbar"),
             shape = RectangleShape,
-            containerColor = if (isBevel) cs.surface else cs.surfaceContainer,
-            contentColor = cs.onSurface,
-            border = resolveDesktopBarBorder(state.look, cs.outlineVariant),
+            containerColor = when {
+                isGloss -> Color.Transparent
+                isBevel -> cs.surface
+                else -> cs.surfaceContainer
+            },
+            contentColor = aeroColors?.headerTitleColor ?: cs.onSurface,
+            border = if (isGloss) null else resolveDesktopBarBorder(state.look, cs.outlineVariant),
             useDefaultBorder = false,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -587,9 +662,16 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                // Optional leading slot or Win95 Start button when SurfaceTreatment.BEVEL is active
+                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when SurfaceTreatment.BEVEL is active
                 if (leadingContent != null) {
                     leadingContent()
+                } else if (isFrutigerAero) {
+                    FrutigerAeroStartOrb(
+                        selected = state.isDestinationActive(NavDestination.MORE),
+                        glassEnabled = glassEnabled,
+                        rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
+                        onClick = { state.onSelectDestination(NavDestination.MORE) },
+                    )
                 } else if (isBevel) {
                     val startSelected = if (state.isWide) {
                         state.isDestinationActive(NavDestination.MORE)

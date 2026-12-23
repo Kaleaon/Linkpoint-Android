@@ -26,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -314,10 +314,10 @@ internal fun InviteResidentToGroupDialog(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val groups by host.session.groups.collectAsState()
-    val groupProfiles by host.session.groupProfiles.collectAsState()
-    val groupRolesMap by host.session.groupRoles.collectAsState()
-    val sessionState by host.session.state.collectAsState()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    val groupProfiles by host.session.groupProfiles.collectAsStateWithLifecycle()
+    val groupRolesMap by host.session.groupRoles.collectAsStateWithLifecycle()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val canInviteTarget = isConnected && inviteeId != host.session.selfId && inviteeId != Messages.NULL_UUID
 

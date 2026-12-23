@@ -640,7 +640,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
             )
 
             try {
-                runBlocking(Dispatchers.IO) {
+                runBlocking {
                     host.session.connect(loginResult(sim, seedCapability = "$baseUrl/seed"))
                     withTimeout(5_000L) {
                         host.session.capabilities.first { caps ->
@@ -711,7 +711,7 @@ class BuildStudioScriptActionsComposeRobolectricTest {
                 composeRule.waitForIdle()
                 composeRule.onNodeWithTag("contents_scripts_recompile_sheet").assertDoesNotExist()
             } finally {
-                runBlocking(Dispatchers.IO) {
+                runBlocking {
                     host.session.logout()
                 }
             }
