@@ -26,9 +26,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,6 +66,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -230,7 +229,7 @@ internal fun OutfitLookbookThumbnailBox(
             }
         }
         ThemedEntityIconButton(
-            icon = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            icon = LinkpointIcons.Action.Pin,
             actionLabel = stringResource(
                 if (isPinned) {
                     R.string.world_outfit_lookbook_unpin_action
@@ -598,7 +597,7 @@ fun OutfitLookbookSheet(
                             .testTag("lookbook_outfit_card_${folder.id}"),
                         border = if (isActive) BorderStroke(2.dp, cs.primary) else null,
                         accentBarColor = if (isActive) cs.primary else null,
-                        contentPadding = PaddingValues(0.dp),
+                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),

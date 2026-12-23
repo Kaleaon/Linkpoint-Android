@@ -12,6 +12,9 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.viewer.world.gles.GlesDrawItem
+import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -356,6 +359,156 @@ class LocalTextureRendererResolutionTest {
             assertTrue(coordinator.evictTexture(localEntry.id))
             assertNull(fetcher.peek(localEntry.id, TextureUsage.SRGB_COLOR))
             assertFalse(coordinator.evictTexture(localEntry.id))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun localBomAppearanceRevisionInvalidatesRetainedGlesDrawCacheForStationaryCamera() {
+        val scene = SceneStore()
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val identity = FloatArray(16)
+        val avatarItem = GlesDrawItem(
+            localId = 42L,
+            mesh = "self_avatar",
+            modelMatrix = identity,
+            textureGlId = 7,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isTransparent = false,
+        )
+
+        val _ = cache.getOrRebuild(
+            sceneVersion = scene.structuralVersion,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { listOf(avatarItem) }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(0L, cache.reuseHits)
+
+        // Stationary camera with unchanged structuralVersion reuses cached draw buckets.
+        val _ = cache.getOrRebuild(
+            sceneVersion = scene.structuralVersion,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { listOf(avatarItem) }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(1L, cache.reuseHits)
+
+        // Local BoM bind/clear/remove/trim/hot-reload signals notifyAppearanceRevision(),
+        // advancing structuralVersion and forcing a full draw-item rebuild on the next frame.
+        scene.notifyAppearanceRevision()
+        val _ = cache.getOrRebuild(
+            sceneVersion = scene.structuralVersion,
+            glowOn = false,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            hasPendingTextures = false,
+        ) { listOf(avatarItem.copy(textureGlId = 8)) }
+        assertEquals(2L, cache.rebuildCount)
+        assertEquals(1L, cache.reuseHits)
+        assertTrue(cache.isTextureReferenced(8))
+        assertFalse(cache.isTextureReferenced(7))
+    }
+
+    @Test
+    fun hotReloadEvictingSameSyntheticUuidDestroysOldGpuHandleAndReuploadsUpdatedPixels() {
+        val httpCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                httpCalls.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        val registry = LocalTextureRegistry()
+        try {
+            val (initial, _) = registry.register(
+                displayName = "BoM Skin",
+                width = 32,
+                height = 32,
+                rgbaBottomUp = ByteArray(32 * 32 * 4) { 0x20 },
+                hasAlpha = false,
+                pngBytes = byteArrayOf(1),
+            )
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/get_texture" },
+                localTextureResolver = registry::resolveTextureData,
+            )
+            val backend = RecordingBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 4,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            coordinator.beginFrameBudget()
+            val firstHandle = coordinator.get(initial.id)
+            assertNotNull(firstHandle)
+            assertEquals(32, firstHandle!!.width)
+            assertEquals(1, backend.uploadedIds.count { it == initial.id })
+
+            // In-place hot-reload preserves the synthetic UUID with new dimensions/pixels.
+            val updated = registry.updatePixels(
+                localTextureId = initial.id,
+                width = 64,
+                height = 64,
+                rgbaBottomUp = ByteArray(64 * 64 * 4) { 0x70 },
+                hasAlpha = true,
+                pngBytes = byteArrayOf(2, 3),
+            )
+            assertNotNull(updated)
+            assertEquals(initial.id, updated!!.first.id)
+
+            // Evicting the synthetic UUID invokes destroyEvictedTexture (which triggers Filament
+            // onBeforeDestroyTexture -> invalidateEvictedTexture for material rebinding).
+            assertTrue(coordinator.evictTexture(initial.id))
+            assertEquals(listOf(initial.id), backend.evictedIds)
+
+            // Next frame re-uploads the updated pixels under the same UUID with a fresh GPU handle.
+            coordinator.beginFrameBudget()
+            val reloadedHandle = coordinator.get(initial.id)
+            assertNotNull(reloadedHandle)
+            assertNotEquals(firstHandle.id, reloadedHandle!!.id)
+            assertEquals(64, reloadedHandle.width)
+            assertEquals(64, reloadedHandle.height)
+            assertEquals(2, backend.uploadedIds.count { it == initial.id })
+            assertEquals(0, httpCalls.get())
         } finally {
             pool.shutdown()
             scope.cancel()

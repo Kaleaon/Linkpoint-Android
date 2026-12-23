@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.R
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import org.junit.Assert.assertEquals
@@ -13,8 +14,15 @@ class DesktopChromeModelTest {
     @Test
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
-            listOf("File", "Edit", "View", "World", "Build", "Help"),
-            DesktopMenuId.entries.map { it.label },
+            listOf(
+                R.string.shell_desktop_menu_file,
+                R.string.shell_desktop_menu_edit,
+                R.string.shell_desktop_menu_view,
+                R.string.shell_desktop_menu_world,
+                R.string.shell_desktop_menu_build,
+                R.string.shell_desktop_menu_help,
+            ),
+            DesktopMenuId.entries.map { it.labelRes },
         )
 
         val floaters = defaultDesktopFloaters()

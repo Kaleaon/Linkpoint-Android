@@ -30,6 +30,16 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="calendar_duration_custom_label">مخصص (دقيقة)</string>
+    <string name="calendar_duration_label">المدة</string>
+    <string name="calendar_duration_minutes_chip">%1$d د</string>
+    <string name="calendar_picker_confirm">موافق</string>
+    <string name="calendar_share_ics_short">مشاركة .ics</string>
+    <string name="calendar_start_date_label">تاريخ البدء</string>
+    <string name="calendar_start_time_label">وقت البدء</string>
+    <string name="calendar_tab_events">الفعاليات</string>
+    <string name="calendar_tab_land_watchdog">مراقب الأراضي</string>
+    <string name="calendar_tab_land_watchdog_short">المراقب</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
     <string name="custom_grid_nearby_scanning">جارٍ البحث في شبكة Wi-Fi…</string>
@@ -118,7 +128,7 @@
     <string name="dest_teleport_go">انتقال فوري</string>
     <string name="dest_teleport_slurl_label">المنطقة، SLurl، أو المنطقة/x/y/z</string>
     <string name="dest_transactions_subtitle">الرصيد الحي</string>
-    <string name="dest_transactions_title">معاملات L$</string>
+    <string name="dest_transactions_title">معاملات &#x2066;L$&#x2069;</string>
     <string name="dev_open_grid_console">فتح وحدة قياس الشبكة</string>
     <string name="dev_open_offline_grid">فتح بيئة الشبكة المحلية دون اتصال</string>
     <string name="enum_bug_report_severity_fatal_crash">تعطل فادح</string>
@@ -159,7 +169,8 @@
     <string name="event_action_reminder_set">تم ضبط التذكير</string>
     <string name="event_action_save_to_calendar">حفظ في التقويم</string>
     <string name="event_error_share_failed">تعذّرت مشاركة حدث التقويم على هذا الجهاز.</string>
-    <string name="event_planner_manual_form_title">إنشاء فعالية يدوية</string>
+    <string name="event_planner_new_event_action">فعالية جديدة</string>
+    <string name="event_planner_new_event_title">فعالية جديدة</string>
     <string name="event_planner_reminder_meta">%1$s · تنبيه قبل %2$d د</string>
     <string name="event_planner_upcoming_empty">لا توجد تذكيرات مجدولة بعد. احفظ تذكيرًا من بحث الشبكة أو إشعار مجموعة ليظهر هنا.</string>
     <string name="event_planner_upcoming_title">الفعاليات القادمة</string>
@@ -355,7 +366,7 @@
     <string name="more_sound_subtitle">مزج الصوت وبث القطعة وWebRTC</string>
     <string name="more_teleport_label">انتقال فوري</string>
     <string name="more_teleport_subtitle">المعالم والسجل الحديث وSLurl</string>
-    <string name="more_transactions_label">المعاملات و L$</string>
+    <string name="more_transactions_label">المعاملات و &#x2066;L$&#x2069;</string>
     <string name="more_transactions_subtitle">تاريخ السداد في الدورة</string>
     <string name="notif_channel_app_updates_desc">إشعارات عندما يكون تحديث Linkpoint الذي تم تنزيله جاهزًا للتثبيت</string>
     <string name="notif_channel_app_updates_name">تحديثات التطبيق</string>
@@ -363,6 +374,37 @@
     <string name="notif_channel_event_reminders_name">تذكيرات الفعاليات</string>
     <string name="notif_channel_mcp_approvals_desc">تنبيهات عالية الأولوية للموافقة على طلبات أدوات وكيل MCP أو رفضها أو تمديدها أثناء عمل Linkpoint في الخلفية أو في وضع صورة داخل صورة</string>
     <string name="notif_channel_mcp_approvals_name">موافقات MCP</string>
+    <plurals name="offline_build_delete_snackbar_message">
+        <item quantity="zero">تم حذف %1$d بريم</item>
+        <item quantity="one">تم حذف بريم واحد (%1$d)</item>
+        <item quantity="two">تم حذف بريمين (%1$d)</item>
+        <item quantity="few">تم حذف %1$d بريمات</item>
+        <item quantity="many">تم حذف %1$d بريمًا</item>
+        <item quantity="other">تم حذف %1$d بريم</item>
+    </plurals>
+    <string name="offline_build_edit_kind_create">إنشاء بريم</string>
+    <string name="offline_build_edit_kind_delete">حذف بريم</string>
+    <string name="offline_build_edit_kind_nudge">إزاحة</string>
+    <string name="offline_build_edit_kind_position">الموضع</string>
+    <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
+    <string name="offline_build_edit_kind_rotation">الدوران</string>
+    <string name="offline_build_edit_kind_scale">الحجم</string>
+    <plurals name="offline_build_history_redo_applied">
+        <item quantity="zero">تمت إعادة %1$s (%2$d بريم)</item>
+        <item quantity="one">تمت إعادة %1$s (%2$d بريم)</item>
+        <item quantity="two">تمت إعادة %1$s (%2$d بريمين)</item>
+        <item quantity="few">تمت إعادة %1$s (%2$d بريمات)</item>
+        <item quantity="many">تمت إعادة %1$s (%2$d بريمًا)</item>
+        <item quantity="other">تمت إعادة %1$s (%2$d بريم)</item>
+    </plurals>
+    <plurals name="offline_build_history_undo_applied">
+        <item quantity="zero">تم التراجع عن %1$s (%2$d بريم)</item>
+        <item quantity="one">تم التراجع عن %1$s (%2$d بريم)</item>
+        <item quantity="two">تم التراجع عن %1$s (%2$d بريمين)</item>
+        <item quantity="few">تم التراجع عن %1$s (%2$d بريمات)</item>
+        <item quantity="many">تم التراجع عن %1$s (%2$d بريمًا)</item>
+        <item quantity="other">تم التراجع عن %1$s (%2$d بريم)</item>
+    </plurals>
     <string name="offline_build_shape_box">مكعب</string>
     <string name="offline_build_shape_cylinder">أسطوانة</string>
     <string name="offline_build_shape_prism">منشور</string>
@@ -373,7 +415,14 @@
     <string name="offline_build_studio_delete">حذف</string>
     <string name="offline_build_studio_empty_scene">لا توجد مجسمات في المشهد المحلي بعد. اضغط إنشاء مجسم للبدء.</string>
     <string name="offline_build_studio_position_section">الموضع (م)</string>
-    <string name="offline_build_studio_prim_count">%1$d مجسمات · %2$d محددة</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="zero">%1$d مجسمات · %2$d محددة</item>
+        <item quantity="one">مجسم واحد (%1$d) · %2$d محدد</item>
+        <item quantity="two">مجسمان (%1$d) · %2$d محددان</item>
+        <item quantity="few">%1$d مجسمات · %2$d محددة</item>
+        <item quantity="many">%1$d مجسمًا · %2$d محددًا</item>
+        <item quantity="other">%1$d مجسم · %2$d محدد</item>
+    </plurals>
     <string name="offline_build_studio_select_all">تحديد الكل</string>
     <string name="offline_build_studio_subtitle">مساحة عمل محلية · لا يتطلب حساباً أو اتصالاً</string>
     <string name="offline_build_studio_title">استوديو البناء دون اتصال</string>
@@ -962,7 +1011,14 @@
     <string name="shell_bug_report_inverted_repeat_faces">أوجه تكرار TextureEntry المعكوسة: %1$s</string>
     <string name="shell_bug_report_last_upload_error">آخر خطأ في التحميل: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">تحطمت نقطة الاتصال خلال دورتكم السابقة كلمات السر، الشيكات، هويات الدورة، القدرة الثورية، شركاء التنفيذ العام تم اعادة ترتيبها تلقائياً</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · مستوى التفاصيل %2$s · %3$s وجه · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="zero">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
+        <item quantity="one">%1$s · مستوى التفاصيل %2$s · وجه واحد (%3$d) · %4$sv / %5$st</item>
+        <item quantity="two">%1$s · مستوى التفاصيل %2$s · وجهان (%3$d) · %4$sv / %5$st</item>
+        <item quantity="few">%1$s · مستوى التفاصيل %2$s · %3$d أوجه · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · مستوى التفاصيل %2$s · %3$d وجهًا · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · مستوى التفاصيل %2$s · %3$d وجه · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">سيتم تثبيط أثر الحزمة الطويلة لضبط الحدود القصوى لـ (جيت هوب أورل)، وسيُنسخ التقرير المُقزّل بالكامل أيضاً إلى لوح مشبكك تلقائياً.</string>
     <string name="shell_bug_report_manual_general">عام</string>
     <string name="shell_bug_report_manual_notes_title">تقرير خطأ يدوي (%1$s)</string>
@@ -1213,6 +1269,12 @@
     <string name="shell_design_pack_sgc">SGC</string>
     <string name="shell_desktop_cam_hud">كاميرا HUD</string>
     <string name="shell_desktop_floater_open">فتح</string>
+    <string name="shell_desktop_menu_build">بناء</string>
+    <string name="shell_desktop_menu_edit">تحرير</string>
+    <string name="shell_desktop_menu_file">ملف</string>
+    <string name="shell_desktop_menu_help">مساعدة</string>
+    <string name="shell_desktop_menu_view">عرض</string>
+    <string name="shell_desktop_menu_world">العالم</string>
     <string name="shell_desktop_nearby_chat_placeholder">الدردشة القريبة…</string>
     <string name="shell_desktop_say_button">قل</string>
     <string name="shell_desktop_theme_studio">استوديو السمات</string>
@@ -1565,11 +1627,9 @@
     <string name="shell_more_contact_deleted_undo">تم حذف جهة الاتصال \"%1$s\"</string>
     <string name="shell_more_controller_l_stick_move_r">المراقب المالي: حركـة مـن طراز L-Stick Camera ; Jump %1$s ; Fly %2$s</string>
     <string name="shell_more_copy">نسخ</string>
-    <string name="shell_more_create_and_share_ics">الخلق والتشارك</string>
     <string name="shell_more_developer_settings_3d_hud_log">إعدادات المطوّر (واجهة 3D HUD: %1$s · تصدير السجل: %2$s · الأداء: %3$s)</string>
     <string name="shell_more_filter_blocked_residents_objects">تصفية المقيمين والكائنات والأصوات المحظورة</string>
     <string name="shell_more_invite_code">الرمز: %1$s</string>
-    <string name="shell_more_length_in_minutes">في دقائق</string>
     <string name="shell_more_links">الروابط</string>
     <string name="shell_more_mute_all_channels_off">جميع قنوات الكتم متوقفة. هذا الإدخال غير مكتوم فعليًا حتى تعيد تفعيل قناة أو تزيل الحظر.</string>
     <string name="shell_more_mute_flag_particles">الجسيمات</string>
@@ -1580,10 +1640,8 @@
     <string name="shell_more_note">ملاحظة</string>
     <string name="shell_more_remove">إزالة الألغام</string>
     <string name="shell_more_return_to_tab">العودة إلى %1$s</string>
-    <string name="shell_more_start_local_e_g_2026" tools:ignore="TypographyDashes">البداية (المحل، على سبيل المثال 2026-11-05 19:30)</string>
     <string name="shell_more_the_share_address_appears_after">عنوان الأسهم يظهر بعد أن يبدأ الخادم الزائرون يدخلونه على شكل شبكه معتاده</string>
     <string name="shell_more_title">العنوان</string>
-    <string name="shell_more_turn_an_event_you_read">حوّل حدثاً قرأته في إشعار جماعي إلى ملف تقويمي لأي تطبيق تقويمي</string>
     <string name="shell_more_unblock">القفل</string>
     <string name="shell_more_username_id_or_address">اسم المستعمل أو العنوان</string>
     <string name="shell_more_visual_game_controller_key_mapping">وحدة التحكم المرئية وتعيين المفاتيح (افتراضيات SL)</string>
@@ -1835,10 +1893,31 @@
     <string name="shell_update_checking">التحقق من المستجدات…</string>
     <string name="shell_update_dismiss">الانصراف</string>
     <string name="shell_update_download_detail_checksum">فشل التنزيل في التحقق من المجموع الاختباري SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
-    <string name="shell_update_download_detail_exceeds">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="zero">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+        <item quantity="one">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايت واحد (%1$d)</item>
+        <item quantity="two">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايتان (%1$d)</item>
+        <item quantity="few">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتات</item>
+        <item quantity="many">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتًا</item>
+        <item quantity="other">تجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="zero">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+        <item quantity="one">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايت واحد (%1$d)</item>
+        <item quantity="two">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو بايتان (%1$d)</item>
+        <item quantity="few">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتات</item>
+        <item quantity="many">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايتًا</item>
+        <item quantity="other">يتجاوز التنزيل الحد الأقصى المسموح به للحجم وهو %1$d بايت</item>
+    </plurals>
     <string name="shell_update_download_detail_http">فشل التنزيل (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="zero">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
+        <item quantity="one">التنزيل غير مكتمل: تم الحصول على %1$d من بايت واحد (%2$d)</item>
+        <item quantity="two">التنزيل غير مكتمل: تم الحصول على %1$d من بايتين (%2$d)</item>
+        <item quantity="few">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتات</item>
+        <item quantity="many">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايتًا</item>
+        <item quantity="other">التنزيل غير مكتمل: تم الحصول على %1$d من %2$d بايت</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">تحميل Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% من Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">تحديث المعلومات</string>
@@ -1880,6 +1959,16 @@
     <string name="split_detail_empty_outfits">اختر زيًا محفوظًا لفحص عناصره وأدوات ارتدائه.</string>
     <string name="split_detail_empty_parcel">لم يتم تحميل تفاصيل قطعة الأرض بعد.</string>
     <string name="split_detail_empty_transactions">اختر معاملة لفحص إيصالها وإجراءاتها.</string>
+    <string name="split_detail_inventory_rename_failed">تعذرت إعادة تسمية \"%1$s\"</string>
+    <string name="split_detail_inventory_renamed_notice">تمت إعادة التسمية إلى \"%1$s\"</string>
+    <string name="split_detail_inventory_restore_failed">تعذرت استعادة \"%1$s\"</string>
+    <string name="split_detail_inventory_restored_notice">تمت استعادة \"%1$s\"</string>
+    <string name="split_detail_inventory_rez_failed">تعذر استحضار \"%1$s\"</string>
+    <string name="split_detail_inventory_rezzed_notice">تم استحضار \"%1$s\"</string>
+    <string name="split_detail_inventory_trash_confirm_body">نقل \"%1$s\" إلى سلة المهملات؟</string>
+    <string name="split_detail_inventory_trash_failed">تعذر نقل \"%1$s\" إلى سلة المهملات</string>
+    <string name="split_detail_inventory_trashed_notice">تم نقل \"%1$s\" إلى سلة المهملات</string>
+    <string name="split_detail_inventory_wear_failed">تعذر ارتداء \"%1$s\"</string>
     <string name="split_detail_label_area">المساحة</string>
     <string name="split_detail_label_balance">الرصيد</string>
     <string name="split_detail_label_blocked_objects">الكائنات</string>
@@ -1896,6 +1985,23 @@
     <string name="split_detail_label_transactions">المعاملات</string>
     <string name="split_detail_label_type">النوع</string>
     <string name="split_detail_label_worn">المرتدى</string>
+    <string name="split_detail_mute_restore_failed">تعذرت استعادة الحظر لـ \"%1$s\"</string>
+    <string name="split_detail_mute_restored_notice">تمت استعادة الحظر لـ \"%1$s\"</string>
+    <string name="split_detail_mute_unblock_failed">تعذر إلغاء حظر \"%1$s\"</string>
+    <string name="split_detail_mute_unblocked_notice">تم إلغاء حظر \"%1$s\"</string>
+    <string name="split_detail_object_mute_failed">تعذر كتم \"%1$s\"</string>
+    <string name="split_detail_object_muted_notice">تم كتم \"%1$s\"</string>
+    <string name="split_detail_object_sat_notice">الجلوس على \"%1$s\"</string>
+    <string name="split_detail_object_sit_failed">تعذر الجلوس على \"%1$s\"</string>
+    <string name="split_detail_object_take_failed">تعذر أخذ \"%1$s\"</string>
+    <string name="split_detail_object_taken_notice">تم أخذ \"%1$s\" إلى المخزون</string>
+    <string name="split_detail_object_touch_failed">تعذر لمس \"%1$s\"</string>
+    <string name="split_detail_object_touched_notice">تم لمس \"%1$s\"</string>
+    <string name="split_detail_object_unmute_failed">تعذر إلغاء كتم \"%1$s\"</string>
+    <string name="split_detail_object_unmuted_notice">تم إلغاء كتم \"%1$s\"</string>
+    <string name="split_detail_outfit_action_add">إضافة إلى الزي</string>
+    <string name="split_detail_outfit_action_remove">إزالة الزي</string>
+    <string name="split_detail_outfit_action_wear">ارتداء الزي</string>
     <string name="split_detail_rename_label">الاسم الجديد</string>
     <string name="state_block_loading_progress_cd">تقدم التحميل</string>
     <string name="system_dialog_experience_allow">سماح</string>

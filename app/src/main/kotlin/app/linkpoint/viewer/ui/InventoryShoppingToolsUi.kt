@@ -73,13 +73,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -940,7 +940,6 @@ fun NotecardEditorDialog(
             )
         }
     }
-    val look = LocalLinkpointLook.current
     val initialAttachments = remember(mode) {
         when (mode) {
             is NotecardEditMode.Create -> emptyList()
@@ -1261,18 +1260,14 @@ fun NotecardEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         attachments.forEachIndexed { index, embedded ->
-                            Surface(
-                                shape = look.cardShape,
-                                color = cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
+                            ThemedCard(
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1350,8 +1345,9 @@ fun NotecardEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.commerce_inventory_shopping_too_bytes_utf_8,
+                    text = pluralStringResource(
+                        R.plurals.commerce_inventory_shopping_too_bytes_utf_8,
+                        NotecardParser.MAX_NOTECARD_BODY_BYTES,
                         byteCount,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                     ),
