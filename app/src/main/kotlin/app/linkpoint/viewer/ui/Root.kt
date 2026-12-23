@@ -2148,7 +2148,7 @@ internal fun RootDestinationBody(
                                     Alignment.CenterEnd
                                 },
                             )
-                            .then(if (isTabletopSplit) Modifier.shellOverlayBottomPadding() else Modifier)
+                            .then(if (isVerticalSplit) Modifier.shellOverlayBottomPadding() else Modifier)
                             .padding(8.dp)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("split_cockpit_expand"),
