@@ -758,7 +758,59 @@ object LayoutPacks {
     val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS.copy(
         desktopAdaptation = PRESS_DESKTOP_ADAPTATION,
     )
-    val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
+    private val LIQUID_GLASS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.GLASS,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 22.dp,
+            controlRadius = 999.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 28.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 32.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.04f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 18.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 10.dp,
+                blurRadius = 24.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 999.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 999.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 22.dp,
+            buttonRadius = 999.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep,
+    )
+
+    val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
+        desktopAdaptation = LIQUID_GLASS_DESKTOP_ADAPTATION,
+    )
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
     val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
@@ -772,6 +824,7 @@ object LayoutPacks {
             FRUTIGER_AERO.key -> FRUTIGER_AERO
             RULE_RAIL.key -> RULE_RAIL
             PRESS.key -> PRESS
+            LIQUID_GLASS.key -> LIQUID_GLASS
             else -> pack
         }
     }

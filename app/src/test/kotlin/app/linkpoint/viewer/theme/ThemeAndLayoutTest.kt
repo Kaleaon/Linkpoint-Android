@@ -2175,6 +2175,24 @@ class ThemeAndLayoutTest {
                     assertFalse("PRESS layout must disable LCARS sweep elbow bar", pressDa.sweep.showElbowBar)
                 }
 
+                LayoutPacks.LIQUID_GLASS.key -> {
+                    val lgDa = pack.desktopAdaptation
+                    assertEquals(
+                        "LIQUID_GLASS layout must set windowChrome.headerStyle to GLASS",
+                        DesktopHeaderStyle.GLASS,
+                        lgDa.windowChrome.headerStyle,
+                    )
+                    assertEquals(28.dp, lgDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.ROUNDED, lgDa.windowChrome.cornerStyle)
+                    assertEquals(22.dp, lgDa.windowChrome.panelRadius)
+                    assertEquals(999.dp, lgDa.windowChrome.controlRadius)
+                    assertEquals(32.dp, lgDa.menuBar.height)
+                    assertEquals(999.dp, lgDa.taskbar.buttonRadius)
+                    assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
+                    assertEquals(22.dp, lgDa.cameraHud.panelRadius)
+                    assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                }
+
                 else -> {
                     assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
                 }
