@@ -313,7 +313,7 @@ class DiagnosticsTelemetryUiTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h900dp-land")
+    @Config(qualifiers = "w840dp-h768dp-land")
     fun breakdownSectionUsesTwoColumnsOnWideViewportAndDashFallbacksWhenOffline() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

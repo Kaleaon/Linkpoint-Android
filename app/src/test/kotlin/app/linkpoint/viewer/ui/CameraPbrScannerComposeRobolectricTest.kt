@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -34,14 +33,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestLinkpointApp::class)
 class CameraPbrScannerComposeRobolectricTest {
 
     @get:Rule

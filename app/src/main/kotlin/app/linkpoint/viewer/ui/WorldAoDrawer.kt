@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
@@ -114,10 +114,10 @@ fun WorldAoDrawer(
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val profile by host.aoProfile.collectAsState()
-    val runtime by host.aoRuntime.collectAsState()
-    val inv by host.session.inventory.collectAsState()
-    val crawlProgress by host.session.inventoryCrawlProgress.collectAsState()
+    val profile by host.aoProfile.collectAsStateWithLifecycle()
+    val runtime by host.aoRuntime.collectAsStateWithLifecycle()
+    val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     val activeSet = profile.activeSet()
@@ -790,7 +790,7 @@ fun AddAnimationToAoDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
 ) {
-    val profile by host.aoProfile.collectAsState()
+    val profile by host.aoProfile.collectAsStateWithLifecycle()
     val activeSet = profile.activeSet()
     var chosenSlot by remember { mutableStateOf(AoSlot.STAND) }
 

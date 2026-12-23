@@ -1092,6 +1092,7 @@ class AccessibleControlsTest {
         val migratedScreens =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatScreen.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ConferenceConversation.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/RadarPresenceComponents.kt",
@@ -1621,6 +1622,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ExternalTeleportConfirmDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/UriRoutineTriggerConfirmDialogContent.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/UriGroupInspectorDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/UriParcelInspectorDialog.kt",
             )
@@ -2030,7 +2032,8 @@ class AccessibleControlsTest {
         )
         assertTrue("Top bar mute button must expose testTag", headerFn.contains("topbar_master_mute_button"))
 
-        val login = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val login = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText() +
+            "\n" + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt").readText()
         assertTrue("LoginScreen must define StartupOverlay.SOUND", login.contains("SOUND"))
         assertTrue(
             "LoginScreen must render MasterAudioMuteButton in startup bar",
@@ -2975,8 +2978,8 @@ class AccessibleControlsTest {
 
         val texturePreview = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt").readText()
         assertTrue(
-            "texture_preview_surface must use linkpointFocusable",
-            texturePreview.contains(".linkpointFocusable(shape = MaterialTheme.shapes.medium)"),
+            "texture_preview_surface must use linkpointDpadCapture",
+            texturePreview.contains(".linkpointDpadCapture("),
         )
 
         val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()

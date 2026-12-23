@@ -25,7 +25,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.LandStatEntry
 import app.linkpoint.core.model.LandStatReportState
@@ -146,11 +146,11 @@ fun EstateTopObjectsSheet(
     onStatus: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val sessionState by host.session.state.collectAsState()
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val reportState by host.session.landStatReport.collectAsState()
-    val activeBeacon by host.activeBeacon.collectAsState()
+    val reportState by host.session.landStatReport.collectAsStateWithLifecycle()
+    val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
     var selectedType by remember(initialReportType) { mutableStateOf(initialReportType) }
     var filterText by remember { mutableStateOf("") }
     var sortOrder by remember { mutableStateOf(LandStatSortOrder.SCORE_DESC) }

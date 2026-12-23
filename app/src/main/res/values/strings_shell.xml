@@ -362,6 +362,18 @@
     <string name="notif_channel_event_reminders_name">Event Reminders</string>
     <string name="notif_channel_mcp_approvals_desc">High-priority prompts to approve, deny, or extend pending MCP agent tool requests while Linkpoint is in the background or Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">MCP Approvals</string>
+    <string name="offline_build_advisory_li_note">Advisory estimate — simulator GetObjectCost is authoritative when connected.</string>
+    <string name="offline_build_advisory_li_summary">Advisory est. Land Impact: ~%1$d LI</string>
+    <string name="offline_build_advisory_li_summary_with_budget">Advisory est. Land Impact: ~%1$d / %2$d LI</string>
+    <string name="offline_build_budget_apply">Apply</string>
+    <string name="offline_build_budget_button">Parcel budget</string>
+    <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
+    <string name="offline_build_budget_clear">Clear</string>
+    <string name="offline_build_budget_custom_label">Custom LI budget</string>
+    <string name="offline_build_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
+    <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
+    <string name="offline_build_budget_remaining">Advisory budget remaining: %1$d LI</string>
+    <string name="offline_build_budget_title">Target parcel budget (advisory)</string>
     <string name="offline_build_collada_confirm_export">Export</string>
     <string name="offline_build_collada_dialog_subtitle">Save local prims as a .dae file or a 4-LOD + physics .zip bundle</string>
     <string name="offline_build_collada_dialog_title">Export COLLADA</string>
@@ -409,6 +421,11 @@
         <item quantity="one">Undid %1$s (%2$d prim)</item>
         <item quantity="other">Undid %1$s (%2$d prims)</item>
     </plurals>
+    <string name="offline_build_li_breakdown_hide">Hide weights</string>
+    <string name="offline_build_li_breakdown_show">Weights</string>
+    <string name="offline_build_li_download">Download: %1$s</string>
+    <string name="offline_build_li_physics">Physics: %1$s</string>
+    <string name="offline_build_li_server">Server: %1$s</string>
     <string name="offline_build_shape_box">Box</string>
     <string name="offline_build_shape_cylinder">Cylinder</string>
     <string name="offline_build_shape_prism">Prism</string>
