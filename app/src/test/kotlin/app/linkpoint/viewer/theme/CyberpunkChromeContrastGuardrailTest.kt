@@ -8,7 +8,9 @@ import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveCyberpunkSwitchColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveSoundRadarContrastColors
+import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
@@ -29,6 +31,8 @@ import org.junit.Test
  * 7. `SoundRadarOverlay` Cyberpunk octagonal perimeter, cardinal ticks, and diagonal ticks against their halos
  * 8. `RadarPlotCanvas` People radar Cyberpunk crosshair axes, octagonal perimeter, cardinal/diagonal ticks,
  *    and whisper/chat/shout polar rings against `resolved.tileSurface`
+ * 9. `World3dHudSafeRectGuide` dashed safe-area frame and corner ticks against their halos
+ * 10. `Hud2dSnapGridOverlay` outer frame, interior grid lines, corner ticks, and active snap crosshair against their halos
  */
 class CyberpunkChromeContrastGuardrailTest {
 
@@ -159,6 +163,18 @@ class CyberpunkChromeContrastGuardrailTest {
             checkContrast(failures, "$tag people radar cyberpunk whisper ring", peopleRadarColors.whisperRing, resolved.tileSurface)
             checkContrast(failures, "$tag people radar cyberpunk chat ring", peopleRadarColors.chatRing, resolved.tileSurface)
             checkContrast(failures, "$tag people radar cyberpunk shout ring", peopleRadarColors.shoutRing, resolved.tileSurface)
+
+            // 9. World3dHudSafeRectGuide dashed frame and corner ticks vs dual-layer halos
+            val safeRectColors = resolveWorld3dHudSafeRectGuideColors(cs, extra)
+            checkContrast(failures, "$tag 3d hud safe rect guide frame", safeRectColors.guideFrame, safeRectColors.guideFrameHalo)
+            checkContrast(failures, "$tag 3d hud safe rect corner tick", safeRectColors.cornerTick, safeRectColors.cornerTickHalo)
+
+            // 10. Hud2dSnapGridOverlay outer frame, interior grid, corner ticks, and active snap crosshair vs dual-layer halos
+            val snapGridColors = resolveHud2dSnapGridContrastColors(cs, extra)
+            checkContrast(failures, "$tag 2d snap grid outer frame", snapGridColors.outerGuide, snapGridColors.outerGuideHalo)
+            checkContrast(failures, "$tag 2d snap grid interior line", snapGridColors.gridLine, snapGridColors.gridLineHalo)
+            checkContrast(failures, "$tag 2d snap grid corner tick", snapGridColors.cornerTick, snapGridColors.cornerTickHalo)
+            checkContrast(failures, "$tag 2d snap grid active snap crosshair", snapGridColors.activeSnap, snapGridColors.activeSnapHalo)
         }
 
         assertTrue(
@@ -205,6 +221,7 @@ class CyberpunkChromeContrastGuardrailTest {
         val layout = LayoutPacks.CYBERPUNK
         val typography = Typography()
         val regressionPalettes = listOf(
+            "deep",
             "retro_os",
             "noir",
             "cyberv",
@@ -342,6 +359,40 @@ class CyberpunkChromeContrastGuardrailTest {
                     ColorContrast.contrastRatio(strokeColor, opaqueTileSurface) >= ColorContrast.WCAG_AA_CHROME,
                 )
             }
+
+            val safeRectColors = resolveWorld3dHudSafeRectGuideColors(cs, extra)
+            assertEquals("$paletteKey 3d hud safe rect guide frame must be opaque", 1f, safeRectColors.guideFrame.alpha, 0f)
+            assertEquals("$paletteKey 3d hud safe rect corner tick must be opaque", 1f, safeRectColors.cornerTick.alpha, 0f)
+            assertTrue(
+                "$paletteKey 3d hud safe rect guide frame contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(safeRectColors.guideFrame, safeRectColors.guideFrameHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 3d hud safe rect corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(safeRectColors.cornerTick, safeRectColors.cornerTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val snapGridColors = resolveHud2dSnapGridContrastColors(cs, extra)
+            assertEquals("$paletteKey 2d snap grid outer frame must be opaque", 1f, snapGridColors.outerGuide.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid interior line must be opaque", 1f, snapGridColors.gridLine.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid corner tick must be opaque", 1f, snapGridColors.cornerTick.alpha, 0f)
+            assertEquals("$paletteKey 2d snap grid active snap crosshair must be opaque", 1f, snapGridColors.activeSnap.alpha, 0f)
+            assertTrue(
+                "$paletteKey 2d snap grid outer frame contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.outerGuide, snapGridColors.outerGuideHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid interior line contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.gridLine, snapGridColors.gridLineHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid corner tick contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.cornerTick, snapGridColors.cornerTickHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$paletteKey 2d snap grid active snap crosshair contrast must be >= 3.0:1",
+                ColorContrast.contrastRatio(snapGridColors.activeSnap, snapGridColors.activeSnapHalo.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
         }
     }
 
