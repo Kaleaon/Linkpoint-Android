@@ -3387,8 +3387,17 @@
     <string name="world_poser_publish_dialog_title">发布姿势动画</string>
     <string name="world_poser_publish_ease_in_label">缓入（秒）</string>
     <string name="world_poser_publish_ease_out_label">缓出（秒）</string>
+    <string name="world_poser_publish_emote_anger">生气</string>
+    <string name="world_poser_publish_emote_frown">皱眉</string>
+    <string name="world_poser_publish_emote_kiss">飞吻</string>
     <string name="world_poser_publish_emote_label">经典表情回退（可选）</string>
+    <string name="world_poser_publish_emote_laugh">大笑</string>
     <string name="world_poser_publish_emote_none">无</string>
+    <string name="world_poser_publish_emote_sad">难过</string>
+    <string name="world_poser_publish_emote_smile">微笑</string>
+    <string name="world_poser_publish_emote_surprise">惊讶</string>
+    <string name="world_poser_publish_emote_tooth_smile">露齿笑</string>
+    <string name="world_poser_publish_emote_wink">眨眼</string>
     <string name="world_poser_publish_error_compile">编译 .anim 数据失败。</string>
     <string name="world_poser_publish_error_quote">无法从网格获取上传费用报价。</string>
     <string name="world_poser_publish_error_upload">动画上传失败。</string>

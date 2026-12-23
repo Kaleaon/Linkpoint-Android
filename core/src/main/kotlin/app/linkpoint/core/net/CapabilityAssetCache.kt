@@ -355,7 +355,7 @@ internal class CapabilityAssetCache<T>(
      * served again on the next request (official viewer deletes the cache
      * entry and retries the network).
      */
-    fun evict(id: UUID) {
+    fun evict(id: UUID, expectedDirGeneration: Long? = null) {
         val d = cache[id]
         if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
             bumpCompletionVersion()
@@ -364,10 +364,16 @@ internal class CapabilityAssetCache<T>(
             lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
         }
         val dc = diskCache?.takeIf { it.enabled } ?: return
+        val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
         // DiskByteCache.removeKeys is a bounded file delete; run it off the
         // caller's thread via the cache scope so render/decode paths never stall.
         scope.launch(ioDispatcher) {
-            val _ = runCatching { dc.removeKeys(listOf("${cacheKeyPrefix}_$id")) }
+            val _ = runCatching {
+                dc.removeKeys(
+                    listOf("${cacheKeyPrefix}_$id"),
+                    expectedDirGeneration = targetDirGen,
+                )
+            }
         }
     }
 
@@ -603,7 +609,9 @@ internal class CapabilityAssetCache<T>(
                     return decoded
                 }
 
+                var readDirGen: Long? = null
                 val diskBytes = diskCache?.takeIf { it.enabled }?.let { dc ->
+                    readDirGen = dc.dirGeneration()
                     withContext(ioDispatcher) { dc.get(cacheKey) }
                 }
                 val decoded = if (diskBytes != null) {
@@ -616,12 +624,25 @@ internal class CapabilityAssetCache<T>(
                         // Poisoned disk entry: evict it and retry the network
                         // once (official viewer deletes the cache entry on
                         // decode failure instead of serving it forever).
-                        diskCache.takeIf { it.enabled }?.let { dc ->
-                            withContext(ioDispatcher) { dc.removeKeys(listOf(cacheKey)) }
+                        if (generation.get() == reqGen) {
+                            diskCache.takeIf { it.enabled }?.let { dc ->
+                                withContext(ioDispatcher) {
+                                    val _ = dc.removeKeys(
+                                        listOf(cacheKey),
+                                        expectedDirGeneration = readDirGen,
+                                    )
+                                }
+                            }
+                        }
+                        if (generation.get() != reqGen) {
+                            throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (cap == null && capability() == null) throw decodeError
                         val (downloaded, expectedDirGen) = downloadBody()
                         val fresh = decodeBody(downloaded)
+                        if (generation.get() != reqGen) {
+                            throw CancellationException("CapabilityAssetCache reset for grid switch")
+                        }
                         diskCache.takeIf { it.enabled }?.let { dc ->
                             withContext(ioDispatcher) {
                                 dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)

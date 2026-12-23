@@ -2295,9 +2295,6 @@ object GlesShaderCatalog {
     private fun particleShader(isEs3: Boolean): GlesShaderPair {
         val d = GlslDialect(isEs3)
         val vsFrameDecl = if (isEs3) frameUniformsBlock("                ") else "uniform mat4 uViewProj;"
-        val vsWorldPosDecl = if (isEs3) "${d.vOut} ${d.highp} vec3 vWorldPos;" else ""
-        val vsWorldPosAssign = if (isEs3) "vWorldPos = aPosition;" else ""
-        val fsWorldPosDecl = if (isEs3) "${d.vIn} ${d.highp} vec3 vWorldPos;" else ""
         val fsFrameDecls =
             if (isEs3) {
                 frameUniformsBlock("                ")
@@ -2308,16 +2305,94 @@ object GlesShaderCatalog {
                     uniform vec3 uLightColor;
                     uniform vec3 uAmbientColor;
                     uniform float uBloomStrength;
+                    uniform vec3 uFogColor;
+                    uniform float uFogDensity;
+                    uniform float uFogHeightFalloff;
+                    uniform vec3 uFogInscatterColor;
+                    uniform ${d.highp} float uWaterHeight;
+                    uniform vec3 uWaterFogColor;
+                    uniform float uWaterFogDensity;
+                    uniform float uWaterFogKS;
+                    uniform ${d.highp} vec3 uCameraPos;
                     """,
                     "                ",
                 )
             }
-        val linearDecl = if (isEs3) "uniform float uLinearOutput;" else ""
-        val linearHelper = if (isEs3) srgbToLinearSnippet("                ") else ""
+        val es3ExtraDecls =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    uniform float uLinearOutput;
+                    uniform highp sampler2D uSceneDepthMap;
+                    uniform float uUseSceneDepth;
+                    uniform highp vec4 uViewportNearFar;
+                    uniform float uSoftFadeDistance;
+                    """,
+                    "                ",
+                )
+            } else {
+                ""
+            }
+        val extraHelpers =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    ${srgbToLinearSnippet("                    ")}
+                    ${applyWaterFogSnippet(d.highp, "                    ", linearSpace = false)}
+                    highp float linearizeSceneDepth(highp float depthSample) {
+                        highp float nearP = max(uViewportNearFar.z, 0.01);
+                        highp float farP = max(uViewportNearFar.w, nearP + 1.0);
+                        highp float zNdc = depthSample * 2.0 - 1.0;
+                        return (2.0 * nearP * farP) / max(farP + nearP - zNdc * (farP - nearP), 1e-4);
+                    }
+                    """,
+                    "                ",
+                )
+            } else {
+                applyWaterFogSnippet(d.highp, "                ", linearSpace = false)
+            }
         val pointLightAttenHelper = if (isEs3) pointLightAttenuationSnippet("                ") else ""
         val linearDecode =
             if (isEs3) {
                 "if (uLinearOutput > 0.5) outCol.rgb = srgbToLinear(tex.rgb) * srgbToLinear(vColor.rgb);"
+            } else {
+                ""
+            }
+        val fogColorSpaceDecls =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    vec3 fogColorSpace = (uLinearOutput > 0.5) ? srgbToLinear(uFogColor) : uFogColor;
+                    vec3 fogInscatterSpace = (uLinearOutput > 0.5) ? srgbToLinear(uFogInscatterColor) : uFogInscatterColor;
+                    vec3 waterFogColorSpace = (uLinearOutput > 0.5) ? srgbToLinear(uWaterFogColor) : uWaterFogColor;
+                    """,
+                    "                        ",
+                )
+            } else {
+                indentBlock(
+                    """
+                    vec3 fogColorSpace = uFogColor;
+                    vec3 fogInscatterSpace = uFogInscatterColor;
+                    vec3 waterFogColorSpace = uWaterFogColor;
+                    """,
+                    "                        ",
+                )
+            }
+        val softDepthFadeBlock =
+            if (isEs3) {
+                indentBlock(
+                    """
+                    if (uUseSceneDepth > 0.5) {
+                        highp vec2 depthUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
+                        highp float sceneDepth = texture(uSceneDepthMap, depthUv).r;
+                        highp float sceneViewZ = linearizeSceneDepth(sceneDepth);
+                        highp float fragViewZ = linearizeSceneDepth(gl_FragCoord.z);
+                        float fadeDist = max(uSoftFadeDistance, 0.05);
+                        outCol.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+                    }
+                    """,
+                    "                    ",
+                )
             } else {
                 ""
             }
@@ -2355,12 +2430,12 @@ object GlesShaderCatalog {
                 ${d.vOut} vec4 vColor;
                 ${d.vOut} vec2 vUv;
                 ${d.vOut} vec2 vParticleParams;
-                $vsWorldPosDecl
+                ${d.vOut} vec3 vWorldPos;
                 void main() {
                     vColor = aColor;
                     vUv = aUv;
                     vParticleParams = aParticleParams;
-                    $vsWorldPosAssign
+                    vWorldPos = aPosition;
                     gl_Position = uViewProj * vec4(aPosition, 1.0);
                 }
             """.trimIndent(),
@@ -2371,13 +2446,14 @@ object GlesShaderCatalog {
                 ${d.vIn} vec4 vColor;
                 ${d.vIn} vec2 vUv;
                 ${d.vIn} vec2 vParticleParams;
-                $fsWorldPosDecl
+                ${d.vIn} ${d.highp} vec3 vWorldPos;
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
+                uniform float uParticleFogMode;
                 $fsFrameDecls
-                $linearDecl
+                $es3ExtraDecls
                 ${d.outDecl}
-                $linearHelper
+                $extraHelpers
                 $pointLightAttenHelper
                 void main() {
                     vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
@@ -2385,18 +2461,48 @@ object GlesShaderCatalog {
                     vec4 outCol = tex * vColor;
                     if (outCol.a < 0.02) discard;
                     $linearDecode
+                    float lightLen = length(uLightDir);
+                    vec3 lDir = lightLen > 1e-5 ? (uLightDir / lightLen) : vec3(0.0, 0.0, 1.0);
                     float emissive = clamp(vParticleParams.y, 0.0, 1.0);
                     vec3 litRgb = outCol.rgb;
                     if (emissive < 0.999) {
-                        float lightLen = length(uLightDir);
-                        float lightZ = lightLen > 1e-5 ? (uLightDir.z / lightLen) : 1.0;
-                        float dirFactor = 0.35 + 0.35 * clamp(lightZ, 0.0, 1.0);
+                        float dirFactor = 0.35 + 0.35 * clamp(lDir.z, 0.0, 1.0);
                         vec3 sceneLight = max(uAmbientColor + uLightColor * dirFactor, vec3(0.08));
                         $pointLightsBlock
                         litRgb = mix(outCol.rgb * sceneLight, outCol.rgb, emissive);
                     }
                     float glow = clamp(vParticleParams.x, 0.0, 1.0);
                     outCol.rgb = litRgb * (1.0 + glow * (0.85 + max(uBloomStrength, 0.0) * 0.55));
+                    if (uParticleFogMode > 0.5) {
+                        $fogColorSpaceDecls
+                        float addFogColor = (uParticleFogMode < 1.5) ? 1.0 : 0.0;
+                        vec3 effectiveFogColor = fogColorSpace * addFogColor;
+                        vec3 effectiveFogInscatter = fogInscatterSpace * addFogColor;
+                        vec3 effectiveWaterFogColor = waterFogColorSpace * addFogColor;
+                        ${d.highp} vec3 deltaToCam = uCameraPos - vWorldPos;
+                        ${d.highp} float camDist = length(deltaToCam);
+                        vec3 viewDir = deltaToCam / max(camDist, 1e-5);
+                        if (vWorldPos.z <= uWaterHeight) {
+                            outCol.rgb = applyWaterFog(outCol.rgb, vWorldPos, uCameraPos, uWaterHeight, effectiveWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                        } else if (uCameraPos.z > uWaterHeight) {
+                            float heightAtten = exp(-max(vWorldPos.z - uCameraPos.z, 0.0) * max(uFogHeightFalloff, 0.0));
+                            float fogFactor = clamp((1.0 - exp(-max(camDist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
+                            float sunScatter = pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
+                            vec3 fogTint = mix(effectiveFogColor, effectiveFogInscatter, sunScatter);
+                            outCol.rgb = mix(outCol.rgb, fogTint, clamp(fogFactor, 0.0, 1.0));
+                        } else {
+                            ${d.highp} float tWater = clamp((uWaterHeight - uCameraPos.z) / max(vWorldPos.z - uCameraPos.z, 1e-5), 0.0, 1.0);
+                            ${d.highp} vec3 surfacePos = mix(uCameraPos, vWorldPos, tWater);
+                            ${d.highp} float airDist = length(vWorldPos - surfacePos);
+                            float heightAtten = exp(-max(vWorldPos.z - uWaterHeight, 0.0) * max(uFogHeightFalloff, 0.0));
+                            float fogFactor = clamp((1.0 - exp(-max(airDist - 36.0, 0.0) * max(uFogDensity, 0.0014))) * heightAtten, 0.0, 0.78);
+                            float sunScatter = pow(max(dot(-viewDir, lDir), 0.0), 6.0) * 0.32;
+                            vec3 fogTint = mix(effectiveFogColor, effectiveFogInscatter, sunScatter);
+                            vec3 aboveCol = mix(outCol.rgb, fogTint, clamp(fogFactor, 0.0, 1.0));
+                            outCol.rgb = applyWaterFog(aboveCol, surfacePos, uCameraPos, uWaterHeight, effectiveWaterFogColor, uWaterFogDensity, uWaterFogKS);
+                        }
+                    }
+                    $softDepthFadeBlock
                     ${d.outAssign} = outCol;
                 }
             """.trimIndent(),

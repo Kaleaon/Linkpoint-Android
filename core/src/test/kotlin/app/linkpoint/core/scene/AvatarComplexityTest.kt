@@ -398,4 +398,106 @@ class AvatarComplexityTest {
         assertTrue(friendCrasherSpike.isCrasherSpike)
         assertTrue("Crasher spike must override alwaysShowFriends", friendCrasherSpike.isJellyDoll)
     }
+
+    @Test
+    fun evaluateEnforcesBoundedExemptMaxComplexityWithReleaseHysteresis() {
+        val avatar = SimObject(localId = 1L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR)
+        val meshAttachment = SimObject(
+            localId = 10L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = 2,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(UUID.randomUUID(), type = 5),
+        )
+        val baseCeiling = 35_000
+        val exemptCeiling = 100_000
+
+        // ~76,650 ARC (30,000 tris): above base 35k, below exempt 100k -> exempt friend & ALWAYS_RENDER stay non-JellyDoll.
+        val friendWithinExempt = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 30_000 },
+            maxComplexity = baseCeiling,
+            isFriend = true,
+            alwaysShowFriends = true,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertTrue(friendWithinExempt.score in (baseCeiling + 1)..exemptCeiling)
+        assertFalse("Friend within exemptMaxComplexity must not JellyDoll", friendWithinExempt.isJellyDoll)
+
+        val alwaysRenderWithinExempt = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 30_000 },
+            maxComplexity = baseCeiling,
+            override = AvatarRenderOverride.ALWAYS_RENDER,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertFalse("ALWAYS_RENDER within exemptMaxComplexity must not JellyDoll", alwaysRenderWithinExempt.isJellyDoll)
+
+        // ~114,150 ARC (45,000 tris): above exempt 100k -> both friend and ALWAYS_RENDER demote to JellyDoll.
+        val friendOverExempt = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = baseCeiling,
+            isFriend = true,
+            alwaysShowFriends = true,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertTrue(friendOverExempt.score > exemptCeiling)
+        assertTrue("Friend above exemptMaxComplexity must JellyDoll", friendOverExempt.isJellyDoll)
+
+        val alwaysRenderOverExempt = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = baseCeiling,
+            override = AvatarRenderOverride.ALWAYS_RENDER,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertTrue("ALWAYS_RENDER above exemptMaxComplexity must JellyDoll", alwaysRenderOverExempt.isJellyDoll)
+
+        // Hysteresis deadband: release margin is 85% of 100k = 85,000.
+        // 36,000 tris -> 91,650 ARC (between 85k and 100k): stays JellyDoll when wasJellyDolled=true.
+        val deadbandStillJelly = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 36_000 },
+            maxComplexity = baseCeiling,
+            isFriend = true,
+            alwaysShowFriends = true,
+            wasJellyDolled = true,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertTrue(deadbandStillJelly.score in 85_000..exemptCeiling)
+        assertTrue("Exempt avatar in hysteresis deadband must remain JellyDoll", deadbandStillJelly.isJellyDoll)
+
+        // 30,000 tris -> 76,650 ARC (< 85,000): cleanly releases when wasJellyDolled=true.
+        val belowReleaseMargin = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 30_000 },
+            maxComplexity = baseCeiling,
+            isFriend = true,
+            alwaysShowFriends = true,
+            wasJellyDolled = true,
+            exemptMaxComplexity = exemptCeiling,
+        )
+        assertTrue(belowReleaseMargin.score < 85_000)
+        assertFalse("Exempt avatar below release margin must release from JellyDoll", belowReleaseMargin.isJellyDoll)
+
+        // exemptMaxComplexity = 0 (unrestricted) preserves full detail above 100k (below crasher spike).
+        val unrestrictedExempt = AvatarComplexity.evaluate(
+            avatar = avatar,
+            bodyAttachments = listOf(meshAttachment),
+            triangleLookup = { 45_000 },
+            maxComplexity = baseCeiling,
+            override = AvatarRenderOverride.ALWAYS_RENDER,
+            wasJellyDolled = true,
+            exemptMaxComplexity = 0,
+        )
+        assertFalse("Unrestricted exemptMaxComplexity=0 must not JellyDoll below crasher spike", unrestrictedExempt.isJellyDoll)
+    }
 }

@@ -545,6 +545,9 @@ class GlesEnvironmentPasses(
     private var particlePacker: GlesParticleBatchPacker? = null
     private var particleData: ByteBuffer? = null
     private var activeParticleTexFlipYLoc = -1
+    private var activeParticleUseSceneDepthLoc = -1
+    private var activeParticleFogModeLoc = -1
+    private var activeParticleUseSceneDepth = false
     private var activeParticleCounters: GlesFrameCounters? = null
     private val shouldRenderParticleTexture: (UUID) -> Boolean = { texId ->
         isParticleTextureReady(texId)
@@ -592,6 +595,12 @@ class GlesEnvironmentPasses(
                 val glTex = particleTex?.glId ?: textures.whiteTextureId
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, if (particleTex?.isTopDown == true) 1f else 0f)
+                if (activeParticleUseSceneDepthLoc >= 0) {
+                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, if (activeParticleUseSceneDepth) 1f else 0f)
+                }
+                if (activeParticleFogModeLoc >= 0) {
+                    GLES20.glUniform1f(activeParticleFogModeLoc, resolveParticleFogMode(blendMode))
+                }
                 GLES20.glBlendFunc(
                     resolveParticleBlendSrcFactor(blendMode),
                     resolveParticleBlendDstFactor(blendMode),
@@ -606,6 +615,12 @@ class GlesEnvironmentPasses(
             ) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
                 GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
+                if (activeParticleUseSceneDepthLoc >= 0) {
+                    GLES20.glUniform1f(activeParticleUseSceneDepthLoc, 0f)
+                }
+                if (activeParticleFogModeLoc >= 0) {
+                    GLES20.glUniform1f(activeParticleFogModeLoc, PARTICLE_FOG_MODE_DISABLED)
+                }
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
                 activeParticleCounters?.recordIndexedTriangles(indexCount)
@@ -2306,6 +2321,13 @@ class GlesEnvironmentPasses(
         lighting: Lighting? = null,
         bloomStrength: Float = 0f,
         counters: GlesFrameCounters? = null,
+        aurora: AuroraAtmosphereFrame? = null,
+        viewportWidth: Int = 1,
+        viewportHeight: Int = 1,
+        cameraNear: Float = 0.25f,
+        cameraFar: Float = 512f,
+        sceneDepthTexId: Int = 0,
+        softFadeDistance: Float = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
     ) {
         if (program == null) return
         val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
@@ -2407,6 +2429,75 @@ class GlesEnvironmentPasses(
             if (bloomLoc >= 0) {
                 GLES20.glUniform1f(bloomLoc, bloomStrength)
             }
+            val fogColorLoc = program.uniform("uFogColor")
+            if (fogColorLoc >= 0) {
+                val fogColor = aurora?.skyFogHorizonColor ?: lighting?.fogColor ?: DEFAULT_PARTICLE_FOG_COLOR
+                GLES20.glUniform3fv(fogColorLoc, 1, fogColor, 0)
+            }
+            val fogDensityLoc = program.uniform("uFogDensity")
+            if (fogDensityLoc >= 0) {
+                GLES20.glUniform1f(fogDensityLoc, aurora?.skyFogDensity ?: 0f)
+            }
+            val fogHeightFalloffLoc = program.uniform("uFogHeightFalloff")
+            if (fogHeightFalloffLoc >= 0) {
+                GLES20.glUniform1f(fogHeightFalloffLoc, aurora?.skyFogHeightFalloff ?: 0f)
+            }
+            val fogInscatterLoc = program.uniform("uFogInscatterColor")
+            if (fogInscatterLoc >= 0) {
+                val fogInscatter =
+                    aurora?.fogInscatterColor
+                        ?: aurora?.skyFogHorizonColor
+                        ?: DEFAULT_PARTICLE_FOG_COLOR
+                GLES20.glUniform3fv(fogInscatterLoc, 1, fogInscatter, 0)
+            }
+            val waterHeightLoc = program.uniform("uWaterHeight")
+            if (waterHeightLoc >= 0) {
+                GLES20.glUniform1f(waterHeightLoc, lighting?.waterHeight ?: DEFAULT_PARTICLE_WATER_HEIGHT)
+            }
+            val waterFogColorLoc = program.uniform("uWaterFogColor")
+            if (waterFogColorLoc >= 0) {
+                GLES20.glUniform3fv(waterFogColorLoc, 1, lighting?.fogColor ?: DEFAULT_PARTICLE_FOG_COLOR, 0)
+            }
+            val waterFogDensityLoc = program.uniform("uWaterFogDensity")
+            if (waterFogDensityLoc >= 0) {
+                GLES20.glUniform1f(waterFogDensityLoc, lighting?.fogDensity ?: 0f)
+            }
+            val waterFogKsLoc = program.uniform("uWaterFogKS")
+            if (waterFogKsLoc >= 0) {
+                GLES20.glUniform1f(waterFogKsLoc, lighting?.fogKS ?: 0f)
+            }
+            val cameraPosLoc = program.uniform("uCameraPos")
+            if (cameraPosLoc >= 0) {
+                GLES20.glUniform3fv(cameraPosLoc, 1, cameraPos ?: DEFAULT_PARTICLE_CAMERA_POS, 0)
+            }
+        }
+        val useSceneDepth = isEs3 && sceneDepthTexId != 0
+        if (isEs3) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(
+                GLES20.GL_TEXTURE_2D,
+                if (useSceneDepth) sceneDepthTexId else textures.whiteTextureId,
+            )
+            val sceneDepthLoc = program.uniform("uSceneDepthMap")
+            if (sceneDepthLoc >= 0) {
+                GLES20.glUniform1i(sceneDepthLoc, 1)
+            }
+            val vpNearFarLoc = program.uniform("uViewportNearFar")
+            if (vpNearFarLoc >= 0) {
+                val safeNear = cameraNear.coerceAtLeast(0.01f)
+                val safeFar = cameraFar.coerceAtLeast(safeNear + 1f)
+                GLES20.glUniform4f(
+                    vpNearFarLoc,
+                    1f / viewportWidth.coerceAtLeast(1).toFloat(),
+                    1f / viewportHeight.coerceAtLeast(1).toFloat(),
+                    safeNear,
+                    safeFar,
+                )
+            }
+            val softFadeLoc = program.uniform("uSoftFadeDistance")
+            if (softFadeLoc >= 0) {
+                GLES20.glUniform1f(softFadeLoc, softFadeDistance.coerceAtLeast(0.05f))
+            }
         }
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(program.uniform("uTex"), 0)
@@ -2415,6 +2506,9 @@ class GlesEnvironmentPasses(
             GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
         }
         activeParticleTexFlipYLoc = program.uniform("uTexFlipY")
+        activeParticleUseSceneDepthLoc = program.uniform("uUseSceneDepth")
+        activeParticleFogModeLoc = program.uniform("uParticleFogMode")
+        activeParticleUseSceneDepth = useSceneDepth
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, particleVbo)
         GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, particleIbo)
@@ -2445,6 +2539,14 @@ class GlesEnvironmentPasses(
             packer.dispatch(data, particleDrawSink)
         } finally {
             activeParticleCounters = null
+            activeParticleUseSceneDepth = false
+            activeParticleUseSceneDepthLoc = -1
+            activeParticleFogModeLoc = -1
+            if (isEs3) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            }
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
 
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -3187,6 +3289,12 @@ class GlesEnvironmentPasses(
         private val DEFAULT_PARTICLE_LIGHT_DIR = floatArrayOf(0f, 0f, 1f)
         private val DEFAULT_PARTICLE_LIGHT_COLOR = floatArrayOf(1f, 1f, 1f)
         private val DEFAULT_PARTICLE_AMBIENT_COLOR = floatArrayOf(0.35f, 0.35f, 0.35f)
+        private val DEFAULT_PARTICLE_FOG_COLOR = floatArrayOf(0.55f, 0.65f, 0.78f)
+        private val DEFAULT_PARTICLE_CAMERA_POS = floatArrayOf(0f, 0f, 0f)
+        private const val DEFAULT_PARTICLE_WATER_HEIGHT: Float = -1000f
+        internal const val PARTICLE_FOG_MODE_DISABLED: Float = 0f
+        internal const val PARTICLE_FOG_MODE_ALPHA: Float = 1f
+        internal const val PARTICLE_FOG_MODE_ADDITIVE: Float = 2f
         internal const val STANDARD_PARTICLE_BLEND_SRC: Int = GLES20.GL_SRC_ALPHA
         const val STANDARD_PARTICLE_BLEND_DST: Int = GLES20.GL_ONE_MINUS_SRC_ALPHA
 
@@ -3216,6 +3324,17 @@ class GlesEnvironmentPasses(
 
         /** Resolves the exact OpenGL ES destination blend factor from a packed [blendMode]. */
         internal fun resolveParticleBlendDstFactor(blendMode: Int): Int = lslBlendFactorToGl(ParticleParams.unpackBlendFuncDest(blendMode), STANDARD_PARTICLE_BLEND_DST)
+
+        /**
+         * Classifies a particle batch's fog mode from its packed LSL [blendMode]:
+         * additive destination (`GL_ONE`) uses transmittance-only fog so sparks/flames attenuate
+         * cleanly without adding bright fog quads; standard alpha batches mix toward fog color.
+         */
+        internal fun resolveParticleFogMode(blendMode: Int): Float = if (resolveParticleBlendDstFactor(blendMode) == GLES20.GL_ONE) {
+            PARTICLE_FOG_MODE_ADDITIVE
+        } else {
+            PARTICLE_FOG_MODE_ALPHA
+        }
     }
 }
 

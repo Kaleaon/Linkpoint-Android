@@ -127,6 +127,8 @@ class AndroidConnectivityObserver internal constructor(
     private val registrationLock = Any()
 
     @Volatile private var activeNetworkHandle: Long? = null
+    private val blockedByHandle = mutableMapOf<Long, Boolean>()
+    private val snapshotByHandle = mutableMapOf<Long, CachedNetworkSnapshot>()
 
     @Volatile private var _isRegistered: Boolean = false
 
@@ -236,15 +238,71 @@ class AndroidConnectivityObserver internal constructor(
         }
 
         override fun onLost(network: Network) {
-            onNetworkSnapshot(network.networkHandle, online = false, metered = false, transport = NetworkTransport.NONE)
+            onNetworkSnapshot(
+                network.networkHandle,
+                online = false,
+                metered = false,
+                transport = NetworkTransport.NONE,
+                clearHandleState = true,
+            )
+        }
+
+        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+            onBlockedStatusChanged(network.networkHandle, blocked)
         }
 
         override fun onUnavailable() {
             synchronized(handleLock) {
                 activeNetworkHandle = null
+                blockedByHandle.clear()
+                snapshotByHandle.clear()
                 networkMonitor.setOnlineStatus(false)
                 networkMonitor.setMeteredStatus(false)
                 networkMonitor.setNetworkTransport(NetworkTransport.NONE)
+            }
+        }
+    }
+
+    /**
+     * Pure state transition helper used by [ConnectivityManager.NetworkCallback.onBlockedStatusChanged]
+     * and JVM unit tests. Marks the active network offline immediately when Android blocks app
+     * sockets, and restores online status (incrementing [handoverCount]) when Android unblocks a
+     * network whose last cached capability snapshot is ready.
+     */
+    internal fun onBlockedStatusChanged(networkHandle: Long, blocked: Boolean) {
+        val (transitionedOffline, transitionedOnline, generation) = synchronized(handleLock) {
+            blockedByHandle[networkHandle] = blocked
+            if (activeNetworkHandle != networkHandle) {
+                return
+            }
+            val wasOnline = networkMonitor.isOnline.value
+            if (blocked) {
+                networkMonitor.setOnlineStatus(false)
+                networkMonitor.setMeteredStatus(false)
+                networkMonitor.setNetworkTransport(NetworkTransport.NONE)
+                Triple(wasOnline, false, networkMonitor.networkGeneration.value)
+            } else {
+                val snapshot = snapshotByHandle[networkHandle]
+                if (snapshot != null && snapshot.ready) {
+                    snapshot.metered?.let(networkMonitor::setMeteredStatus)
+                    snapshot.transport?.let(networkMonitor::setNetworkTransport)
+                    networkMonitor.setOnlineStatus(true)
+                    Triple(false, !wasOnline, networkMonitor.networkGeneration.value)
+                } else {
+                    Triple(false, false, networkMonitor.networkGeneration.value)
+                }
+            }
+        }
+        if (transitionedOffline) {
+            val _ = runCatching {
+                Log.i(TAG, "Network blocked by OS (handle=$networkHandle, gen=$generation)")
+            }
+        } else if (transitionedOnline) {
+            val _ = runCatching {
+                Log.i(
+                    TAG,
+                    "Network unblocked and ready (handle=$networkHandle, metered=${networkMonitor.isMetered.value}, gen=$generation)",
+                )
             }
         }
     }
@@ -260,41 +318,56 @@ class AndroidConnectivityObserver internal constructor(
         forceOffline: Boolean = false,
         metered: Boolean? = null,
         transport: NetworkTransport? = null,
+        clearHandleState: Boolean = false,
     ) {
-        if (!online) {
-            synchronized(handleLock) {
+        val transition = synchronized(handleLock) {
+            if (networkHandle != null) {
+                if (clearHandleState) {
+                    val _ = blockedByHandle.remove(networkHandle)
+                    val _ = snapshotByHandle.remove(networkHandle)
+                } else {
+                    snapshotByHandle[networkHandle] = CachedNetworkSnapshot(
+                        ready = online,
+                        metered = metered,
+                        transport = transport,
+                    )
+                }
+            }
+            val isBlocked = networkHandle != null && blockedByHandle[networkHandle] == true
+            val effectiveOnline = online && !isBlocked
+            if (!effectiveOnline) {
                 val matchesActive =
                     forceOffline ||
                         networkHandle == null ||
                         activeNetworkHandle == null ||
                         activeNetworkHandle == networkHandle
                 if (matchesActive) {
-                    activeNetworkHandle = null
+                    activeNetworkHandle = if (online && isBlocked) networkHandle else null
                     networkMonitor.setOnlineStatus(false)
                     networkMonitor.setMeteredStatus(false)
                     networkMonitor.setNetworkTransport(NetworkTransport.NONE)
                 }
-            }
-            return
-        }
-        val (wasOnline, switchedInterface, generation) = synchronized(handleLock) {
-            val prevOnline = networkMonitor.isOnline.value
-            val prev = activeNetworkHandle
-            if (networkHandle != null) activeNetworkHandle = networkHandle
-            val switched = prev != null && networkHandle != null && prev != networkHandle
-            if (metered != null) {
-                networkMonitor.setMeteredStatus(metered)
-            }
-            if (transport != null) {
-                networkMonitor.setNetworkTransport(transport)
-            }
-            if (switched) {
-                networkMonitor.notifyNetworkHandover()
+                null
             } else {
-                networkMonitor.setOnlineStatus(true)
+                val prevOnline = networkMonitor.isOnline.value
+                val prev = activeNetworkHandle
+                if (networkHandle != null) activeNetworkHandle = networkHandle
+                val switched = prev != null && networkHandle != null && prev != networkHandle
+                if (metered != null) {
+                    networkMonitor.setMeteredStatus(metered)
+                }
+                if (transport != null) {
+                    networkMonitor.setNetworkTransport(transport)
+                }
+                if (switched) {
+                    networkMonitor.notifyNetworkHandover()
+                } else {
+                    networkMonitor.setOnlineStatus(true)
+                }
+                Triple(prevOnline, switched, networkMonitor.networkGeneration.value)
             }
-            Triple(prevOnline, switched, networkMonitor.networkGeneration.value)
-        }
+        } ?: return
+        val (wasOnline, switchedInterface, generation) = transition
         if (switchedInterface || !wasOnline) {
             val _ = runCatching {
                 Log.i(TAG, "Network ready (handover=$switchedInterface, metered=${networkMonitor.isMetered.value}, gen=$generation)")
@@ -332,6 +405,10 @@ class AndroidConnectivityObserver internal constructor(
     fun stop() {
         synchronized(registrationLock) {
             unregisterDozeReceiverLocked()
+            synchronized(handleLock) {
+                blockedByHandle.clear()
+                snapshotByHandle.clear()
+            }
             if (!_isRegistered) return
             _isRegistered = false
             val reg = registrar
@@ -409,6 +486,12 @@ class AndroidConnectivityObserver internal constructor(
         val ready: Boolean,
         val metered: Boolean,
         val transport: NetworkTransport,
+    )
+
+    private data class CachedNetworkSnapshot(
+        val ready: Boolean,
+        val metered: Boolean?,
+        val transport: NetworkTransport?,
     )
 
     companion object {

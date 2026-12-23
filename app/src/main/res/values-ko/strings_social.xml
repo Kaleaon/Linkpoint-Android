@@ -261,11 +261,19 @@
         <item quantity="other">착용 중인 항목 또는 착용 중인 항목이 포함된 폴더 %1$d개는 건너뜁니다.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">데모를 휴지통으로 이동할까요?</string>
+    <string name="inventory_filter_date_days">일</string>
+    <string name="inventory_filter_date_hours">시간</string>
+    <string name="inventory_filter_date_newer_than">이후 항목</string>
+    <string name="inventory_filter_date_older_than">이전 항목</string>
     <string name="inventory_filter_more_types_helper">추가 유형을 선택하면 카테고리 필터가 초기화됩니다.</string>
     <string name="inventory_filter_section_category">카테고리 (단일 선택)</string>
+    <string name="inventory_filter_section_date">날짜</string>
     <string name="inventory_filter_section_more_types">추가 유형 (다중 선택)</string>
     <string name="inventory_filter_section_permissions">권한 (다중 선택)</string>
     <string name="inventory_filter_section_scope">범위</string>
+    <string name="inventory_filter_since_logoff">로그오프 이후</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">이전 로그오프 기록이 없어 현재 로그인 시간을 사용합니다.</string>
+    <string name="inventory_filter_since_logoff_summary">이전 세션 종료 이후</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="other">필터, %1$d개 활성화됨</item>
     </plurals>
@@ -757,6 +765,8 @@
     <string name="social_display_name_format_display_only">표시 이름 만</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>
     <string name="social_display_name_format_title">표시 이름 형식</string>
+    <string name="social_group_notice_meta_from">보낸 사람: %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · 보낸 사람: %2$s</string>
     <string name="social_group_tab_bans">차단</string>
     <string name="social_group_tab_land_and_money">토지 및 자금</string>
     <string name="social_group_tab_members">멤버</string>

@@ -291,11 +291,19 @@
         <item quantity="other">Se omitirán %1$d elementos puestos o carpetas que contienen elementos puestos.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">¿Mover demos a la papelera?</string>
+    <string name="inventory_filter_date_days">Días</string>
+    <string name="inventory_filter_date_hours">Horas</string>
+    <string name="inventory_filter_date_newer_than">Más reciente que</string>
+    <string name="inventory_filter_date_older_than">Más antiguo que</string>
     <string name="inventory_filter_more_types_helper">Seleccionar un tipo adicional borra el filtro de categoría.</string>
     <string name="inventory_filter_section_category">Categoría (selección única)</string>
+    <string name="inventory_filter_section_date">Fecha</string>
     <string name="inventory_filter_section_more_types">Más tipos (selección múltiple)</string>
     <string name="inventory_filter_section_permissions">Permisos (selección múltiple)</string>
     <string name="inventory_filter_section_scope">Alcance</string>
+    <string name="inventory_filter_since_logoff">Desde la desconexión</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Aún no hay desconexión previa; se usa la hora de inicio de sesión actual.</string>
+    <string name="inventory_filter_since_logoff_summary">Desde que terminó la sesión anterior</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtros, %1$d activo</item>
         <item quantity="many">Filtros, %1$d activos</item>
@@ -841,6 +849,8 @@
     <string name="social_display_name_format_display_only">Nombre de la pantalla sólo</string>
     <string name="social_display_name_format_legacy_only">Nombre de usuario de Legacy solamente</string>
     <string name="social_display_name_format_title">Formato de nombre de pantalla</string>
+    <string name="social_group_notice_meta_from">De %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bloqueos</string>
     <string name="social_group_tab_land_and_money">Terreno y dinero</string>
     <string name="social_group_tab_members">Miembros</string>

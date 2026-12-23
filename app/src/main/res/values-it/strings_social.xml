@@ -291,11 +291,19 @@
         <item quantity="other">%1$d elementi indossati o cartelle contenenti elementi indossati verranno ignorati.</item>
     </plurals>
     <string name="inventory_demo_trash_dialog_title">Spostare le demo nel cestino?</string>
+    <string name="inventory_filter_date_days">Giorni</string>
+    <string name="inventory_filter_date_hours">Ore</string>
+    <string name="inventory_filter_date_newer_than">Più recente di</string>
+    <string name="inventory_filter_date_older_than">Più vecchio di</string>
     <string name="inventory_filter_more_types_helper">Selezionare un tipo aggiuntivo azzera il filtro di categoria.</string>
     <string name="inventory_filter_section_category">Categoria (selezione singola)</string>
+    <string name="inventory_filter_section_date">Data</string>
     <string name="inventory_filter_section_more_types">Altri tipi (selezione multipla)</string>
     <string name="inventory_filter_section_permissions">Permessi (selezione multipla)</string>
     <string name="inventory_filter_section_scope">Ambito</string>
+    <string name="inventory_filter_since_logoff">Dalla disconnessione</string>
+    <string name="inventory_filter_since_logoff_fallback_summary">Nessuna disconnessione precedente; uso l\'ora di accesso corrente.</string>
+    <string name="inventory_filter_since_logoff_summary">Dalla fine della sessione precedente</string>
     <plurals name="inventory_filters_active_cd">
         <item quantity="one">Filtri, %1$d attivo</item>
         <item quantity="many">Filtri, %1$d attivi</item>
@@ -841,6 +849,8 @@
     <string name="social_display_name_format_display_only">Solo nome visualizzato</string>
     <string name="social_display_name_format_legacy_only">Solo nome utente classico</string>
     <string name="social_display_name_format_title">Formato nome visualizzato</string>
+    <string name="social_group_notice_meta_from">Da %1$s</string>
+    <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_bans">Esclusioni</string>
     <string name="social_group_tab_land_and_money">Terreni e denaro</string>
     <string name="social_group_tab_members">Membri</string>
