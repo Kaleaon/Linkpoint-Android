@@ -3,6 +3,11 @@
      scope as main, plus loopback/emulator hosts for local OpenSim development. -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+    <!-- Official ViewerAsset path on Agni/Aditi is plain HTTP on Linden Lab's
+         asset CDNs (asset-cdn.glb.{agni,aditi}.lindenlab.com); capability URLs
+         are used verbatim and never scheme-rewritten. This most-specific
+         exception covers only those CDN hosts; all other Linden domains stay
+         denied. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">asset-cdn.glb.agni.lindenlab.com</domain>
         <domain includeSubdomains="true">asset-cdn.glb.aditi.lindenlab.com</domain>

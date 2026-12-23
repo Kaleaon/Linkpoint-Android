@@ -9,6 +9,8 @@ import app.linkpoint.viewer.ui.selectHttpsSplashUrl
 import app.linkpoint.viewer.ui.shouldBlockSplashNavigation
 import app.linkpoint.viewer.ui.shouldBlockSplashSubresource
 import com.sun.net.httpserver.HttpServer
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -17,6 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -28,10 +31,15 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
+import java.nio.file.Files
+import java.security.KeyStore
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.SocketFactory
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
 import javax.xml.parsers.DocumentBuilderFactory
 
 class OkHttpViewerHttpSecurityTest {
@@ -40,6 +48,7 @@ class OkHttpViewerHttpSecurityTest {
         val baseCleartextPermitted: Boolean?,
         val domainsByCleartext: Map<Boolean, Set<String>>,
         val deniedDomainIncludeSubdomains: Map<String, Boolean>,
+        val permittedDomainIncludeSubdomains: Map<String, Boolean>,
     )
 
     private fun resolveRepoFile(relativePath: String): File {
@@ -60,6 +69,7 @@ class OkHttpViewerHttpSecurityTest {
         }
         val domainsByCleartext = mutableMapOf<Boolean, MutableSet<String>>()
         val deniedDomainIncludeSubdomains = linkedMapOf<String, Boolean>()
+        val permittedDomainIncludeSubdomains = linkedMapOf<String, Boolean>()
         val domainConfigs = doc.getElementsByTagName("domain-config")
         for (i in 0 until domainConfigs.length) {
             val cfg = domainConfigs.item(i) as Element
@@ -69,14 +79,22 @@ class OkHttpViewerHttpSecurityTest {
             for (j in 0 until domains.length) {
                 val domainEl = domains.item(j) as Element
                 val domainName = domainEl.textContent.trim()
+                val includeSubdomains =
+                    domainEl.getAttribute("includeSubdomains").toBooleanStrictOrNull() ?: false
                 bucket += domainName
-                if (!permitted) {
-                    deniedDomainIncludeSubdomains[domainName] =
-                        domainEl.getAttribute("includeSubdomains").toBooleanStrictOrNull() ?: false
+                if (permitted) {
+                    permittedDomainIncludeSubdomains[domainName] = includeSubdomains
+                } else {
+                    deniedDomainIncludeSubdomains[domainName] = includeSubdomains
                 }
             }
         }
-        return ParsedNetworkSecurityConfig(baseCleartext, domainsByCleartext, deniedDomainIncludeSubdomains)
+        return ParsedNetworkSecurityConfig(
+            baseCleartext,
+            domainsByCleartext,
+            deniedDomainIncludeSubdomains,
+            permittedDomainIncludeSubdomains,
+        )
     }
 
     @Test
@@ -164,6 +182,358 @@ class OkHttpViewerHttpSecurityTest {
             assertFalse(received.any { it.contains("/steal") })
         } finally {
             server.stop(0)
+        }
+    }
+
+    private fun generateLoopbackServerSslContext(): SSLContext {
+        val password = "changeit".toCharArray()
+        val keystoreFile = Files.createTempFile("okhttp-redirect-tls-", ".p12").toFile()
+        val _ = keystoreFile.delete()
+        try {
+            val keytoolBin = File(System.getProperty("java.home"), "bin/keytool").absolutePath
+            val cmd = listOf(
+                keytoolBin,
+                "-genkeypair",
+                "-alias",
+                "server",
+                "-keyalg",
+                "RSA",
+                "-keysize",
+                "2048",
+                "-validity",
+                "1",
+                "-dname",
+                "CN=127.0.0.1",
+                "-ext",
+                "SAN=ip:127.0.0.1",
+                "-keystore",
+                keystoreFile.absolutePath,
+                "-storetype",
+                "PKCS12",
+                "-storepass",
+                String(password),
+                "-keypass",
+                String(password),
+            )
+            val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
+            val output = proc.inputStream.bufferedReader().readText()
+            val exitCode = proc.waitFor()
+            assertEquals("keytool failed: $output", 0, exitCode)
+
+            val ks = KeyStore.getInstance("PKCS12")
+            keystoreFile.inputStream().use { ks.load(it, password) }
+
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+            kmf.init(ks, password)
+            return SSLContext.getInstance("TLS").apply {
+                init(kmf.keyManagers, null, null)
+            }
+        } finally {
+            val _ = keystoreFile.delete()
+        }
+    }
+
+    @Test
+    fun isSameOriginComparesSchemeHostAndEffectivePort() {
+        assertTrue(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("https://example.com/a"),
+                URI("https://example.com/b"),
+            ),
+        )
+        assertTrue(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("HTTPS://Example.COM:443/a"),
+                URI("https://example.com/b"),
+            ),
+        )
+        assertTrue(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("http://example.com:80/a"),
+                URI("http://EXAMPLE.COM/b"),
+            ),
+        )
+        assertFalse(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("https://example.com:8443/a"),
+                URI("https://example.com:9443/b"),
+            ),
+        )
+        assertFalse(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("https://example.com/a"),
+                URI("http://example.com/b"),
+            ),
+        )
+        assertFalse(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("http://example.com/a"),
+                URI("https://example.com/b"),
+            ),
+        )
+        assertFalse(
+            OkHttpViewerHttp.isSameOrigin(
+                URI("https://a.example.com/a"),
+                URI("https://b.example.com/b"),
+            ),
+        )
+    }
+
+    @Test
+    fun sameOriginRedirectRetainsCredentialsRangeAcceptAndPostBody() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val getFinalHeaders = AtomicReference<Map<String, String>>(emptyMap())
+        val postFinalMethod = AtomicReference<String>("")
+        val postFinalBody = AtomicReference<String>("")
+        val postFinalHeaders = AtomicReference<Map<String, String>>(emptyMap())
+
+        server.createContext("/start-get") { ex ->
+            ex.responseHeaders.add("Location", "/final-get")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/final-get") { ex ->
+            getFinalHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "same-origin-get".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/start-post") { ex ->
+            ex.requestBody.use { val _ = it.readBytes() }
+            ex.responseHeaders.add("Location", "/final-post")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/final-post") { ex ->
+            postFinalMethod.set(ex.requestMethod)
+            postFinalBody.set(ex.requestBody.use { it.readBytes().toString(Charsets.UTF_8) })
+            postFinalHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "same-origin-post".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val headers = mapOf(
+                "Authorization" to "Bearer secret-token",
+                "Cookie" to "session=abc123",
+                "Range" to "bytes=0-1023",
+                "Accept" to "application/vnd.ll.mesh",
+            )
+
+            val getResp = http.get("$base/start-get", headers = headers)
+            assertEquals(200, getResp.status)
+            assertEquals("same-origin-get", getResp.text)
+            assertEquals("Bearer secret-token", getFinalHeaders.get()["authorization"])
+            assertEquals("session=abc123", getFinalHeaders.get()["cookie"])
+            assertEquals("bytes=0-1023", getFinalHeaders.get()["range"])
+            assertEquals("application/vnd.ll.mesh", getFinalHeaders.get()["accept"])
+
+            val postResp = http.post(
+                "$base/start-post",
+                "<llsd><string>payload</string></llsd>".toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+                headers = headers,
+            )
+            assertEquals(200, postResp.status)
+            assertEquals("same-origin-post", postResp.text)
+            assertEquals("POST", postFinalMethod.get())
+            assertEquals("<llsd><string>payload</string></llsd>", postFinalBody.get())
+            assertEquals("Bearer secret-token", postFinalHeaders.get()["authorization"])
+            assertEquals("session=abc123", postFinalHeaders.get()["cookie"])
+            assertEquals("bytes=0-1023", postFinalHeaders.get()["range"])
+            assertEquals("application/vnd.ll.mesh", postFinalHeaders.get()["accept"])
+            assertTrue(
+                postFinalHeaders.get()["content-type"].orEmpty().startsWith("application/llsd+xml"),
+            )
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun sameHostPortChangeRedirectStripsCredentialsAndPreservesRangeAcceptAndPostBody() = runBlocking {
+        val targetServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val sourceServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val getTargetHeaders = AtomicReference<Map<String, String>>(emptyMap())
+        val postTargetMethod = AtomicReference<String>("")
+        val postTargetBody = AtomicReference<String>("")
+        val postTargetHeaders = AtomicReference<Map<String, String>>(emptyMap())
+
+        targetServer.createContext("/target-get") { ex ->
+            getTargetHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "port-change-get".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        targetServer.createContext("/target-post") { ex ->
+            postTargetMethod.set(ex.requestMethod)
+            postTargetBody.set(ex.requestBody.use { it.readBytes().toString(Charsets.UTF_8) })
+            postTargetHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "port-change-post".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        targetServer.start()
+
+        val targetPort = targetServer.address.port
+        sourceServer.createContext("/start-get") { ex ->
+            ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-get")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        sourceServer.createContext("/start-post") { ex ->
+            ex.requestBody.use { val _ = it.readBytes() }
+            ex.responseHeaders.add("Location", "http://127.0.0.1:$targetPort/target-post")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        sourceServer.start()
+
+        try {
+            val sourceBase = "http://127.0.0.1:${sourceServer.address.port}"
+            val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val mixedCaseHeaders = mapOf(
+                "authorization" to "Bearer secret-token",
+                "COOKIE" to "session=abc123",
+                "Range" to "bytes=0-4095",
+                "Accept" to "image/x-j2c",
+            )
+
+            val getResp = http.get("$sourceBase/start-get", headers = mixedCaseHeaders)
+            assertEquals(200, getResp.status)
+            assertEquals("port-change-get", getResp.text)
+            assertNull(getTargetHeaders.get()["authorization"])
+            assertNull(getTargetHeaders.get()["cookie"])
+            assertEquals("bytes=0-4095", getTargetHeaders.get()["range"])
+            assertEquals("image/x-j2c", getTargetHeaders.get()["accept"])
+
+            val postResp = http.post(
+                "$sourceBase/start-post",
+                "<llsd><integer>42</integer></llsd>".toByteArray(Charsets.UTF_8),
+                "application/llsd+xml",
+                headers = mixedCaseHeaders,
+            )
+            assertEquals(200, postResp.status)
+            assertEquals("port-change-post", postResp.text)
+            assertEquals("POST", postTargetMethod.get())
+            assertEquals("<llsd><integer>42</integer></llsd>", postTargetBody.get())
+            assertNull(postTargetHeaders.get()["authorization"])
+            assertNull(postTargetHeaders.get()["cookie"])
+            assertEquals("bytes=0-4095", postTargetHeaders.get()["range"])
+            assertEquals("image/x-j2c", postTargetHeaders.get()["accept"])
+            assertTrue(
+                postTargetHeaders.get()["content-type"].orEmpty().startsWith("application/llsd+xml"),
+            )
+        } finally {
+            sourceServer.stop(0)
+            targetServer.stop(0)
+        }
+    }
+
+    @Test
+    fun crossHostGetRedirectStripsCredentialsAndPreservesRangeAndAccept() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val targetHeaders = AtomicReference<Map<String, String>>(emptyMap())
+
+        server.createContext("/start") { ex ->
+            ex.responseHeaders.add("Location", "http://localhost:${server.address.port}/final")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/final") { ex ->
+            targetHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "cross-host-ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val http = OkHttpViewerHttp(endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val resp = http.get(
+                "http://127.0.0.1:${server.address.port}/start",
+                headers = mapOf(
+                    "Authorization" to "Bearer secret-token",
+                    "Cookie" to "session=abc123",
+                    "Range" to "bytes=100-199",
+                    "Accept" to "application/vnd.ll.mesh",
+                ),
+            )
+            assertEquals(200, resp.status)
+            assertEquals("cross-host-ok", resp.text)
+            assertNull(targetHeaders.get()["authorization"])
+            assertNull(targetHeaders.get()["cookie"])
+            assertEquals("bytes=100-199", targetHeaders.get()["range"])
+            assertEquals("application/vnd.ll.mesh", targetHeaders.get()["accept"])
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun httpsToHttpDowngradeRedirectStripsCredentialsAndPreservesRangeAndAccept() = runBlocking {
+        val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val httpsServer = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val httpTargetHeaders = AtomicReference<Map<String, String>>(emptyMap())
+
+        httpServer.createContext("/cleartext-target") { ex ->
+            httpTargetHeaders.set(
+                ex.requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.joinToString(", ") },
+            )
+            val body = "downgrade-ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        httpServer.start()
+
+        httpsServer.httpsConfigurator = HttpsConfigurator(generateLoopbackServerSslContext())
+        httpsServer.createContext("/start-https") { ex ->
+            ex.responseHeaders.add(
+                "Location",
+                "http://127.0.0.1:${httpServer.address.port}/cleartext-target",
+            )
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        httpsServer.start()
+
+        try {
+            val policy = EndpointPolicy.forGrid(
+                allowsLocal = true,
+                allowCleartextCaps = true,
+                allowInsecureTls = true,
+            )
+            val http = OkHttpViewerHttp(endpointPolicy = policy)
+            val resp = http.get(
+                "https://127.0.0.1:${httpsServer.address.port}/start-https",
+                headers = mapOf(
+                    "Authorization" to "Bearer secret-token",
+                    "Cookie" to "session=abc123",
+                    "Range" to "bytes=0-2047",
+                    "Accept" to "image/x-j2c",
+                ),
+            )
+            assertEquals(200, resp.status)
+            assertEquals("downgrade-ok", resp.text)
+            assertNull(httpTargetHeaders.get()["authorization"])
+            assertNull(httpTargetHeaders.get()["cookie"])
+            assertEquals("bytes=0-2047", httpTargetHeaders.get()["range"])
+            assertEquals("image/x-j2c", httpTargetHeaders.get()["accept"])
+        } finally {
+            httpsServer.stop(0)
+            httpServer.stop(0)
         }
     }
 
@@ -287,7 +657,15 @@ class OkHttpViewerHttpSecurityTest {
         }
         val mainPermittedDomains = mainNsc.domainsByCleartext[true].orEmpty()
         for (domain in expectedCdnPermittedDomains) {
-            assertTrue("Expected $domain in main network_security_config.xml allow list", domain in mainPermittedDomains)
+            assertTrue(
+                "Expected $domain in main network_security_config.xml permit list",
+                domain in mainPermittedDomains,
+            )
+            assertEquals(
+                "Expected includeSubdomains=\"true\" for $domain in main network_security_config.xml",
+                true,
+                mainNsc.permittedDomainIncludeSubdomains[domain],
+            )
         }
 
         val debugNsc = parseNetworkSecurityConfig("app/src/debug/res/xml/network_security_config.xml")
@@ -301,7 +679,15 @@ class OkHttpViewerHttpSecurityTest {
         }
         val debugPermittedDomains = debugNsc.domainsByCleartext[true].orEmpty()
         for (domain in expectedCdnPermittedDomains) {
-            assertTrue("Expected $domain in debug network_security_config.xml allow list", domain in debugPermittedDomains)
+            assertTrue(
+                "Expected $domain in debug network_security_config.xml permit list",
+                domain in debugPermittedDomains,
+            )
+            assertEquals(
+                "Expected includeSubdomains=\"true\" for $domain in debug network_security_config.xml",
+                true,
+                debugNsc.permittedDomainIncludeSubdomains[domain],
+            )
         }
         assertTrue("127.0.0.1" in debugPermittedDomains)
         assertTrue("localhost" in debugPermittedDomains)
@@ -482,12 +868,10 @@ class OkHttpViewerHttpSecurityTest {
 
     @Test
     fun networkSecurityConfigsDenyCleartextForAllTrustedGridDomains() {
-        val configPaths = listOf(
-            "app/src/main/res/xml/network_security_config.xml",
-            "app/src/debug/res/xml/network_security_config.xml",
-        )
-        for (path in configPaths) {
-            val parsed = parseNetworkSecurityConfig(path)
+        val mainConfigPath = "app/src/main/res/xml/network_security_config.xml"
+        val debugConfigPath = "app/src/debug/res/xml/network_security_config.xml"
+        val parsedByPath = listOf(mainConfigPath, debugConfigPath).associateWith { parseNetworkSecurityConfig(it) }
+        for ((path, parsed) in parsedByPath) {
             val deniedDomains = parsed.domainsByCleartext[false].orEmpty()
             for (domain in TrustedGridDomains.DOMAINS) {
                 assertTrue(
@@ -501,6 +885,24 @@ class OkHttpViewerHttpSecurityTest {
                 )
             }
         }
+
+        val mainNsc = parsedByPath.getValue(mainConfigPath)
+        val debugNsc = parsedByPath.getValue(debugConfigPath)
+        val debugOnlyLoopbackPermits = mapOf(
+            "127.0.0.1" to false,
+            "localhost" to false,
+            "10.0.2.2" to false,
+        )
+        assertEquals(
+            "$debugConfigPath permitted domains must match $mainConfigPath plus loopback hosts",
+            mainNsc.domainsByCleartext[true].orEmpty() + debugOnlyLoopbackPermits.keys,
+            debugNsc.domainsByCleartext[true].orEmpty(),
+        )
+        assertEquals(
+            "$debugConfigPath permitted domain includeSubdomains must match $mainConfigPath plus loopback hosts",
+            mainNsc.permittedDomainIncludeSubdomains + debugOnlyLoopbackPermits,
+            debugNsc.permittedDomainIncludeSubdomains,
+        )
     }
 
     @Test
