@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,10 +23,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
 import kotlinx.coroutines.launch
 
 @Composable
@@ -291,20 +293,33 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     hudTopClearance = hudTopClearance,
                     hudBottomClearance = stackedHudBottomClearance,
                     extraHudPadH = extraHudPadH,
-                    extraHudPadTop = extraHudPadTop,
-                    extraHudPadBottom = extraHudPadBottom,
                     trailingDrawerClearance = trailingDrawerClearance,
                 )
-                WorldHudTopOverlay(boxScope = this, metrics = metrics)
-                if (inputModeManager.inputMode != InputMode.Touch && !zenMode && !anyOverlayOpen) {
-                    ViewportFocusModeHintPill(
-                        hudFocused = composeHudFocused,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = hudTopClearance + extraHudPadTop + 6.dp)
-                            .testTag("world_viewport_focus_mode_hint"),
-                    )
-                }
+                val effectiveCanShowHuds = SharedHudControlCoordinator.canShowHuds(
+                    rlvaCanShowHud = rlvaCanShowHud,
+                    cameraMode = camMode,
+                    showHudsInMouselook = showHudsInMouselook,
+                )
+                val activeQuotaAlert by host.landWatchdog.activeQuotaAlert.collectAsStateWithLifecycle()
+                val activeTopBanner = resolveActiveTopBanner(
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldHudTopOverlay(
+                    boxScope = this,
+                    metrics = metrics,
+                    effectiveCanShowHuds = effectiveCanShowHuds,
+                    activeTopBanner = activeTopBanner,
+                    activeQuotaAlert = activeQuotaAlert,
+                )
+                WorldViewportFocusModeHintSlot(
+                    isTouchMode = inputModeManager.inputMode == InputMode.Touch,
+                    zenMode = zenMode,
+                    anyOverlayOpen = anyOverlayOpen,
+                    activeTopBanner = activeTopBanner,
+                    hudFocused = composeHudFocused,
+                    hudTopClearance = hudTopClearance,
+                )
                 WorldHudBottomControlsOverlay(boxScope = this, metrics = metrics)
                 WorldDockedOverlayBand(boxScope = this, metrics = metrics)
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)

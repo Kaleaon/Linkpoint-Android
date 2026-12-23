@@ -187,6 +187,11 @@ class WaterShorelineAndShadowMaterialTest {
         val parsed = MatFileParser.parse(src)
         assertEquals("lit", parsed.shadingModel)
         assertEquals("transparent", parsed.blending)
+        assertEquals("water_lit.mat must disable depthWrite", false, parsed.depthWrite)
+        assertEquals("water_lit.mat must declare reflections : screenspace", "screenspace", parsed.reflections)
+        assertTrue("water_lit.mat must preserve specularAntiAliasing", parsed.specularAntiAliasing)
+        assertNull("water_lit.mat must omit specularAmbientOcclusion", parsed.specularAmbientOcclusion)
+        assertFalse("water_lit.mat must disable multiBounceAmbientOcclusion", parsed.multiBounceAmbientOcclusion)
         assertNull("water_lit.mat must omit postLightingBlending so view fog attenuates the full water surface", parsed.postLightingBlending)
         assertFalse(
             "water_lit.mat must keep shadowReceiver enabled in variantFilter",
