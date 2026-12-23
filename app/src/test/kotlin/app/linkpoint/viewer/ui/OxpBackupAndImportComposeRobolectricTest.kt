@@ -36,6 +36,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
@@ -113,6 +114,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             ),
         )
 
+        val folderId = UUID.randomUUID()
         val fakeSession = FakeUiExportSession(
             selfId = selfId,
             scene = scene,
@@ -139,6 +141,24 @@ class OxpBackupAndImportComposeRobolectricTest {
                         baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
                         ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
                         assetId = scriptAssetId,
+                    ),
+                ),
+            ),
+            inventoryState = InventoryState(
+                items = mapOf(
+                    folderId to listOf(
+                        InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = folderId,
+                            name = "LightController.lsl",
+                            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            invType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+                            description = "",
+                            assetId = scriptAssetId,
+                            creatorId = selfId,
+                            ownerId = selfId,
+                            ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ),
                     ),
                 ),
             ),
@@ -236,6 +256,64 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_backup_deny_not_creator))
         val _ = composeRule.onNodeWithTag("oxp_backup_export_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun backupDialogSurfacesTaskInventoryLoadFailureWarning() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.randomUUID()
+        val rootFullId = UUID.randomUUID()
+
+        val scene = SceneStore()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 203L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 25f),
+                    ),
+                ),
+            ),
+        )
+
+        val fakeSession = FakeUiExportSession(
+            selfId = selfId,
+            scene = scene,
+            properties = mapOf(
+                rootFullId to ObjectInspectInfo(
+                    objectId = rootFullId,
+                    name = "Scripted Turret",
+                    creatorId = selfId,
+                    ownerId = selfId,
+                    baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                ),
+            ),
+            taskInventoryStatesOverride = mapOf(
+                rootFullId to TaskInventoryLoadState.Failed("Simulator denied inventory"),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = 203L,
+                    fallbackName = "Scripted Turret",
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_backup_permission_badge")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.world_oxp_backup_badge_partial))
+        val _ = composeRule.onNodeWithTag("oxp_backup_inventory_warning_banner")
+            .assertIsDisplayed()
+            .assertTextContains("Scripted Turret", substring = true)
     }
 
     @Test
@@ -791,6 +869,8 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val scene: SceneStore,
         properties: Map<UUID, ObjectInspectInfo> = emptyMap(),
         taskInventories: Map<UUID, List<TaskInventoryItem>> = emptyMap(),
+        taskInventoryStatesOverride: Map<UUID, TaskInventoryLoadState>? = null,
+        inventoryState: InventoryState = InventoryState(),
         private val taskAssetBytes: Map<UUID, ByteArray> = emptyMap(),
     ) : OxpExportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
@@ -799,9 +879,10 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val objectProperties = MutableStateFlow(properties)
         override val taskInventories = MutableStateFlow(taskInventories)
         override val taskInventoryStates = MutableStateFlow(
-            taskInventories.mapValues { (_, items) -> TaskInventoryLoadState.Loaded(items) as TaskInventoryLoadState },
+            taskInventoryStatesOverride
+                ?: taskInventories.mapValues { (_, items) -> TaskInventoryLoadState.Loaded(items) as TaskInventoryLoadState },
         )
-        override val inventory = MutableStateFlow(InventoryState())
+        override val inventory = MutableStateFlow(inventoryState)
 
         override fun requestObjectProperties(localId: Long, fullId: UUID?, force: Boolean) = Unit
         override fun requestTaskInventory(localId: Long) = Unit
@@ -844,7 +925,7 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val rlvaAllowsRez = true
         override val scene = SceneStore()
         override val inventory = MutableStateFlow(InventoryState())
-        override val objectProperties = MutableStateFlow<Map<UUID, ObjectInspectInfo>>(emptyMap())
+        override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         var quoteCallCount = 0
         var uploadCallCount = 0
@@ -892,9 +973,9 @@ class OxpBackupAndImportComposeRobolectricTest {
         override suspend fun uploadNotecardAsset(name: String, notecardBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
         override suspend fun uploadScriptAsset(name: String, scriptBytes: ByteArray, description: String, quote: AssetUploadQuote?) = makeResult()
 
-        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3 {
+        override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             val id = nextLocalId++
-            val spawnPos = Vec3(128f, 128f, 25f)
+            val target = agentPosition.value ?: Vec3(128f, 128f, 25f)
             scene.process(
                 Received(
                     Msg.ObjectUpdate,
@@ -902,7 +983,9 @@ class OxpBackupAndImportComposeRobolectricTest {
                         ObjectSpec(
                             localId = id,
                             fullId = UUID.randomUUID(),
-                            position = spawnPos,
+                            position = target,
+                            updateFlags = addFlags,
+                            params = PrimParams(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                         ),
                     ),
                 ),
@@ -914,7 +997,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                     params = it.params.copy(pathCurve = preset.pathCurve, profileCurve = preset.profileCurve),
                 )
             }
-            return spawnPos
+            return target
         }
 
         override fun inspectObject(localId: Long) = Unit

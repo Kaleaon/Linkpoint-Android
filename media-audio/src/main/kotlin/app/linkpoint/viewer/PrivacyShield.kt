@@ -55,6 +55,16 @@ data class PrivacyShieldState(
     ): Boolean = savedShowChatBubbles && rlvaCanReceiveChat && !isActive
 
     /**
+     * Effective visibility of projected 3D voice caption bubbles and off-screen radar caption
+     * pills without mutating the user's saved caption layout preference, while strictly preserving
+     * RLVa `@recvchat` precedence.
+     */
+    fun effectiveShowVoiceCaptionBubbles(
+        savedShowVoiceCaptionBubbles: Boolean,
+        rlvaCanReceiveChat: Boolean,
+    ): Boolean = savedShowVoiceCaptionBubbles && rlvaCanReceiveChat && !isActive
+
+    /**
      * Effective location/SLURL hiding state, strictly preserving RLVa `@showloc` restrictions even
      * when Privacy Shield is turned off.
      */
