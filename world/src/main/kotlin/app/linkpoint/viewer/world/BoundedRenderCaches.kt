@@ -563,16 +563,16 @@ class BoundedGpuGeometryCache<K, F>(
     }
 
     companion object {
-        const val DEFAULT_MAX_PRIM_ENTRIES: Int = 384
-        const val DEFAULT_MAX_PRIM_BYTES: Long = 8L * 1024 * 1024
-        const val DEFAULT_MAX_FOLIAGE_ENTRIES: Int = 192
-        const val DEFAULT_MAX_FOLIAGE_BYTES: Long = 4L * 1024 * 1024
-        const val DEFAULT_MAX_MESH_ENTRIES: Int = 512
-        const val DEFAULT_MAX_MESH_BYTES: Long = 32L * 1024 * 1024
-        const val DEFAULT_MAX_RIGGED_MESH_ENTRIES: Int = 256
-        const val DEFAULT_MAX_RIGGED_MESH_BYTES: Long = 24L * 1024 * 1024
-        const val DEFAULT_MAX_SCULPT_ENTRIES: Int = 192
-        const val DEFAULT_MAX_SCULPT_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_PRIM_ENTRIES: Int = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_PRIM_ENTRIES
+        const val DEFAULT_MAX_PRIM_BYTES: Long = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_PRIM_BYTES
+        const val DEFAULT_MAX_FOLIAGE_ENTRIES: Int = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_ENTRIES
+        const val DEFAULT_MAX_FOLIAGE_BYTES: Long = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_FOLIAGE_BYTES
+        const val DEFAULT_MAX_MESH_ENTRIES: Int = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_MESH_ENTRIES
+        const val DEFAULT_MAX_MESH_BYTES: Long = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_MESH_BYTES
+        const val DEFAULT_MAX_RIGGED_MESH_ENTRIES: Int = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_ENTRIES
+        const val DEFAULT_MAX_RIGGED_MESH_BYTES: Long = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_RIGGED_MESH_BYTES
+        const val DEFAULT_MAX_SCULPT_ENTRIES: Int = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_SCULPT_ENTRIES
+        const val DEFAULT_MAX_SCULPT_BYTES: Long = app.linkpoint.viewer.world.shared.RenderMemoryBudget.DEFAULT_MAX_SCULPT_BYTES
     }
 }
 

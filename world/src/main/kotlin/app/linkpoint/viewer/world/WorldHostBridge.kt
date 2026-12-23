@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
@@ -90,46 +89,6 @@ fun interface WorldErrorReporter {
         throwable: Throwable,
         title: String,
         syncToDisk: Boolean,
-    )
-}
-
-/** Minimal preferences contract for GPU probe and Vulkan auto-fallback persistence. */
-interface RenderBackendPrefs {
-    var cachedGpuRenderer: String
-    var cachedGpuRendererFingerprint: String
-    var vulkanAutoFallbackFingerprint: String
-    var vulkanAutoFallbackAppVersion: String
-    var vulkanAutoFallbackReason: String
-    var vulkanAutoFallbackDetail: String
-
-    fun setVulkanAutoFallbackLatch(
-        fingerprint: String,
-        appVersion: String,
-        reason: String,
-        detail: String,
-    )
-
-    fun clearVulkanAutoFallbackLatch()
-}
-
-/** Minimal snapshot journal sink implemented by `SnapshotJournalStore` in `:app`. */
-interface WorldSnapshotJournalSink {
-    fun recordWorldSnapshot(
-        accountScope: String,
-        saved: SavedMediaStoreSnapshot,
-        format: SnapshotFormat,
-        is360Panorama: Boolean,
-        metadata: SnapshotMetadata?,
-        thumbnailBitmap: Bitmap? = null,
-    )
-
-    fun recordWorldSnapshotFromEncodedBytes(
-        accountScope: String,
-        saved: SavedMediaStoreSnapshot,
-        format: SnapshotFormat,
-        is360Panorama: Boolean,
-        metadata: SnapshotMetadata?,
-        encodedImageBytes: ByteArray,
     )
 }
 

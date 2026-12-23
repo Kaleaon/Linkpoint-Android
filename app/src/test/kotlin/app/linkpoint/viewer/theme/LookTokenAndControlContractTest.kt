@@ -1951,6 +1951,8 @@ class LookTokenAndControlContractTest {
                 val single = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SINGLE)
                 assertEquals("$tag SINGLE thickness must match controlBorderWidth", resolved.controlBorderWidth, single.thickness)
                 assertMinContrast("$tag SINGLE divider color", single.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
+                val expectEtchedBevel = layout.key == LayoutPacks.WIN95.key || layout.key == LayoutPacks.WINAMP.key
+                assertEquals("$tag SINGLE isEtchedBevel must match retro bevel chrome", expectEtchedBevel, single.isEtchedBevel)
 
                 when (layout.key) {
                     in heavyBorderPacks -> assertEquals("$tag heavy pack SINGLE thickness must be 1.5.dp", 1.5.dp, single.thickness)
@@ -1962,12 +1964,14 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag DOUBLE_EDITORIAL primary thickness must be >= 1.5.dp", editorial.thickness >= 1.5.dp)
                 assertEquals("$tag DOUBLE_EDITORIAL secondary thickness must be 0.5.dp", 0.5.dp, editorial.secondaryThickness)
                 assertEquals("$tag DOUBLE_EDITORIAL gap must be 2.dp", 2.dp, editorial.doubleRuleGap)
+                assertFalse("$tag DOUBLE_EDITORIAL must not use etched bevel groove", editorial.isEtchedBevel)
                 assertMinContrast("$tag DOUBLE_EDITORIAL primary color", editorial.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
+                assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
@@ -3244,6 +3248,14 @@ class LookTokenAndControlContractTest {
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
         assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
+        assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
+        assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
+        assertEquals(1.dp, resolved.hudOverlayBorderWidth)
+        assertEquals(RoundedCornerShape(4.dp), resolved.hudStatusIndicatorShape)
+        assertEquals(0.88f, resolved.hudChipInactiveAlpha, 0.0001f)
+        assertEquals(0.94f, resolved.hudOverlaySurfaceAlpha, 0.0001f)
+        assertEquals(0.9.sp, resolved.hudChipLabelLetterSpacing)
 
         val pipBoyResolved = LookResolver.resolve(
             LayoutPacks.PIP_BOY,
@@ -3256,6 +3268,11 @@ class LookTokenAndControlContractTest {
         assertEquals(10.dp, pipBoyResolved.listSpacing)
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(pipBoyResolved))
         assertEquals(1.5.dp, pipBoyResolved.controlBorderWidth)
+        assertFalse("PIP_BOY must not use flat wireframe HUD chrome", LookResolver.usesWireframeHudChrome(LayoutPacks.PIP_BOY))
+        assertEquals(2.dp, pipBoyResolved.hudChipActiveBorderWidth)
+        assertEquals(2.dp, LookResolver.hudChipActiveCueThicknessFor(LayoutPacks.PIP_BOY.navChrome))
+        assertEquals(1.5.dp, pipBoyResolved.hudOverlayBorderWidth)
+        assertEquals(CircleShape, pipBoyResolved.hudStatusIndicatorShape)
 
         val defaultType = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
         val materialDefault = Typography()
@@ -4569,6 +4586,12 @@ class LookTokenAndControlContractTest {
             val expectedFlat = pack.key in expectedFlatWireframeKeys
 
             assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
+            assertEquals("${pack.key} usesWireframeHudChrome", expectedFlat, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals(
+                "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
+                look.hudChipActiveBorderWidth,
+                LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
+            )
             assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlat, look.flatOverlayChrome)
             assertEquals(
                 "${pack.key} resolved.overlayShadowPolicy",
