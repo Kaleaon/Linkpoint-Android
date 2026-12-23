@@ -267,13 +267,15 @@ object ChatMentionMatcher {
     /**
      * Returns whether hardware Up/Down arrow keys should cycle sent-message history.
      *
-     * Plain Up/Down cycles history in single-line inputs; inside multi-line text blocks,
-     * `Ctrl` must be held so plain arrows continue moving the text cursor between lines.
+     * Plain Up/Down cycles history in single-line inputs on non-keypad hardware keyboards;
+     * when [isKeypadMode] is true (flip-phone D-pad) or inside multi-line text blocks,
+     * `Ctrl` must be held so plain arrows continue moving focus or the text cursor.
      */
     fun shouldHandleHistoryKey(
         text: String,
         isCtrlPressed: Boolean,
-    ): Boolean = isCtrlPressed || !text.contains('\n')
+        isKeypadMode: Boolean = false,
+    ): Boolean = isCtrlPressed || (!isKeypadMode && !text.contains('\n'))
 
     private fun isCloser(candidateDistance: Double?, existingDistance: Double?): Boolean = when {
         candidateDistance == null -> false
