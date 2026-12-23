@@ -1741,6 +1741,36 @@ class ThemeAndLayoutTest {
                 subtitle.lineHeight.value / subtitle.fontSize.value >= 1.5f,
             )
         }
+
+        // Large-type Press scales masthead above default, preserves body hierarchy, and keeps >= 1.5x serif leading.
+        val defaultMasthead = LayoutPacks.editorialMastheadTitleStyle(press, defaultTypo)
+        val largeMasthead = LayoutPacks.editorialMastheadTitleStyle(press, largeTypo)
+        assertEquals(22.sp, defaultMasthead.fontSize)
+        assertEquals(26.sp, largeMasthead.fontSize)
+        assertTrue(
+            "Large-type Press masthead must exceed default masthead",
+            largeMasthead.fontSize.value > defaultMasthead.fontSize.value,
+        )
+        assertEquals(20.sp, largeTypo.bodyLarge.fontSize)
+        assertEquals(32.sp, largeTypo.bodyLarge.lineHeight)
+        assertEquals(18.sp, largeTypo.bodyMedium.fontSize)
+        assertEquals(29.sp, largeTypo.bodyMedium.lineHeight)
+        assertEquals(16.sp, largeTypo.bodySmall.fontSize)
+        assertEquals(26.sp, largeTypo.bodySmall.lineHeight)
+        assertTrue(
+            "Large-type Press bodyLarge must exceed bodyMedium",
+            largeTypo.bodyLarge.fontSize.value > largeTypo.bodyMedium.fontSize.value,
+        )
+        assertTrue(
+            "Large-type Press bodyMedium must exceed bodySmall",
+            largeTypo.bodyMedium.fontSize.value > largeTypo.bodySmall.fontSize.value,
+        )
+        assertEquals(15.sp, largeTypo.labelMedium.fontSize)
+        assertEquals(24.sp, largeTypo.labelMedium.lineHeight)
+        assertTrue(
+            "Large-type Press labelMedium lineHeight must be >= 1.5x fontSize",
+            largeTypo.labelMedium.lineHeight.value / largeTypo.labelMedium.fontSize.value >= 1.5f,
+        )
     }
 
     @Test

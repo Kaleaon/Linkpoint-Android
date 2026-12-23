@@ -30,10 +30,11 @@ class TypographyScaleAndMicroLabelTest {
         assertTrue("Expected at least 19 layout packs", LayoutPacks.ALL.size >= 19)
         for (pack in LayoutPacks.ALL) {
             val large = LayoutPacks.typographyFor(pack, largeTypeEnabled = true)
+            val isEditorial = pack.navChrome == NavChrome.BOTTOM_EDITORIAL
             assertEquals("${pack.key} labelSmall", 14.sp, large.labelSmall.fontSize)
             assertEquals("${pack.key} bodyMedium", 18.sp, large.bodyMedium.fontSize)
-            assertEquals("${pack.key} bodyLarge", 18.sp, large.bodyLarge.fontSize)
-            assertEquals("${pack.key} titleLarge", 22.sp, large.titleLarge.fontSize)
+            assertEquals("${pack.key} bodyLarge", if (isEditorial) 20.sp else 18.sp, large.bodyLarge.fontSize)
+            assertEquals("${pack.key} titleLarge", if (isEditorial) 26.sp else 22.sp, large.titleLarge.fontSize)
             assertEquals("${pack.key} headlineLarge", 32.sp, large.headlineLarge.fontSize)
             assertEquals("${pack.key} displayLarge", 36.sp, large.displayLarge.fontSize)
 
@@ -399,16 +400,32 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(21.sp, pressDefault.bodyMedium.lineHeight)
         assertEquals(18.sp, pressDefault.bodySmall.lineHeight)
 
-        // Large Type preserves its >= 1.55x scale for Press.
-        assertEquals(18.sp, pressLarge.bodyLarge.fontSize)
-        assertEquals(29.sp, pressLarge.bodyLarge.lineHeight)
+        // Large Type scales Press editorial mastheads, preserves body hierarchy, and enforces >= 1.5x serif leading.
+        assertEquals(26.sp, pressLarge.titleLarge.fontSize)
+        assertEquals(36.sp, pressLarge.titleLarge.lineHeight)
+        assertEquals(20.sp, pressLarge.bodyLarge.fontSize)
+        assertEquals(32.sp, pressLarge.bodyLarge.lineHeight)
         assertEquals(18.sp, pressLarge.bodyMedium.fontSize)
         assertEquals(29.sp, pressLarge.bodyMedium.lineHeight)
         assertEquals(16.sp, pressLarge.bodySmall.fontSize)
         assertEquals(26.sp, pressLarge.bodySmall.lineHeight)
+        assertEquals(15.sp, pressLarge.labelMedium.fontSize)
+        assertEquals(24.sp, pressLarge.labelMedium.lineHeight)
+        assertTrue(
+            "Press Large Type bodyLarge must exceed bodyMedium",
+            pressLarge.bodyLarge.fontSize.value > pressLarge.bodyMedium.fontSize.value,
+        )
+        assertTrue(
+            "Press Large Type bodyMedium must exceed bodySmall",
+            pressLarge.bodyMedium.fontSize.value > pressLarge.bodySmall.fontSize.value,
+        )
         assertTrue(pressLarge.bodyLarge.lineHeight.value / pressLarge.bodyLarge.fontSize.value >= 1.55f)
         assertTrue(pressLarge.bodyMedium.lineHeight.value / pressLarge.bodyMedium.fontSize.value >= 1.55f)
         assertTrue(pressLarge.bodySmall.lineHeight.value / pressLarge.bodySmall.fontSize.value >= 1.55f)
+        assertTrue(
+            "Press Large Type labelMedium lineHeight must be >= 1.5x fontSize",
+            pressLarge.labelMedium.lineHeight.value / pressLarge.labelMedium.fontSize.value >= 1.5f,
+        )
 
         // Editorial masthead and subtitle scale cleanly in both default and Large Type modes.
         val defaultMasthead = LayoutPacks.editorialMastheadTitleStyle(LayoutPacks.PRESS, pressDefault)
@@ -416,8 +433,14 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(PackFontRegistry.SOURCE_SERIF_4, defaultMasthead.fontFamily)
         assertEquals(FontWeight.SemiBold, defaultMasthead.fontWeight)
         assertEquals((-0.25f).sp, defaultMasthead.letterSpacing)
+        assertEquals(22.sp, defaultMasthead.fontSize)
         assertEquals(pressDefault.titleLarge.fontSize.value * 1.12f, defaultMasthead.lineHeight.value, 0.01f)
         assertEquals(PackFontRegistry.SOURCE_SERIF_4, largeMasthead.fontFamily)
+        assertEquals(26.sp, largeMasthead.fontSize)
+        assertTrue(
+            "Press Large Type masthead must exceed default masthead",
+            largeMasthead.fontSize.value > defaultMasthead.fontSize.value,
+        )
         assertEquals(pressLarge.titleLarge.fontSize.value * 1.12f, largeMasthead.lineHeight.value, 0.01f)
 
         val defaultSubtitle = LayoutPacks.editorialMastheadSubtitleStyle(LayoutPacks.PRESS, pressDefault)
@@ -426,7 +449,7 @@ class TypographyScaleAndMicroLabelTest {
         assertEquals(22.sp, largeSubtitle.lineHeight)
 
         // Terminal keeps its tight body line heights (20.sp / 18.sp / 15.sp), while all other 19
-        // layout packs keep Material 3 default body line heights unchanged.
+        // layout packs keep Material 3 default body line heights and standard large-type tokens unchanged.
         for (pack in LayoutPacks.ALL.filter { it.navChrome != NavChrome.BOTTOM_EDITORIAL }) {
             val typo = LayoutPacks.typographyFor(pack, largeTypeEnabled = false)
             val isTerminal = pack.navChrome == NavChrome.BOTTOM_TERMINAL
@@ -436,6 +459,13 @@ class TypographyScaleAndMicroLabelTest {
             assertEquals("${pack.key} bodyLarge lineHeight unchanged", expectedBodyLarge, typo.bodyLarge.lineHeight)
             assertEquals("${pack.key} bodyMedium lineHeight unchanged", expectedBodyMedium, typo.bodyMedium.lineHeight)
             assertEquals("${pack.key} bodySmall lineHeight unchanged", expectedBodySmall, typo.bodySmall.lineHeight)
+
+            val largeTypo = LayoutPacks.typographyFor(pack, largeTypeEnabled = true)
+            assertEquals("${pack.key} large titleLarge fontSize unchanged", 22.sp, largeTypo.titleLarge.fontSize)
+            assertEquals("${pack.key} large titleLarge lineHeight unchanged", 32.sp, largeTypo.titleLarge.lineHeight)
+            assertEquals("${pack.key} large bodyLarge fontSize unchanged", 18.sp, largeTypo.bodyLarge.fontSize)
+            assertEquals("${pack.key} large bodyLarge lineHeight unchanged", 29.sp, largeTypo.bodyLarge.lineHeight)
+            assertEquals("${pack.key} large labelMedium lineHeight unchanged", 22.sp, largeTypo.labelMedium.lineHeight)
         }
     }
 
