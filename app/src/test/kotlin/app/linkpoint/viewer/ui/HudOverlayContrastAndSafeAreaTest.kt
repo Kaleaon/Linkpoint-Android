@@ -231,6 +231,77 @@ class HudOverlayContrastAndSafeAreaTest {
     }
 
     @Test
+    fun migratedFloatingHudOverlaysMeetWcagAaAcrossAll128PaletteModes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(0.95f, HUD_OVERLAY_SURFACE_ALPHA, 0.0001f)
+        val modes = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val backdrops = listOf(
+            "black" to Color.Black,
+            "white" to Color.White,
+        )
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for ((modeName, layout) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val hudFill = cs.hudOverlaySurface()
+                val lensScrim = cs.scrim.copy(alpha = 0.58f)
+                val tag = "${palette.key}+$modeName"
+
+                val migratedOverlayPairs = listOf(
+                    Triple("HudPrecisionLoupeOverlay.zoomBadge", "primary", cs.primary),
+                    Triple("HudPrecisionLoupeOverlay.actionPill", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerTitle", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.headerHint", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("VisualLensCropOverlay.bottomBar.onSurface", "onSurface", cs.onSurface),
+                    Triple("VisualLensCropOverlay.bottomBar.primary", "primary", cs.primary),
+                    Triple("WorldQuickTouchBanner.message", "onSurface", cs.onSurface),
+                    Triple("WorldQuickTouchBanner.actionText", "primary", cs.primary),
+                    Triple("MapScreen.map_grid_hud", "onSurface", cs.onSurface),
+                    Triple("MapScreen.WorldMapDirectionalPanBar", "onSurface", cs.onSurface),
+                    Triple("MapScreen.MiniMapNearbyCountBadge", "onSurfaceVariant", cs.onSurfaceVariant),
+                    Triple("RootZenExitChromePreview.topTitle", "onSurface", cs.onSurface),
+                    Triple("RootZenExitChromePreview.activeNavLabel", "primary", cs.primary),
+                    Triple("RootZenExitChromePreview.inactiveNavLabel", "onSurfaceVariant", cs.onSurfaceVariant),
+                )
+
+                for ((backdropName, backdrop) in backdrops) {
+                    val compositedHudBg = compositeOver(hudFill, backdrop)
+                    for ((overlayName, fgName, fgColor) in migratedOverlayPairs) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, compositedHudBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag ($overlayName/$fgName over $backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+
+                    // VisualLensCropOverlay header/bar may also sit over the 0.58f outside-crop scrim band.
+                    val scrimOverBackdrop = compositeOver(lensScrim, backdrop)
+                    val lensOverScrimBg = compositeOver(hudFill, scrimOverBackdrop)
+                    for ((fgName, fgColor) in listOf(
+                        "onSurface" to cs.onSurface,
+                        "onSurfaceVariant" to cs.onSurfaceVariant,
+                        "primary" to cs.primary,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fgColor, lensOverScrimBg)
+                        if (ratio < ColorContrast.WCAG_AA_TEXT) {
+                            failures += "$tag (VisualLensCropOverlay/$fgName over 0.58f scrim+$backdropName): ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Migrated floating HUD overlays failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun lookResolverPanelAndViewportOverlaySurfacesMeetWcagAaAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(

@@ -114,6 +114,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -159,6 +160,7 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -939,6 +941,51 @@ internal fun loginHeaderDotShape(
     else -> badgeShape
 }
 
+/**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color for the Orbital HUD login beacon
+ * against the login card's opaque fallback surface (and against the plain + damped AGSL frosted
+ * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
+ * all canonical palettes.
+ */
+internal fun resolveOrbitalLoginBeaconColor(
+    colorScheme: ColorScheme,
+    opaqueCardSurface: Color = colorScheme.surfaceContainerLow,
+    glassEnabled: Boolean = false,
+    highlight: Color? = null,
+    isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
+    glassAlpha: Float = 0.84f,
+    refractionStrength: Float = 1.0f,
+): Color {
+    val opaqueBackdrop = opaqueCardSurface.copy(alpha = 1f)
+    if (!glassEnabled) {
+        return ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = opaqueBackdrop,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = glassAlpha,
+        highlight = resolvedHighlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val backgrounds = listOf(opaqueBackdrop) +
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedTint,
+            highlight = resolvedHighlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
 @Composable
 private fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
@@ -985,6 +1032,15 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.ORBITAL_BEACON -> {
+            val glassEnabled = LocalGlassEffectsEnabled.current
+            val lp = LocalLinkpoint.current
+            val beaconColor = resolveOrbitalLoginBeaconColor(
+                colorScheme = cs,
+                opaqueCardSurface = look.cardSurface.copy(alpha = 1f),
+                glassEnabled = glassEnabled,
+                highlight = lp.specularHighlight,
+                isLight = lp.isLight,
+            )
             Row(
                 modifier = Modifier.testTag("login_header_orbital"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -994,12 +1050,13 @@ private fun ColumnScope.LoginBrandHeader(
                     Modifier
                         .size(8.dp)
                         .clip(look.badgeShape)
-                        .background(cs.primary),
+                        .background(beaconColor),
                 )
                 Text(
                     text = stringResource(R.string.shell_login_orbital_cockpit_link),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.primary,
+                    color = beaconColor,
+                    letterSpacing = layout.headerLetterSpacing.sp,
                 )
             }
         }
@@ -4372,37 +4429,32 @@ internal fun LoginCardShell(
         }
 
         CardStyle.FROSTED, CardStyle.SOFT -> {
-            if (glassEnabled) {
-                Box(
-                    modifier = modifier.themedLiquidGlass(
-                        cornerRadius = LocalLinkpointLayout.current.cornerLarge,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                        content = formContent,
-                    )
-                }
+            val cardMod = if (glassEnabled) {
+                modifier.themedLiquidGlass(
+                    cornerRadius = layout.cornerMedium,
+                    alpha = 0.84f,
+                    refractionStrength = 1.0f,
+                )
             } else {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    modifier = modifier,
-                    shape = look.cardShape,
-                    containerColor = look.cardSurface.copy(alpha = 1f),
-                    contentColor = look.cardContentColor,
-                    border = look.cardBorder,
-                    useDefaultBorder = false,
-                    shadowElevation = look.cardElevation,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-                        content = formContent,
-                    )
-                }
+                modifier
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                modifier = cardMod,
+                shape = look.cardShape,
+                containerColor = if (glassEnabled) Color.Transparent else look.cardSurface.copy(alpha = 1f),
+                contentColor = look.cardContentColor,
+                border = if (glassEnabled) null else look.cardBorder,
+                useDefaultBorder = false,
+                tonalElevation = if (glassEnabled) 0.dp else null,
+                shadowElevation = if (glassEnabled) 0.dp else look.cardElevation,
+                applySurfaceTreatment = false,
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                    content = formContent,
+                )
             }
         }
 
@@ -4503,16 +4555,29 @@ internal fun LoginCardShell(
         CardStyle.BOX, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
             val decoratedMod = when (layout.navChrome) {
                 NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> modifier.bevel3DFrame(raised = true, thickness = 2.dp)
+
+                NavChrome.STARGATE_COMMAND -> {
+                    val tactical = stargateTacticalColors(
+                        colorScheme = cs,
+                        accentColor = cs.primary,
+                        surfaceBackground = look.cardSurface,
+                    )
+                    modifier.stargateTacticalFrame(
+                        borderColor = tactical.border,
+                        chevronColor = tactical.chevronActive,
+                        chamferSize = layout.cornerLarge,
+                    )
+                }
+
                 else -> modifier
             }
-            val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 modifier = decoratedMod,
                 shape = look.cardShape,
                 containerColor = look.cardSurface,
                 contentColor = look.cardContentColor,
-                border = if (isBeveled) null else look.cardBorder,
+                border = resolveLoginCardShellBorder(layout, look),
                 useDefaultBorder = false,
                 shadowElevation = look.cardElevation,
             ) {
@@ -4524,6 +4589,18 @@ internal fun LoginCardShell(
             }
         }
     }
+}
+
+internal fun resolveLoginCardShellBorder(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+): androidx.compose.foundation.BorderStroke? = when (layout.navChrome) {
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.STARGATE_COMMAND,
+    -> null
+
+    else -> look.cardBorder
 }
 
 internal data class WinampLoginHeaderColors(
