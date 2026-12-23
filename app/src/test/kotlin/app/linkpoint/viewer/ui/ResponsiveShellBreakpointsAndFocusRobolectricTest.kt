@@ -3440,7 +3440,12 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             val railBounds = composeRule.onNodeWithTag(railTag).getUnclippedBoundsInRoot()
 
             for (dest in NavDestination.ALL_ITEMS) {
-                val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                val tabTag = if (chrome == NavChrome.FRUTIGER_AERO && dest == NavDestination.MORE) {
+                    "aero_start_orb_button"
+                } else {
+                    "nav_tab_${dest.testTagKey}"
+                }
+                val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
                 if (tabBounds.top < railBounds.top - 1.dp) {
                     failures += "$chrome (${viewportWidthDp}x$viewportHeightDp) ${dest.testTagKey} top ${tabBounds.top} < rail top ${railBounds.top}"
                     break
@@ -3633,13 +3638,13 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             return results.first()
         }
 
-        val stackedViewports = listOf(
+        val tabletViewports = listOf(
             Triple(840.dp, 720.dp, true),
             Triple(1024.dp, 600.dp, false),
             Triple(1024.dp, 768.dp, true),
             Triple(1280.dp, 800.dp, true),
         )
-        for ((widthDp, heightDp, mustFitWithoutScroll) in stackedViewports) {
+        for ((widthDp, heightDp, mustFitWithoutScroll) in tabletViewports) {
             composeRule.runOnUiThread {
                 viewportWidth = widthDp
                 viewportHeight = heightDp
@@ -3648,6 +3653,10 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             }
             composeRule.waitForIdle()
 
+            // Requirement 6: PolishedGlassShell switches to compact horizontal Row whenever
+            // fitMetrics.compressionPass > 0 (baseItemHeight=68dp compresses for height <= 800dp)
+            // so all 12 destinations fit without scroll overflow on 1024x768 and 1280x800 tablets.
+            val expectStackedColumn = heightDp >= 900.dp
             val railBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
             for (dest in NavDestination.ALL_ITEMS) {
                 val tabTag = "nav_tab_${dest.testTagKey}"
@@ -3663,7 +3672,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     )
                 } else {
                     assertTrue(
-                        "Polished rail (${widthDp}x$heightDp) $tabTag height ${tabBounds.height} should stay at compact 48.dp stacked target",
+                        "Polished rail (${widthDp}x$heightDp) $tabTag height ${tabBounds.height} should stay at compact 48.dp target",
                         tabBounds.height in 47.5.dp..49.5.dp,
                     )
                 }
@@ -3686,22 +3695,32 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                     tabTextLayout.isLineEllipsized(tabTextLayout.lineCount - 1),
                 )
                 val maxLabelWidthDp = with(capturedDensity) { tabTextLayout.layoutInput.constraints.maxWidth.toDp() }
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
-                    maxLabelWidthDp >= 75.dp,
-                )
-
                 val textBounds = composeRule.onNode(textMatcher, useUnmergedTree = true).getUnclippedBoundsInRoot()
                 val tabCenterX = (tabBounds.left + tabBounds.right) / 2f
                 val textCenterX = (textBounds.left + textBounds.right) / 2f
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
-                    abs((textCenterX - tabCenterX).value) <= 2f,
-                )
-                assertTrue(
-                    "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
-                    textBounds.top >= tabBounds.top + 20.dp,
-                )
+                if (expectStackedColumn) {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag should use full stacked label width (~85.dp), got $maxLabelWidthDp",
+                        maxLabelWidthDp >= 75.dp,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should be horizontally centered in stacked Column (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                        abs((textCenterX - tabCenterX).value) <= 2f,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit below icon in stacked Column (tabTop=${tabBounds.top}, textTop=${textBounds.top})",
+                        textBounds.top >= tabBounds.top + 20.dp,
+                    )
+                } else {
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag should switch to compact Row layout when compressed, got $maxLabelWidthDp",
+                        maxLabelWidthDp <= 70.dp,
+                    )
+                    assertTrue(
+                        "Polished rail (${widthDp}x$heightDp) $tabTag label should sit right of icon in compressed Row (tabCenterX=$tabCenterX, textCenterX=$textCenterX)",
+                        textCenterX > tabCenterX + 4.dp,
+                    )
+                }
             }
             if (!mustFitWithoutScroll) {
                 val lastTabTag = "nav_tab_${NavDestination.ALL_ITEMS.last().testTagKey}"
