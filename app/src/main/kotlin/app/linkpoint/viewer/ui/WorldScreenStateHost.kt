@@ -2477,28 +2477,55 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     if (zenMode || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
         return emptyMap()
     }
-    val activeSpecs = buildList {
-        for (clusterId in Hud2dClusterId.entries) {
-            val isClusterActive = when (clusterId) {
-                Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
-                Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
-                Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
-                Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
-                Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
-                Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
-            }
-            val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
-            if (isClusterActive && usesGrid) {
-                val measured = hud2dClusterSizesDp[clusterId]
-                add(
-                    WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+    val safeArea = if (!hud2dEditLayoutMode) {
+        WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = viewportWidthDp.value,
+            viewportHeightDp = viewportHeightDp.value,
+            layoutSettings = hudOverlayLayout,
+            trailingDrawerClearanceDp = trailingDrawerClearance.value,
+            imeBottomInsetDp = imeBottomInsetDp.value,
+        )
+    } else {
+        null
+    }
+    val activeSpecs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(Hud2dClusterId.entries.size)
+    val fixedObstacles = ArrayList<HudRect>(Hud2dClusterId.entries.size)
+    for (clusterId in Hud2dClusterId.entries) {
+        val isClusterActive = when (clusterId) {
+            Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
+            Hud2dClusterId.PERF_LAG -> hudVisibility.showPerformanceOverlays || hud2dEditLayoutMode
+            Hud2dClusterId.MINIMAP -> (miniMapState.visible && !anyBottomSheetExpanded && !dockedTrailingDrawerActive) || hud2dEditLayoutMode
+            Hud2dClusterId.MOVEMENT_PAD -> !imeVisible && (hudVisibility.showMovementPad || hud2dEditLayoutMode)
+            Hud2dClusterId.ACTION_CLUSTER -> !imeVisible && (hudVisibility.showActionCluster || hud2dEditLayoutMode)
+            Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || liveCaptionHeightPx > 0 || hud2dEditLayoutMode
+        }
+        if (!isClusterActive) continue
+        val measured = hud2dClusterSizesDp[clusterId]
+        val widthDp = measured?.first ?: 48f
+        val heightDp = measured?.second ?: 48f
+        val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+        if (usesGrid) {
+            activeSpecs.add(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = clusterId,
+                    widthDp = widthDp,
+                    heightDp = heightDp,
+                    customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                ),
+            )
+        } else if (safeArea != null) {
+            fixedObstacles.add(
+                WorldHudSlotLayout.resolveClusterBounds(
+                    position = WorldHudSlotLayout.defaultClusterPosition(
                         clusterId = clusterId,
-                        widthDp = measured?.first ?: 48f,
-                        heightDp = measured?.second ?: 48f,
-                        customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                        thumbstickPlacement = thumbstickPlacement,
                     ),
-                )
-            }
+                    clusterWidthDp = widthDp,
+                    clusterHeightDp = heightDp,
+                    safeArea = safeArea,
+                    protectedTopEndBounds = protectedTopEndBounds,
+                ),
+            )
         }
     }
     return WorldHudSlotLayout.solve2dClusterLayout(
@@ -2510,6 +2537,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         protectedTopEndBounds = protectedTopEndBounds,
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
+        fixedObstacles = fixedObstacles,
     )
 }
 
