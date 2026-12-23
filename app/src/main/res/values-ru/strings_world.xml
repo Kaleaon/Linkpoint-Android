@@ -2798,6 +2798,7 @@
     <string name="world_live_face_camera_denied">Для мимики с камеры требуется разрешение на камеру. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_camera_error">Камера живого лица приостановлена из-за ошибки камеры. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_battery">Камера живого лица приостановлена в режиме энергосбережения. Голосовой липсинк остаётся активным.</string>
+    <string name="world_live_face_paused_low_memory">Камера живого лица приостановлена из-за нехватки памяти устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_privacy">Камера живого лица приостановлена при активном щите приватности. Голосовой липсинк остаётся активным.</string>
     <string name="world_live_face_paused_thermal">Камера живого лица приостановлена из-за нагрева устройства. Голосовой липсинк остаётся активным.</string>
     <string name="world_lsl_preproc_button">Препроцессор</string>
@@ -3724,6 +3725,7 @@
     <string name="world_poser_capture_mode_face">Лицо</string>
     <string name="world_poser_capture_no_face">Мимика лица не распознана. Улучшите освещение и смотрите прямо в камеру.</string>
     <string name="world_poser_capture_no_pose">Чёткая поза тела не обнаружена. Попробуйте улучшить освещение или взять более полный ракурс.</string>
+    <string name="world_poser_capture_paused_low_memory">Захват с камеры в реальном времени приостановлен из-за нехватки памяти устройства.</string>
     <string name="world_poser_capture_pick_photo">Выбрать фото</string>
     <string name="world_poser_capture_pose_action">Захватить позу</string>
     <string name="world_poser_capture_processing">Определение 3D-точек позы…</string>
