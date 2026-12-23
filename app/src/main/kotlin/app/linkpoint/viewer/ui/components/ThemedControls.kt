@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -2086,6 +2087,7 @@ internal fun resolveThemedSurfaceStyle(
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
+    allowRuleBorderRouting: Boolean = true,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -2136,10 +2138,13 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
     val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border)
-    val resolvedBorder = border
-        ?: (if (routeBorderColorToRule) null else borderColor?.let { look.borderStroke(it) })
-        ?: if (useDefaultBorder) defaultBorder else null
+        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
+    val effectiveBorder = if (routeBorderColorToRule) {
+        null
+    } else {
+        border ?: borderColor?.let { look.borderStroke(it) }
+    }
+    val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
@@ -2231,8 +2236,20 @@ internal fun resolveThemedSurfaceRuleStyle(
     borderColor: Color?,
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
+    allowRuleBorderRouting: Boolean = true,
 ): ThemedCardRuleStyle {
-    if (role != ThemedSurfaceRole.CARD || !useDefaultBorder || border != null) {
+    val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    if (
+        role != ThemedSurfaceRole.CARD ||
+        !useDefaultBorder ||
+        (border != null && !routeExplicitBorder) ||
+        (border == null && borderColor != null && !allowRuleBorderRouting)
+    ) {
         return ThemedCardRuleStyle(
             topRuleWidth = 0.dp,
             bottomRuleWidth = 0.dp,
@@ -2253,8 +2270,10 @@ internal fun resolveThemedSurfaceRuleStyle(
         containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
         else -> containerColor
     }
-    val resolvedRuleColor = borderColor
-        ?.takeIf { it != Color.Transparent }
+    val routedBorderColor = if (routeExplicitBorder) (border?.brush as? SolidColor)?.value else null
+    val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+    val resolvedRuleColor = tintColor
         ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
@@ -2272,8 +2291,19 @@ internal fun resolveThemedCardRuleStyle(
     useDefaultBorder: Boolean = true,
     border: BorderStroke? = null,
     borderColor: Color? = null,
+    allowRuleBorderRouting: Boolean = true,
 ): ThemedCardRuleStyle {
-    if (!useDefaultBorder || border != null) {
+    val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
+        look = look,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    if (
+        !useDefaultBorder ||
+        (border != null && !routeExplicitBorder) ||
+        (border == null && borderColor != null && !allowRuleBorderRouting)
+    ) {
         return ThemedCardRuleStyle(
             topRuleWidth = 0.dp,
             bottomRuleWidth = 0.dp,
@@ -2294,7 +2324,9 @@ internal fun resolveThemedCardRuleStyle(
         containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
         else -> containerColor
     }
+    val routedBorderColor = if (routeExplicitBorder) (border?.brush as? SolidColor)?.value else null
     val tintColor = accentBarColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
         ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
@@ -2304,6 +2336,25 @@ internal fun resolveThemedCardRuleStyle(
         bottomRuleWidth = bottomWidth,
         ruleColor = resolvedRuleColor,
     )
+}
+
+internal fun Modifier.drawTopHairlineRule(
+    width: Dp,
+    color: Color,
+): Modifier = if (width > 0.dp && color != Color.Transparent && color != Color.Unspecified) {
+    drawWithContent {
+        drawContent()
+        val rulePx = width.toPx()
+        if (rulePx > 0f) {
+            drawRect(
+                color = color,
+                topLeft = Offset.Zero,
+                size = Size(size.width, rulePx),
+            )
+        }
+    }
+} else {
+    this
 }
 
 internal fun resolveThemedCardContentPadding(
@@ -2354,6 +2405,7 @@ fun ThemedSurface(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     allowSurfaceTreatment: Boolean = true,
     enabled: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -2376,6 +2428,7 @@ fun ThemedSurface(
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = effectiveSurfaceTreatment,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val cornerRadius = when {
         style.shape == RectangleShape -> 0.dp
@@ -2403,6 +2456,7 @@ fun ThemedSurface(
         borderColor = borderColor,
         containerColor = style.containerColor,
         colorScheme = cs,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
@@ -2593,6 +2647,7 @@ fun ThemedCard(
     accentBarColor: Color? = null,
     contentPadding: PaddingValues? = null,
     playInteractionSound: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -2614,6 +2669,7 @@ fun ThemedCard(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val accentWidth = look.cardAccentBarWidth
     val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
@@ -2631,6 +2687,7 @@ fun ThemedCard(
         useDefaultBorder = useDefaultBorder,
         border = border,
         borderColor = borderColor,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val topRuleWidth = ruleStyle.topRuleWidth
     val bottomRuleWidth = ruleStyle.bottomRuleWidth

@@ -763,6 +763,7 @@ def compare_against_baseline(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    fail_on_new: bool = False,
 ) -> dict[str, Any]:
     """Compare per-backend, per-phase frame-pacing metrics against a versioned baseline."""
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
@@ -784,6 +785,7 @@ def compare_against_baseline(
     failures: list[str] = []
     missing_failures: list[str] = []
     regression_failures: list[str] = []
+    unbaselined_failures: list[str] = []
 
     present_backends = {summary["backend"] for summary in summaries}
 
@@ -882,6 +884,16 @@ def compare_against_baseline(
                 actual_f = float(actual)
 
                 if not _is_finite_number(base_raw):
+                    new_status = STATUS_NEW
+                    if fail_on_new:
+                        new_status = STATUS_FAIL
+                        new_msg = (
+                            f"Unbaselined thermal stability metric {key} "
+                            f"(actual={_format_metric_value(metric_key, actual_f)}) "
+                            "is missing from the baseline file; add a calibrated baseline entry before merging."
+                        )
+                        failures.append(new_msg)
+                        unbaselined_failures.append(new_msg)
                     rows.append({
                         "key": key,
                         "backend": backend,
@@ -891,7 +903,7 @@ def compare_against_baseline(
                         "baseline": None,
                         "actual": actual_f,
                         "deltaPct": None,
-                        "status": STATUS_NEW,
+                        "status": new_status,
                     })
                     continue
 
@@ -943,6 +955,7 @@ def compare_against_baseline(
         "failures": failures,
         "missingFailures": missing_failures,
         "regressionFailures": regression_failures,
+        "unbaselinedFailures": unbaselined_failures,
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
@@ -1123,6 +1136,7 @@ def verify_directory_with_baseline(
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
     fail_on_regression: bool = True,
+    fail_on_new: bool = False,
 ) -> tuple[list[dict[str, Any]], int, list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     summaries: list[dict[str, Any]] = []
@@ -1163,10 +1177,12 @@ def verify_directory_with_baseline(
         baseline,
         soft_threshold_pct=soft_threshold_pct,
         hard_threshold_pct=hard_threshold_pct,
+        fail_on_new=fail_on_new,
     )
     warnings = list(comparison["warnings"])
     missing_failures = list(comparison.get("missingFailures", []))
     regression_failures = list(comparison.get("regressionFailures", []))
+    unbaselined_failures = list(comparison.get("unbaselinedFailures", []))
     if missing_failures:
         errors.extend(missing_failures)
         missing_backends = {
@@ -1174,6 +1190,14 @@ def verify_directory_with_baseline(
         }
         for summary in summaries:
             if summary["backend"] in missing_backends:
+                summary["passed"] = False
+    if unbaselined_failures:
+        errors.extend(unbaselined_failures)
+        failed_backends = {
+            row["backend"] for row in comparison["rows"] if row["status"] == STATUS_FAIL
+        }
+        for summary in summaries:
+            if summary["backend"] in failed_backends:
                 summary["passed"] = False
     if regression_failures:
         if fail_on_regression:
@@ -1385,6 +1409,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
     )
     parser.add_argument(
+        "--fail-on-new",
+        action="store_true",
+        help=(
+            "Treat reported thermal stability metrics absent from the baseline file as hard "
+            "failures instead of non-failing STATUS_NEW."
+        ),
+    )
+    parser.add_argument(
         "--no-fail-on-regression",
         action="store_true",
         help=(
@@ -1454,6 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
         fail_on_regression=not args.no_fail_on_regression,
+        fail_on_new=args.fail_on_new,
     )
     errors = baseline_errors + errors
 

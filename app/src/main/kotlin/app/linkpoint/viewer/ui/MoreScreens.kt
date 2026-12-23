@@ -126,9 +126,11 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
@@ -616,7 +618,11 @@ fun MoreScreen(
         val cardBorder = hubChrome.sectionCardBorder
         val profileAndTileBorder = hubChrome.profileAndTileBorder
         val listMaxWidth = MORE_HUB_MAX_WIDTH
-        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(maxWidth = listMaxWidth, lookMeasure = look.measure)
+        val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
+            maxWidth = listMaxWidth,
+            lookMeasure = look.measure,
+            respectLookMeasure = false,
+        )
         val metroTileColors = metroMoreTileColorPairs(cs)
         val fontScale = currentEffectiveFontScale()
         val cacheBytesUsed =
@@ -636,6 +642,7 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxSize(),
                 listModifier = Modifier.testTag("more_menu_list"),
                 maxWidth = listMaxWidth,
+                respectLookMeasure = false,
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 item(key = "my_profile") {
@@ -791,6 +798,13 @@ fun MoreScreen(
                                                     cornerRadius = layout.cornerMedium,
                                                     raised = true,
                                                     drawRim = false,
+                                                )
+                                            }
+
+                                            cardBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+                                                Modifier.drawTopHairlineRule(
+                                                    width = hubChrome.topRuleWidth,
+                                                    color = hubChrome.topRuleColor,
                                                 )
                                             }
 
@@ -1001,6 +1015,13 @@ private fun MoreHubTile(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = 5.dp,
+                )
+            }
+
+            profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
+                Modifier.drawTopHairlineRule(
+                    width = hubChrome.topRuleWidth,
+                    color = hubChrome.topRuleColor,
                 )
             }
 
@@ -1642,6 +1663,17 @@ private fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.SWISS_HAIRLINE -> {
+                if (hubChrome.profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp) {
+                    Modifier.drawTopHairlineRule(
+                        width = hubChrome.topRuleWidth,
+                        color = hubChrome.topRuleColor,
+                    )
+                } else {
+                    Modifier
+                }
+            }
+
             PreviewCardChrome.CYBERPUNK_CHAMFER -> {
                 val tactical = cyberpunkTacticalColors(
                     colorScheme = cs,
@@ -1669,7 +1701,6 @@ private fun MoreProfileCard(
             }
 
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
-            PreviewCardChrome.SWISS_HAIRLINE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.LCARS_CAP,
             PreviewCardChrome.CRT_TERMINAL,
@@ -1807,6 +1838,8 @@ internal data class MoreHubChromeConfig(
     val sectionSurfaceColor: Color,
     val profileAndTileBorder: BorderStroke?,
     val sectionCardBorder: BorderStroke?,
+    val topRuleWidth: Dp,
+    val topRuleColor: Color,
     val useAeroProfileGloss: Boolean,
     val useAeroTileGloss: Boolean,
     val profileGlossCornerRadius: Dp,
@@ -1830,6 +1863,12 @@ internal fun resolveMoreHubChromeConfig(
         } else {
             look.cardBorder
         }
+    val topRuleStyle = resolveThemedCardRuleStyle(
+        look = look,
+        accentBarColor = null,
+        useDefaultBorder = !isFrosted && look.previewCardChrome != PreviewCardChrome.BEVEL_3D,
+        border = sectionCardBorder,
+    )
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
             isFrosted || aeroGlossActive -> Color.Transparent
@@ -1848,6 +1887,8 @@ internal fun resolveMoreHubChromeConfig(
         },
         profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
         sectionCardBorder = sectionCardBorder,
+        topRuleWidth = topRuleStyle.topRuleWidth,
+        topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
         useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
         useAeroTileGloss = aeroGlossActive,
         profileGlossCornerRadius = layout.cornerMedium,
