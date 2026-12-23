@@ -90,6 +90,9 @@ open class FakeWorldRenderEngine(
     override var showObjectChatBubbleLabels: Boolean = false
     override var chatBubbleOpacity: Float = 0.80f
     override var chatBubbleFadeDurationMs: Long = 12_000L
+    override var showVoiceCaptionBubbles: Boolean = false
+    override var allowVoiceCaptionBubbles: Boolean = true
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput> = emptyMap()
     override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = MutableStateFlow(emptyList())
     override val stats: WorldStats = WorldStats()
     override val wornHuds: List<HudOption> = emptyList()
