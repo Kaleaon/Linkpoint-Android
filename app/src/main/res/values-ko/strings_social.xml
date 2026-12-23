@@ -305,6 +305,13 @@
     <string name="inventory_preview_stop">정지</string>
     <string name="inventory_sheet_edit_script">스크립트 편집</string>
     <string name="inventory_sheet_view_script">스크립트 보기</string>
+    <plurals name="inventory_trash_empty_confirm_count">
+        <item quantity="other">휴지통의 항목 %1$d개를 영구적으로 삭제하시겠습니까? 이 작업은 취소할 수 없습니다.</item>
+    </plurals>
+    <string name="inventory_trash_empty_label">휴지통이 비어 있습니다</string>
+    <plurals name="inventory_trash_item_count">
+        <item quantity="other">휴지통에 항목 %1$d개</item>
+    </plurals>
     <string name="mic_permission_recovery_cancel">취소</string>
     <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_dictation_title">받아쓰기용 마이크 접근</string>

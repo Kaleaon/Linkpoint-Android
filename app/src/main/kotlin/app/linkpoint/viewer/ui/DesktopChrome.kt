@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,8 +64,14 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CornerProfile
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointShapes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.bevel3DFrame
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
 
@@ -111,14 +117,22 @@ internal fun DesktopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(DESKTOP_MENU_BAR_HEIGHT)
+            .then(
+                if (isBevel) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("desktop_menu_bar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -201,7 +215,12 @@ internal fun DesktopMenuButtonsRow(
                 modifier = Modifier.fillMaxHeight(),
                 contentAlignment = Alignment.Center,
             ) {
-                val controlShape = LocalLinkpointShapes.current.extraSmall
+                val look = LocalLinkpointLook.current
+                val layout = LocalLinkpointLayout.current
+                val isBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL
+                val isSharpBevel = isBevel && look.cornerProfile == CornerProfile.SHARP
+                val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
+                val bevelRadius = if (isSharpBevel) 0.dp else layout.cornerSmall
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -210,6 +229,17 @@ internal fun DesktopMenuButtonsRow(
                             when {
                                 isOpen -> cs.primaryContainer
                                 else -> cs.surfaceContainer.copy(alpha = 0f)
+                            },
+                        )
+                        .then(
+                            if (isBevel && isOpen) {
+                                Modifier.bevel3DFrame(
+                                    sunken = true,
+                                    doubleBevel = false,
+                                    cornerRadius = bevelRadius,
+                                )
+                            } else {
+                                Modifier
                             },
                         )
                         .focusRequester(headerFocusRequesters[index])
@@ -248,7 +278,7 @@ internal fun DesktopMenuButtonsRow(
                 val items = remember(menuId, desktopChrome.floaters) {
                     buildDesktopMenuItems(menuId, desktopChrome.floaters)
                 }
-                DropdownMenu(
+                ThemedDropdownMenu(
                     expanded = isOpen,
                     onDismissRequest = {
                         navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
@@ -347,7 +377,7 @@ internal fun DesktopMenuButtonsRow(
 }
 
 @Composable
-private fun DesktopMenuTelemetryStrip(
+internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -459,17 +489,28 @@ internal fun DesktopTaskbar(
         }
     }
 
+    val isBevel = state.look.surfaceTreatment == SurfaceTreatment.BEVEL
+    val isSharpBevel = isBevel && state.look.cornerProfile == CornerProfile.SHARP
+    val bevelCornerRadius = if (isSharpBevel) 0.dp else state.layout.cornerSmall
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
             .height(DESKTOP_CHROME_TASKBAR_HEIGHT)
+            .then(
+                if (isBevel) {
+                    Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
+                } else {
+                    Modifier
+                },
+            )
             .testTag("desktop_taskbar"),
         color = cs.surfaceContainer,
         contentColor = cs.onSurface,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        border = if (isBevel) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
-        val controlShape = LocalLinkpointShapes.current.extraSmall
+        val controlShape = if (isSharpBevel) RectangleShape else LocalLinkpointShapes.current.extraSmall
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -485,7 +526,17 @@ internal fun DesktopTaskbar(
                     .height(DESKTOP_CHAT_INPUT_HEIGHT)
                     .clip(controlShape)
                     .background(cs.surface)
-                    .border(1.dp, cs.outlineVariant, controlShape)
+                    .then(
+                        if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = true,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
+                            )
+                        } else {
+                            Modifier.border(1.dp, cs.outlineVariant, controlShape)
+                        },
+                    )
                     .testTag("desktop_taskbar_chat_form"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -535,6 +586,17 @@ internal fun DesktopTaskbar(
                     modifier = Modifier
                         .fillMaxHeight()
                         .background(cs.primary)
+                        .then(
+                            if (isBevel) {
+                                Modifier.bevel3DFrame(
+                                    sunken = false,
+                                    doubleBevel = false,
+                                    cornerRadius = bevelCornerRadius,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable(role = Role.Button, onClick = submitNearbyChat)
                         .padding(horizontal = 10.dp)
                         .testTag("desktop_taskbar_chat_say"),
@@ -590,7 +652,17 @@ internal fun DesktopTaskbar(
                             .height(26.dp)
                             .clip(controlShape)
                             .background(pillContainerColor)
-                            .border(1.dp, pillBorderColor, controlShape)
+                            .then(
+                                if (isBevel) {
+                                    Modifier.bevel3DFrame(
+                                        sunken = floater.isFocused,
+                                        doubleBevel = false,
+                                        cornerRadius = bevelCornerRadius,
+                                    )
+                                } else {
+                                    Modifier.border(1.dp, pillBorderColor, controlShape)
+                                },
+                            )
                             .clickable(role = Role.Button) {
                                 desktop.onFloaterPillClick(floater.id)
                             }
@@ -619,10 +691,20 @@ internal fun DesktopTaskbar(
                     .height(26.dp)
                     .clip(controlShape)
                     .background(if (desktop.camHudActive) cs.primaryContainer else cs.surfaceContainerHigh)
-                    .border(
-                        1.dp,
-                        if (desktop.camHudActive) cs.primary else cs.outlineVariant,
-                        controlShape,
+                    .then(
+                        if (isBevel) {
+                            Modifier.bevel3DFrame(
+                                sunken = desktop.camHudActive,
+                                doubleBevel = false,
+                                cornerRadius = bevelCornerRadius,
+                            )
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                if (desktop.camHudActive) cs.primary else cs.outlineVariant,
+                                controlShape,
+                            )
+                        },
                     )
                     .clickable(role = Role.Button, onClick = desktop.onToggleCamHud)
                     .padding(horizontal = 8.dp)
@@ -661,10 +743,20 @@ internal fun DesktopTaskbar(
                             .height(26.dp)
                             .clip(controlShape)
                             .background(if (btn.active) cs.primaryContainer else cs.surfaceContainerHigh)
-                            .border(
-                                1.dp,
-                                if (btn.active) cs.primary else cs.outlineVariant,
-                                controlShape,
+                            .then(
+                                if (isBevel) {
+                                    Modifier.bevel3DFrame(
+                                        sunken = btn.active,
+                                        doubleBevel = false,
+                                        cornerRadius = bevelCornerRadius,
+                                    )
+                                } else {
+                                    Modifier.border(
+                                        1.dp,
+                                        if (btn.active) cs.primary else cs.outlineVariant,
+                                        controlShape,
+                                    )
+                                },
                             )
                             .clickable(enabled = btn.enabled, role = Role.Button) {
                                 desktop.onDockButtonClick(btn.id)

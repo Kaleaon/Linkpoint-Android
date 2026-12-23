@@ -414,6 +414,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests" \
             --results-dir app/build/test-results/testDebugUnitTest \
+            --results-dir world/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload app JUnit XML and Android Lint reports
@@ -604,6 +605,7 @@ jobs:
           name: app-lint-release-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
+            world/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-release)
@@ -1401,11 +1403,12 @@ jobs:
           path: .gradle/configuration-cache
           key: gradle-config-cache-v2-${{ runner.os }}-benchmarks-${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/signing.gradle.kts') }}
 
-      - name: Run core and app JVM benchmark suites
+      - name: Run core, world, and app JVM benchmark suites
         id: run-benchmarks
         run: >-
           ./gradlew
           :core:benchmarkTest
+          :world:benchmarkTest
           :app:benchmarkTest
           --continue
           --dependency-verification=strict
@@ -1431,6 +1434,7 @@ jobs:
           python3 tools/ci/report_benchmarks.py \
             --title "JVM Benchmarks" \
             --results-dir core/build/reports/benchmarks \
+            --results-dir world/build/reports/benchmarks \
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
             --fail-on-new \
@@ -1451,8 +1455,9 @@ jobs:
           fi
 
           rm -rf build/reports/benchmarks-pass1
-          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/app
+          mkdir -p build/reports/benchmarks-pass1/core build/reports/benchmarks-pass1/world build/reports/benchmarks-pass1/app
           cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/core/ 2>/dev/null || true
+          cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/world/ 2>/dev/null || true
           cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
           echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
@@ -1465,19 +1470,24 @@ jobs:
           set -euo pipefail
           RERUN_FILE="build/reports/p95_rerun_suites.txt"
           CORE_TESTS=()
+          WORLD_TESTS=()
           APP_TESTS=()
           while IFS= read -r suite; do
             [ -z "${suite}" ] && continue
             if [ -f "build/reports/benchmarks-pass1/core/${suite}.json" ]; then
               CORE_TESTS+=(--tests "*${suite}")
+            elif [ -f "build/reports/benchmarks-pass1/world/${suite}.json" ]; then
+              WORLD_TESTS+=(--tests "*${suite}")
             elif [ -f "build/reports/benchmarks-pass1/app/${suite}.json" ]; then
               APP_TESTS+=(--tests "*${suite}")
             elif find core/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               CORE_TESTS+=(--tests "*${suite}")
+            elif find world/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
+              WORLD_TESTS+=(--tests "*${suite}")
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
             else
-              echo "::error::Unable to locate benchmark suite '${suite}' in :core or :app for p95 confirmation rerun."
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, or :app for p95 confirmation rerun."
               exit 1
             fi
           done < "${RERUN_FILE}"
@@ -1485,6 +1495,9 @@ jobs:
           GRADLE_ARGS=()
           if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
             GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+          fi
+          if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
+            GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
           fi
           if [ "${#APP_TESTS[@]}" -gt 0 ]; then
             GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
@@ -1505,6 +1518,9 @@ jobs:
           if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
             cp -f core/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
+          if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
+            cp -f world/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
+          fi
           if [ "${#APP_TESTS[@]}" -gt 0 ]; then
             cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-confirm/ 2>/dev/null || true
           fi
@@ -1512,6 +1528,7 @@ jobs:
           python3 tools/ci/report_benchmarks.py \
             --title "JVM Benchmarks" \
             --results-dir build/reports/benchmarks-pass1/core \
+            --results-dir build/reports/benchmarks-pass1/world \
             --results-dir build/reports/benchmarks-pass1/app \
             --confirm-results-dir build/reports/benchmarks-confirm \
             --baseline tools/ci/benchmark_baseline.json \
@@ -1524,6 +1541,7 @@ jobs:
           name: benchmark-reports-${{ github.run_attempt }}
           path: |
             core/build/reports/benchmarks/**/*.json
+            world/build/reports/benchmarks/**/*.json
             app/build/reports/benchmarks/**/*.json
             build/reports/benchmarks-pass1/**/*.json
             build/reports/benchmarks-confirm/**/*.json
