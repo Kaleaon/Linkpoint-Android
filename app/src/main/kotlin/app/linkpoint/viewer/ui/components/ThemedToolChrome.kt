@@ -3249,20 +3249,21 @@ data class ArtDecoMetallicStyle(
 /**
  * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
  * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
- * or [highContrast] is enabled.
+ * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
  */
 fun resolveArtDecoMetallicStyle(
     metallic: MetallicEffect?,
     fallbackAccent: Color,
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
+    isFocused: Boolean = true,
 ): ArtDecoMetallicStyle {
-    val active = metallic?.takeIf { it.enabled }
+    val active = metallic?.takeIf { it.enabled && isFocused }
     if (active == null) {
         return ArtDecoMetallicStyle(
             useGradient = false,
             solidColor = fallbackAccent,
-            subtleColor = fallbackAccent.copy(alpha = 0.55f),
+            subtleColor = if (highContrast) fallbackAccent else fallbackAccent.copy(alpha = 0.55f),
             gradientStops = listOf(fallbackAccent),
             variant = null,
             intensity = 0f,
@@ -3290,7 +3291,11 @@ fun resolveArtDecoMetallicStyle(
     return ArtDecoMetallicStyle(
         useGradient = useGradient,
         solidColor = baseColor,
-        subtleColor = baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f)),
+        subtleColor = if (highContrast) {
+            baseColor
+        } else {
+            baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f))
+        },
         gradientStops = stops,
         variant = active.variant,
         intensity = clampedIntensity,
@@ -3353,15 +3358,17 @@ fun Modifier.artDecoSteppedFrame(
     stepOuterLength: Dp = 10.dp,
     stepInnerLength: Dp = 5.dp,
     stepInset: Dp = 3.dp,
+    isFocused: Boolean = true,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
+            isFocused = isFocused,
         )
     }
     return artDecoSteppedFrame(
@@ -3457,15 +3464,17 @@ fun ArtDecoRuleHeaderDivider(
     metallic: MetallicEffect? = LocalLinkpoint.current.metallic,
     fallbackAccent: Color = MaterialTheme.colorScheme.primary,
     showSteppedTicks: Boolean = true,
+    isFocused: Boolean = true,
 ) {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
+            isFocused = isFocused,
         )
     }
     Canvas(

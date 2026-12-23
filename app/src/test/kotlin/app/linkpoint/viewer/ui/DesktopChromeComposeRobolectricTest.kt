@@ -1180,6 +1180,7 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
 
+        var focused by mutableStateOf(true)
         var shaded by mutableStateOf(false)
         var minimisedCount = 0
         var closedCount = 0
@@ -1196,11 +1197,11 @@ class DesktopChromeComposeRobolectricTest {
                         rect = LpRect(24, 24, 360, 260),
                         viewport = LpViewport(1024, 768),
                         stackIndex = 1,
-                        isFocused = true,
+                        isFocused = focused,
                         shaded = shaded,
                         canMinimise = true,
                         canClose = true,
-                        onFocus = {},
+                        onFocus = { focused = true },
                         onRectChange = {},
                         onToggleShade = { shaded = !shaded },
                         onMinimise = { minimisedCount++ },
@@ -1218,6 +1219,26 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        // Switching to unfocused preserves the Art Deco frame and divider while muting metallic trim.
+        focused = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        // Shaded unfocused Art Deco floater hides the divider while keeping the stepped outer frame.
+        shaded = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        // Restore focused + unshaded state to exercise caption controls.
+        focused = true
+        shaded = false
+        composeRule.waitForIdle()
 
         // Caption buttons retain >= 48.dp width and full 26.dp titlebar height under stepped framing.
         for (buttonTag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
