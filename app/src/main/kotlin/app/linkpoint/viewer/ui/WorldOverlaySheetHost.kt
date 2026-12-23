@@ -174,6 +174,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -287,6 +288,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.media.HudSharedMediaWebViewProducer
 import app.linkpoint.viewer.resolveActiveDisplayRotation
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -330,6 +332,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHudFloatingButtonBorderColor
+import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import app.linkpoint.viewer.ui.lens.VisualLensHost
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
 import app.linkpoint.viewer.ui.poser.LiveFacePuppeteerState
@@ -1173,6 +1176,16 @@ internal fun WorldScreenState.WorldDockedToolContent(
     }
 }
 
+internal fun worldDockedViewportHostShapeFor(
+    pack: LayoutPack,
+    panelShape: Shape,
+    dockedTrailingDrawerActive: Boolean,
+): Shape = if (dockedTrailingDrawerActive) {
+    panelShape
+} else {
+    sheetTopShapeFor(pack)
+}
+
 @Composable
 internal fun WorldDockedViewportHostFrame(
     dockedDetent: DockedViewportDetent,
@@ -1192,6 +1205,7 @@ internal fun WorldDockedViewportHostFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val currentDetent by rememberUpdatedState(dockedDetent)
@@ -1215,6 +1229,11 @@ internal fun WorldDockedViewportHostFrame(
         showDragHandle = false,
         applyNavigationBarsPadding = true,
         applyImePadding = false,
+        shape = worldDockedViewportHostShapeFor(
+            pack = pack,
+            panelShape = look.panelShape,
+            dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+        ),
         modifier = modifier
             .fillMaxWidth()
             .imePadding()

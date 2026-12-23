@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,7 +56,10 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
 internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 184.dp
+internal val DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT: Dp = 172.dp
 internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
+internal val DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH: Dp = 108.dp
+internal val DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH: Dp = 120.dp
 
 /**
  * Six interactive actions exposed by the 3x2 [DesktopCameraHud] control grid,
@@ -125,6 +129,23 @@ internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopCameraHudToke
 }
 
 /**
+ * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
+ * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed.
+ */
+internal fun resolveDesktopCameraHudBorder(
+    tokens: DesktopCameraHudTokens,
+    layout: LayoutPack,
+    outlineColor: Color,
+): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
+    null
+} else {
+    BorderStroke(
+        width = layout.borderWidth.coerceAtLeast(1.dp),
+        color = outlineColor,
+    )
+}
+
+/**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
  * taskbar. Uses [LayoutPack.cameraHud] tokens (`panelRadius`, `buttonRadius`, `shadow`) and
  * renders a 3x2 grid:
@@ -176,9 +197,10 @@ internal fun DesktopCameraHud(
         shape = panelShape,
         color = cs.surfaceContainerHigh,
         contentColor = cs.onSurface,
-        border = BorderStroke(
-            width = layout.borderWidth.coerceAtLeast(1.dp),
-            color = cs.outlineVariant,
+        border = resolveDesktopCameraHudBorder(
+            tokens = tokens,
+            layout = layout,
+            outlineColor = cs.outlineVariant,
         ),
         tonalElevation = if (tokens.shadow == ShadowPolicy.ELEVATED) 3.dp else 0.dp,
     ) {
@@ -390,13 +412,6 @@ internal fun DesktopCameraHudTaskbarToggle(
         },
         modifier = modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-            .then(
-                if (layout.cameraHud.shadow == ShadowPolicy.BEVEL) {
-                    Modifier.bevel3DFrame(sunken = visible, doubleBevel = false)
-                } else {
-                    Modifier
-                },
-            )
             .semantics { contentDescription = toggleCd }
             .testTag(testTag),
     )
