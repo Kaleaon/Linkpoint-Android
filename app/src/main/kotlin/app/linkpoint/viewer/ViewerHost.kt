@@ -11108,6 +11108,10 @@ class ViewerHost(
         voiceTelecomCoordinator.refreshLocale(refreshContext)
     }
 
+    fun refreshRentRemindersLocale(refreshContext: Context = app) {
+        landWatchdog.refreshLocale(refreshContext)
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
