@@ -383,7 +383,10 @@ class ChatAndPeopleHubTest {
             "FriendsScreen must render friend_detail_sheet" to "friend_detail_sheet",
         ).forEach { (message, marker) -> assertTrue(message, peopleSrc.contains(marker)) }
         assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
-        assertTrue("FriendsScreen must use 600.dp split breakpoint", peopleSrc.contains("600.dp"))
+        assertTrue(
+            "FriendsScreen and RadarScreen must use shared supportsTwoPaneForContainer 600dp breakpoint",
+            peopleSrc.contains("supportsTwoPaneForContainer("),
+        )
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))
         assertTrue(
             "FriendsScreen detail sheet must include all 3 FriendRights toggles",
