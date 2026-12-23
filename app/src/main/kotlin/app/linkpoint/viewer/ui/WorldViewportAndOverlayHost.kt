@@ -360,19 +360,6 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             ),
                     )
                 }
-                if (hudLoupeActive) {
-                    HudPrecisionLoupeOverlay(
-                        snapshotBitmap = hudLoupeSnapshotBitmap,
-                        reticleX = hudLoupeX,
-                        reticleY = hudLoupeY,
-                        pinOnRelease = hudLoupePinOnRelease,
-                        onTogglePinOnRelease = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            hudLoupePinOnRelease = !hudLoupePinOnRelease
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
                 pendingMacroDraftHit?.let { draftHit ->
                     val hudOptionLabel = wornHuds.firstOrNull { it.localId == draftHit.hudRootId }?.label.orEmpty()
                     val defaultLabel = remember(draftHit, hudOptionLabel) {
@@ -493,6 +480,21 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
             }
             WorldRadialAndCaptureOverlays(boxScope = this)
+            if (hudLoupeActive) {
+                HudPrecisionLoupeOverlay(
+                    snapshotBitmap = hudLoupeSnapshotBitmap,
+                    reticleX = hudLoupeX,
+                    reticleY = hudLoupeY,
+                    pinOnRelease = hudLoupePinOnRelease,
+                    onTogglePinOnRelease = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        hudLoupePinOnRelease = !hudLoupePinOnRelease
+                    },
+                    safeAreaInsets = WindowInsets.safeDrawing,
+                    shellOverlayInsets = shellOverlayInsets,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         WorldTheaterAndSnapshotOverlays()
     }
