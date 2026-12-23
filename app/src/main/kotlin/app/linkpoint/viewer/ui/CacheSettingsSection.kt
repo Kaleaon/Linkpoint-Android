@@ -1061,8 +1061,9 @@ private fun CacheBackgroundMaintenancePanel(
         if (overview.totalAutoPurgedFiles > 0) {
             Text(
                 text =
-                stringResource(
-                    R.string.settings_cache_settings_auto_purged_older_asset_s,
+                pluralStringResource(
+                    R.plurals.settings_cache_settings_auto_purged_older_asset_s,
+                    overview.totalAutoPurgedFiles,
                     overview.totalAutoPurgedFiles,
                     AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
                 ),

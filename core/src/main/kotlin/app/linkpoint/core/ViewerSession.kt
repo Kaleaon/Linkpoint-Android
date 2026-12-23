@@ -6145,16 +6145,10 @@ class ViewerSession(
         var releasedRlvaOnRegionChange = false
         val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
             val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-            // Release RLVa restrictions from scene objects that do not travel with the local avatar
-            // before wiping the old region, preserving worn attachments and (on region crossings)
-            // the seated linkset.
-            scene.forEachObject { obj ->
-                val fullId = obj.fullId
-                if (fullId != null && fullId !in survivingObjectIds) {
-                    rlva.releaseObject(fullId)
-                    releasedRlvaOnRegionChange = true
-                }
-            }
+            // Release RLVa restrictions from objects that do not travel with the local avatar
+            // (including unstreamed or culled world objects) before wiping the old region,
+            // preserving worn attachments and (on region crossings) the seated linkset.
+            releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
             val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
             val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
             scene.clear()
@@ -6330,7 +6324,7 @@ class ViewerSession(
             while (true) {
                 val remaining = deadline - monotonicClock()
                 try {
-                    withTimeout(remaining) { done.await() }
+                    withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
                     break
                 } catch (e: TimeoutCancellationException) {
                     if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
@@ -18823,6 +18817,63 @@ class ViewerSession(
         }
     }
 
+    private fun copyLibraryItemToPersonalInventoryAndThen(
+        resolved: InventoryItem,
+        inv: InventoryState,
+        actionVerb: String,
+        onCopied: (InventoryItem) -> OutfitActionResult,
+    ): OutfitActionResult {
+        if (resolved.isLink) {
+            val msg = "Cannot copy inventory link \"${resolved.name}\"."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
+            return OutfitActionResult.Failed(msg)
+        }
+        if (!resolved.canOwnerCopy) {
+            val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
+            return OutfitActionResult.Failed(msg)
+        }
+        val targetFolderId = defaultFolderForAssetType(resolved.assetType)
+        if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
+            val msg = "Personal inventory is not ready yet; try again in a moment."
+            _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
+            return OutfitActionResult.Failed(msg)
+        }
+        if (!inFlightLibraryItemCopies.add(resolved.id)) {
+            return OutfitActionResult.Success(
+                itemCount = 1,
+                detail = "Already copying \"${resolved.name}\" to My Inventory…",
+            )
+        }
+        scope.launch {
+            try {
+                val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
+                withOutfitMutationLock {
+                    if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
+                    val latestInv = _inventory.value
+                    val copiedItem = latestInv.findItem(copiedId)
+                    if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
+                        val msg = "Could not copy \"${resolved.name}\" to My Inventory."
+                        val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
+                        return@withOutfitMutationLock
+                    }
+                    val _ = onCopied(copiedItem)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not copy \"${resolved.name}\" to My Inventory."
+                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
+            } finally {
+                val _ = inFlightLibraryItemCopies.remove(resolved.id)
+            }
+        }
+        val statusText = "Copying \"${resolved.name}\" to My Inventory to $actionVerb…"
+        system(statusText)
+        return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+    }
+
     private fun wearResolvedItem(
         resolved: InventoryItem,
         replace: Boolean = false,
@@ -18887,55 +18938,13 @@ class ViewerSession(
                 )
                 return OutfitActionResult.Failed(msg)
             }
-            if (resolved.isLink) {
-                val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
-                return OutfitActionResult.Failed(msg)
+            return copyLibraryItemToPersonalInventoryAndThen(
+                resolved = resolved,
+                inv = inv,
+                actionVerb = "wear",
+            ) { copiedItem ->
+                wearResolvedItem(copiedItem, replace)
             }
-            if (!resolved.canOwnerCopy) {
-                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
-                return OutfitActionResult.Failed(msg)
-            }
-            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
-            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (!inFlightLibraryItemCopies.add(resolved.id)) {
-                return OutfitActionResult.Success(
-                    itemCount = 1,
-                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
-                )
-            }
-            scope.launch {
-                try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    withOutfitMutationLock {
-                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                        val latestInv = _inventory.value
-                        val copiedItem = latestInv.findItem(copiedId)
-                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
-                            return@withOutfitMutationLock
-                        }
-                        val _ = wearResolvedItem(copiedItem, replace)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
-                } finally {
-                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
-                }
-            }
-            val statusText = "Copying \"${resolved.name}\" to My Inventory to wear…"
-            system(statusText)
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
         }
 
         var committedReplacedIds: Set<UUID> = emptySet()
@@ -23883,56 +23892,13 @@ class ViewerSession(
             return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         if (inv.isLibraryItem(resolved)) {
-            if (resolved.isLink) {
-                val msg = "Cannot copy inventory link \"${resolved.name}\"."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CannotCopyInventoryLink(resolved.name)))
-                return OutfitActionResult.Failed(msg)
+            return copyLibraryItemToPersonalInventoryAndThen(
+                resolved = resolved,
+                inv = inv,
+                actionVerb = if (add) "add" else "attach",
+            ) { copiedItem ->
+                attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
             }
-            if (!resolved.canOwnerCopy) {
-                val msg = "Cannot copy \"${resolved.name}\" because you do not have copy permission."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NoCopyPermission(resolved.name)))
-                return OutfitActionResult.Failed(msg)
-            }
-            val targetFolderId = defaultFolderForAssetType(resolved.assetType)
-            if (targetFolderId == Messages.NULL_UUID || inv.isLibraryFolder(targetFolderId)) {
-                val msg = "Personal inventory is not ready yet; try again in a moment."
-                _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.PersonalInventoryNotReady))
-                return OutfitActionResult.Failed(msg)
-            }
-            if (!inFlightLibraryItemCopies.add(resolved.id)) {
-                return OutfitActionResult.Success(
-                    itemCount = 1,
-                    detail = "Already copying \"${resolved.name}\" to My Inventory…",
-                )
-            }
-            scope.launch {
-                try {
-                    val copiedId = copyInventoryItemAsync(resolved.id, targetFolderId)
-                    withOutfitMutationLock {
-                        if (!isConnectedForOutfitAction()) return@withOutfitMutationLock
-                        val latestInv = _inventory.value
-                        val copiedItem = latestInv.findItem(copiedId)
-                        if (copiedItem == null || latestInv.isLibraryItem(copiedItem)) {
-                            val msg = "Could not copy \"${resolved.name}\" to My Inventory."
-                            val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name)))
-                            return@withOutfitMutationLock
-                        }
-                        val _ = attachInventoryItemResultInternal(copiedItem, attachmentPt = attachmentPt, add = add)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() }
-                        ?: "Could not copy \"${resolved.name}\" to My Inventory."
-                    _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.CopyToMyInventoryFailed(resolved.name, e.message?.takeIf { it.isNotBlank() })))
-                } finally {
-                    val _ = inFlightLibraryItemCopies.remove(resolved.id)
-                }
-            }
-            val verb = if (add) "add" else "attach"
-            val statusText = "Copying \"${resolved.name}\" to My Inventory to $verb…"
-            system(statusText)
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
         val effectiveReplacePt = if (!add) {
@@ -37086,7 +37052,16 @@ class ViewerSession(
      * thread). Rate-limited and deduplicated by [AgentUpdateCoordinator] before transmitting.
      */
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
-        if (agentUpdateCoordinator.updateCameraPose(eye, center, up) && _state.value == ConnectionState.CONNECTED) {
+        if (
+            agentUpdateCoordinator.updateCameraPose(
+                eye = eye,
+                center = center,
+                up = up,
+                bodyYaw = bodyYaw,
+                lookAtPrivacy = _lookAtPrivacyPolicy.value,
+            ) &&
+            _state.value == ConnectionState.CONNECTED
+        ) {
             sendAgentUpdate()
         }
     }
@@ -37604,10 +37579,11 @@ class ViewerSession(
             return
         }
         val wasActive = hasActiveAgentUpdateInput()
-        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0 || primaryFire)) {
+        val hasDirectionalInput = forward != 0 || strafe != 0 || up != 0 || turn != 0
+        if (!fromAutoPilot && (hasDirectionalInput || primaryFire)) {
             recordUserActivity()
         }
-        if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
+        if (!fromAutoPilot && hasDirectionalInput) {
             synchronized(autoPilotLock) {
                 if (_autoPilot.value !is AutoPilotState.Idle) {
                     lastAutoPilotEmittedYaw = Float.NaN
@@ -37622,6 +37598,9 @@ class ViewerSession(
         val rlvaCanTempRun = rlva.canTempRun()
         val rlvaCanAlwaysRun = rlva.canAlwaysRun()
         val f = synchronized(autoPilotLock) {
+            if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput && !primaryFire) {
+                return
+            }
             val seated = _isSeated.value
             val groundSitting = _isGroundSitting.value
             val effectiveFly = fly && !seated && rlvaCanFly

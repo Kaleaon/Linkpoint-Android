@@ -333,7 +333,9 @@
     <string name="offline_build_studio_delete">削除</string>
     <string name="offline_build_studio_empty_scene">ローカルシーンにプリムがありません。プリム作成をタップして開始してください。</string>
     <string name="offline_build_studio_position_section">位置 (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d プリム · %2$d 選択中</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="other">%1$d プリム · %2$d 選択中</item>
+    </plurals>
     <string name="offline_build_studio_select_all">すべて選択</string>
     <string name="offline_build_studio_subtitle">ローカルプリム作業領域 · アカウントやネットワーク不要</string>
     <string name="offline_build_studio_title">オフラインビルドスタジオ</string>
@@ -822,7 +824,9 @@
     <string name="shell_bug_report_inverted_repeat_faces">反転したTextureEntryリピート面: %1$s</string>
     <string name="shell_bug_report_last_upload_error">最終アップロードエラー: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpointは、以前のセッション中にクラッシュしました。 パスワード、authトークン、セッションID、機能URL、およびパブリックIPが自動的に赤字化されました。</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s・LOD %2$s・%3$s面(s)・%4$sv/%5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="other">%1$s · LOD %2$s · %3$d 面 · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">GitHub URL の制限に合わせて、長いスタックトレースをトリミングします。 完全にサニタイズされたレポートは、クリップボードに自動的にコピーされます。</string>
     <string name="shell_bug_report_manual_general">一般</string>
     <string name="shell_bug_report_manual_notes_title">手動バグレポート（%1$s）</string>
@@ -1504,6 +1508,8 @@
     <string name="shell_subview_build_texture_short">テクス</string>
     <string name="shell_subview_cache">キャッシュ</string>
     <string name="shell_subview_chat_local_short">周辺</string>
+    <string name="shell_subview_contacts_blocked_short">遮断</string>
+    <string name="shell_subview_contacts_friends_short">友人</string>
     <string name="shell_subview_grid_console_errors">エラー</string>
     <string name="shell_subview_groups_short">グル</string>
     <string name="shell_subview_inventory_library_short">図書</string>
@@ -1558,10 +1564,16 @@
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
     <string name="shell_update_download_detail_checksum">ダウンロードは SHA-256 チェックサム確認に失敗しました</string>
-    <string name="shell_update_download_detail_exceeded">ダウンロードが最大許容サイズ %1$d バイトを超えました</string>
-    <string name="shell_update_download_detail_exceeds">ダウンロードが最大許容サイズ %1$d バイトを超えています</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="other">ダウンロードが最大許容サイズ %1$d バイトを超えました</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="other">ダウンロードが最大許容サイズ %1$d バイトを超えています</item>
+    </plurals>
     <string name="shell_update_download_detail_http">ダウンロードに失敗しました (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="other">ダウンロードが不完全です: %2$d バイト中 %1$d バイトを取得</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Linkpoint %1$sをダウンロード…</string>
     <string name="shell_update_downloading_progress">Linkpoint %2$s の %1$d%%</string>
     <string name="shell_update_downloading_title">アップデートのダウンロード</string>

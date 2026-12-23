@@ -349,7 +349,11 @@
     <string name="offline_build_studio_delete">Elimina</string>
     <string name="offline_build_studio_empty_scene">Nessun prim nella scena locale. Tocca Crea prim per iniziare.</string>
     <string name="offline_build_studio_position_section">Posizione (m)</string>
-    <string name="offline_build_studio_prim_count">%1$d prim · %2$d selezionati</string>
+    <plurals name="offline_build_studio_prim_count">
+        <item quantity="one">%1$d prim · %2$d selezionato</item>
+        <item quantity="many">%1$d prim · %2$d selezionati</item>
+        <item quantity="other">%1$d prim · %2$d selezionati</item>
+    </plurals>
     <string name="offline_build_studio_select_all">Seleziona tutto</string>
     <string name="offline_build_studio_subtitle">Area di lavoro prim locale · Nessun account o rete richiesta</string>
     <string name="offline_build_studio_title">Studio costruzione offline</string>
@@ -878,7 +882,11 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="shell_bug_report_inverted_repeat_faces">Facce con ripetizione TextureEntry invertita: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Ultimo errore di caricamento: %1$s</string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint si è arrestato in modo anomalo durante la sessione precedente. Password, token di autenticazione, ID sessione, URL di capacità e IP pubblici sono stati oscurati automaticamente.</string>
-    <string name="shell_bug_report_lod_face_s_v_t">%1$s · LOD %2$s · %3$s facce · %4$sv / %5$st</string>
+    <plurals name="shell_bug_report_lod_face_s_v_t">
+        <item quantity="one">%1$s · LOD %2$s · %3$d faccia · %4$sv / %5$st</item>
+        <item quantity="many">%1$s · LOD %2$s · %3$d facce · %4$sv / %5$st</item>
+        <item quantity="other">%1$s · LOD %2$s · %3$d facce · %4$sv / %5$st</item>
+    </plurals>
     <string name="shell_bug_report_long_stack_trace_will_be">Gli stack trace lunghi verranno troncati per rispettare i limiti URL di GitHub; il report completo anonimizzato verrà anche copiato automaticamente negli appunti.</string>
     <string name="shell_bug_report_manual_general">Generale</string>
     <string name="shell_bug_report_manual_notes_title">Rapporto bug manuale (%1$s)</string>
@@ -1610,6 +1618,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
     <string name="shell_subview_cache">Memoria cache</string>
     <string name="shell_subview_chat_local_short">LOCAL</string>
+    <string name="shell_subview_contacts_blocked_short">BLC</string>
+    <string name="shell_subview_contacts_friends_short">AMC</string>
     <string name="shell_subview_grid_console_errors">Errori</string>
     <string name="shell_subview_groups_short">GRUP</string>
     <string name="shell_subview_inventory_library_short">BIBL</string>
@@ -1668,10 +1678,22 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_checking">Ricerca aggiornamenti…</string>
     <string name="shell_update_dismiss">Chiudi</string>
     <string name="shell_update_download_detail_checksum">Il download non ha superato il controllo del checksum SHA-256</string>
-    <string name="shell_update_download_detail_exceeded">Il download ha superato la dimensione massima consentita di %1$d byte</string>
-    <string name="shell_update_download_detail_exceeds">Il download supera la dimensione massima consentita di %1$d byte</string>
+    <plurals name="shell_update_download_detail_exceeded">
+        <item quantity="one">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+        <item quantity="many">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+        <item quantity="other">Il download ha superato la dimensione massima consentita di %1$d byte</item>
+    </plurals>
+    <plurals name="shell_update_download_detail_exceeds">
+        <item quantity="one">Il download supera la dimensione massima consentita di %1$d byte</item>
+        <item quantity="many">Il download supera la dimensione massima consentita di %1$d byte</item>
+        <item quantity="other">Il download supera la dimensione massima consentita di %1$d byte</item>
+    </plurals>
     <string name="shell_update_download_detail_http">Download non riuscito (HTTP %1$d)</string>
-    <string name="shell_update_download_detail_incomplete">Download incompleto: ricevuti %1$d di %2$d byte</string>
+    <plurals name="shell_update_download_detail_incomplete">
+        <item quantity="one">Download incompleto: ricevuto %1$d di %2$d byte</item>
+        <item quantity="many">Download incompleto: ricevuti %1$d di %2$d byte</item>
+        <item quantity="other">Download incompleto: ricevuti %1$d di %2$d byte</item>
+    </plurals>
     <string name="shell_update_downloading_indeterminate">Download di Linkpoint %1$s…</string>
     <string name="shell_update_downloading_progress">%1$d%% di Linkpoint %2$s</string>
     <string name="shell_update_downloading_title">Download aggiornamento</string>
