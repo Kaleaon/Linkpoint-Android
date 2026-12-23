@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -8,7 +7,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -364,7 +362,6 @@ import app.linkpoint.viewer.ui.InventoryClipboardItem
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
-import app.linkpoint.viewer.ui.OfflineCompanionHubLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
