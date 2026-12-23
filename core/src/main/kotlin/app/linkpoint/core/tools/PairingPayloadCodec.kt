@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 
 /** Transport mode for an MCP client pairing payload. */
 enum class McpTransport(
@@ -89,6 +90,45 @@ sealed interface PairingPayload {
     ) : PairingPayload {
         override val containsSecrets: Boolean = false
     }
+
+    /**
+     * A shareable resident pass (`linkpoint://pass/resident/<agentUuid>?name=...`).
+     *
+     * Contains only public resident identity fields, never session tokens or credentials.
+     */
+    data class ResidentPass(
+        val agentId: UUID,
+        val displayName: String? = null,
+    ) : PairingPayload {
+        override val containsSecrets: Boolean = false
+    }
+
+    /**
+     * A shareable group invite pass (`linkpoint://pass/group/<groupUuid>?name=...`).
+     *
+     * Contains only public group identity fields, never credentials or secrets.
+     */
+    data class GroupInvite(
+        val groupId: UUID,
+        val groupName: String? = null,
+    ) : PairingPayload {
+        override val containsSecrets: Boolean = false
+    }
+
+    /**
+     * A guarded resident L$ payment request (`linkpoint://pay/resident/<agentUuid>?amount=...&name=...&memo=...`).
+     *
+     * Never carries session tokens, passwords, or private account credentials, and must always
+     * open `LindenPaymentModal` at the review/entry step rather than auto-transmitting.
+     */
+    data class PaymentRequest(
+        val recipientId: UUID,
+        val recipientName: String? = null,
+        val amountLinden: Int,
+        val memo: String? = null,
+    ) : PairingPayload {
+        override val containsSecrets: Boolean = false
+    }
 }
 
 /**
@@ -97,15 +137,29 @@ sealed interface PairingPayload {
  * - LAN Local Region invites (`linkpoint://pair/local-region`)
  * - MCP client pairing configs (`linkpoint://pair/mcp`)
  * - QuickRoutine NFC triggers (`linkpoint://routine/<routineId>`)
+ * - Resident passes (`linkpoint://pass/resident/<agentUuid>`)
+ * - Group invites (`linkpoint://pass/group/<groupUuid>`)
+ * - Guarded L$ payment requests (`linkpoint://pay/resident/<agentUuid>`)
  */
 object PairingPayloadCodec {
     private const val SCHEME_LINKPOINT = "linkpoint"
     private const val HOST_PAIR = "pair"
     private const val HOST_ROUTINE = "routine"
     private const val HOST_TOUR = "tour"
+    private const val HOST_PASS = "pass"
+    private const val HOST_PAY = "pay"
     private const val PATH_LOCAL_REGION = "/local-region"
     private const val PATH_MCP = "/mcp"
+    private const val PATH_RESIDENT_PREFIX = "/resident/"
+    private const val PATH_GROUP_PREFIX = "/group/"
 
+    const val MAX_DISPLAY_NAME_LENGTH: Int = 64
+    const val MAX_PAYMENT_MEMO_LENGTH: Int = 128
+    const val MAX_PAYMENT_AMOUNT_LINDEN: Int = 10_000_000
+
+    private val NULL_UUID: UUID = UUID(0L, 0L)
+    private val STRICT_UUID_REGEX = Regex("""^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$""")
+    private val POSITIVE_INT_REGEX = Regex("""^[1-9][0-9]{0,8}$""")
     private val INVITE_CODE_REGEX = Regex("""^[A-Za-z0-9_-]{4,64}$""")
     private val TLS_FINGERPRINT_REGEX = Regex("""^[0-9A-Fa-f:]{16,128}$""")
     private val ROUTINE_ID_REGEX = Regex("""^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$""")
@@ -214,6 +268,80 @@ object PairingPayloadCodec {
     fun isValidRoutineId(routineId: String): Boolean = validateRoutineId(routineId) != null
 
     /**
+     * Encodes a resident pass URI (`linkpoint://pass/resident/<agentUuid>?name=...`).
+     *
+     * Rejects null UUIDs and control characters in [displayName], capping display names to
+     * [MAX_DISPLAY_NAME_LENGTH] characters.
+     */
+    fun encodeResidentPass(
+        agentId: UUID,
+        displayName: String? = null,
+    ): String? {
+        if (agentId == NULL_UUID) return null
+        val sanitizedName = sanitizeOptionalText(displayName, MAX_DISPLAY_NAME_LENGTH) ?: return null
+        val params = buildList {
+            sanitizedName.value?.let { add("name" to it) }
+        }
+        return buildLinkpointUri(
+            host = HOST_PASS,
+            path = "$PATH_RESIDENT_PREFIX${agentId.toString().lowercase()}",
+            params = params,
+        )
+    }
+
+    /**
+     * Encodes a group invite pass URI (`linkpoint://pass/group/<groupUuid>?name=...`).
+     *
+     * Rejects null UUIDs and control characters in [groupName], capping group names to
+     * [MAX_DISPLAY_NAME_LENGTH] characters.
+     */
+    fun encodeGroupInvite(
+        groupId: UUID,
+        groupName: String? = null,
+    ): String? {
+        if (groupId == NULL_UUID) return null
+        val sanitizedName = sanitizeOptionalText(groupName, MAX_DISPLAY_NAME_LENGTH) ?: return null
+        val params = buildList {
+            sanitizedName.value?.let { add("name" to it) }
+        }
+        return buildLinkpointUri(
+            host = HOST_PASS,
+            path = "$PATH_GROUP_PREFIX${groupId.toString().lowercase()}",
+            params = params,
+        )
+    }
+
+    /**
+     * Encodes a guarded resident L$ payment request URI
+     * (`linkpoint://pay/resident/<agentUuid>?amount=<amount>&name=...&memo=...`).
+     *
+     * Rejects null UUIDs, non-positive or out-of-bounds [amountLinden], and control characters in
+     * [recipientName] or [memo]. Caps names to [MAX_DISPLAY_NAME_LENGTH] and memos to
+     * [MAX_PAYMENT_MEMO_LENGTH].
+     */
+    fun encodePaymentRequest(
+        recipientId: UUID,
+        amountLinden: Int,
+        recipientName: String? = null,
+        memo: String? = null,
+    ): String? {
+        if (recipientId == NULL_UUID) return null
+        if (amountLinden !in 1..MAX_PAYMENT_AMOUNT_LINDEN) return null
+        val sanitizedName = sanitizeOptionalText(recipientName, MAX_DISPLAY_NAME_LENGTH) ?: return null
+        val sanitizedMemo = sanitizeOptionalText(memo, MAX_PAYMENT_MEMO_LENGTH) ?: return null
+        val params = buildList {
+            add("amount" to amountLinden.toString())
+            sanitizedName.value?.let { add("name" to it) }
+            sanitizedMemo.value?.let { add("memo" to it) }
+        }
+        return buildLinkpointUri(
+            host = HOST_PAY,
+            path = "$PATH_RESIDENT_PREFIX${recipientId.toString().lowercase()}",
+            params = params,
+        )
+    }
+
+    /**
      * Parses any supported QR/NFC payload string into a typed [PairingPayload], or returns `null` if
      * the payload is malformed, unsupported, or fails security validation (such as non-LAN Local
      * Region hosts or invalid routine IDs).
@@ -291,8 +419,90 @@ object PairingPayloadCodec {
                 PairingPayload.HopTour(rawPayload = raw, tour = tour)
             }
 
+            HOST_PASS -> parsePassUri(uri)
+
+            HOST_PAY -> parsePayUri(uri)
+
             else -> null
         }
+    }
+
+    private fun parsePassUri(uri: URI): PairingPayload? {
+        val rawPath = uri.rawPath ?: return null
+        val lowerPath = rawPath.lowercase()
+        val params = uri.rawQuery?.let { parseQueryParams(it) ?: return null } ?: emptyMap()
+        if (params.keys.any { it != "name" }) return null
+        val sanitizedName = sanitizeOptionalText(params["name"], MAX_DISPLAY_NAME_LENGTH) ?: return null
+
+        return when {
+            lowerPath.startsWith(PATH_RESIDENT_PREFIX) -> {
+                val idSegment = rawPath.substring(PATH_RESIDENT_PREFIX.length)
+                val agentId = parseStrictNonNullUuid(idSegment) ?: return null
+                PairingPayload.ResidentPass(
+                    agentId = agentId,
+                    displayName = sanitizedName.value,
+                )
+            }
+
+            lowerPath.startsWith(PATH_GROUP_PREFIX) -> {
+                val idSegment = rawPath.substring(PATH_GROUP_PREFIX.length)
+                val groupId = parseStrictNonNullUuid(idSegment) ?: return null
+                PairingPayload.GroupInvite(
+                    groupId = groupId,
+                    groupName = sanitizedName.value,
+                )
+            }
+
+            else -> null
+        }
+    }
+
+    private fun parsePayUri(uri: URI): PairingPayload.PaymentRequest? {
+        val rawPath = uri.rawPath ?: return null
+        if (!rawPath.lowercase().startsWith(PATH_RESIDENT_PREFIX)) return null
+        val idSegment = rawPath.substring(PATH_RESIDENT_PREFIX.length)
+        val recipientId = parseStrictNonNullUuid(idSegment) ?: return null
+        val params = parseQueryParams(uri.rawQuery ?: return null) ?: return null
+        if (params.keys.any { it != "amount" && it != "name" && it != "memo" }) return null
+
+        val rawAmount = params["amount"] ?: return null
+        val amount = parsePositiveLindenAmount(rawAmount) ?: return null
+        val sanitizedName = sanitizeOptionalText(params["name"], MAX_DISPLAY_NAME_LENGTH) ?: return null
+        val sanitizedMemo = sanitizeOptionalText(params["memo"], MAX_PAYMENT_MEMO_LENGTH) ?: return null
+        return PairingPayload.PaymentRequest(
+            recipientId = recipientId,
+            recipientName = sanitizedName.value,
+            amountLinden = amount,
+            memo = sanitizedMemo.value,
+        )
+    }
+
+    private fun parseStrictNonNullUuid(segment: String): UUID? {
+        if (segment.contains('/') || segment.contains('%') || !STRICT_UUID_REGEX.matches(segment)) return null
+        val parsed = runCatching { UUID.fromString(segment) }.getOrNull() ?: return null
+        return parsed.takeIf { it != NULL_UUID }
+    }
+
+    private fun parsePositiveLindenAmount(rawAmount: String): Int? {
+        if (!POSITIVE_INT_REGEX.matches(rawAmount)) return null
+        val value = rawAmount.toIntOrNull() ?: return null
+        return value.takeIf { it in 1..MAX_PAYMENT_AMOUNT_LINDEN }
+    }
+
+    @JvmInline
+    private value class SanitizedOptionalText(
+        val value: String?,
+    )
+
+    private fun sanitizeOptionalText(
+        raw: String?,
+        maxLength: Int,
+    ): SanitizedOptionalText? {
+        if (raw == null) return SanitizedOptionalText(null)
+        if (containsControlChars(raw)) return null
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return SanitizedOptionalText(null)
+        return SanitizedOptionalText(trimmed.take(maxLength))
     }
 
     private fun parseRoutineTriggerUri(uri: URI): PairingPayload.RoutineTrigger? {
@@ -382,12 +592,21 @@ object PairingPayloadCodec {
     private fun buildLinkpointPairUri(
         path: String,
         params: List<Pair<String, String>>,
+    ): String = buildLinkpointUri(HOST_PAIR, path, params)
+
+    private fun buildLinkpointUri(
+        host: String,
+        path: String,
+        params: List<Pair<String, String>>,
     ): String {
+        if (params.isEmpty()) {
+            return "$SCHEME_LINKPOINT://$host$path"
+        }
         val query =
             params.joinToString("&") { (key, value) ->
                 "${encodeQueryComponent(key)}=${encodeQueryComponent(value)}"
             }
-        return "$SCHEME_LINKPOINT://$HOST_PAIR$path?$query"
+        return "$SCHEME_LINKPOINT://$host$path?$query"
     }
 
     private fun parseQueryParams(rawQuery: String): Map<String, String>? {

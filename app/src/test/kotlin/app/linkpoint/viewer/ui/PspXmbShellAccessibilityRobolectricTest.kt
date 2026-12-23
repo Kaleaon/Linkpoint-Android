@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,10 +34,13 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -733,6 +737,94 @@ class PspXmbShellAccessibilityRobolectricTest {
                         primaryRatio >= ColorContrast.WCAG_AA_CHROME,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun allCanonicalPalettesPassDirectWcagContrastOverClampedXmbSilkWaveCrests() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        var palettesWithVisibleCrests = 0
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val backdropBases = listOf(
+                cs.background,
+                cs.surfaceContainerLow,
+                cs.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA).compositeOver(cs.background),
+            )
+            val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(cs)
+            assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+
+            if (ribbons.any { it.crestColor.alpha > it.fillColor.alpha && it.fillColor.alpha > 0f }) {
+                palettesWithVisibleCrests++
+            }
+
+            for (base in backdropBases) {
+                for (ribbon in ribbons) {
+                    val waveRibbon = ribbon.fillColor.compositeOver(base)
+                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
+                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
+
+                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
+                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                            onSurfaceRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+
+                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_AA_TEXT}",
+                            onSurfaceVariantRatio >= ColorContrast.WCAG_AA_TEXT,
+                        )
+
+                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                        assertTrue(
+                            "Palette ${palette.key}: direct primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                            primaryRatio >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Palettes with contrast headroom must preserve visible silk wave bands and top crest highlights",
+            palettesWithVisibleCrests > 0,
+        )
+    }
+
+    @Test
+    fun allCanonicalPalettesMeetNonTextContrastForPspXmbFrostedCardBorders() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette = palette, layout = LayoutPacks.PSP_XMB)
+            val extra = buildLinkpointExtraColors(palette = palette, layout = LayoutPacks.PSP_XMB, scheme = cs)
+            val look = LookResolver.resolve(LayoutPacks.PSP_XMB, cs, extra)
+
+            val border = previewCardBorder(
+                previewLook = look,
+                colorScheme = cs,
+                activeLayout = LayoutPacks.PSP_XMB,
+            )
+            assertNotNull("Palette ${palette.key}: PSP_XMB_FROSTED preview card must define a border", border)
+            val borderColor = (border!!.brush as SolidColor).value
+
+            assertEquals(
+                "Palette ${palette.key}: previewCardBorder must match ColorContrast.resolveXmbFrostedCardBorder",
+                ColorContrast.resolveXmbFrostedCardBorder(cs),
+                borderColor,
+            )
+
+            for (bg in listOf(cs.background, cs.surfaceContainerLow)) {
+                val compositedBorder = borderColor.compositeOver(bg)
+                val borderRatio = ColorContrast.contrastRatio(compositedBorder, bg)
+                assertTrue(
+                    "Palette ${palette.key}: PSP_XMB_FROSTED border contrast $borderRatio must be >= ${ColorContrast.WCAG_AA_CHROME}",
+                    borderRatio >= ColorContrast.WCAG_AA_CHROME,
+                )
             }
         }
     }

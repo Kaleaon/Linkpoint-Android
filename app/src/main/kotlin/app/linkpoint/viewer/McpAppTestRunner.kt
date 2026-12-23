@@ -1,6 +1,5 @@
 package app.linkpoint.viewer
 
-import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
