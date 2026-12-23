@@ -56,7 +56,7 @@ class LslScriptEditorLogicBenchmarkTest {
             blackhole.consume(createFreshTransformation().filter(annotated).text.spanStyles.size)
         }
 
-        val samplesNanos = LongArray(25)
+        val samplesNanos = LongArray(30)
         var lastSpanCount = 0
         for (i in samplesNanos.indices) {
             val transformation = createFreshTransformation()
