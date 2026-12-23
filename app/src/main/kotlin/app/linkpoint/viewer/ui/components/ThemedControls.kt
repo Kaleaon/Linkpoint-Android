@@ -1580,7 +1580,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardTonalElevation
             } else {
@@ -1598,7 +1599,8 @@ internal fun resolveThemedSurfaceStyle(
 
             ThemedSurfaceRole.TILE -> if (
                 look.surfaceTreatment == SurfaceTreatment.FROSTED ||
-                look.surfaceTreatment == SurfaceTreatment.GLOSS
+                look.surfaceTreatment == SurfaceTreatment.GLOSS ||
+                look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
             ) {
                 look.cardShadowElevation
             } else {
@@ -1724,15 +1726,22 @@ internal fun resolveThemedCardContentPadding(
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
-    return if (look.look.card == CardStyle.RULE) {
-        PaddingValues(
+    return when (look.look.card) {
+        CardStyle.RULE -> PaddingValues(
             start = 2.dp,
             top = defaultPadding.calculateTopPadding(),
             end = 2.dp,
             bottom = defaultPadding.calculateBottomPadding(),
         )
-    } else {
-        defaultPadding
+
+        CardStyle.QUIET -> PaddingValues(
+            start = 0.dp,
+            top = 4.dp,
+            end = 0.dp,
+            bottom = defaultPadding.calculateBottomPadding(),
+        )
+
+        else -> defaultPadding
     }
 }
 
@@ -2285,24 +2294,26 @@ internal fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDrop
     } else {
         0.dp
     }
-    val border = look.panelBorder ?: if (look.look.card == CardStyle.CAP) {
-        val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
-            look.cardAccentBarColor
+    val border = look.panelBorder
+        ?: look.viewportOverlayBorder
+        ?: if (look.look.card == CardStyle.CAP) {
+            val rawBorderColor = if (look.cardAccentBarColor != Color.Transparent) {
+                look.cardAccentBarColor
+            } else {
+                look.outlinedButtonBorder
+            }
+            val contrastBorderColor = ColorContrast.ensureMinContrast(
+                rawBorderColor,
+                look.viewportOverlaySurface,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            BorderStroke(1.dp, contrastBorderColor)
         } else {
-            look.outlinedButtonBorder
+            null
         }
-        val contrastBorderColor = ColorContrast.ensureMinContrast(
-            rawBorderColor,
-            look.panelSurface,
-            ColorContrast.WCAG_AA_CHROME,
-        )
-        BorderStroke(1.dp, contrastBorderColor)
-    } else {
-        null
-    }
     return ThemedDropdownContainerStyle(
         shape = look.panelShape,
-        containerColor = look.panelSurface,
+        containerColor = look.viewportOverlaySurface,
         tonalElevation = 0.dp,
         shadowElevation = shadowElevation,
         border = border,
@@ -2315,7 +2326,7 @@ internal fun resolveThemedDropdownSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     glassEnabled: Boolean,
-    containerColor: Color = look.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(look).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp? = null,
     border: BorderStroke? = null,
@@ -2389,7 +2400,7 @@ fun ThemedDropdownMenu(
     scrollState: ScrollState = rememberScrollState(),
     properties: PopupProperties = PopupProperties(focusable = true),
     shape: Shape = LocalLinkpointLook.current.panelShape,
-    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
     border: BorderStroke? = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).border,
@@ -2454,7 +2465,7 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
     scrollState: ScrollState = rememberScrollState(),
     matchTextFieldWidth: Boolean = true,
     shape: Shape = LocalLinkpointLook.current.panelShape,
-    containerColor: Color = LocalLinkpointLook.current.panelSurface,
+    containerColor: Color = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).containerColor,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).shadowElevation,
     border: BorderStroke? = resolveThemedDropdownContainerStyle(LocalLinkpointLook.current).border,

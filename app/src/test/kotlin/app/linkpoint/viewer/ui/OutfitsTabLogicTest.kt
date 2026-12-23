@@ -211,7 +211,12 @@ class OutfitsTabLogicTest {
             File("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt"),
         )
-        val src = candidates.first { it.exists() }.readText()
+        val cardCandidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/SavedOutfitLookbookCard.kt"),
+        )
+        val src = candidates.first { it.exists() }.readText() +
+            cardCandidates.first { it.exists() }.readText()
         assertTrue(src.contains("outfits_search_field"))
         assertTrue(src.contains("outfits_save_in_place_button"))
         assertTrue(src.contains("outfits_save_as_button"))
