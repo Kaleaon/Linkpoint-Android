@@ -881,7 +881,7 @@ internal fun resolveThemedTextFieldColors(
     forceOpaqueContainer: Boolean = false,
 ): TextFieldColors {
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme)
-    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass
+    val suppressFlatOutline = look.retroControlBevel.enabled || useFrostedGlass || look.look.card == CardStyle.TONAL
     val focusedContainer = when {
         useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)
@@ -1555,7 +1555,7 @@ internal fun resolveThemedFilterChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     FilterChipDefaults.filterChipBorder(
@@ -1600,7 +1600,7 @@ internal fun resolveThemedAssistChipBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),
-): BorderStroke? = if (look.retroControlBevel.enabled) {
+): BorderStroke? = if (look.retroControlBevel.enabled || look.look.card == CardStyle.TONAL) {
     null
 } else {
     AssistChipDefaults.assistChipBorder(
