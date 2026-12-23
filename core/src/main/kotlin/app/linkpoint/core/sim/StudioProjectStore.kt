@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.io.File
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -87,7 +88,7 @@ class StudioProjectStore(
     val journalFile: File = File(projectDir, JOURNAL_FILE_NAME)
     val journalTempFile: File = File(projectDir, "$JOURNAL_FILE_NAME.tmp")
 
-    private var knownJournalEntryCount: Int = UNKNOWN_JOURNAL_COUNT
+    private val dirLock: DirectoryLock = lockForDirectory(projectDir)
 
     fun backupFile(index: Int): File {
         require(index >= 1) { "Backup index must be >= 1, got $index" }
@@ -99,11 +100,10 @@ class StudioProjectStore(
      * existing backups by rename up to [maxBackups]. Optionally clears `journal.jsonl` once the
      * snapshot is safely committed on disk.
      */
-    @Synchronized
     fun saveAtomic(
         project: PrimforgeProject,
         clearJournal: Boolean = true,
-    ): PfsExportResult {
+    ): PfsExportResult = synchronized(dirLock) {
         ensureDirectoryExists()
         val exportResult = FileOutputStream(tempFile).use { fos ->
             val res = PrimforgeProjectCodec.write(project, fos)
@@ -122,38 +122,39 @@ class StudioProjectStore(
 
         if (clearJournal && journalFile.exists()) {
             val _ = journalFile.delete()
-            knownJournalEntryCount = 0
+            dirLock.knownJournalEntryCount = 0
         }
-        return exportResult
+        exportResult
     }
 
     /**
      * Appends a single JSON Line entry to `journal.jsonl`, flushes it to disk, and atomically
      * compacts oldest entries whenever [maxJournalEntries] or [maxJournalBytes] is exceeded.
      */
-    @Synchronized
     fun appendJournalEntry(entry: StudioJournalEntry) {
-        ensureDirectoryExists()
-        val lineBytes = (PrimforgeProjectCodec.json.encodeToString(entry) + "\n").toByteArray(Charsets.UTF_8)
-        if (lineBytes.size.toLong() > maxJournalBytes) {
-            // A single oversized entry cannot fit within maxJournalBytes; compact any existing
-            // over-cap journal without exceeding the configured byte budget.
-            if (journalFile.isFile && journalFile.length() > maxJournalBytes) {
+        synchronized(dirLock) {
+            ensureDirectoryExists()
+            val lineBytes = (PrimforgeProjectCodec.json.encodeToString(entry) + "\n").toByteArray(Charsets.UTF_8)
+            if (lineBytes.size.toLong() > maxJournalBytes) {
+                // A single oversized entry cannot fit within maxJournalBytes; compact any existing
+                // over-cap journal without exceeding the configured byte budget.
+                if (journalFile.isFile && journalFile.length() > maxJournalBytes) {
+                    compactJournalLocked()
+                }
+                return
+            }
+            if (dirLock.knownJournalEntryCount == UNKNOWN_JOURNAL_COUNT) {
+                dirLock.knownJournalEntryCount = if (journalFile.isFile) countNonEmptyLinesLocked() else 0
+            }
+            FileOutputStream(journalFile, true).use { fos ->
+                fos.write(lineBytes)
+                fos.flush()
+                fos.fd.sync()
+            }
+            dirLock.knownJournalEntryCount += 1
+            if (dirLock.knownJournalEntryCount > maxJournalEntries || journalFile.length() > maxJournalBytes) {
                 compactJournalLocked()
             }
-            return
-        }
-        if (knownJournalEntryCount == UNKNOWN_JOURNAL_COUNT) {
-            knownJournalEntryCount = if (journalFile.isFile) countNonEmptyLinesLocked() else 0
-        }
-        FileOutputStream(journalFile, true).use { fos ->
-            fos.write(lineBytes)
-            fos.flush()
-            fos.fd.sync()
-        }
-        knownJournalEntryCount += 1
-        if (knownJournalEntryCount > maxJournalEntries || journalFile.length() > maxJournalBytes) {
-            compactJournalLocked()
         }
     }
 
@@ -161,11 +162,10 @@ class StudioProjectStore(
      * Reads valid entries from `journal.jsonl` bounded by [maxJournalEntries] and [maxJournalBytes],
      * ignoring truncated/corrupt lines and atomically compacting on disk if caps were exceeded.
      */
-    @Synchronized
-    fun readJournal(): StudioJournalReadResult {
+    fun readJournal(): StudioJournalReadResult = synchronized(dirLock) {
         if (!journalFile.isFile) {
-            knownJournalEntryCount = 0
-            return StudioJournalReadResult(entries = emptyList(), discardedCorruptLines = 0)
+            dirLock.knownJournalEntryCount = 0
+            return@synchronized StudioJournalReadResult(entries = emptyList(), discardedCorruptLines = 0)
         }
         val bounded = readBoundedJournalLocked()
         if (bounded.exceededCaps) {
@@ -173,37 +173,37 @@ class StudioProjectStore(
                 writeCompactedJournalLocked(bounded.retainedLines)
             }
         }
-        knownJournalEntryCount = bounded.retainedEntries.size
-        return StudioJournalReadResult(
+        dirLock.knownJournalEntryCount = bounded.retainedEntries.size
+        StudioJournalReadResult(
             entries = bounded.retainedEntries,
             discardedCorruptLines = bounded.corruptCount,
         )
     }
 
     /** Clears `journal.jsonl` (for example after an explicit save or user-dismissed recovery). */
-    @Synchronized
     fun clearJournal() {
-        if (journalFile.exists()) {
-            val _ = journalFile.delete()
+        synchronized(dirLock) {
+            if (journalFile.exists()) {
+                val _ = journalFile.delete()
+            }
+            if (journalTempFile.exists()) {
+                val _ = journalTempFile.delete()
+            }
+            dirLock.knownJournalEntryCount = 0
         }
-        if (journalTempFile.exists()) {
-            val _ = journalTempFile.delete()
-        }
-        knownJournalEntryCount = 0
     }
 
     /** Total bytes currently stored under [projectDir] (primary `.pfs`, backups, temps, journal). */
-    @Synchronized
-    fun totalBytesOnDisk(): Long {
-        if (!projectDir.isDirectory) return 0L
-        val files = projectDir.listFiles() ?: return 0L
+    fun totalBytesOnDisk(): Long = synchronized(dirLock) {
+        if (!projectDir.isDirectory) return@synchronized 0L
+        val files = projectDir.listFiles() ?: return@synchronized 0L
         var total = 0L
         for (file in files) {
             if (file.isFile) {
                 total += file.length().coerceAtLeast(0L)
             }
         }
-        return total
+        total
     }
 
     /**
@@ -212,9 +212,8 @@ class StudioProjectStore(
      * 2. Removes rolling backups (`.pfs.bak.<N>`) from oldest to newest.
      * 3. Trims oldest `journal.jsonl` entries atomically (or removes an emptied journal).
      */
-    @Synchronized
-    fun reclaimBytes(bytesToFree: Long): PurgeResult {
-        if (bytesToFree <= 0L || !projectDir.isDirectory) return PurgeResult()
+    fun reclaimBytes(bytesToFree: Long): PurgeResult = synchronized(dirLock) {
+        if (bytesToFree <= 0L || !projectDir.isDirectory) return@synchronized PurgeResult()
         var filesRemoved = 0
         var bytesFreed = 0L
 
@@ -248,7 +247,7 @@ class StudioProjectStore(
             val targetMaxBytes = (beforeBytes - remainingToFree).coerceAtLeast(0L)
             if (targetMaxBytes == 0L) {
                 deleteFileAccounting(journalFile)
-                knownJournalEntryCount = 0
+                dirLock.knownJournalEntryCount = 0
             } else {
                 val bounded = readBoundedJournalLocked(
                     entryLimit = maxJournalEntries,
@@ -256,25 +255,24 @@ class StudioProjectStore(
                 )
                 if (bounded.retainedLines.isEmpty()) {
                     deleteFileAccounting(journalFile)
-                    knownJournalEntryCount = 0
+                    dirLock.knownJournalEntryCount = 0
                 } else {
                     writeCompactedJournalLocked(bounded.retainedLines)
                     val afterBytes = journalFile.length().coerceAtLeast(0L)
                     bytesFreed += (beforeBytes - afterBytes).coerceAtLeast(0L)
-                    knownJournalEntryCount = bounded.retainedEntries.size
+                    dirLock.knownJournalEntryCount = bounded.retainedEntries.size
                 }
             }
         }
 
-        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /** Inspects the project directory for uncommitted autosave or undo journal artifacts. */
-    @Synchronized
-    fun inspectRecovery(): StudioProjectRecoveryStatus {
+    fun inspectRecovery(): StudioProjectRecoveryStatus = synchronized(dirLock) {
         val journalRead = readJournal()
         val hasBackup = (1..maxBackups).any { backupFile(it).isFile }
-        return StudioProjectRecoveryStatus(
+        StudioProjectRecoveryStatus(
             hasProjectFile = projectFile.isFile,
             hasBackupFile = hasBackup,
             hasUncommittedTempFile = tempFile.isFile,
@@ -288,12 +286,11 @@ class StudioProjectStore(
      * 2. Reads [projectFile], falling back to rolling backups `.bak.1`..`.bak.N` if missing or corrupt.
      * 3. Reads and returns all valid replayed entries from `journal.jsonl`.
      */
-    @Synchronized
     fun openWithRecovery(
         limits: PfsReadLimits = defaultReadLimits,
         migrations: List<PfsSchemaMigration> = PrimforgeProjectCodec.DEFAULT_MIGRATIONS,
         targetSchemaVersion: Int = PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION,
-    ): StudioProjectRecoveryResult {
+    ): StudioProjectRecoveryResult = synchronized(dirLock) {
         var discardedTemp = false
         if (tempFile.exists()) {
             discardedTemp = tempFile.delete()
@@ -319,7 +316,7 @@ class StudioProjectStore(
         }
 
         val journalResult = readJournal()
-        return StudioProjectRecoveryResult(
+        StudioProjectRecoveryResult(
             project = loaded?.project,
             missingAssetIds = loaded?.missingAssetIds.orEmpty(),
             appliedMigrations = loaded?.appliedMigrations.orEmpty(),
@@ -339,12 +336,12 @@ class StudioProjectStore(
 
     private fun compactJournalLocked() {
         if (!journalFile.isFile) {
-            knownJournalEntryCount = 0
+            dirLock.knownJournalEntryCount = 0
             return
         }
         val bounded = readBoundedJournalLocked()
         writeCompactedJournalLocked(bounded.retainedLines)
-        knownJournalEntryCount = bounded.retainedEntries.size
+        dirLock.knownJournalEntryCount = bounded.retainedEntries.size
     }
 
     private fun readBoundedJournalLocked(
@@ -491,6 +488,10 @@ class StudioProjectStore(
         }
     }
 
+    private class DirectoryLock {
+        var knownJournalEntryCount: Int = UNKNOWN_JOURNAL_COUNT
+    }
+
     companion object {
         const val DEFAULT_PROJECT_FILE_NAME = "project.pfs"
         const val JOURNAL_FILE_NAME = "journal.jsonl"
@@ -498,6 +499,27 @@ class StudioProjectStore(
         const val DEFAULT_MAX_JOURNAL_ENTRIES = DeviceTierDefaults.STANDARD_BUILD_STUDIO_JOURNAL_MAX_ENTRIES
         const val DEFAULT_MAX_JOURNAL_BYTES = DeviceTierDefaults.STANDARD_BUILD_STUDIO_JOURNAL_MAX_BYTES
         private const val UNKNOWN_JOURNAL_COUNT = -1
+
+        private val directoryLocksGuard = Any()
+        private val directoryLocks = HashMap<File, WeakReference<DirectoryLock>>()
+
+        private fun lockForDirectory(dir: File): DirectoryLock {
+            val canonicalDir = runCatching { dir.canonicalFile }.getOrElse { dir.absoluteFile }
+            synchronized(directoryLocksGuard) {
+                directoryLocks[canonicalDir]?.get()?.let { return it }
+                if (directoryLocks.size >= 64) {
+                    val iter = directoryLocks.entries.iterator()
+                    while (iter.hasNext()) {
+                        if (iter.next().value.get() == null) {
+                            iter.remove()
+                        }
+                    }
+                }
+                val created = DirectoryLock()
+                directoryLocks[canonicalDir] = WeakReference(created)
+                return created
+            }
+        }
 
         fun forDeviceTier(
             projectDir: File,

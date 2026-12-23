@@ -221,4 +221,118 @@ class OfflineBuildStudioControllerTest {
         assertTrue(OfflineBuildStudioController.studioProjectStore(tempFilesDir).projectFile.isFile)
         assertFalse(LocalGridRuntime.studioProjectStore(tempFilesDir).projectFile.isFile)
     }
+
+    @Test
+    fun importPfsKeepsDirtyTrueAndRecordsErrorWhenSaveAtomicFails() = runBlocking {
+        val failingFilesDir = File(tempFilesDir, "failing-import-files").apply { val _ = mkdirs() }
+        val projectDirPath = OfflineBuildStudioController.projectDir(failingFilesDir)
+        val _ = projectDirPath.parentFile?.mkdirs()
+        // Create a regular file at projectDir so StudioProjectStore.saveAtomic() cannot create the directory.
+        projectDirPath.writeText("blocker")
+
+        val project = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(projectId = "proj-fail-save", projectName = "Blocked Save"),
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Imported Cube",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+        )
+        val bytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(project, it) }.toByteArray()
+
+        val controller = newController(filesDir = failingFilesDir, debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(bytes))
+
+        assertEquals(1, controller.state.primsSnapshot().size)
+        assertNotNull(
+            "Failing saveAtomic during importPfs must surface lastErrorMessage",
+            controller.persistenceState.value.lastErrorMessage,
+        )
+        assertEquals(
+            "Failing saveAtomic must not record lastAutosaveTimestampMs",
+            null,
+            controller.persistenceState.value.lastAutosaveTimestampMs,
+        )
+
+        // Remove the blocker file and verify dirty remained true so flushPendingAutosaveNow() persists it.
+        assertTrue(projectDirPath.delete())
+        val flushed = controller.flushPendingAutosaveNow()
+        assertNotNull("dirty flag must remain true after failed import save so subsequent flush saves", flushed)
+        assertEquals(null, controller.persistenceState.value.lastErrorMessage)
+        assertTrue(OfflineBuildStudioController.studioProjectStore(failingFilesDir).projectFile.isFile)
+    }
+
+    @Test
+    fun autosaveAfterImportPfsRetainsManifestPbrMaterialsMeshesAndSculpts() = runBlocking {
+        val matId = java.util.UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val meshId = java.util.UUID.fromString("22222222-3333-4444-8555-666666666666")
+        val sculptId = java.util.UUID.fromString("33333333-4444-4555-8666-777777777777")
+        val meshBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val sculptBytes = byteArrayOf(0x0A, 0x0B, 0x0C, 0x0D)
+        val importedProject = app.linkpoint.core.sim.PrimforgeProject(
+            manifest = app.linkpoint.core.sim.PfsManifest(
+                projectId = "proj-rich-import",
+                projectName = "Imported Cathedral",
+            ),
+            regionName = "Imported Cathedral",
+            prims = listOf(
+                app.linkpoint.core.sim.LocalScenePrim(
+                    localId = 1L,
+                    name = "Archway",
+                    x = 128f,
+                    y = 128f,
+                    z = 26f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 3f,
+                    materialIds = listOf(matId),
+                ),
+            ),
+            pbrMaterials = mapOf(
+                matId to app.linkpoint.core.scene.GltfMaterial(
+                    metallicFactor = 0.8f,
+                    roughnessFactor = 0.2f,
+                ),
+            ),
+            assets = mapOf(
+                meshId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = meshId,
+                    extension = "llmesh",
+                    bytes = meshBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.MESH,
+                ),
+                sculptId to app.linkpoint.core.sim.PfsBundledAsset(
+                    id = sculptId,
+                    extension = "sculpt",
+                    bytes = sculptBytes,
+                    kind = app.linkpoint.core.sim.PfsAssetKind.SCULPT,
+                ),
+            ),
+        )
+        val pfsBytes = ByteArrayOutputStream().also { app.linkpoint.core.sim.PrimforgeProjectCodec.write(importedProject, it) }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(pfsBytes))
+
+        // Mutate the scene and flush autosave.
+        val _ = controller.state.createPrim(position = Vec3(130f, 128f, 26f))
+        assertNotNull(controller.flushPendingAutosaveNow())
+
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        val reloaded = store.openWithRecovery().project
+        assertNotNull(reloaded)
+        assertEquals("proj-rich-import", reloaded!!.manifest.projectId)
+        assertEquals("Imported Cathedral", reloaded.manifest.projectName)
+        assertEquals(2, reloaded.prims.size)
+        assertTrue("Expected pbrMaterials to be retained on autosave", matId in reloaded.pbrMaterials)
+        assertArrayEquals(meshBytes, reloaded.assets[meshId]?.bytes)
+        assertArrayEquals(sculptBytes, reloaded.assets[sculptId]?.bytes)
+    }
 }

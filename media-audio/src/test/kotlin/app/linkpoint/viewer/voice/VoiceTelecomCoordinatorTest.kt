@@ -1662,4 +1662,69 @@ class VoiceTelecomCoordinatorTest {
         coordinator.close()
         advanceUntilIdle()
     }
+
+    @Test
+    fun `switching from direct or group call to spatial voice with headsetHookPttActive disconnects prior Telecom session`() = runTest {
+        val bridge = FakeTelecomCallsBridge()
+        var hangUpCalls = 0
+        val coordinator = VoiceTelecomCoordinator(
+            scope = this,
+            bridge = bridge,
+            onTelecomHangUp = { hangUpCalls++ },
+            shouldSuppressSpatialTelecomForHeadsetPtt = { true },
+        )
+        assertTrue(coordinator.registerAppOnStartup())
+
+        // 1. Start in an active direct/group call with HEADSET_HOOK PTT enabled.
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = false,
+            activeCallLabel = "Builders Guild",
+            regionName = "Alpha Island",
+            incomingCall = null,
+            headsetHookPttActive = true,
+        )
+        advanceUntilIdle()
+        assertEquals(1, bridge.requests.size)
+        val groupCallId = bridge.requests.single().callId
+        val groupHandle = bridge.handlesByCallId[groupCallId]!!
+        assertFalse(bridge.requests.single().isSpatial)
+        assertTrue(coordinator.hasActiveTelecomCall.value)
+
+        // 2. Also have a pending incoming call ringing while transitioning to spatial voice.
+        val incoming = IncomingVoiceCall(
+            callId = "call-pending-during-spatial-switch",
+            sessionId = UUID.randomUUID(),
+            callerName = "Carol Resident",
+            sessionName = "Carol Resident",
+            isGroupCall = false,
+        )
+        coordinator.syncVoiceSession(
+            voiceState = VoiceSessionState.CONNECTED,
+            voiceContinuityActive = true,
+            isSpatialChannel = true,
+            activeCallLabel = "Spatial Voice",
+            regionName = "Alpha Island",
+            incomingCall = incoming,
+            headsetHookPttActive = true,
+        )
+        advanceUntilIdle()
+
+        // Prior non-spatial group call is disconnected with LOCAL; pending incoming invite stays intact;
+        // no spatial Telecom call is registered.
+        assertEquals(listOf(DisconnectCause.LOCAL), groupHandle.disconnectCauses)
+        assertEquals(2, bridge.requests.size)
+        assertEquals("call-pending-during-spatial-switch", bridge.requests[1].callId)
+        val pendingHandle = bridge.handlesByCallId["call-pending-during-spatial-switch"]!!
+        assertTrue(pendingHandle.disconnectCauses.isEmpty())
+
+        // A late onDisconnect from the old group call must NOT hang up spatial voice.
+        bridge.onDisconnectByCallId[groupCallId]?.invoke(DisconnectCause.LOCAL)
+        advanceUntilIdle()
+        assertEquals(0, hangUpCalls)
+
+        coordinator.close()
+        advanceUntilIdle()
+    }
 }
