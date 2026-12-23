@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,7 +13,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -24,11 +27,74 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
+
+internal data class ProjectedLookAtFrameStyle(
+    val cornerStyle: HudOverlayCornerStyle,
+    val fillColor: Color,
+    val borderColor: Color,
+    val borderWidthDp: Dp,
+    val chamferCutDp: Dp,
+)
+
+internal fun resolveProjectedLookAtFrameStyle(
+    layout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    extraColors: LinkpointColors,
+): ProjectedLookAtFrameStyle = when {
+    layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
+        val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+        ProjectedLookAtFrameStyle(
+            cornerStyle = HudOverlayCornerStyle.CHAMFER,
+            fillColor = look.panelSurface.copy(alpha = LOOKAT_PILL_ALPHA),
+            borderColor = ColorContrast.ensureMinContrast(
+                fg = rawBorder,
+                bg = look.panelSurface,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            ),
+            borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
+            chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
+        )
+    }
+
+    layout.isSharpCorners -> ProjectedLookAtFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.SHARP,
+        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
+        borderColor = ColorContrast.ensureMinContrast(
+            fg = extraColors.trackOutline,
+            bg = colorScheme.surfaceContainerLowest,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        borderWidthDp = 1.dp,
+        chamferCutDp = 0.dp,
+    )
+
+    else -> ProjectedLookAtFrameStyle(
+        cornerStyle = HudOverlayCornerStyle.ROUNDED,
+        fillColor = colorScheme.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA),
+        borderColor = ColorContrast.ensureMinContrast(
+            fg = extraColors.trackOutline,
+            bg = colorScheme.surfaceContainerLowest,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        ),
+        borderWidthDp = 1.dp,
+        chamferCutDp = 0.dp,
+    )
+}
 
 /**
  * Non-interactive 2D Compose [Canvas] overlay that renders projected avatar `EffectLookAt`
@@ -52,6 +118,9 @@ fun ProjectedLookAtCrosshairOverlay(
 
     val crosshairsState = crosshairsFlow.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
+    val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val extraColors = LocalLinkpoint.current
     val typography = MaterialTheme.typography
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -60,6 +129,7 @@ fun ProjectedLookAtCrosshairOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val textMeasurer = rememberTextMeasurer(cacheSize = LOOKAT_TEXT_CACHE_SIZE)
+    val framePath = remember { Path() }
 
     val nameStyle = remember(typography) {
         typography.labelSmall.copy(
@@ -67,8 +137,14 @@ fun ProjectedLookAtCrosshairOverlay(
             textAlign = TextAlign.Center,
         )
     }
-    val pillFill = remember(cs) { cs.surfaceContainerLowest.copy(alpha = LOOKAT_PILL_ALPHA) }
-    val pillBorder = remember(cs) { cs.onSurface.copy(alpha = LOOKAT_PILL_BORDER_ALPHA) }
+    val frameStyle = remember(layout, look, cs, extraColors) {
+        resolveProjectedLookAtFrameStyle(
+            layout = layout,
+            look = look,
+            colorScheme = cs,
+            extraColors = extraColors,
+        )
+    }
 
     Canvas(
         modifier = modifier
@@ -80,6 +156,7 @@ fun ProjectedLookAtCrosshairOverlay(
 
         val ringRadius = 14.dp.toPx()
         val ringStroke = 1.25.dp.toPx()
+        val ringStrokeStyle = Stroke(width = ringStroke)
         val tickInner = ringRadius - 4.dp.toPx()
         val tickOuter = ringRadius + 4.dp.toPx()
         val centerDotRadius = 2.dp.toPx()
@@ -89,7 +166,9 @@ fun ProjectedLookAtCrosshairOverlay(
         val pillGap = 6.dp.toPx()
         val padH = 10.dp.toPx()
         val padV = 3.dp.toPx()
-        val borderWidth = 1.dp.toPx()
+        val borderWidth = frameStyle.borderWidthDp.toPx()
+        val pillBorderStroke = Stroke(width = borderWidth)
+        val chamferCutPx = frameStyle.chamferCutDp.toPx()
         val edgeInset = 8.dp.toPx()
         val minLeftBound = safeLeftPx + edgeInset
         val minTopBound = safeTopPx + edgeInset
@@ -126,7 +205,7 @@ fun ProjectedLookAtCrosshairOverlay(
                 color = accent.copy(alpha = LOOKAT_RING_ALPHA),
                 radius = ringRadius,
                 center = center,
-                style = Stroke(width = ringStroke),
+                style = ringStrokeStyle,
             )
             // Cardinal crosshair ticks (top, bottom, left, right)
             drawLine(accent, Offset(center.x, center.y - tickOuter), Offset(center.x, center.y - tickInner), strokeWidth = ringStroke)
@@ -151,21 +230,56 @@ fun ProjectedLookAtCrosshairOverlay(
                     .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                 val top = (center.y + tickOuter + pillGap)
                     .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
 
-                drawRoundRect(
-                    color = pillFill,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = pillBorder,
-                    topLeft = Offset(left, top),
-                    size = Size(pillW, pillH),
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidth),
-                )
+                when (frameStyle.cornerStyle) {
+                    HudOverlayCornerStyle.CHAMFER -> {
+                        buildChamferedRectPath(
+                            path = framePath,
+                            left = left,
+                            top = top,
+                            width = pillW,
+                            height = pillH,
+                            cutPx = chamferCutPx,
+                        )
+                        drawPath(path = framePath, color = frameStyle.fillColor)
+                        drawPath(
+                            path = framePath,
+                            color = frameStyle.borderColor,
+                            style = pillBorderStroke,
+                        )
+                    }
+
+                    HudOverlayCornerStyle.SHARP -> {
+                        drawRect(
+                            color = frameStyle.fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                        )
+                        drawRect(
+                            color = frameStyle.borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            style = pillBorderStroke,
+                        )
+                    }
+
+                    HudOverlayCornerStyle.ROUNDED -> {
+                        val corner = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                        drawRoundRect(
+                            color = frameStyle.fillColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = frameStyle.borderColor,
+                            topLeft = Offset(left, top),
+                            size = Size(pillW, pillH),
+                            cornerRadius = corner,
+                            style = pillBorderStroke,
+                        )
+                    }
+                }
                 drawText(
                     textLayoutResult = nameLayout,
                     color = accent,
@@ -181,7 +295,6 @@ fun ProjectedLookAtCrosshairOverlay(
 
 private const val LOOKAT_TEXT_CACHE_SIZE = 48
 private const val LOOKAT_PILL_ALPHA = 0.80f
-private const val LOOKAT_PILL_BORDER_ALPHA = 0.14f
 private const val LOOKAT_RING_ALPHA = 0.85f
 private const val LOOKAT_LINE_ALPHA = 0.45f
 private const val LOOKAT_ORIGIN_DOT_ALPHA = 0.55f

@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -28,9 +30,12 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import app.linkpoint.core.scene.CameraMode
@@ -38,6 +43,7 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -381,6 +387,73 @@ class DesktopCameraHudComposeRobolectricTest {
             "Selected taskbar toggle must invert to sunken bevel (bottom=$sunkenBottomLum > top=$sunkenTopLum)",
             sunkenBottomLum > sunkenTopLum,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp")
+    fun brutalistDesktopCameraHudUsesMonospaceZeroTrackingUppercaseHeader() {
+        var currentPack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = currentPack) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title").assertIsDisplayed()
+        val _ = titleNode.assertTextEquals("CAMERA CONTROLS")
+        val brutalistStyle = readTextStyle(titleNode, "Brutalist Camera HUD title")
+        assertEquals(
+            "Brutalist Camera HUD header must use PackFontRegistry.MONOSPACE",
+            PackFontRegistry.MONOSPACE,
+            brutalistStyle.fontFamily,
+        )
+        assertEquals(
+            "Brutalist Camera HUD header must use LayoutPacks.BRUTALIST.displayFontFamily",
+            LayoutPacks.BRUTALIST.displayFontFamily,
+            brutalistStyle.fontFamily,
+        )
+        assertEquals(
+            "Brutalist Camera HUD header must use 0.sp letter spacing",
+            0.sp,
+            brutalistStyle.letterSpacing,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_close")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeClicks)
+
+        // Switching to Polished updates fontFamily and letterSpacing to Polished tokens
+        composeRule.runOnIdle { currentPack = LayoutPacks.POLISHED }
+        composeRule.waitForIdle()
+        val polishedStyle = readTextStyle(
+            composeRule.onNodeWithTag("desktop_camera_hud_title").assertIsDisplayed(),
+            "Polished Camera HUD title",
+        )
+        assertEquals(LayoutPacks.POLISHED.displayFontFamily, polishedStyle.fontFamily)
+        assertEquals(LayoutPacks.POLISHED.headerLetterSpacing.sp, polishedStyle.letterSpacing)
+    }
+
+    private fun readTextStyle(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ): TextStyle {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+        val invoked = action?.invoke(results) == true
+        assertTrue("Expected GetTextLayoutResult action on $label", invoked)
+        assertTrue("Expected TextLayoutResult on $label", results.isNotEmpty())
+        return results.first().layoutInput.style
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
