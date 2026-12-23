@@ -194,6 +194,7 @@ jobs:
 
       - name: Restore Gradle configuration cache (core-and-mockgrid)
         id: restore-config-cache
+        if: github.event_name != 'pull_request' || needs.preflight.outputs.spotless != 'true' || needs.preflight.outputs.spotless_full == 'true'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: core-and-mockgrid-spotless-${{ needs.preflight.outputs.spotless }}-core-${{ needs.preflight.outputs.core }}-mockgrid-${{ needs.preflight.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
@@ -427,6 +428,7 @@ jobs:
             :app:testNativeTexcomp \
             :app:testNativeJ2k \
             :app:testNativeVorbis \
+            :viewer-contracts:testDebugUnitTest \
             :world:testDebugUnitTest \
             :viewer-data:testDebugUnitTest \
             :media-audio:testDebugUnitTest \
@@ -453,6 +455,7 @@ jobs:
         run: |
           python3 tools/ci/report_junit.py \
             --title "Android Library Unit Tests" \
+            --results-dir viewer-contracts/build/test-results/testDebugUnitTest \
             --results-dir world/build/test-results/testDebugUnitTest \
             --results-dir viewer-data/build/test-results/testDebugUnitTest \
             --results-dir media-audio/build/test-results/testDebugUnitTest \
@@ -464,6 +467,8 @@ jobs:
         with:
           name: app-checks-reports-${{ github.run_attempt }}
           path: |
+            viewer-contracts/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-contracts/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
             viewer-data/build/test-results/testDebugUnitTest/**/*.xml
@@ -665,7 +670,6 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-
       - name: Run Android Library Debug Lint
         id: lib-lint-debug-gradle
         run: |
@@ -678,6 +682,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            :viewer-contracts:lintDebug \
             :world:lintDebug \
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
@@ -700,6 +705,7 @@ jobs:
         with:
           name: lib-lint-debug-reports-${{ github.run_attempt }}
           path: |
+            viewer-contracts/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
@@ -766,7 +772,6 @@ jobs:
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
-
       - name: Run Android Debug Lint
         id: app-lint-debug-gradle
         run: |
@@ -803,7 +808,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -875,6 +880,7 @@ jobs:
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
+            :viewer-contracts:lintRelease \
             :world:lintRelease \
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
@@ -899,6 +905,7 @@ jobs:
           name: app-lint-release-reports-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.*
+            viewer-contracts/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
@@ -1331,9 +1338,10 @@ jobs:
 
       - name: Restore Gradle configuration cache (app-macrobenchmark)
         id: restore-config-cache
+        if: github.event_name != 'pull_request'
         uses: ./.github/actions/setup-gradle-config-cache
         with:
-          scope: app-macrobenchmark
+          scope: app-macrobenchmark-full
           key-version: v3
           key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
@@ -1565,36 +1573,50 @@ jobs:
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
-          GRADLE_ARGS=(
+          DEBUG_ARGS=(
             :wear:testDebugUnitTest
             :wear:checkDebugAarMetadata
             :wear:lintDebug
           )
+          echo "Running Gradle debug tasks: ${DEBUG_ARGS[*]}"
+          DEBUG_RC=0
+          ./gradlew "${DEBUG_ARGS[@]}" \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || DEBUG_RC=$?
+
+          RELEASE_RC=0
           if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ "${ASSEMBLE_APKS}" = "true" ]; then
-            GRADLE_ARGS+=(
+            RELEASE_ARGS=(
               :wear:checkReleaseAarMetadata
               :wear:lintRelease
               :wear:assembleRelease
               -x
               lintVitalRelease
             )
+            echo "Running Gradle release tasks: ${RELEASE_ARGS[*]}"
+            ./gradlew "${RELEASE_ARGS[@]}" \
+              --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+              --dependency-verification=strict \
+              --continue \
+              --build-cache \
+              --no-daemon \
+              --stacktrace || RELEASE_RC=$?
           fi
-          echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
-          GRADLE_RC=0
-          ./gradlew "${GRADLE_ARGS[@]}" \
-            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            --dependency-verification=strict \
-            --continue \
-            --build-cache \
-            --no-daemon \
-            --stacktrace || GRADLE_RC=$?
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
-          exit "$GRADLE_RC"
+
+          if [ "${DEBUG_RC}" -ne 0 ]; then
+            exit "${DEBUG_RC}"
+          fi
+          exit "${RELEASE_RC}"
 
       - name: Publish wear JUnit test report
         if: ${{ !cancelled() && steps.wear-tests.outcome != 'skipped' }}

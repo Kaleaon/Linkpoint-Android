@@ -126,6 +126,7 @@ class WinampVisualSnapshotTest {
         selectedDestination: NavDestination = NavDestination.WORLD,
         title: String = "World",
         subtitle: String = "Ahern (128, 128)",
+        desktopChrome: DesktopChromeState = DesktopChromeState(),
         content: @Composable () -> Unit,
     ) {
         LinkpointTheme(palette = palette, layout = winampPack) {
@@ -148,6 +149,8 @@ class WinampVisualSnapshotTest {
                     onSelectDestination = {},
                     layout = layout,
                     look = look,
+                    desktopChrome = desktopChrome,
+                    splitMode = if (desktopChrome.enabled) SplitCockpitMode.DESKTOP_FLOATERS else SplitCockpitMode.NONE,
                 ),
                 content = content,
             )
@@ -525,6 +528,57 @@ class WinampVisualSnapshotTest {
             WinampDeterministicFixture {
                 LinkpointTheme(palette = winampPalette, layout = winampPack) {
                     LoginScreen(host = app.host)
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    fun desktop1440dpWinampShell() {
+        RuntimeEnvironment.setQualifiers("w1440dp-h900dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                WinampShellFixture(
+                    app = app,
+                    isWide = true,
+                    selectedDestination = NavDestination.WORLD,
+                    title = "World",
+                    subtitle = "Ahern (128, 128)",
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        clockText = "14:25",
+                        floaters = floaters,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Winamp Desktop Workspace",
+                            subtitle = "Beveled Menu Bar & 40dp Taskbar",
+                            onClose = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "1440dp desktop chrome without Windows 95 Start button.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
             }
         }
