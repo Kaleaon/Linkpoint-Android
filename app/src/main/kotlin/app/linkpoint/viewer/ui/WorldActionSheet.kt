@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,40 +21,26 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -117,6 +102,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -141,7 +127,7 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+        border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -208,7 +194,7 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = BorderStroke(1.dp, headerBorder),
+            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -239,8 +225,8 @@ internal fun WorldActionAccordionSection(
                     modifier = Modifier.weight(1f),
                 )
                 if (count != null && count > 0) {
-                    Surface(
-                        color = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
+                    ThemedSurface(
+                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.extraSmall,
                     ) {
                         Text(
@@ -695,7 +681,7 @@ fun WorldActionSheet(
                         add {
                             ThemedHudChip(
                                 label = stringResource(R.string.social_people_profile),
-                                icon = Icons.Filled.Person,
+                                icon = LinkpointIcons.Avatar.Profile,
                                 onClick = {
                                     host.openProfile(targetId, displayName)
                                     onDismiss()
@@ -727,7 +713,7 @@ fun WorldActionSheet(
                         add {
                             ThemedHudChip(
                                 label = stringResource(R.string.social_profile_extras_add_friend),
-                                icon = Icons.Filled.PersonAdd,
+                                icon = LinkpointIcons.Avatar.AddFriend,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                             session.sendFriendRequest(targetId)
@@ -799,7 +785,7 @@ fun WorldActionSheet(
                 if (overflowAvatarActions.isNotEmpty()) {
                     WorldActionAccordionSection(
                         title = stringResource(R.string.world_action_section_more_actions),
-                        icon = Icons.Filled.MoreHoriz,
+                        icon = LinkpointIcons.Nav.MoreOverflow,
                         count = overflowAvatarActions.size,
                         expanded = showMoreActions,
                         onToggle = { showMoreActions = !showMoreActions },
@@ -837,7 +823,7 @@ fun WorldActionSheet(
                                 } else {
                                     stringResource(R.string.shell_more_block)
                                 },
-                                icon = Icons.Filled.Block,
+                                icon = LinkpointIcons.Action.BlockBan,
                                 accent = if (isMuted) cs.primary else cs.error,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -855,7 +841,7 @@ fun WorldActionSheet(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_derender_temp),
-                                icon = Icons.Filled.VisibilityOff,
+                                icon = LinkpointIcons.Action.VisibilityOff,
                                 onClick = {
                                     if (host.derenderTemporary(targetId, displayName, AssetBlacklistType.AVATAR)) {
                                         onDismiss()
@@ -865,7 +851,7 @@ fun WorldActionSheet(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_derender_perm),
-                                icon = Icons.Filled.VisibilityOff,
+                                icon = LinkpointIcons.Action.VisibilityOff,
                                 accent = cs.error,
                                 onClick = {
                                     pendingDerenderPermTarget = targetId to AssetBlacklistType.AVATAR
@@ -874,7 +860,7 @@ fun WorldActionSheet(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.report_abuse_title),
-                                icon = Icons.Filled.Flag,
+                                icon = LinkpointIcons.Status.ReportAbuse,
                                 accent = cs.error,
                                 onClick = {
                                     host.openAbuseReport(
@@ -1124,7 +1110,7 @@ fun WorldActionSheet(
                 if (overflowObjectActions.isNotEmpty()) {
                     WorldActionAccordionSection(
                         title = stringResource(R.string.world_action_section_more_actions),
-                        icon = Icons.Filled.MoreHoriz,
+                        icon = LinkpointIcons.Nav.MoreOverflow,
                         count = overflowObjectActions.size,
                         expanded = showMoreActions,
                         onToggle = { showMoreActions = !showMoreActions },
@@ -1180,7 +1166,7 @@ fun WorldActionSheet(
 
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_build_inventory),
-                    icon = Icons.Filled.Build,
+                    icon = LinkpointIcons.World.BuildTools,
                     count = buildInventoryCount,
                     expanded = showBuildInventory,
                     onToggle = { showBuildInventory = !showBuildInventory },
@@ -1192,7 +1178,7 @@ fun WorldActionSheet(
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.world_places_action_edit),
-                            icon = Icons.Filled.Edit,
+                            icon = LinkpointIcons.Action.Edit,
                             checked = showEdit,
                             onClick = {
                                 showEdit = !showEdit
@@ -1204,7 +1190,7 @@ fun WorldActionSheet(
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.world_action_build_chip),
-                            icon = Icons.Filled.Build,
+                            icon = LinkpointIcons.World.BuildTools,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.OBJECT) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_build"),
                         )
@@ -1319,7 +1305,7 @@ fun WorldActionSheet(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_take_copy_chip),
-                                icon = Icons.Filled.ContentCopy,
+                                icon = LinkpointIcons.Action.Copy,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                             session.takeCopyObject(worldActionRoot.localId)
@@ -1346,7 +1332,7 @@ fun WorldActionSheet(
 
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_danger_moderation),
-                    icon = Icons.Filled.Warning,
+                    icon = LinkpointIcons.Status.Warning,
                     count = dangerModerationCount,
                     expanded = showDangerModeration,
                     onToggle = { showDangerModeration = !showDangerModeration },
@@ -1373,7 +1359,7 @@ fun WorldActionSheet(
                             )
                             ThemedHudChip(
                                 label = stringResource(R.string.world_places_action_delete),
-                                icon = Icons.Filled.Delete,
+                                icon = LinkpointIcons.Action.Trash,
                                 checked = showDeleteConfirm,
                                 accent = cs.error,
                                 onClick = {
@@ -1395,7 +1381,7 @@ fun WorldActionSheet(
                                 } else {
                                     stringResource(R.string.shell_more_block)
                                 },
-                                icon = Icons.Filled.Block,
+                                icon = LinkpointIcons.Action.BlockBan,
                                 accent = if (isMuted) cs.primary else cs.error,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1414,7 +1400,7 @@ fun WorldActionSheet(
                             if (canDerenderObject) {
                                 ThemedHudChip(
                                     label = stringResource(R.string.world_action_derender_temp),
-                                    icon = Icons.Filled.VisibilityOff,
+                                    icon = LinkpointIcons.Action.VisibilityOff,
                                     onClick = {
                                         if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
                                             onDismiss()
@@ -1424,7 +1410,7 @@ fun WorldActionSheet(
                                 )
                                 ThemedHudChip(
                                     label = stringResource(R.string.world_action_derender_perm),
-                                    icon = Icons.Filled.VisibilityOff,
+                                    icon = LinkpointIcons.Action.VisibilityOff,
                                     accent = cs.error,
                                     onClick = {
                                         pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
@@ -1435,7 +1421,7 @@ fun WorldActionSheet(
                         }
                         ThemedHudChip(
                             label = stringResource(R.string.report_abuse_title),
-                            icon = Icons.Filled.Flag,
+                            icon = LinkpointIcons.Status.ReportAbuse,
                             accent = cs.error,
                             onClick = {
                                 val resolvedOwnerId = ownerId?.takeUnless {
@@ -1458,7 +1444,7 @@ fun WorldActionSheet(
 
                 WorldActionAccordionSection(
                     title = stringResource(R.string.world_action_section_details),
-                    icon = Icons.Filled.Info,
+                    icon = LinkpointIcons.Status.Info,
                     expanded = showDetails,
                     onToggle = {
                         showDetails = !showDetails
@@ -1585,14 +1571,15 @@ fun WorldActionSheet(
                     onStatus = { msg, _ ->
                         statusMsg = msg
                     },
+                    deviceTierDefaults = host.prefs.deviceTierDefaults,
                 )
             }
 
             // Inline Delete confirmation drawer
             if (showDeleteConfirm && !hit.isAvatar && showWorldInventoryActions) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                Surface(
-                    color = cs.opaqueContainerColors(ContainerTone.ERROR).container,
+                ThemedSurface(
+                    containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
                 ) {
@@ -1797,7 +1784,7 @@ private fun WorldActionTextureRefreshChip(
     val context = LocalContext.current
     ThemedHudChip(
         label = stringResource(R.string.world_action_texture_refresh),
-        icon = Icons.Filled.Refresh,
+        icon = LinkpointIcons.Action.Refresh,
         onClick = {
             if (!isConnected) {
                 onStatus(disconnectedMsg)
@@ -2423,7 +2410,7 @@ private fun WorldActionAvatarComplexitySection(
         } ?: stringResource(R.string.world_action_section_render_override)
     WorldActionAccordionSection(
         title = arcLabel,
-        icon = Icons.Filled.Tune,
+        icon = LinkpointIcons.System.Sliders,
         count = 3,
         expanded = showRenderOverride,
         onToggle = onToggleRenderOverride,

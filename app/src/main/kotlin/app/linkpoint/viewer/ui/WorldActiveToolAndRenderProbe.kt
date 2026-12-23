@@ -42,6 +42,7 @@ internal enum class WorldToolPresentationMode {
 internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationMode) {
     NONE(WorldToolPresentationMode.NONE),
     TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
+    COMMAND_PALETTE(WorldToolPresentationMode.MODAL_SHEET),
     QUICK_PREFS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     AO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),

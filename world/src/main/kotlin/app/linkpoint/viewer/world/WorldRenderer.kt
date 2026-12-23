@@ -1769,6 +1769,7 @@ class WorldRenderer(
         val baseFlexMesh: List<MeshFace>? = null,
         val isGpuSkinned: Boolean = false,
         val boneCount: Int = 0,
+        var skinningBuffer: SkinningBuffer? = null,
         val activeJointIndices: IntArray? = null,
         var appliedCastShadows: Boolean = true,
         val isSelfAvatar: Boolean = false,
@@ -2310,7 +2311,10 @@ class WorldRenderer(
         val scheduled = materials.warmOptionalVariant(
             name = name,
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowShadows = shadowsSupported,
             allowSkinning = gpuSkinningSupported,
@@ -2331,7 +2335,10 @@ class WorldRenderer(
         if (destroyed || !shaderVariantWarmupSupported) return
         val scheduled = materials.warmCoreVariants(
             handler = mainHandler,
-            ssrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+            ssrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+                profileSsrEnabled = appliedQualityPostOptions?.ssrEnabled ?: ssrEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            ),
             vsmEnabled = shadowsSupported && appliedViewQualityPlan?.shadowType == FilamentShadowType.PCSS,
             allowTwoPassBlend = isTwoPassBlendAllowed(),
             allowShadows = shadowsSupported,
@@ -2700,6 +2707,24 @@ class WorldRenderer(
         get() = projectedLabels.chatBubbleFadeDurationMs
         set(value) {
             projectedLabels.chatBubbleFadeDurationMs = value
+        }
+
+    override var showVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.showVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.showVoiceCaptionBubbles = value
+        }
+
+    override var allowVoiceCaptionBubbles: Boolean
+        get() = projectedLabels.allowVoiceCaptionBubbles
+        set(value) {
+            projectedLabels.allowVoiceCaptionBubbles = value
+        }
+
+    override var voiceCaptionInputs: Map<UUID, app.linkpoint.viewer.world.shared.ProjectedVoiceCaptionInput>
+        get() = projectedLabels.voiceCaptionInputs
+        set(value) {
+            projectedLabels.voiceCaptionInputs = value
         }
 
     @Volatile override var showPropertyLines: Boolean = false
@@ -4302,6 +4327,7 @@ class WorldRenderer(
     private var arCoreEglBridge: ArCoreEglFrameBridge? = null
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
+    private var arCoreConsecutiveTransferErrors: Int = 0
     private var arCoreCustomProjection: DoubleArray? = null
     private var arCoreLightingOverrideActive: Boolean = false
     private var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
@@ -7872,6 +7898,7 @@ class WorldRenderer(
                 sceneRemoveBatch.flushRemoveAndDestroy(
                     removeBatch = { entities -> scene.removeEntities(entities) },
                     destroyEntity = { ent ->
+                        if (rm.hasComponent(ent)) rm.destroy(ent)
                         engine.destroyEntity(ent)
                         EntityManager.get().destroy(ent)
                     },
@@ -10085,7 +10112,12 @@ class WorldRenderer(
         }
         val b = RenderableManager.Builder(faceIndices.size)
         if (d.isGpuSkinned && d.boneCount > 0) {
-            b.skinning(d.boneCount)
+            val sb = d.skinningBuffer
+            if (sb != null) {
+                b.skinning(sb, d.boneCount, 0)
+            } else {
+                b.skinning(d.boneCount)
+            }
         }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
@@ -10149,6 +10181,7 @@ class WorldRenderer(
             destroyCompanionEntity = { ent ->
                 if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
                 d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
                 engine.destroyEntity(ent)
                 EntityManager.get().destroy(ent)
             },
@@ -10182,7 +10215,7 @@ class WorldRenderer(
                 tm.setTransform(tm.getInstance(ent), d.tx)
             },
             syncSkinningBones = { ent ->
-                if (d.isGpuSkinned && d.boneCount > 0) {
+                if (d.isGpuSkinned && d.boneCount > 0 && (d.skinningBuffer == null || ent == d.entity)) {
                     val fallbackScaleZ = if (o.isAvatar) {
                         o.scale.z
                     } else {
@@ -11780,9 +11813,17 @@ class WorldRenderer(
             isMirror = isMirror,
             hud = hud,
         )
+        val skinningBuffer = if (isGpuSkinned && boneCount > 0) {
+            SkinningBuffer.Builder()
+                .boneCount(boneCount)
+                .initialize(true)
+                .build(engine)
+        } else {
+            null
+        }
         val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
-        if (isGpuSkinned && boneCount > 0) {
-            b.skinning(boneCount)
+        if (skinningBuffer != null) {
+            b.skinning(skinningBuffer, boneCount, 0)
         }
         for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
             val f = faces[faceIdx]
@@ -11813,8 +11854,8 @@ class WorldRenderer(
             blendEntity = EntityManager.get().create()
             tm.create(blendEntity)
             val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
-            if (isGpuSkinned && boneCount > 0) {
-                bb.skinning(boneCount)
+            if (skinningBuffer != null) {
+                bb.skinning(skinningBuffer, boneCount, 0)
             }
             for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
@@ -11853,6 +11894,7 @@ class WorldRenderer(
             baseFlexMesh = baseFlexMesh,
             isGpuSkinned = isGpuSkinned,
             boneCount = boneCount,
+            skinningBuffer = skinningBuffer,
             activeJointIndices = activeJointIndices,
             appliedCastShadows = effectiveCastShadows,
             isSelfAvatar = isSelfAvatar,
@@ -13375,16 +13417,32 @@ class WorldRenderer(
 
     internal fun destroyDrawn(d: Drawn) {
         touchDrawnTextures(d)
-        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntities(d.entity, d.blendEntity) { ent ->
-            if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
-            d.owner.remove(ent)
-            engine.destroyEntity(ent)
-            EntityManager.get().destroy(ent)
-        }
+        WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
+            primaryEntity = d.entity,
+            blendEntity = d.blendEntity,
+            destroyEntity = { ent ->
+                if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
+                d.owner.remove(ent)
+                if (rm.hasComponent(ent)) rm.destroy(ent)
+                engine.destroyEntity(ent)
+                EntityManager.get().destroy(ent)
+            },
+            destroySkinningBuffer = {
+                destroyDrawnSkinningBuffer(d)
+            },
+        )
         finishDestroyDrawn(d)
     }
 
+    private fun destroyDrawnSkinningBuffer(d: Drawn) {
+        d.skinningBuffer?.let { sb ->
+            d.skinningBuffer = null
+            engine.destroySkinningBuffer(sb)
+        }
+    }
+
     private fun finishDestroyDrawn(d: Drawn) {
+        destroyDrawnSkinningBuffer(d)
         d.blendEntity = 0
         if (d.isolatedMaterialKey != 0L) {
             val _ = materials.retireIsolated(d.isolatedMaterialKey)
@@ -14033,6 +14091,7 @@ class WorldRenderer(
         if (!arCoreSessionActive) {
             layer.setVisible(true)
             arCoreSessionActive = true
+            arCoreConsecutiveTransferErrors = 0
         }
 
         val displayRotation = attachedSurface?.display?.rotation ?: android.view.Surface.ROTATION_0
@@ -14072,13 +14131,25 @@ class WorldRenderer(
         ) ?: return
 
         payload.acquiredBuffer?.let { acquired ->
-            val _ = layer.submitCameraHardwareBuffer(
+            val submitted = layer.submitCameraHardwareBuffer(
                 hardwareBuffer = acquired.hardwareBuffer,
                 width = acquired.width,
                 height = acquired.height,
                 releaseExecutor = bridge.bufferReleaseExecutor,
                 onReleased = Runnable { acquired.release() },
             )
+            var transferFailedOver = false
+            arCoreConsecutiveTransferErrors = ArCorePassthroughSession.recordCameraTransferOutcome(
+                submitted = submitted,
+                consecutiveErrors = arCoreConsecutiveTransferErrors,
+                onFailover = { message ->
+                    teardownArCorePassthroughResources()
+                    arCorePassthroughRequested = false
+                    onArCoreSessionError?.invoke(message)
+                    transferFailedOver = true
+                },
+            )
+            if (transferFailedOver) return
         }
 
         val snapshot = payload.snapshot
@@ -14133,6 +14204,7 @@ class WorldRenderer(
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
                 arCoreSessionActive = false
+                arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 lastAppliedFov = -1.0
             },
@@ -14776,8 +14848,12 @@ class WorldRenderer(
         applyAmbientOcclusionOptions(resolvedSsao)
 
         val ssr = View.ScreenSpaceReflectionsOptions()
-        ssr.enabled = profile.ssrEnabled
-        if (profile.ssrEnabled) {
+        val effectiveSsrEnabled = WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
+            profileSsrEnabled = profile.ssrEnabled,
+            usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+        )
+        ssr.enabled = effectiveSsrEnabled
+        if (effectiveSsrEnabled) {
             ssr.thickness = profile.ssrThickness
             ssr.bias = profile.ssrBias
             ssr.maxDistance = profile.ssrMaxDistance
@@ -16230,6 +16306,7 @@ class WorldRenderer(
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
                 arCoreSessionActive = false
+                arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 arCoreLightingOverrideActive = false
                 studioLightEntity?.let { entity ->

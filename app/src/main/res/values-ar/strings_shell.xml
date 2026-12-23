@@ -885,6 +885,7 @@
     <string name="parcel_prim_usage_label">العناصر الأولية %1$s / %2$s</string>
     <string name="parcel_prim_usage_meter_cd">استخدام المجسمات الأولية في القطعة</string>
     <string name="parcel_shared_media_title">الوسائط المشتركة</string>
+    <string name="persistent_map_mini_footer">الشمال للأعلى · مدى الرسم %1$dm</string>
     <string name="privacy_shield_redacted_notification_body">مخفي أثناء تفعيل درع الخصوصية</string>
     <string name="privacy_shield_redacted_notification_title">إشعار خاص</string>
     <string name="privacy_shield_redacted_spoken_group_chat">رسالة مجموعة جديدة</string>
@@ -1514,7 +1515,9 @@
     <string name="shell_desktop_shortcut_build_move">نقل</string>
     <string name="shell_desktop_shortcut_build_rotate">تدوير</string>
     <string name="shell_desktop_shortcut_build_stretch">تمديد</string>
-    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين الأجزاء الجانبية</string>
+    <string name="shell_desktop_shortcut_command_palette">لوحة الأوامر</string>
+    <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
+    <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>
     <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
@@ -2259,6 +2262,7 @@
     <string name="split_detail_label_distance">المسافة</string>
     <string name="split_detail_label_flags">الأعلام</string>
     <string name="split_detail_label_folders">المجلدات</string>
+    <string name="split_detail_label_heading">الاتجاه</string>
     <string name="split_detail_label_items">العناصر</string>
     <string name="split_detail_label_nearby_objects">الكائنات القريبة</string>
     <string name="split_detail_label_position">الموقع</string>

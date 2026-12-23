@@ -39,10 +39,22 @@ class LcarsChromeTokensTest {
                 "${layout.key} panelSpineTotalWidth must exceed wideSpineWidth",
                 tokens.panelSpineTotalWidth > tokens.wideSpineWidth,
             )
+            assertTrue("${layout.key} panelSpineInnerRadius must be > 0", tokens.panelSpineInnerRadius > 0.dp)
+            assertTrue(
+                "${layout.key} panelSpineInnerRadius (${tokens.panelSpineInnerRadius}) must be < panelSpineSweepBarHeight (${tokens.panelSpineSweepBarHeight})",
+                tokens.panelSpineInnerRadius < tokens.panelSpineSweepBarHeight,
+            )
+            assertTrue("${layout.key} panelSpineVerticalPadding must be > 0", tokens.panelSpineVerticalPadding > 0.dp)
             assertTrue("${layout.key} sectionCapWidth must be > 0", tokens.sectionCapWidth > 0.dp)
             assertTrue("${layout.key} settingsCapWidth must be > 0", tokens.settingsCapWidth > 0.dp)
             assertTrue("${layout.key} dragHandlePrimaryWidth must be > 0", tokens.dragHandlePrimaryWidth > 0.dp)
             assertTrue("${layout.key} dragHandleSecondaryWidth must be > 0", tokens.dragHandleSecondaryWidth > 0.dp)
+            assertTrue("${layout.key} sliderSegmentGap must be > 0", tokens.sliderSegmentGap > 0.dp)
+            assertTrue("${layout.key} sliderSegmentHeight must be > 0", tokens.sliderSegmentHeight > 0.dp)
+            assertTrue(
+                "${layout.key} sliderSegmentHeight must not exceed 14.dp slider track height",
+                tokens.sliderSegmentHeight <= 14.dp,
+            )
             assertTrue(
                 "${layout.key} hudChipInactiveAlpha must be in (0, 1]",
                 tokens.hudChipInactiveAlpha > 0f && tokens.hudChipInactiveAlpha <= 1f,
@@ -63,7 +75,7 @@ class LcarsChromeTokensTest {
 
             assertEquals(
                 "LCARS panelSurface for palette ${palette.key} must derive from colorScheme.background",
-                scheme.background.copy(alpha = 0.94f),
+                scheme.background.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA),
                 resolved.panelSurface,
             )
         }
@@ -120,12 +132,32 @@ class LcarsChromeTokensTest {
         assertMonotonic("compactSpineWidth", compact.compactSpineWidth, standard.compactSpineWidth, comfortable.compactSpineWidth)
         assertMonotonic("dragHandleGap", compact.dragHandleGap, standard.dragHandleGap, comfortable.dragHandleGap)
         assertMonotonic("panelSpineGap", compact.panelSpineGap, standard.panelSpineGap, comfortable.panelSpineGap)
+        assertMonotonic(
+            "panelSpineSweepBarHeight",
+            compact.panelSpineSweepBarHeight,
+            standard.panelSpineSweepBarHeight,
+            comfortable.panelSpineSweepBarHeight,
+        )
+        assertMonotonic(
+            "panelSpineInnerRadius",
+            compact.panelSpineInnerRadius,
+            standard.panelSpineInnerRadius,
+            comfortable.panelSpineInnerRadius,
+        )
+        assertMonotonic(
+            "panelSpineVerticalPadding",
+            compact.panelSpineVerticalPadding,
+            standard.panelSpineVerticalPadding,
+            comfortable.panelSpineVerticalPadding,
+        )
         assertMonotonic("headerHorizontalPadding", compact.headerHorizontalPadding, standard.headerHorizontalPadding, comfortable.headerHorizontalPadding)
         assertMonotonic("headerVerticalPadding", compact.headerVerticalPadding, standard.headerVerticalPadding, comfortable.headerVerticalPadding)
         assertMonotonic("worldHeaderHorizontalPadding", compact.worldHeaderHorizontalPadding, standard.worldHeaderHorizontalPadding, comfortable.worldHeaderHorizontalPadding)
         assertMonotonic("worldBadgeHorizontalPadding", compact.worldBadgeHorizontalPadding, standard.worldBadgeHorizontalPadding, comfortable.worldBadgeHorizontalPadding)
         assertMonotonic("worldBadgeVerticalPadding", compact.worldBadgeVerticalPadding, standard.worldBadgeVerticalPadding, comfortable.worldBadgeVerticalPadding)
         assertMonotonic("hudSurfaceBorderWidth", compact.hudSurfaceBorderWidth, standard.hudSurfaceBorderWidth, comfortable.hudSurfaceBorderWidth)
+        assertMonotonic("sliderSegmentGap", compact.sliderSegmentGap, standard.sliderSegmentGap, comfortable.sliderSegmentGap)
+        assertMonotonic("sliderSegmentHeight", compact.sliderSegmentHeight, standard.sliderSegmentHeight, comfortable.sliderSegmentHeight)
 
         assertTrue(
             "wideHeaderMinHeight must preserve >= 48.dp touch target floor even in COMPACT density",
@@ -141,6 +173,10 @@ class LcarsChromeTokensTest {
         assertTrue(
             "hudSurfaceBorderWidth must remain >= 1.dp in COMPACT density",
             compact.hudSurfaceBorderWidth >= 1.dp,
+        )
+        assertTrue(
+            "sliderSegmentHeight must remain <= 14.dp even in COMFORTABLE density (got ${comfortable.sliderSegmentHeight})",
+            comfortable.sliderSegmentHeight <= 14.dp,
         )
     }
 }

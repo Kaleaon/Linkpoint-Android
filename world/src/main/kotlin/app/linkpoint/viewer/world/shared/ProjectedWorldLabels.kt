@@ -32,13 +32,26 @@ enum class ProjectedWorldLabelKind {
     HOVER_TEXT,
     AVATAR_NAMEPLATE,
     CHAT_BUBBLE,
+    VOICE_CAPTION_BUBBLE,
 }
 
 /**
- * Screen-space projection of an in-world object hover text (`llSetText`), avatar nameplate, or
- * fading overhead chat bubble, produced by [WorldLabelProjector] for both Filament
- * (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`) and rendered by
- * `ProjectedWorldLabelOverlay`.
+ * Active live or recent finalized voice caption input for a remote avatar, projected as a
+ * [ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE] above the speaking avatar's nameplate.
+ */
+data class ProjectedVoiceCaptionInput(
+    val speakerId: UUID,
+    val text: String,
+    val timestampMs: Long,
+    val isFinal: Boolean,
+    val intensity: Float = 1f,
+)
+
+/**
+ * Screen-space projection of an in-world object hover text (`llSetText`), avatar nameplate,
+ * fading overhead chat bubble, or live spatial voice caption bubble, produced by
+ * [WorldLabelProjector] for both Filament (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`)
+ * and rendered by `ProjectedWorldLabelOverlay`.
  */
 data class ProjectedWorldLabel(
     val localId: Long,
@@ -54,6 +67,7 @@ data class ProjectedWorldLabel(
     val arcScore: Int? = null,
     val complexitySeverity: AvatarComplexitySeverity? = null,
     val isJellyDoll: Boolean = false,
+    val isLiveVoice: Boolean = false,
 )
 
 /**
@@ -93,6 +107,8 @@ data class ProjectedLookAtCrosshair(
 object WorldLabelProjector {
     const val MAX_DISTANCE_METERS: Float = 40f
     const val MAX_VISIBLE_LABELS: Int = 32
+    const val MAX_VISIBLE_VOICE_CAPTION_BUBBLES: Int = 4
+    const val DEFAULT_VOICE_CAPTION_FADE_DURATION_MS: Long = 6_000L
     const val MAX_VISIBLE_SCRIPT_ERROR_BADGES: Int = 16
     const val MAX_VISIBLE_LOOKAT_CROSSHAIRS: Int = 24
     const val MIN_UPDATE_INTERVAL_NANOS: Long = 33_000_000L
@@ -118,8 +134,11 @@ object WorldLabelProjector {
     private const val SCRIPT_ERROR_Z_OFFSET: Float = 0.40f
     private const val AVATAR_HEAD_Z_OFFSET: Float = 0.35f
     private const val CHAT_BUBBLE_HEAD_EXTRA_Z: Float = 0.22f
+    private const val VOICE_CAPTION_BUBBLE_HEAD_EXTRA_Z: Float = 0.42f
     private const val CHAT_BUBBLE_OBJECT_EXTRA_Z: Float = 0.20f
     private const val MAX_CHAT_FADE_WINDOW_MS: Long = 2_000L
+    private const val MAX_VOICE_CAPTION_FADE_WINDOW_MS: Long = 1_800L
+    private const val FINALIZED_VOICE_BUBBLE_BASE_ALPHA: Float = 0.86f
     private const val MAX_OBJECT_HALF_HEIGHT: Float = 4.0f
     private const val MAX_HOVER_LINES: Int = 8
     private const val MAX_HOVER_CHARS: Int = 256
@@ -208,6 +227,11 @@ object WorldLabelProjector {
         showComplexityXRay: Boolean = false,
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+        showVoiceCaptionBubbles: Boolean = false,
+        allowVoiceCaptionBubbles: Boolean = true,
+        voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput> = emptyMap(),
+        voiceCaptionFadeDurationMs: Long = DEFAULT_VOICE_CAPTION_FADE_DURATION_MS,
+        maxVoiceCaptionBubbles: Int = MAX_VISIBLE_VOICE_CAPTION_BUBBLES,
     ): List<ProjectedWorldLabel> = projectLabels(
         scene = session.scene,
         selfAvatarId = session.selfId,
@@ -250,6 +274,11 @@ object WorldLabelProjector {
         avatarComplexityProvider = avatarComplexityProvider,
         maxAvatarComplexity = maxAvatarComplexity,
         localTypingPeerIds = session.localTypingPeers.value.keys,
+        showVoiceCaptionBubbles = showVoiceCaptionBubbles,
+        allowVoiceCaptionBubbles = allowVoiceCaptionBubbles,
+        voiceCaptionInputs = voiceCaptionInputs,
+        voiceCaptionFadeDurationMs = voiceCaptionFadeDurationMs,
+        maxVoiceCaptionBubbles = maxVoiceCaptionBubbles,
     )
 
     /**
@@ -290,13 +319,24 @@ object WorldLabelProjector {
         avatarComplexityProvider: (Long) -> AvatarComplexityReport? = { null },
         maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
         localTypingPeerIds: Set<UUID> = emptySet(),
+        showVoiceCaptionBubbles: Boolean = false,
+        allowVoiceCaptionBubbles: Boolean = true,
+        voiceCaptionInputs: Map<UUID, ProjectedVoiceCaptionInput> = emptyMap(),
+        voiceCaptionFadeDurationMs: Long = DEFAULT_VOICE_CAPTION_FADE_DURATION_MS,
+        maxVoiceCaptionBubbles: Int = MAX_VISIBLE_VOICE_CAPTION_BUBBLES,
     ): List<ProjectedWorldLabel> {
         val includeNameplates = (showAvatarNameplates && allowAvatarNames) || showComplexityXRay
         val includeChatBubbles = showChatBubbles &&
             allowChatBubbles &&
             overheadChatUtterances.isNotEmpty() &&
             chatBubbleFadeDurationMs > 0L
-        if (!showHoverText && !includeNameplates && !includeChatBubbles) return emptyList()
+        val includeVoiceCaptionBubbles = showVoiceCaptionBubbles &&
+            allowVoiceCaptionBubbles &&
+            voiceCaptionInputs.isNotEmpty() &&
+            maxVoiceCaptionBubbles > 0
+        if (!showHoverText && !includeNameplates && !includeChatBubbles && !includeVoiceCaptionBubbles) {
+            return emptyList()
+        }
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
         if (width <= 0 || height <= 0 || vpWidth <= 0 || maxLabels <= 0) return emptyList()
 
@@ -309,8 +349,13 @@ object WorldLabelProjector {
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
+        val voiceCandidates = if (includeVoiceCaptionBubbles) {
+            ArrayList<VoiceCaptionBubbleCandidate>(voiceCaptionInputs.size.coerceAtMost(16))
+        } else {
+            null
+        }
 
-        if (includeNameplates || includeChatBubbles) {
+        if (includeNameplates || includeChatBubbles || includeVoiceCaptionBubbles) {
             for (avatar in scene.avatars()) {
                 if (avatar.localId == selfLocalId) continue
                 if (selfAvatarId != null && avatar.fullId == selfAvatarId) continue
@@ -427,6 +472,60 @@ object WorldLabelProjector {
                                     screenY = projectedBubble.y,
                                     distanceMeters = distMeters,
                                     alpha = bubble.alpha,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (voiceCandidates != null) {
+                    val speakerId = avatar.fullId
+                    val voiceInput = speakerId?.let { voiceCaptionInputs[it] }
+                    val voiceText = voiceInput?.text?.trim()?.takeIf { it.isNotEmpty() }
+                    if (speakerId != null && voiceInput != null && voiceText != null) {
+                        val voiceAlpha = computeVoiceCaptionAlpha(
+                            input = voiceInput,
+                            nowMs = nowMs,
+                            fadeDurationMs = voiceCaptionFadeDurationMs,
+                        )
+                        if (voiceAlpha > 0.01f) {
+                            val voiceAnchor = Vec3(
+                                wt.first.x,
+                                wt.first.y,
+                                baseHeadZ + VOICE_CAPTION_BUBBLE_HEAD_EXTRA_Z,
+                            )
+                            val projectedVoice = projectPointWithBasis(
+                                worldPoint = voiceAnchor,
+                                eye = pose.eye,
+                                fwd = fwd,
+                                right = right,
+                                camUp = camUp,
+                                tanHalfFov = tanHalfFov,
+                                safeAspect = safeAspect,
+                                nearPlane = nearPlane,
+                                farPlane = effectiveFar,
+                                viewportOffsetX = viewportOffsetX,
+                                vpWidth = vpWidth,
+                                height = height,
+                            )
+                            if (projectedVoice != null) {
+                                voiceCandidates += VoiceCaptionBubbleCandidate(
+                                    label = ProjectedWorldLabel(
+                                        localId = avatar.localId,
+                                        kind = ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE,
+                                        text = voiceText,
+                                        secondaryText = null,
+                                        textColorArgb = SimObject.DEFAULT_TEXT_COLOR,
+                                        screenX = projectedVoice.x,
+                                        screenY = projectedVoice.y,
+                                        distanceMeters = distMeters,
+                                        alpha = voiceAlpha,
+                                        avatarFullId = speakerId,
+                                        isLiveVoice = !voiceInput.isFinal,
+                                    ),
+                                    isLive = !voiceInput.isFinal,
+                                    intensity = voiceInput.intensity.coerceIn(0f, 1f),
+                                    timestampMs = voiceInput.timestampMs,
                                 )
                             }
                         }
@@ -606,13 +705,64 @@ object WorldLabelProjector {
             }
         }
 
-        if (candidates.size <= 1) return candidates
-        candidates.sortBy { it.distanceMeters }
-        return if (candidates.size > maxLabels) {
-            ArrayList(candidates.subList(0, maxLabels))
+        val selectedVoiceLabels = if (voiceCandidates != null && voiceCandidates.isNotEmpty()) {
+            voiceCandidates.sortWith(
+                compareByDescending<VoiceCaptionBubbleCandidate> { it.isLive }
+                    .thenByDescending { it.intensity }
+                    .thenByDescending { it.timestampMs }
+                    .thenBy { it.label.distanceMeters },
+            )
+            val cap = maxVoiceCaptionBubbles.coerceAtMost(maxLabels).coerceAtLeast(0)
+            voiceCandidates.take(cap).map { it.label }
         } else {
-            candidates
+            emptyList()
         }
+
+        if (selectedVoiceLabels.isEmpty()) {
+            if (candidates.size <= 1) return candidates
+            candidates.sortBy { it.distanceMeters }
+            return if (candidates.size > maxLabels) {
+                ArrayList(candidates.subList(0, maxLabels))
+            } else {
+                candidates
+            }
+        }
+
+        val remainingSlots = (maxLabels - selectedVoiceLabels.size).coerceAtLeast(0)
+        candidates.sortBy { it.distanceMeters }
+        val combined = ArrayList<ProjectedWorldLabel>(minOf(candidates.size, remainingSlots) + selectedVoiceLabels.size)
+        for (i in 0 until minOf(candidates.size, remainingSlots)) {
+            combined += candidates[i]
+        }
+        combined.addAll(selectedVoiceLabels)
+        combined.sortBy { it.distanceMeters }
+        return combined
+    }
+
+    private data class VoiceCaptionBubbleCandidate(
+        val label: ProjectedWorldLabel,
+        val isLive: Boolean,
+        val intensity: Float,
+        val timestampMs: Long,
+    )
+
+    private fun computeVoiceCaptionAlpha(
+        input: ProjectedVoiceCaptionInput,
+        nowMs: Long,
+        fadeDurationMs: Long,
+    ): Float {
+        if (!input.isFinal) return 1f
+        if (nowMs <= 0L || fadeDurationMs <= 0L) return FINALIZED_VOICE_BUBBLE_BASE_ALPHA
+        val ageMs = (nowMs - input.timestampMs).coerceAtLeast(0L)
+        if (ageMs >= fadeDurationMs) return 0f
+        val remainingMs = fadeDurationMs - ageMs
+        val fadeWindowMs = minOf(MAX_VOICE_CAPTION_FADE_WINDOW_MS, fadeDurationMs / 2L).coerceAtLeast(1L)
+        val fadeFactor = if (remainingMs < fadeWindowMs) {
+            (remainingMs.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        return (FINALIZED_VOICE_BUBBLE_BASE_ALPHA * fadeFactor).coerceIn(0f, 1f)
     }
 
     /**
@@ -637,7 +787,8 @@ object WorldLabelProjector {
                 a.avatarFullId != b.avatarFullId ||
                 a.arcScore != b.arcScore ||
                 a.complexitySeverity != b.complexitySeverity ||
-                a.isJellyDoll != b.isJellyDoll
+                a.isJellyDoll != b.isJellyDoll ||
+                a.isLiveVoice != b.isLiveVoice
             ) {
                 return true
             }

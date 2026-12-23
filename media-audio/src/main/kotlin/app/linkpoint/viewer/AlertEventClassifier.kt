@@ -53,13 +53,15 @@ enum class AlertBackgroundChannel {
 /**
  * Unified classification of an incoming world/chat/notification event into its foreground
  * [UiSoundEffect] (and derived [UiSoundCategory]), background notification channel, optional
- * mute-filter [senderId], Do Not Disturb policy, [AlertPriority], and isolated [cooldownBucket].
+ * mute-filter [senderId], in-world Busy policy ([respectDoNotDisturb]), Android OS Do Not
+ * Disturb breakthrough policy ([bypassSystemDnd]), [AlertPriority], and isolated [cooldownBucket].
  */
 data class AlertClassification(
     val soundEffect: UiSoundEffect,
     val backgroundChannel: AlertBackgroundChannel,
     val senderId: UUID? = null,
     val respectDoNotDisturb: Boolean = true,
+    val bypassSystemDnd: Boolean = false,
     val priority: AlertPriority = AlertPriority.NORMAL,
     val cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(soundEffect),
 ) {
@@ -112,6 +114,7 @@ object AlertEventClassifier {
                 backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
                 senderId = senderId,
                 respectDoNotDisturb = !isVipIm,
+                bypassSystemDnd = isVipIm,
                 priority = AlertPriority.CRITICAL,
                 cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
             )
@@ -122,6 +125,7 @@ object AlertEventClassifier {
                 backgroundChannel = AlertBackgroundChannel.VIP_FRIEND_IM,
                 senderId = senderId,
                 respectDoNotDisturb = false,
+                bypassSystemDnd = true,
                 priority = AlertPriority.HIGH,
                 cooldownBucket = UiSoundCooldownBucket.VIP_FRIEND_IM,
             )
@@ -275,6 +279,7 @@ object AlertEventClassifier {
             backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
             senderId = null,
             respectDoNotDisturb = false,
+            bypassSystemDnd = false,
             priority = AlertPriority.NORMAL,
             cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
         )
