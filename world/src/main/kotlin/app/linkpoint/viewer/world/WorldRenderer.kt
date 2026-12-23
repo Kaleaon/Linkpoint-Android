@@ -2326,7 +2326,11 @@ class WorldRenderer(
 
     private val avatarSilhouetteOverlays = HashMap<Long, AvatarSilhouetteOverlay>()
     private val loadingAvatarSilhouetteMaterials = HashMap<Long, Pair<MaterialInstance, Boolean>>()
-    private val ibl = IndirectLightManager()
+    private val ibl = IndirectLightManager(
+        onDiffuseShIrradianceChanged = { sh12 ->
+            materials.rebindIblDiffuseSh(sh12)
+        },
+    )
     private val reflections = ReflectionsManager(
         Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
         stagingPool = sharedPool.textureStagingPool,
