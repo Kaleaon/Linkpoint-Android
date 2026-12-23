@@ -2865,6 +2865,8 @@ class WorldRenderer(
     /** Keep a 1x1 headless SwapChain ticking at ~2 Hz while backgrounded so uploads stay warm. */
     @Volatile override var backgroundWarmupEnabled: Boolean = true
 
+    @Volatile override var pocketModeEnabled: Boolean = false
+
     /**
      * Shadow detail (design §6, E-7 sun shadows + E-3 spot shadows;
      * Settings → Graphics): the viewer's `RenderShadowDetail` — 0 None,
@@ -5518,6 +5520,7 @@ class WorldRenderer(
                     backgroundWarmupEnabled = backgroundWarmupEnabled,
                     effectiveBatterySaver = effectiveBatterySaver,
                     hasVisibleAttachedSurface = hasVisibleAttachedSurface,
+                    pocketModeEnabled = pocketModeEnabled,
                 )
             ) {
                 val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
@@ -16648,7 +16651,8 @@ internal fun shouldRunHeadlessBackgroundWarmup(
     backgroundWarmupEnabled: Boolean,
     effectiveBatterySaver: Boolean,
     hasVisibleAttachedSurface: Boolean,
-): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface
+    pocketModeEnabled: Boolean = false,
+): Boolean = backgroundWarmupEnabled && !effectiveBatterySaver && !hasVisibleAttachedSurface && !pocketModeEnabled
 
 /** Bounded main-thread Filament flush budget during stopped memory trims (500 ms, well below 5 s ANR). */
 internal const val WORLD_STOPPED_TRIM_FLUSH_TIMEOUT_NS: Long = 500_000_000L

@@ -1594,6 +1594,8 @@ internal fun WorldScreenState.SyncRendererSettingsAndFlows() {
     SyncEffectivePredictivePreloading(host = host, renderer = renderer)
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, pocketModeEnabled) { renderer.pocketModeEnabled = pocketModeEnabled }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()

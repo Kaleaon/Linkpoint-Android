@@ -426,6 +426,8 @@ class GlesWorldRenderer(
 
     @Volatile override var backgroundWarmupEnabled: Boolean = true
 
+    @Volatile override var pocketModeEnabled: Boolean = false
+
     @Volatile override var shadowDetail: Int = 1
 
     @Volatile override var shadowResolutionScale: Float = 1f

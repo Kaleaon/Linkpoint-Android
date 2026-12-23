@@ -285,6 +285,21 @@ internal class CapabilityAssetCache<T>(
     @Volatile
     private var _maxResponseBytes: Int = maxResponseBytes.coerceAtLeast(1)
 
+    @Volatile
+    private var _downloadsPaused: Boolean = false
+
+    /** True while new HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
+    val downloadsPaused: Boolean
+        get() = _downloadsPaused
+
+    /**
+     * Pause or resume new HTTP downloads without modifying capability URLs or writing failure
+     * tombstones. Already-cached RAM entries remain accessible while paused.
+     */
+    fun setDownloadsPaused(paused: Boolean) {
+        _downloadsPaused = paused
+    }
+
     val maxConcurrent: Int
         get() = gate.maxPermits
 
@@ -527,6 +542,7 @@ internal class CapabilityAssetCache<T>(
                 return RequestOutcome(CompletableDeferred(Result.failure(err)))
             }
         }
+        if (_downloadsPaused) return null
         val cacheKey = "${cacheKeyPrefix}_$id"
         val cap = capability()
         if (cap == null && diskCache?.enabled != true) return null
@@ -542,6 +558,10 @@ internal class CapabilityAssetCache<T>(
                     telemetry.recordMiss()
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
+                    }
+                    if (_downloadsPaused) {
+                        val _ = cache.remove(id, job)
+                        throw CancellationException("Asset download paused")
                     }
                     val activeCap = cap ?: capability()
                     if (activeCap == null) {

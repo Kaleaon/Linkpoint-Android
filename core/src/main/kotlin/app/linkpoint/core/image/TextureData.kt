@@ -683,6 +683,20 @@ class TextureFetcher(
     @Volatile
     private var _maxDimension: Int = computeEffectiveMaxDimensionLocked()
 
+    @Volatile
+    private var _sceneFetchPaused: Boolean = false
+
+    /** True while 3D scene texture HTTP downloads are paused (e.g. Pocket 3D-Off mode). */
+    val sceneFetchPaused: Boolean get() = _sceneFetchPaused
+
+    /**
+     * Pause or resume new 3D scene texture HTTP downloads at runtime without altering capability
+     * URLs or recording negative-cache failures. Cached RAM entries remain readable while paused.
+     */
+    fun setSceneFetchPaused(paused: Boolean) {
+        _sceneFetchPaused = paused
+    }
+
     /** Currently active effective texture decode dimension ceiling (clamped to tier, hardware, and 1024px limits). */
     val maxDimension: Int get() = _maxDimension
 
@@ -1715,6 +1729,9 @@ class TextureFetcher(
                 return CompletableDeferred(Result.failure(err))
             }
         }
+        if (_sceneFetchPaused) {
+            return null
+        }
         val cacheKey = cacheKeyFor(id)
         val profile = compressionProfile
         val compressor = activeBlockCompressor
@@ -2148,6 +2165,9 @@ class TextureFetcher(
             } else {
                 null
             }
+        if (_sceneFetchPaused) {
+            return MipRequestResult(null, newlyQueued = false)
+        }
         val cap = capability()
         if (cap == null && !hasLocalRaw(id, cacheKey) && (compCacheKey == null || diskCache?.contains(compCacheKey) != true)) {
             return MipRequestResult(null, newlyQueued = false)
@@ -2818,6 +2838,9 @@ class TextureFetcher(
                 readDiskCachedRaw(cacheKey)?.let {
                     telemetry.recordDiskHit()
                     return@runCatching it
+                }
+                if (_sceneFetchPaused) {
+                    throw CancellationException("Scene texture fetch paused")
                 }
                 val activeCap = capturedCap ?: capability()
                     ?: throw NoCapabilityException("No capability for Texture $id")
