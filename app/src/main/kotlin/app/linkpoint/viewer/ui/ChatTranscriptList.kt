@@ -455,6 +455,7 @@ internal fun TranscriptList(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = rowSurfaceStyle.containerColor,
                             border = rowSurfaceStyle.border,
+                            borderColor = rowSurfaceStyle.borderColor,
                             useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
                             modifier = Modifier
                                 .then(if (msg.outgoing) Modifier.widthIn(max = 320.dp) else Modifier.fillMaxWidth())
