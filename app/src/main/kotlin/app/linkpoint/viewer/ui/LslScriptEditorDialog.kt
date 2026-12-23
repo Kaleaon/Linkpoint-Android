@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -1330,7 +1333,7 @@ private fun LslScriptEditorDialogContent(
                     val data = context.contentResolver.openInputStream(uri)?.use { stream ->
                         ScriptFileTransferLogic.readBoundedBytes(stream)
                     }
-                    val name = resolveDisplayFileName(context, uri)
+                    val name = resolveScriptDisplayFileName(context, uri)
                     data to name
                 }
                 if (bytes == null) {
@@ -1413,7 +1416,7 @@ private fun LslScriptEditorDialogContent(
                     content = exportText,
                     openErrorMessage = context.getString(R.string.world_lsl_script_editor_file_save_open_failed),
                 )
-                val name = resolveDisplayFileName(context, uri)
+                val name = resolveScriptDisplayFileName(context, uri)
                 writeResult to name
             }
             result.fold(
@@ -3686,4 +3689,25 @@ internal class LslSyntaxTransformation(
             return spans
         }
     }
+}
+
+private fun resolveScriptDisplayFileName(context: Context, uri: Uri): String? = try {
+    context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME),
+        null,
+        null,
+        null,
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx)?.trim() else null
+        } else {
+            null
+        }
+    }
+} catch (ce: CancellationException) {
+    throw ce
+} catch (_: Exception) {
+    null
 }
