@@ -88,7 +88,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
     val border = when {
         isFrostedGlassBarActive -> null
 
-        navChrome == NavChrome.STARGATE_COMMAND -> null
+        navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.LEFT_RAIL -> null
 
         navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
 
@@ -178,7 +178,7 @@ internal fun resolveNearbyChatToastBorder(
     look: ResolvedLook,
     borderAlpha: Float,
 ): BorderStroke? = when (pack.navChrome) {
-    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND -> null
+    NavChrome.M3_EXPRESSIVE, NavChrome.STARGATE_COMMAND, NavChrome.LEFT_RAIL -> null
 
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC ->
         look.borderStroke(Color.Transparent, width = 0.5.dp)

@@ -119,6 +119,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomPill
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
+import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
@@ -2024,6 +2025,14 @@ fun WorldChatBar(
                         ),
                     )
 
+            NavChrome.LEFT_RAIL ->
+                Modifier
+                    .fillMaxWidth()
+                    .artDecoSteppedFrame(
+                        fallbackAccent = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+                        isFocused = inputFocused,
+                    )
+
             else -> Modifier.fillMaxWidth()
         }
 
@@ -2720,6 +2729,17 @@ private fun NearbyChatOverlayStrip(
                         cutSize = 5.dp,
                         armLength = 6.dp,
                         strokeWidth = 1.5.dp,
+                    )
+
+                NavChrome.LEFT_RAIL ->
+                    Modifier.artDecoSteppedFrame(
+                        fallbackAccent = look.inputUnfocusedBorder.copy(alpha = borderAlpha),
+                        outerStrokeWidth = 1.dp,
+                        bracketStrokeWidth = 1.25.dp,
+                        stepOuterLength = 7.dp,
+                        stepInnerLength = 3.5.dp,
+                        stepInset = 2.dp,
+                        isFocused = false,
                     )
 
                 else -> Modifier
