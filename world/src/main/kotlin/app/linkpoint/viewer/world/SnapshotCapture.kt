@@ -39,7 +39,6 @@ import app.linkpoint.core.image.EquirectangularStitcher
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.util.XmlSupport
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import kotlinx.coroutines.CancellationException
@@ -64,12 +63,6 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-enum class SnapshotFormat(val label: String, val mime: String, val ext: String, @param:StringRes val labelRes: Int) {
-    JPEG("JPEG", "image/jpeg", "jpg", labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_SNAPSHOT_FORMAT_JPEG)),
-    ULTRA_HDR("Ultra HDR", "image/jpeg", "jpg", labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_SNAPSHOT_FORMAT_ULTRA_HDR)),
-    PNG("PNG", "image/png", "png", labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_SNAPSHOT_FORMAT_PNG)),
-}
 
 enum class SnapshotResolution(val label: String, val width: Int, val height: Int, @param:StringRes val labelRes: Int) {
     NATIVE("Screen", 0, 0, labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_SNAPSHOT_RESOLUTION_NATIVE)),
@@ -135,65 +128,6 @@ data class CapturedSnapshot(
     val source: SnapshotSource = SnapshotSource.VIEWPORT_SNAPSHOT,
 )
 
-/** Result of persisting a rendered snapshot into `Pictures/Linkpoint` via MediaStore. */
-data class SavedMediaStoreSnapshot(
-    val fileName: String,
-    val contentUri: Uri,
-)
-
-/**
- * Attribution and location metadata attached to an exported or shared snapshot.
- * Location and photographer fields are gated behind [includeLocation] and
- * [includePhotographer] so private parcels and resident names are never leaked unintentionally.
- */
-data class SnapshotMetadata(
-    val regionName: String? = null,
-    val parcelName: String? = null,
-    val x: Int? = null,
-    val y: Int? = null,
-    val z: Int? = null,
-    val gridX: Int? = null,
-    val gridY: Int? = null,
-    val photographerName: String? = null,
-    val description: String? = null,
-    val includeLocation: Boolean = true,
-    val includePhotographer: Boolean = false,
-    val capturedAt: Instant = Instant.now(),
-) {
-    fun effectiveRegionName(): String? = if (includeLocation) regionName?.trim()?.takeIf { it.isNotEmpty() } else null
-
-    fun effectiveParcelName(): String? = if (includeLocation) parcelName?.trim()?.takeIf { it.isNotEmpty() } else null
-
-    fun effectiveX(): Int? = if (includeLocation) x else null
-
-    fun effectiveY(): Int? = if (includeLocation) y else null
-
-    fun effectiveZ(): Int? = if (includeLocation) z else null
-
-    fun effectiveGridX(): Int? = if (includeLocation) gridX else null
-
-    fun effectiveGridY(): Int? = if (includeLocation) gridY else null
-
-    fun effectivePhotographerName(): String? = if (includePhotographer) photographerName?.trim()?.takeIf { it.isNotEmpty() } else null
-
-    fun effectiveDescription(): String? = description?.trim()?.takeIf { it.isNotEmpty() }
-
-    fun effectiveSlurl(): String? = if (includeLocation) SnapshotCapture.buildSlurl(regionName, x, y, z) else null
-
-    fun effectiveCoordinatesLabel(): String? {
-        if (!includeLocation || effectiveRegionName() == null) return null
-        val cx = (x ?: SlurlParser.DEFAULT_X).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-        val cy = (y ?: SlurlParser.DEFAULT_Y).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-        val cz = (z ?: SnapshotCapture.DEFAULT_SLURL_Z).coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-        return "$cx, $cy, $cz"
-    }
-
-    fun hasAnyAttribution(): Boolean = effectiveRegionName() != null ||
-        effectiveParcelName() != null ||
-        effectivePhotographerName() != null ||
-        effectiveDescription() != null
-}
-
 /** Result of writing a rendered snapshot to the FileProvider `shared/` cache directory. */
 data class PreparedShareSnapshot(
     val file: File,
@@ -248,7 +182,7 @@ object SnapshotCapture {
     const val MAX_CUSTOM_DIMENSION_STANDARD_PX = 4096
     const val DEFAULT_CUSTOM_WIDTH_PX = 1920
     const val DEFAULT_CUSTOM_HEIGHT_PX = 1080
-    internal const val DEFAULT_SLURL_Z = 25
+    internal const val DEFAULT_SLURL_Z = SnapshotSlurlFormatter.DEFAULT_SLURL_Z
     const val SHARED_SNAPSHOT_DIR_NAME = "shared"
     const val SHARED_SNAPSHOT_FILE_PREFIX = "snapshot_share_"
     const val DEFAULT_MAX_SHARED_SNAPSHOT_FILES = 10
@@ -279,38 +213,11 @@ object SnapshotCapture {
         x: Int? = null,
         y: Int? = null,
         z: Int? = null,
-    ): String? {
-        val cleanRegion = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val encodedRegion = encodeSlurlPathSegment(cleanRegion)
-        val cx = (x ?: SlurlParser.DEFAULT_X).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-        val cy = (y ?: SlurlParser.DEFAULT_Y).coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-        val cz = (z ?: DEFAULT_SLURL_Z).coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-        return "https://maps.secondlife.com/secondlife/$encodedRegion/$cx/$cy/$cz"
-    }
-
-    private fun encodeSlurlPathSegment(segment: String): String {
-        val bytes = segment.toByteArray(Charsets.UTF_8)
-        val sb = StringBuilder(bytes.size * 2)
-        for (b in bytes) {
-            val v = b.toInt() and 0xFF
-            val isUnreserved = (v in 'A'.code..'Z'.code) ||
-                (v in 'a'.code..'z'.code) ||
-                (v in '0'.code..'9'.code) ||
-                v == '-'.code || v == '.'.code || v == '_'.code || v == '~'.code
-            if (isUnreserved) {
-                sb.append(v.toChar())
-            } else {
-                sb.append('%')
-                sb.append(HEX_DIGITS[v ushr 4])
-                sb.append(HEX_DIGITS[v and 0x0F])
-            }
-        }
-        return sb.toString()
-    }
-
-    private val HEX_DIGITS = charArrayOf(
-        '0', '1', '2', '3', '4', '5', '6', '7',
-        '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+    ): String? = SnapshotSlurlFormatter.buildSlurl(
+        regionName = regionName,
+        x = x,
+        y = y,
+        z = z,
     )
 
     /**
@@ -2425,14 +2332,32 @@ object SnapshotCapture {
      */
     suspend fun capturePassthroughCompositeBitmap(
         surfaceView: SurfaceView,
-        cameraBackgroundProvider: () -> Bitmap?,
+        cameraBackgroundProvider: suspend () -> Bitmap?,
         preferredColorSpace: ColorSpace? = null,
+    ): Bitmap? = capturePassthroughCompositeBitmapInternal(
+        cameraBackgroundProvider = cameraBackgroundProvider,
+        overlayProvider = {
+            captureSurfaceBitmap(
+                surfaceView = surfaceView,
+                preferredColorSpace = preferredColorSpace,
+            )
+        },
+        preferredColorSpace = preferredColorSpace,
+    )
+
+    internal suspend fun capturePassthroughCompositeBitmapInternal(
+        cameraBackgroundProvider: suspend () -> Bitmap?,
+        overlayProvider: suspend () -> Bitmap?,
+        preferredColorSpace: ColorSpace? = null,
+        compositeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ): Bitmap? {
         val cameraBg = cameraBackgroundProvider()
-        val overlay = captureSurfaceBitmap(
-            surfaceView = surfaceView,
-            preferredColorSpace = preferredColorSpace,
-        )
+        val overlay = try {
+            overlayProvider()
+        } catch (e: Throwable) {
+            if (cameraBg != null && !cameraBg.isRecycled) cameraBg.recycle()
+            throw e
+        }
         if (overlay == null) {
             if (cameraBg != null && !cameraBg.isRecycled) cameraBg.recycle()
             return null
@@ -2440,7 +2365,7 @@ object SnapshotCapture {
         if (cameraBg == null || cameraBg.isRecycled) {
             return overlay
         }
-        return withContext(Dispatchers.Default) {
+        return withContext(compositeDispatcher) {
             try {
                 compositePassthroughBitmaps(
                     cameraBackground = cameraBg,
