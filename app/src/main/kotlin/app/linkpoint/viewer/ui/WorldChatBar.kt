@@ -2774,6 +2774,7 @@ private fun WorldChatMiniFeed(
     onLinkClick: (uri: String, sender: String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
     val chatAnnounceLabels = chatAnnouncementLabels()
     val listState = rememberLazyListState()
     val scrollItems = remember(lines) {
@@ -2784,6 +2785,21 @@ private fun WorldChatMiniFeed(
         items = scrollItems,
         animateScroll = false,
     )
+    val frameModifier = if (pack.navChrome == NavChrome.STARGATE_COMMAND) {
+        val tactical = stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = containerColor,
+        )
+        Modifier.stargateTacticalFrame(
+            borderColor = tactical.border,
+            chevronColor = tactical.chevronActive,
+            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+            showChevronNotches = false,
+        )
+    } else {
+        Modifier
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         shape = shape,
@@ -2793,6 +2809,7 @@ private fun WorldChatMiniFeed(
         useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
+            .then(frameModifier)
             .testTag("world_chat_feed"),
     ) {
         Column(Modifier.fillMaxWidth()) {

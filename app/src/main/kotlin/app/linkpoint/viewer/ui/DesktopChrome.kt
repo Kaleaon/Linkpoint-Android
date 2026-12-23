@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 
 internal fun formatDesktopClockTime(timestampMs: Long = System.currentTimeMillis()): String = LocaleFormatters.formatLocalizedShortTime(timestampMs)
@@ -406,6 +407,7 @@ internal fun DesktopMenuButtonsRow(
                         }
                     },
                     modifier = Modifier
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("desktop_menu_header_${menuId.testTagKey}"),
                 )
 
@@ -673,6 +675,7 @@ internal fun DesktopTaskbar(
     }
     val isGloss = state.look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
     val isFrutigerAero = state.layout.navChrome == NavChrome.FRUTIGER_AERO
+    val isWin95Classic = state.layout.navChrome == NavChrome.WIN95_CLASSIC
     val aeroColors = if (isGloss) {
         resolveFrutigerAeroShellContrastColors(cs, lp.specularHighlight)
     } else {
@@ -694,7 +697,7 @@ internal fun DesktopTaskbar(
         ThemedSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isSharpBevel) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
+                .heightIn(min = if (isWin95Classic) maxOf(48.dp, taskbarChrome.height) else taskbarChrome.height)
                 .then(
                     when {
                         isSharpBevel -> {
@@ -750,7 +753,7 @@ internal fun DesktopTaskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when sharp retro bevel chrome is active
+                // Optional leading slot, Frutiger Aero Start orb, or Win95 Start button when Win95 Classic chrome is active
                 if (leadingContent != null) {
                     leadingContent()
                 } else if (isFrutigerAero) {
@@ -760,7 +763,7 @@ internal fun DesktopTaskbar(
                         rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                     )
-                } else if (isSharpBevel) {
+                } else if (isWin95Classic) {
                     val startSelected = if (state.isWide) {
                         state.isDestinationActive(NavDestination.MORE)
                     } else {
@@ -895,7 +898,9 @@ internal fun DesktopTaskbar(
                                 else -> null
                             },
                             sound = pillSound,
-                            modifier = Modifier.testTag("desktop_floater_pill_${floater.id}_$stateKey"),
+                            modifier = Modifier
+                                .linkpointBringIntoViewOnFocus()
+                                .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
                         )
                     }
                 }
@@ -989,7 +994,9 @@ internal fun DesktopTaskbar(
                                 else -> null
                             },
                             sound = dockSound,
-                            modifier = Modifier.testTag("desktop_dock_btn_${btn.id.id}"),
+                            modifier = Modifier
+                                .linkpointBringIntoViewOnFocus()
+                                .testTag("desktop_dock_btn_${btn.id.id}"),
                         ) { contentColor ->
                             Text(
                                 text = stringResource(btn.id.labelRes),
