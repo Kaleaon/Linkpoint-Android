@@ -2017,6 +2017,7 @@ class GlesWorldRenderer(
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
             freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos(),
+            isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
         )
         if (frameResult.vsyncDirty) {
             vsyncDirty = true

@@ -315,6 +315,7 @@ class SharedFramePacingCoordinator(
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
         freshGpuExecutionNanos: Long = gpuExecutionNanos,
+        isSoftwareGlRenderer: Boolean = false,
     ): FrameCompletionResult {
         val presentedIntervalNanos = if (capturingCubemap) {
             lastPresentedFrameNanos = 0L
@@ -331,7 +332,7 @@ class SharedFramePacingCoordinator(
 
         val safeWorkNanos = workNanos.coerceAtLeast(0L)
         val safeSwapWaitNanos = swapWaitNanos.coerceAtLeast(0L)
-        val countedSwapWaitNanos = if (swapInterval <= 1) safeSwapWaitNanos else 0L
+        val countedSwapWaitNanos = if (!isSoftwareGlRenderer && swapInterval <= 1) safeSwapWaitNanos else 0L
         val hasMeasuredGpuExecution = gpuExecutionNanos > 0L
         val safeGpuExecutionNanos = if (hasMeasuredGpuExecution) gpuExecutionNanos else 0L
         val measuredGpuDurationNanos = if (freshGpuExecutionNanos > 0L) {
@@ -368,12 +369,13 @@ class SharedFramePacingCoordinator(
             swapInterval = swapInterval,
             gpuExecutionNanos = gpuExecutionNanos,
             swapWaitNanos = safeSwapWaitNanos,
+            isSoftwareGlRenderer = isSoftwareGlRenderer,
         )
 
         val adpfCpuDurationNanos = safeWorkNanos
         val displayPeriodNanos = (1_000_000_000.0 / AdaptiveVSyncController.sanitizeRefreshHz(displayRefreshHz)).toLong()
         val vsyncSleepNanos = if (swapInterval > 1) (swapInterval - 1L) * displayPeriodNanos else 0L
-        val healthySwapGpuNanos = if (safeSwapWaitNanos <= 0L) {
+        val healthySwapGpuNanos = if (isSoftwareGlRenderer || safeSwapWaitNanos <= 0L) {
             0L
         } else if (swapInterval <= 1) {
             safeSwapWaitNanos
