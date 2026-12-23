@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ChipColors
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -3593,6 +3595,139 @@ fun ThemedClickableSurface(
                     }
                 }
             },
+        )
+    }
+}
+
+/**
+ * Theme-adapted determinate linear progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
+ * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
+ * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
+ * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens.
+ */
+@Composable
+fun ThemedLinearProgressIndicator(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = progress,
+            modifier = modifier.clip(look.progressTrackShape),
+            color = color,
+            trackColor = trackColor,
+        )
+    }
+}
+
+/**
+ * Theme-adapted indeterminate linear progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
+ * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
+ * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
+ * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
+ * and semantic color tokens.
+ */
+@Composable
+fun ThemedLinearProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroLinearProgressIndicator(
+            progress = null,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+    } else {
+        LinearProgressIndicator(
+            modifier = modifier.clip(look.progressTrackShape),
+            color = color,
+            trackColor = trackColor,
+        )
+    }
+}
+
+/**
+ * Theme-adapted indeterminate circular progress indicator for compact loading states.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
+ * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ */
+@Composable
+fun ThemedCircularProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroCircularProgressIndicator(
+            progress = null,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    } else {
+        CircularProgressIndicator(
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    }
+}
+
+/**
+ * Theme-adapted determinate circular progress indicator.
+ *
+ * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
+ * with stepped retro segments via [SkinRetroCircularProgressIndicator]. Otherwise delegates to
+ * Material 3 [CircularProgressIndicator] with semantic color tokens.
+ */
+@Composable
+fun ThemedCircularProgressIndicator(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    if (look.retroControlBevel.enabled) {
+        SkinRetroCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    } else {
+        CircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
         )
     }
 }
