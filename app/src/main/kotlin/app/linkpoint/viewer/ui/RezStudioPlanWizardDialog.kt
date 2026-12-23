@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.scene.OxpArchive
+import app.linkpoint.core.scene.OxpArchiveCodec
+import app.linkpoint.core.scene.OxpCodecException
 import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanParseException
@@ -82,13 +85,32 @@ fun RezStudioPlanWizardDialog(
     initialPlan: StudioPlan? = null,
 ) {
     val adapter = remember(session) { ViewerSessionStudioPlanAdapter(session) }
-    RezStudioPlanWizardDialog(
-        rezSession = adapter,
-        rlvaAllowsRez = rlvaAllowsRez,
-        onDismiss = onDismiss,
-        onStatus = onStatus,
-        initialPlan = initialPlan,
-    )
+    var routedOxpArchive by remember { mutableStateOf<Pair<OxpArchive, String?>?>(null) }
+    val activeOxp = routedOxpArchive
+    if (activeOxp != null) {
+        OxpImportWizardDialog(
+            session = session,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = {
+                routedOxpArchive = null
+                onDismiss()
+            },
+            onStatus = onStatus,
+            initialArchive = activeOxp.first,
+            initialFileName = activeOxp.second,
+        )
+    } else {
+        RezStudioPlanWizardDialog(
+            rezSession = adapter,
+            rlvaAllowsRez = rlvaAllowsRez,
+            onDismiss = onDismiss,
+            onStatus = onStatus,
+            initialPlan = initialPlan,
+            onOpenOxpArchive = { archive, fileName ->
+                routedOxpArchive = archive to fileName
+            },
+        )
+    }
 }
 
 @Composable
@@ -99,6 +121,7 @@ internal fun RezStudioPlanWizardDialog(
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     initialPlan: StudioPlan? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
+    onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = context.resources
@@ -152,26 +175,31 @@ internal fun RezStudioPlanWizardDialog(
         outcome = null
         scope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                val (bytes, displayName) = withContext(Dispatchers.IO) {
+                    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val name = resolveDisplayFileName(context, uri)
+                    data to name
                 }
-                if (raw == null) {
+                if (bytes == null) {
                     selectedPlan = null
                     loadError = resources.getString(
                         R.string.world_build_rez_studio_plan_load_error,
                         resources.getString(R.string.world_build_rez_studio_plan_error_open_file),
                     )
+                } else if (OxpArchiveCodec.looksLikeZipArchive(bytes) && onOpenOxpArchive != null) {
+                    val archive = OxpArchiveCodec.readBytes(bytes)
+                    onOpenOxpArchive(archive, resolveOxpDisplayName(displayName, archive.name))
                 } else {
-                    selectedPlan = StudioPlanCodec.parse(raw)
+                    selectedPlan = StudioPlanCodec.parse(bytes.toString(Charsets.UTF_8))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 selectedPlan = null
-                val detail = if (e is StudioPlanParseException) {
-                    e.formatLocalized(context)
-                } else {
-                    e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
+                val detail = when (e) {
+                    is StudioPlanParseException -> e.formatLocalized(context)
+                    is OxpCodecException -> e.formatLocalized(context)
+                    else -> e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard")
                 }
                 loadError = resources.getString(
                     R.string.world_build_rez_studio_plan_load_error,

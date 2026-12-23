@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
@@ -45,6 +46,7 @@ internal fun BuildStudioCreateTab(
     onLinkSelected: () -> Unit,
     onRequestDelete: () -> Unit,
     onOpenRezStudioPlan: () -> Unit = {},
+    onOpenImportOxp: () -> Unit = {},
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -90,15 +92,29 @@ internal fun BuildStudioCreateTab(
         }
     }
     if (isConnected) {
-        ThemedHudChip(
-            label = stringResource(R.string.world_build_rez_studio_plan_here),
-            icon = Icons.Filled.AddBox,
-            enabled = rlvaAllowsRez,
-            onClick = onOpenRezStudioPlan,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("build_rez_studio_plan_here"),
-        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_rez_studio_plan_here),
+                icon = Icons.Filled.AddBox,
+                enabled = rlvaAllowsRez,
+                onClick = onOpenRezStudioPlan,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_rez_studio_plan_here"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_import_oxp_linkset),
+                icon = Icons.Filled.Archive,
+                enabled = rlvaAllowsRez,
+                onClick = onOpenImportOxp,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_import_oxp_linkset"),
+            )
+        }
     }
     ThemedHorizontalDivider()
     ThemedSectionTitle(stringResource(R.string.world_build_section_multiselect_linking))
