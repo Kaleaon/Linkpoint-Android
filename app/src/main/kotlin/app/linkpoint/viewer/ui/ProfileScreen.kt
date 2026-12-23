@@ -82,6 +82,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1158,7 +1159,7 @@ private fun ProfileActionBar(
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.qr_pass_mode_request_linden)) },
                         leadingIcon = {
-                            Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.World.Currency, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         enabled = canShareProfile,
                         onClick = onReceiveLinden,

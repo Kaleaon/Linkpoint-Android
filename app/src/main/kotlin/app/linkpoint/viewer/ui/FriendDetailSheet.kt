@@ -9,14 +9,12 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -262,7 +260,7 @@ internal fun FriendDetailSheetContent(
                     val shareLabel = stringResource(R.string.inventory_share_action_short)
                     ThemedHudChip(
                         label = shareLabel,
-                        icon = Icons.Filled.Share,
+                        icon = LinkpointIcons.Action.Share,
                         enabled = isConnected && friend.id != host.session.selfId && friend.id != Messages.NULL_UUID,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             shareLabel,
@@ -275,7 +273,7 @@ internal fun FriendDetailSheetContent(
                     val profileLabel = stringResource(R.string.social_people_profile)
                     ThemedHudChip(
                         label = profileLabel,
-                        icon = Icons.Filled.Info,
+                        icon = LinkpointIcons.Status.Info,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             profileLabel,
