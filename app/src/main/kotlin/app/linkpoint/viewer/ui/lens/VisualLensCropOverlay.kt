@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -148,6 +149,7 @@ fun VisualLensCropOverlay(
         ),
         right = SoftKeyAction(
             label = closeSoftKeyLabel,
+            sound = if (playCancelInteractionSound) UiInteractionSound.DRAWER_CLOSE else null,
             onInvoke = { currentOnCancel() },
         ),
     )

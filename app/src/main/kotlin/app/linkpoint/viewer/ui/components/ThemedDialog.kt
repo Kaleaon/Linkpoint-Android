@@ -300,6 +300,7 @@ fun ThemedModalDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         SoftKeyAction(
             label = defaultDialogCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
@@ -555,6 +556,7 @@ internal fun ThemedDialog(
     val resolvedSoftKeyRight = softKeyRight ?: if (canDismiss) {
         app.linkpoint.viewer.ui.SoftKeyAction(
             label = defaultDialogCloseLabel,
+            sound = null,
             onInvoke = handleDismiss,
         )
     } else {
