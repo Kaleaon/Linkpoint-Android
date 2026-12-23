@@ -15074,6 +15074,10 @@ class ViewerSession(
                     requestSitInternal(eff.targetId, Vec3.ZERO, rlvaForced = true)
                 }
 
+                RlvaEffect.ForceSitGround -> {
+                    val _ = sitOnGroundInternal(rlvaForced = true)
+                }
+
                 RlvaEffect.ForceUnsit -> {
                     val _ = standUpInternal()
                 }
@@ -16266,7 +16270,10 @@ class ViewerSession(
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
-        pendingGroundSitAfterStand = false
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
+        }
         setStandUpLatchUntilMs(0L)
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
@@ -16376,6 +16383,7 @@ class ViewerSession(
             recordPreSitOriginLocked(self)
             pendingSitRequest = null
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             stopAutoPilot()
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
@@ -16440,6 +16448,7 @@ class ViewerSession(
             wasObjectSeated = false
             cancelPendingSit(stopWalkToSitAutoPilot = true)
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             _sitCamera.value = null
             val now = monotonicClock()
             pendingSitTarget = PendingSitTarget.STAND
@@ -16574,6 +16583,7 @@ class ViewerSession(
     private fun beginGroundSitLatch(queuedForArrival: Boolean = false) {
         synchronized(sitStateLock) {
             pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
             // Only a ground sit asked for while a teleport/handoff is already in flight
             // is a request to sit at the destination. The queued re-sit latch itself is
             // not a new request, so it must not re-arm this for a later arrival reset.
@@ -16624,25 +16634,30 @@ class ViewerSession(
     }
 
     /** Request to sit on the ground. Respects RLVa `@sit=n`, `@sitground=n`, and `@unsit=n` while seated. */
-    fun sitOnGround(): Boolean {
+    fun sitOnGround(): Boolean = sitOnGroundInternal(rlvaForced = false)
+
+    private fun sitOnGroundInternal(rlvaForced: Boolean): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
-        if (!rlva.canSit()) {
+        if (!rlvaForced && !rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
             return false
         }
-        if (!rlva.canSitGround()) {
+        if (!rlvaForced && !rlva.canSitGround()) {
             _notices.tryEmit(ViewerNotice.Error("Ground sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaGroundSittingRestricted))
             return false
         }
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-        if ((_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
+        if (!rlvaForced && (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa", typedReason = SessionNoticeReason.RlvaStandingUpRestricted))
             return false
         }
         if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
             val triggeredStandTeleport = standUpInternal()
             if (!triggeredStandTeleport) {
-                pendingGroundSitAfterStand = true
+                synchronized(sitStateLock) {
+                    pendingGroundSitAfterStand = true
+                    pendingGroundSitAfterStandRlvaForced = rlvaForced
+                }
             }
             return true
         }
@@ -38065,7 +38080,10 @@ class ViewerSession(
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         // Session reset is not a teleport arrival: a queued ground sit must not
         // survive into the next session.
-        pendingGroundSitAfterStand = false
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            pendingGroundSitAfterStandRlvaForced = false
+        }
         _activeGroupId.value = null
         synchronized(groupProfilesLock) {
             groupProfilesBacking.clear()
@@ -38377,6 +38395,8 @@ class ViewerSession(
 
     @Volatile private var pendingGroundSitAfterStand = false
 
+    @Volatile private var pendingGroundSitAfterStandRlvaForced = false
+
     /**
      * True only while the still-unconfirmed pending ground sit was requested after a
      * teleport/handoff was already in flight. Arrival resets queue the destination
@@ -38646,6 +38666,7 @@ class ViewerSession(
                 clearSeatedState &&
                 pendingSitTarget == PendingSitTarget.GROUND &&
                 groundSitRequestedDuringTeleport
+            pendingGroundSitAfterStandRlvaForced = false
             groundSitRequestedDuringTeleport = false
             setStandUpLatchUntilMs(0L)
             sitOnGroundLatchUntilMs = 0L
@@ -38960,7 +38981,10 @@ class ViewerSession(
                     _autoPilot.value = AutoPilotState.Idle
                 }
             }
-            pendingGroundSitAfterStand = false
+            synchronized(sitStateLock) {
+                pendingGroundSitAfterStand = false
+                pendingGroundSitAfterStandRlvaForced = false
+            }
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
@@ -39218,6 +39242,7 @@ class ViewerSession(
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
         var shouldStartGroundSit = false
+        var shouldStartGroundSitRlvaForced = false
         var standTpEffect: RlvaEffect.ForceTeleport? = null
         val me = synchronized(sitStateLock) {
             val self = scene.findByFullId(selfId)
@@ -39272,6 +39297,7 @@ class ViewerSession(
                     pendingSitUntilMs = 0L
                     pendingObjectSit = null
                     pendingGroundSitAfterStand = false
+                    pendingGroundSitAfterStandRlvaForced = false
                     setStandUpLatchUntilMs(0L)
                     sitOnGroundLatchUntilMs = 0L
                     if (!parented) {
@@ -39328,6 +39354,7 @@ class ViewerSession(
                 standTpEffect = rlva.consumeStandTeleportEffect()
                 if (standTpEffect != null) {
                     pendingGroundSitAfterStand = false
+                    pendingGroundSitAfterStandRlvaForced = false
                 }
             }
             if (
@@ -39335,7 +39362,9 @@ class ViewerSession(
                 !simSeated &&
                 regionHandoffCoordinator.inFlightDestination() == null
             ) {
+                shouldStartGroundSitRlvaForced = pendingGroundSitAfterStandRlvaForced
                 pendingGroundSitAfterStand = false
+                pendingGroundSitAfterStandRlvaForced = false
                 shouldStartGroundSit = true
             }
             self
@@ -39343,10 +39372,10 @@ class ViewerSession(
         if (standTpEffect != null) {
             dispatchRlvaEffects(listOf(standTpEffect))
         } else if (shouldStartGroundSit) {
+            val canSitGround = shouldStartGroundSitRlvaForced || (rlva.canSit() && rlva.canSitGround())
             if (
                 _state.value == ConnectionState.CONNECTED &&
-                rlva.canSit() &&
-                rlva.canSitGround() &&
+                canSitGround &&
                 !isAirborneForGroundSit()
             ) {
                 beginGroundSitLatch(queuedForArrival = true)
