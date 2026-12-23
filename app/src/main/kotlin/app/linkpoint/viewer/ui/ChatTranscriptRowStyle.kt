@@ -17,6 +17,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 
 @Immutable
 internal data class ChatTranscriptRowVisuals(
@@ -33,27 +34,21 @@ internal fun resolveChatTranscriptRowVisuals(
     isOutgoing: Boolean,
     isActiveSearchMessage: Boolean,
 ): ChatTranscriptRowVisuals {
+    val pipBoyTokens = if (look.isCommandPromptChrome) {
+        resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+    } else {
+        null
+    }
     val bubbleBg = when {
         isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleSurface
-
         isKeywordMatch -> resolvedAlertStyle.bubbleSurface
-
-        look.isCommandPromptChrome && isOutgoing && isHistorical ->
-            colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.08f)
-
-        look.isCommandPromptChrome && isOutgoing ->
-            colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
-
-        look.isCommandPromptChrome && isHistorical -> colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
-
-        look.isCommandPromptChrome -> colorScheme.background
-
+        pipBoyTokens != null && isOutgoing && isHistorical -> pipBoyTokens.outgoingHistoricalRowFill
+        pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
+        pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
+        pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
         isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
-
         isHistorical -> colorScheme.surfaceContainerLow
-
         isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
-
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(
@@ -245,12 +240,24 @@ internal fun resolveTranscriptBubbleBorder(
     isCommandPromptChrome: Boolean = false,
 ): Color = when {
     isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleBorder
+
     isKeywordMatch -> resolvedAlertStyle.bubbleBorder
-    isCommandPromptChrome && isOutgoing -> colorScheme.primary.copy(alpha = if (isHistorical) 0.35f else 0.65f)
-    isCommandPromptChrome -> colorScheme.primary.copy(alpha = 0.22f)
+
+    isCommandPromptChrome -> {
+        val tokens = resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+        when {
+            isOutgoing && isHistorical -> tokens.outgoingHistoricalRowBorder
+            isOutgoing -> tokens.outgoingLiveRowBorder
+            else -> tokens.incomingRowBorder
+        }
+    }
+
     isHistorical && isOutgoing -> colorScheme.primary.copy(alpha = 0.24f)
+
     isHistorical -> colorScheme.outlineVariant.copy(alpha = 0.40f)
+
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
+
     else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
 }
 

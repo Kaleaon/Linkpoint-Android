@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
@@ -409,7 +408,7 @@ internal fun BuildStudioPbrSection(
                             modifier =
                             Modifier
                                 .size(6.dp)
-                                .clip(CircleShape)
+                                .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
                                 .background(if (isActiveBadge) cs.primary else cs.onSurfaceVariant),
                         )
                         Text(
