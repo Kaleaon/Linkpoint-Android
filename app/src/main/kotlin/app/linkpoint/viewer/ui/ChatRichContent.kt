@@ -22,20 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CommentsDisabled
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
@@ -611,7 +605,7 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, tint = cs.onSurfaceVariant)
                     Text(
                         text = stringResource(R.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
@@ -664,7 +658,7 @@ internal fun ChatMessageActionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = cs.onSurfaceVariant)
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, tint = cs.onSurfaceVariant)
                 Text(
                     text = stringResource(R.string.social_chat_copy_message),
                     style = MaterialTheme.typography.bodyLarge,
@@ -807,7 +801,7 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, tint = actionColor)
+                    Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, tint = actionColor)
                     Text(
                         text = stringResource(
                             if (target.isMuted) R.string.social_chat_unblock_resident else R.string.social_chat_block_resident,
@@ -943,7 +937,7 @@ internal fun GroupRosterPanel(
                                     .testTag("group_roster_error_dismiss"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
+                                    imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.social_chat_group_roster_dismiss_error_cd),
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1022,7 +1016,7 @@ internal fun GroupRosterPanel(
                                                 .testTag("group_roster_profile_${p.id}"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Person,
+                                                imageVector = LinkpointIcons.Avatar.Profile,
                                                 contentDescription = stringResource(
                                                     R.string.social_chat_group_roster_open_profile_cd,
                                                     p.name,
@@ -1112,7 +1106,7 @@ internal fun GroupRosterPanel(
                                                 imageVector = if (effectiveVoiceMuted) {
                                                     Icons.Filled.MicOff
                                                 } else {
-                                                    Icons.Filled.Mic
+                                                    LinkpointIcons.Media.VoiceMic
                                                 },
                                                 contentDescription = voiceMuteCd,
                                                 modifier = Modifier.size(20.dp),
@@ -1123,13 +1117,13 @@ internal fun GroupRosterPanel(
                                             actions = listOf(
                                                 OverflowMenuAction(
                                                     label = openProfileLabel,
-                                                    icon = Icons.Filled.Person,
+                                                    icon = LinkpointIcons.Avatar.Profile,
                                                     testTag = "group_roster_profile_${p.id}",
                                                     onClick = { onOpenProfile(p.id, p.name) },
                                                 ),
                                                 OverflowMenuAction(
                                                     label = if (p.isBlocked) unblockPersonallyLabel else blockPersonallyLabel,
-                                                    icon = Icons.Filled.Block,
+                                                    icon = LinkpointIcons.Action.BlockBan,
                                                     destructive = !p.isBlocked,
                                                     testTag = "group_roster_block_${p.id}",
                                                     onClick = { onToggleBlock(p.id, p.name, p.isBlocked) },
@@ -1151,7 +1145,7 @@ internal fun GroupRosterPanel(
                                                 .testTag("group_roster_profile_${p.id}"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Person,
+                                                imageVector = LinkpointIcons.Avatar.Profile,
                                                 contentDescription = stringResource(
                                                     R.string.social_chat_group_roster_open_profile_cd,
                                                     p.name,
@@ -1166,7 +1160,7 @@ internal fun GroupRosterPanel(
                                                 .testTag("group_roster_block_${p.id}"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Block,
+                                                imageVector = LinkpointIcons.Action.BlockBan,
                                                 contentDescription = stringResource(
                                                     if (p.isBlocked) {
                                                         R.string.social_chat_group_roster_unblock_personally_cd
@@ -1341,7 +1335,7 @@ internal fun ImComposeResidentSheet(
                     Text(stringResource(R.string.chat_im_compose_search_placeholder))
                 },
                 leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
+                    Icon(LinkpointIcons.Action.Search, contentDescription = null)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -1402,7 +1396,7 @@ internal fun ImComposeResidentSheet(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
                                     Icon(
-                                        imageVector = Icons.Filled.Person,
+                                        imageVector = LinkpointIcons.Avatar.Profile,
                                         contentDescription = null,
                                         tint = cs.primary,
                                     )
