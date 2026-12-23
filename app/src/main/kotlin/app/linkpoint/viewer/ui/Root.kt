@@ -37,23 +37,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -141,6 +131,7 @@ import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
@@ -2002,7 +1993,7 @@ internal fun RootDestinationBody(
                         label = stringResource(R.string.shell_root_split_cockpit_label),
                         icon =
                         if (isTabletopSplit) {
-                            Icons.Filled.KeyboardArrowUp
+                            LinkpointIcons.Nav.ChevronUp
                         } else {
                             Icons.AutoMirrored.Filled.ViewSidebar
                         },
@@ -2417,7 +2408,7 @@ internal fun HeaderActionIcons(
                 voiceMicMuted || voiceListenOnly || voiceModeratorMuted ||
                     (voicePttEnabled && !voicePttActive) -> Icons.Filled.MicOff
 
-                else -> Icons.Filled.Mic
+                else -> LinkpointIcons.Media.VoiceMic
             }
 
             VoiceSessionState.CONNECTING -> Icons.Filled.GraphicEq
@@ -2547,7 +2538,7 @@ internal fun HeaderActionIcons(
                     add(
                         OverflowMenuAction(
                             label = balance,
-                            icon = Icons.Filled.AccountBalanceWallet,
+                            icon = LinkpointIcons.System.Wallet,
                             onClick = onOpenBalance,
                             testTag = "topbar_balance_menu_item",
                         ),
@@ -2567,7 +2558,7 @@ internal fun HeaderActionIcons(
                     add(
                         OverflowMenuAction(
                             label = topBarNotificationsLabel(unreadCount),
-                            icon = Icons.Filled.Notifications,
+                            icon = LinkpointIcons.Comms.Notifications,
                             onClick = host::openNotificationDrawer,
                             testTag = "topbar_notifications_menu_item",
                         ),
@@ -2576,7 +2567,7 @@ internal fun HeaderActionIcons(
                 add(
                     OverflowMenuAction(
                         label = stringResource(R.string.shell_root_theme_and_layout),
-                        icon = Icons.Filled.Palette,
+                        icon = LinkpointIcons.System.ThemeStudio,
                         onClick = onOpenAppearance,
                         testTag = "topbar_appearance_button",
                     ),
@@ -2584,7 +2575,7 @@ internal fun HeaderActionIcons(
                 add(
                     OverflowMenuAction(
                         label = stringResource(R.string.shell_topbar_account_hub, presenceStatusLabel),
-                        icon = Icons.Filled.AccountCircle,
+                        icon = LinkpointIcons.Avatar.AccountCircle,
                         onClick = { showAccountHub = true },
                         testTag = "topbar_account_hub_button",
                     ),
@@ -2593,7 +2584,7 @@ internal fun HeaderActionIcons(
                     add(
                         OverflowMenuAction(
                             label = stringResource(R.string.shell_topbar_teleport_back),
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = LinkpointIcons.Nav.Back,
                             onClick = { host.session.teleportBack() },
                             testTag = "topbar_overflow_tp_back",
                         ),
@@ -2629,7 +2620,7 @@ internal fun HeaderActionIcons(
             onClick = onOpenAppearance,
             modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
         ) {
-            Icon(Icons.Filled.Palette, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
+            Icon(LinkpointIcons.System.ThemeStudio, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
         }
 
         // Anchor 3: Unified Account Hub (Avatar + Presence dot -> Profile, Presence, TP History, Alts, Log Out)
@@ -2642,7 +2633,7 @@ internal fun HeaderActionIcons(
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Icon(
-                    imageVector = Icons.Filled.AccountCircle,
+                    imageVector = LinkpointIcons.Avatar.AccountCircle,
                     contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
                 )
                 val presenceDotShape = LocalLinkpointLook.current.badgeShape
@@ -2692,7 +2683,7 @@ internal fun HeaderActionIcons(
                 ) {
                     Box(contentAlignment = Alignment.BottomEnd) {
                         Icon(
-                            imageVector = Icons.Filled.AccountCircle,
+                            imageVector = LinkpointIcons.Avatar.AccountCircle,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(38.dp),
@@ -2755,7 +2746,7 @@ internal fun HeaderActionIcons(
                             modifier = Modifier.testTag("account_hub_autoreply_button"),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
-                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.shell_root_auto_reply))
                         }
@@ -2802,7 +2793,7 @@ internal fun HeaderActionIcons(
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    LinkpointIcons.Nav.Back,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -2891,7 +2882,7 @@ internal fun HeaderActionIcons(
                         .testTag("topbar_logout_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.System.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.shell_root_log_out))
                 }

@@ -23,10 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -72,6 +68,7 @@ import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
@@ -388,7 +385,7 @@ fun TranscriptSearchHeaderButton(
             .testTag(testTag),
     ) {
         Icon(
-            imageVector = Icons.Filled.Search,
+            imageVector = LinkpointIcons.Action.Search,
             contentDescription = stringResource(
                 if (isOpen) {
                     R.string.chat_inline_search_close_cd
@@ -750,7 +747,7 @@ private fun InlineTranscriptSearchNavigationButtons(
             .testTag("${testTagPrefix}_search_prev"),
     ) {
         Icon(
-            imageVector = Icons.Filled.KeyboardArrowUp,
+            imageVector = LinkpointIcons.Nav.ChevronUp,
             contentDescription = stringResource(R.string.chat_inline_search_prev_cd),
         )
     }
@@ -763,7 +760,7 @@ private fun InlineTranscriptSearchNavigationButtons(
             .testTag("${testTagPrefix}_search_next"),
     ) {
         Icon(
-            imageVector = Icons.Filled.KeyboardArrowDown,
+            imageVector = LinkpointIcons.Nav.ChevronDown,
             contentDescription = stringResource(R.string.chat_inline_search_next_cd),
         )
     }
@@ -775,7 +772,7 @@ private fun InlineTranscriptSearchNavigationButtons(
             .testTag("${testTagPrefix}_search_close"),
     ) {
         Icon(
-            imageVector = Icons.Filled.Close,
+            imageVector = LinkpointIcons.Action.Close,
             contentDescription = stringResource(R.string.chat_inline_search_close_cd),
             tint = cs.onSurfaceVariant,
         )
@@ -843,7 +840,7 @@ internal fun ImInboxFilterBar(
         onValueChange = onQueryChange,
         placeholder = { Text(filterLabel) },
         accessibilityLabel = filterLabel,
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) {
             {
                 ThemedIconButton(
