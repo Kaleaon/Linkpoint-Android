@@ -1912,6 +1912,9 @@ object GlesShaderCatalog {
                     uniform vec4 uRefractionParams;
                     uniform highp vec4 uViewportNearFar;
                     uniform mat4 uViewMatrix;
+                    uniform highp mat4 uLightViewProj;
+                    uniform highp sampler2D uShadowMap;
+                    uniform highp vec4 uShadowParams;
                     """,
                     "                ",
                 )
@@ -1925,6 +1928,7 @@ object GlesShaderCatalog {
                     ${acesFilmSnippet("                    ")}
                     ${srgbToLinearSnippet("                    ")}
                     ${linearToSrgbSnippet("                    ")}
+                    ${sampleShadowPcfSnippet("                    ")}
                     highp float linearizeWaterDepth(highp float depthSample) {
                         highp float nearP = max(uViewportNearFar.z, 0.01);
                         highp float farP = max(uViewportNearFar.w, nearP + 1.0);
@@ -1947,7 +1951,8 @@ object GlesShaderCatalog {
                     vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
                     vec3 reflDir = reflect(-viewDir, n);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
-                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35;
+                    float sunShadow = sampleShadowPcf(vWorldPos, max(lDir.z, 0.0));
+                    float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35 * sunShadow;
                     vec3 analyticSky = mix(skyLin, zenithLin, pow(skyElev, 0.55)) + sunLin * sunHalo;
 
                     highp vec2 screenUv = clamp(gl_FragCoord.xy * uViewportNearFar.xy, vec2(0.002), vec2(0.998));
@@ -2014,10 +2019,10 @@ object GlesShaderCatalog {
                         vec3 refracted = mix(sampledLin, fogLin, refractFog);
                         float caustic = pow(clamp((1.0 - abs(n.z)) * 4.0, 0.0, 1.0), 2.0);
                         refracted *= 1.0 + uWaterPassFlags.w * 0.1 * caustic;
-                        waterCol = mix(refracted, reflCol, fresnel * shoreFade) + uLightColor * (spec * shoreFade);
+                        waterCol = mix(refracted, reflCol, fresnel * shoreFade) + uLightColor * (spec * shoreFade * sunShadow);
                         alpha = shoreFade;
                     } else {
-                        waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * spec;
+                        waterCol = mix(fogLin, reflCol, fresnel) + uLightColor * (spec * sunShadow);
                         alpha = clamp(0.62 + fresnel * 0.34, 0.55, 0.94) * shoreFade;
                     }
                     highp float dist = length(vWorldPos - uCameraPos);
@@ -2079,6 +2084,9 @@ object GlesShaderCatalog {
                 uniform sampler2D uTerrainHeightMap;
                 uniform float uUseTerrainHeight;
                 uniform vec2 uTerrainHeightRange;
+                uniform sampler2D uRippleMap;
+                uniform ${d.highp} vec4 uRippleBounds;
+                uniform float uUseRippleMap;
                 uniform ${d.highp} float uTime;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform float uWaterHeight;
@@ -2107,6 +2115,15 @@ object GlesShaderCatalog {
                         n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
                     } else {
                         $proceduralWaves
+                    }
+                    if (uUseRippleMap > 0.5) {
+                        ${d.highp} vec2 rippleUv = (vWorldPos.xy - uRippleBounds.xy) * uRippleBounds.z + vec2(0.5);
+                        if (rippleUv.x > 0.01 && rippleUv.x < 0.99 && rippleUv.y > 0.01 && rippleUv.y < 0.99) {
+                            vec2 localSlope = ${d.texFn}(uRippleMap, rippleUv).rg * 2.0 - 1.0;
+                            float edgeDist = length(rippleUv - vec2(0.5));
+                            float edgeFade = smoothstep(0.5, 0.34, edgeDist);
+                            n = normalize(vec3(n.xy - localSlope * (uRippleBounds.w * edgeFade), n.z));
+                        }
                     }
                     vec3 viewDir = normalize(uCameraPos - vWorldPos);
                     if (uCameraPos.z < uWaterHeight) n = -n;
