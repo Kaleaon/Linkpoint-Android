@@ -149,7 +149,7 @@ object Llsd {
                     "undef" -> null
                     "boolean" -> text.trim().let { it == "1" || it.equals("true", true) }
                     "integer" -> text.trim().ifEmpty { "0" }.toLong().toInt()
-                    "real" -> text.trim().ifEmpty { "0" }.toDouble()
+                    "real" -> parseReal(text)
                     "string" -> text
                     "uri" -> text
                     "uuid" -> text.trim().let { if (it.isEmpty()) NIL_UUID else UUID.fromString(it) }
@@ -167,6 +167,17 @@ object Llsd {
                     is Frame.ArrayFrame -> frame.list
                 }
                 deliver(container)
+            }
+        }
+
+        private fun parseReal(raw: String): Double {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return 0.0
+            return when (trimmed.lowercase()) {
+                "nan", "+nan", "-nan" -> Double.NaN
+                "inf", "+inf", "infinity", "+infinity" -> Double.POSITIVE_INFINITY
+                "-inf", "-infinity" -> Double.NEGATIVE_INFINITY
+                else -> trimmed.toDouble()
             }
         }
 
