@@ -187,7 +187,6 @@ internal fun FloaterWindowFrame(
     var resizeAccumH by remember(panelId) { mutableFloatStateOf(0f) }
 
     val chrome = look.resolveFloaterChrome(isActive = isFocused, isShaded = shaded)
-    val performUiAudio = rememberUiAudioPerformer()
     val minTouchTarget = look.densityTokens.minTouchTarget
     val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
     val headerHeightDp = chrome.titleBarHeight
