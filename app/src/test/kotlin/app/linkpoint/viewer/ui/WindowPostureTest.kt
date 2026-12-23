@@ -725,4 +725,78 @@ class WindowPostureTest {
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_bottom_cockpit"))
         assertTrue(cockpitSrc.contains("R.string.shell_root_collapse_side_cockpit"))
     }
+
+    @Test
+    fun resolveTabletopPaneHeightsDp_computesCompactHeightsFor600x800HingeAndFallbackWeights() {
+        val centeredHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 390, right = 600, bottom = 410),
+            isSeparating = true,
+        )
+        val hingeSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+        )
+        assertEquals(390f, hingeSplit.primaryHeightDp, 0.01f)
+        assertEquals(390f, hingeSplit.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(600f, hingeSplit.primaryHeightDp, centeredHinge).isCompactHeight)
+        assertTrue(classifyWindowLayout(600f, hingeSplit.secondaryHeightDp, centeredHinge).isCompactHeight)
+
+        // With a 56dp top bar container origin, primary shrinks while secondary stays below hinge.
+        val offsetSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYDp = 56f,
+        )
+        assertEquals(334f, offsetSplit.primaryHeightDp, 0.01f)
+        assertEquals(390f, offsetSplit.secondaryHeightDp, 0.01f)
+
+        // Swapped panes assign bottom height to primary and top height to secondary.
+        val swappedSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = centeredHinge,
+            density = 1f,
+            containerOriginInWindowYDp = 56f,
+            swapPanesInTabletop = true,
+        )
+        assertEquals(390f, swappedSplit.primaryHeightDp, 0.01f)
+        assertEquals(334f, swappedSplit.secondaryHeightDp, 0.01f)
+
+        // Fallback weighted split when hinge bounds are absent.
+        val noHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = null,
+            isSeparating = true,
+        )
+        val fallbackSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 800f,
+            posture = noHinge,
+            density = 1f,
+            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        )
+        val expectedAvailable = 800f - DEFAULT_MIN_CREASE_GAP_DP
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_PRIMARY_WEIGHT, fallbackSplit.primaryHeightDp, 0.01f)
+        assertEquals(expectedAvailable * NON_WORLD_SPLIT_SECONDARY_WEIGHT, fallbackSplit.secondaryHeightDp, 0.01f)
+        assertTrue(classifyWindowLayout(600f, fallbackSplit.primaryHeightDp, noHinge).isCompactHeight)
+        assertTrue(classifyWindowLayout(600f, fallbackSplit.secondaryHeightDp, noHinge).isCompactHeight)
+
+        // Tall tabletop panes >= 480dp remain non-compact.
+        val tallHinge = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 540, right = 600, bottom = 560),
+            isSeparating = true,
+        )
+        val tallSplit = resolveTabletopPaneHeightsDp(
+            windowHeightDp = 1100f,
+            posture = tallHinge,
+            density = 1f,
+        )
+        assertEquals(540f, tallSplit.primaryHeightDp, 0.01f)
+        assertEquals(540f, tallSplit.secondaryHeightDp, 0.01f)
+        assertFalse(classifyWindowLayout(600f, tallSplit.primaryHeightDp, tallHinge).isCompactHeight)
+        assertFalse(classifyWindowLayout(600f, tallSplit.secondaryHeightDp, tallHinge).isCompactHeight)
+    }
 }
