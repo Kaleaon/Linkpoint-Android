@@ -351,6 +351,35 @@ class QuickReplyToastController(
     }
 
     /**
+     * Synchronizes visible toast drafts for a single [ChatDraftKey] with external
+     * [ChatDraftStore] emissions so [QuickReplyToastItem.draft] and
+     * [QuickReplyToastItem.expiryPaused] stay accurate without observing the full draft map.
+     */
+    fun syncDraft(
+        key: ChatDraftKey,
+        draft: String,
+    ) {
+        synchronized(lock) {
+            val current = _items.value
+            if (current.isEmpty()) return
+            var changed = false
+            val updated = current.map { item ->
+                if (item.draftKey() != key) {
+                    item
+                } else if (draft == item.draft || (draft.isEmpty() && item.draft.isBlank())) {
+                    item
+                } else {
+                    changed = true
+                    item.copy(draft = draft)
+                }
+            }
+            if (changed) {
+                _items.value = updated
+            }
+        }
+    }
+
+    /**
      * Synchronizes visible toast drafts with external [ChatDraftStore] emissions so
      * [QuickReplyToastItem.draft] and [QuickReplyToastItem.expiryPaused] stay accurate.
      */
