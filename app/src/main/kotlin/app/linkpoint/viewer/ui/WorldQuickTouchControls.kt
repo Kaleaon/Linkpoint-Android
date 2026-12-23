@@ -96,7 +96,7 @@ internal fun ContextualFireButton(
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
         shape = look.buttonShape,
-        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(),
+        containerColor = if (pressed) cs.primary else cs.hudOverlaySurface(look),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = look.borderStroke(cs.primary, width = 2.dp),
         tonalElevation = look.cardTonalElevation,

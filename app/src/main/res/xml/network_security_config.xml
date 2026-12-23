@@ -5,11 +5,12 @@
   reference viewers play them. Android network-security config cannot
   wildcard arbitrary stream hosts, so cleartext is permitted at the
   platform level and scoped in code instead:
-   - Known HTTPS-only Second Life and update domains (Linden Lab, GitHub)
+   - Known HTTPS-only Linden Lab and update domains (Linden Lab, GitHub)
      stay cleartext-denied below (domain-config wins over base-config),
-     and login/caps/splash/updater/MCP enforce HTTPS in code via
-     EndpointPolicy.requireHttpsOrLoopback / wss (with per-grid opt-in
-     for OpenSim capability URLs).
+     and login/caps/splash/updater/MCP enforce per-grid policy in code
+     via EndpointPolicy.requireHttpsOrLoopback / wss. Third-party OpenSim
+     grids (such as OSgrid and Kitely) are governed per-grid via
+     Grid.allowCleartextCaps rather than globally blocked at the OS level.
    - Coil web image and map tile loading uses a dedicated HTTPS-first
      client with ConnectionSpec.MODERN_TLS (CoilImageHttpGuard).
    - Parcel media clients additionally enforce public-only hosts/IPs,
@@ -18,12 +19,14 @@
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
-    <!-- Official ViewerAsset path on Agni is plain HTTP on Linden Lab's asset
-         CDN (asset-cdn.glb.agni.lindenlab.com); capability URLs are used
-         verbatim and never scheme-rewritten. This most-specific exception
-         covers only that CDN host; all other Linden domains stay denied. -->
+    <!-- Official ViewerAsset path on Agni and Aditi is plain HTTP on Linden
+         Lab's asset CDN (asset-cdn.glb.agni.lindenlab.com and
+         asset-cdn.glb.aditi.lindenlab.com); capability URLs are used
+         verbatim and never scheme-rewritten. These most-specific exceptions
+         cover only those CDN hosts; all other Linden domains stay denied. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">asset-cdn.glb.agni.lindenlab.com</domain>
+        <domain includeSubdomains="true">asset-cdn.glb.aditi.lindenlab.com</domain>
     </domain-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">lindenlab.com</domain>

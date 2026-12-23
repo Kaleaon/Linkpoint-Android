@@ -1551,5 +1551,14 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 horizontalPadding = 16.dp,
             ),
         )
+        assertEquals(
+            ORBITAL_WIDE_CANOPY_MAX_WIDTH,
+            resolveOrbitalWideCanopyMaxWidth(
+                splitMode = SplitCockpitMode.PORTRAIT_STACKED,
+                viewportWidthDp = 640.dp,
+                startInset = 68.dp,
+                horizontalPadding = 16.dp,
+            ),
+        )
     }
 }
