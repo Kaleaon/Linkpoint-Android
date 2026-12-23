@@ -3120,10 +3120,12 @@
     <string name="world_oxp_backup_deny_not_owner">Nicht in deinem Besitz</string>
     <string name="world_oxp_backup_deny_unsupported_asset">Nicht unterstützter Asset-Typ für .oxp-Export</string>
     <string name="world_oxp_backup_export_button">.oxp exportieren</string>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$d Assets und %2$d Inhaltselemente konnten nicht heruntergeladen werden.</string>
     <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
     <string name="world_oxp_backup_include_contents_summary">Erlaubte Skripte, Notizkarten, Sounds und Animationen einbinden</string>
     <string name="world_oxp_backup_include_contents_title">Objektinhalte einschließen</string>
     <string name="world_oxp_backup_interrupted_summary">Verbindung während des Exports getrennt (%1$d von %2$d Assets heruntergeladen).</string>
+    <string name="world_oxp_backup_inventory_load_warning">Aufgabeninventar konnte nicht geladen werden für: %1$s. Einige Inhalte fehlen möglicherweise.</string>
     <string name="world_oxp_backup_item_permitted">Erlaubt</string>
     <string name="world_oxp_backup_open_output_error">Zieldatei konnte nicht zum Schreiben geöffnet werden.</string>
     <string name="world_oxp_backup_phase_auditing">Prims prüfen: %1$s</string>
