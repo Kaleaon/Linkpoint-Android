@@ -1833,7 +1833,7 @@ internal fun resolveMoreQuickTileIconBadgeShape(
     navChrome: NavChrome,
     shapes: Shapes,
 ): Shape = when (navChrome) {
-    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO -> shapes.medium
+    NavChrome.LIQUID_GLASS, NavChrome.M3_EXPRESSIVE, NavChrome.FRUTIGER_AERO, NavChrome.ORBITAL_HUD -> shapes.medium
     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> RectangleShape
     else -> shapes.small
 }
