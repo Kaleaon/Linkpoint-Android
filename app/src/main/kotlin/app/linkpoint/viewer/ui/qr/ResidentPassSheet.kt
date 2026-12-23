@@ -63,10 +63,10 @@ fun ResidentPassSheet(
     agentId: UUID,
     displayName: String,
     allowRequestLinden: Boolean,
-    initialMode: ResidentPassSheetMode = ResidentPassSheetMode.RESIDENT_PASS,
     onCopyPayload: (payload: String, isPaymentRequest: Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    initialMode: ResidentPassSheetMode = ResidentPassSheetMode.RESIDENT_PASS,
     onScanQrClick: (() -> Unit)? = null,
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
 ) {

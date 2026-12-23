@@ -122,7 +122,7 @@ internal fun resolveHudOverlayCornerStyle(
     look: ResolvedLook,
 ): HudOverlayCornerStyle = when {
     layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> HudOverlayCornerStyle.CHAMFER
-    layout.isSharpCorners -> HudOverlayCornerStyle.SHARP
+    layout.collapsesToZeroCornerRadius -> HudOverlayCornerStyle.SHARP
     else -> HudOverlayCornerStyle.ROUNDED
 }
 

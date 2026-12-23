@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +59,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
@@ -461,7 +460,7 @@ fun LinkifiedMessageText(
                         .testTag("chat_link_menu_trigger"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Link,
+                        imageVector = LinkpointIcons.Action.LinkSlurl,
                         contentDescription = linkMenuTriggerCd,
                         tint = linkColor,
                         modifier = Modifier.size(20.dp),
@@ -512,7 +511,7 @@ fun LinkifiedMessageText(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Link,
+                            imageVector = LinkpointIcons.Action.LinkSlurl,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(20.dp),
@@ -575,7 +574,7 @@ fun LinkifiedMessageText(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Link,
+                                imageVector = LinkpointIcons.Action.LinkSlurl,
                                 contentDescription = null,
                                 tint = cs.primary,
                                 modifier = Modifier.size(20.dp),
@@ -602,7 +601,7 @@ fun LinkifiedMessageText(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = LinkpointIcons.Action.Copy,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

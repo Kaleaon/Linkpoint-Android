@@ -21,10 +21,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +57,7 @@ import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.ChatDraftRecompositionHooks
 import app.linkpoint.viewer.ui.safeAreaChromePadding
@@ -100,8 +98,8 @@ internal fun quickReplyAnnouncement(
 }
 
 internal fun quickReplyChannelIcon(kind: QuickReplyToastKind): ImageVector = when (kind) {
-    QuickReplyToastKind.PRIVATE_IM -> Icons.Filled.Person
-    QuickReplyToastKind.GROUP_IM -> Icons.Filled.Groups
+    QuickReplyToastKind.PRIVATE_IM -> LinkpointIcons.Avatar.Profile
+    QuickReplyToastKind.GROUP_IM -> LinkpointIcons.Avatar.NearbyGroup
     QuickReplyToastKind.CONFERENCE_IM -> Icons.Filled.Forum
 }
 
@@ -385,7 +383,7 @@ private fun QuickReplyToastCard(
                             .testTag("quick_reply_dismiss_${item.conversationKey}"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.quick_reply_dismiss),
                         )
                     }

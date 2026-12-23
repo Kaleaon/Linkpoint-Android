@@ -1015,6 +1015,7 @@ fun BuildStudioSheet(
         },
         scrollableBody = false,
         embeddedInSheet = embeddedInSheet,
+        applyReadingMeasure = false,
         modifier = modifier.testTag("build_studio_sheet"),
     ) {
         if (!isConnected) {
@@ -1176,9 +1177,7 @@ fun BuildStudioSheet(
                         ThemedButton(
                             enabled = isConnected && canLink,
                             onClick = {
-                                if (!backend.canMutate) {
-                                    setStatus(disconnectedMsg, isError = true)
-                                } else {
+                                if (backend.linkObjects(effectiveSelectedIds) { setStatus(it, isError = true) }) {
                                     onLinkSelected()
                                     setStatus(
                                         resources.getQuantityString(
@@ -1498,6 +1497,23 @@ fun BuildStudioSheet(
             rlvaAllowsRez = rlvaAllowsRez,
             onDismiss = { showRezStudioPlanWizard = false },
             onStatus = ::setStatus,
+            manifestStore = host.studioBuildSyncManifestStore,
+            accountScope = host.activeAccountKey(),
+            onQueueOfflineBuild = { project, pfsFilePath, uploadAssets, approvedFee ->
+                val region = session.region.value
+                val parcelName = session.parcel.value?.name
+                val queued = host.queueOfflineStudioBuildSync(
+                    projectId = project.manifest.projectId,
+                    projectName = project.manifest.projectName.ifBlank { project.regionName },
+                    pfsFilePath = pfsFilePath,
+                    targetRegionName = region?.name,
+                    targetRegionHandle = region?.handle,
+                    targetParcelName = parcelName,
+                    uploadBundledAssets = uploadAssets,
+                    approvedUploadFeeLinden = approvedFee,
+                )
+                queued is app.linkpoint.viewer.data.OfflineOutboxResult.Ok
+            },
         )
     }
 
