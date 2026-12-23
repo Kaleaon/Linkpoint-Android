@@ -1,10 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="wear_action_accept">수락</string>
     <string name="wear_action_away">자리 비움</string>
     <string name="wear_action_back">뒤로</string>
     <string name="wear_action_busy">다른 용무 중</string>
     <string name="wear_action_cancel">취소</string>
     <string name="wear_action_confirm_tp">텔레포트</string>
+    <string name="wear_action_decline">거절</string>
     <string name="wear_action_mute">마이크 음소거</string>
     <string name="wear_action_online">온라인</string>
     <string name="wear_action_shutter">셔터</string>
@@ -61,6 +63,14 @@
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">미읽음 %1$d</item>
     </plurals>
+    <string name="wear_nav_offers">요청</string>
+    <plurals name="wear_nav_offers_count_summary">
+        <item quantity="other">%1$d건 대기 중</item>
+    </plurals>
+    <string name="wear_nav_outfits">의상</string>
+    <plurals name="wear_nav_outfits_count_summary">
+        <item quantity="other">%1$d개 저장됨</item>
+    </plurals>
     <string name="wear_nav_radar">레이더</string>
     <plurals name="wear_nav_radar_count_summary">
         <item quantity="other">주변 %1$d명</item>
@@ -69,6 +79,23 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d개 사용 가능</item>
     </plurals>
+    <string name="wear_offer_confirm_group_fee_body">L$%2$d로 %1$s에 가입하시겠습니까?</string>
+    <string name="wear_offer_confirm_group_fee_title">유료 그룹에 가입할까요?</string>
+    <string name="wear_offer_confirm_lure_body">%1$s의 텔레포트 초대를 수락하시겠습니까?</string>
+    <string name="wear_offer_confirm_lure_title">텔레포트를 수락할까요?</string>
+    <string name="wear_offer_kind_conference">회의</string>
+    <string name="wear_offer_kind_friend">친구</string>
+    <string name="wear_offer_kind_group">그룹</string>
+    <string name="wear_offer_kind_inventory">인벤토리</string>
+    <string name="wear_offer_kind_lure">텔레포트 초대</string>
+    <string name="wear_offer_kind_tp_request">TP 요청</string>
+    <string name="wear_offers_empty">대기 중인 요청이 없습니다</string>
+    <string name="wear_offers_fee_linden">가입비: L$%1$d</string>
+    <string name="wear_offers_title">대기 중인 요청</string>
+    <string name="wear_outfits_active_badge">착용 중</string>
+    <string name="wear_outfits_empty">저장된 의상이 없습니다</string>
+    <string name="wear_outfits_title">저장된 의상</string>
+    <string name="wear_outfits_wearing_hint">현재 착용 중인 의상</string>
     <string name="wear_presence_away">자리 비움</string>
     <string name="wear_presence_busy">다른 용무 중</string>
     <string name="wear_presence_offline">오프라인</string>
@@ -87,6 +114,9 @@
     <string name="wear_teleport_confirm_title">홈으로 텔레포트할까요?</string>
     <string name="wear_tile_description">Second Life 상태를 확인하고 음성 음소거 또는 자리 비움을 전환합니다.</string>
     <string name="wear_tile_label">Linkpoint 현재 상태</string>
+    <plurals name="wear_tile_offers_count">
+        <item quantity="other">요청 %1$d건</item>
+    </plurals>
     <string name="wear_unread_im_count">%1$d IM</string>
     <string name="wear_voice_live">마이크 켜짐</string>
     <string name="wear_voice_muted">음소거됨</string>
