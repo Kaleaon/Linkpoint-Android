@@ -813,6 +813,75 @@ class CameraMicLocalTextureComposeRobolectricTest {
     }
 
     @Test
+    fun offlineLocalTexturePickerCameraPermanentDenialOpensSettingsAndAutoResumesOnGrant() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+
+        val fakeLifecycleOwner = FakeLifecycleOwner()
+        fakeLifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        var runtimeLaunchCount = 0
+        val fakeRegistryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    runtimeLaunchCount++
+                    dispatchResult(requestCode, false)
+                }
+            }
+        }
+        val offlineStore = LocalTextureRegistry()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides fakeLifecycleOwner,
+                LocalActivityResultRegistryOwner provides fakeRegistryOwner,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTexturePickerSheet(
+                        textureStore = offlineStore,
+                        onApplyLocalTexture = { true },
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                        host = null,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_capture_camera_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, runtimeLaunchCount)
+        val _ = composeRule.onNodeWithTag("camera_permission_recovery_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.camera_permission_recovery_texture_title))
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("camera_permission_open_settings_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val started = shadowOf(app).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals(Uri.fromParts("package", app.packageName, null), started.data)
+
+        composeRule.runOnIdle {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("camera_capture_cancel_btn").assertIsDisplayed()
+    }
+
+    @Test
     fun uploadStudioAndLocalTextureDismissingRecoveryPreservesFallbackErrors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -929,10 +998,11 @@ class CameraMicLocalTextureComposeRobolectricTest {
             .performClick()
         composeRule.waitForIdle()
 
-        // Error stays visible, CameraX does not rebind, and Snap remains enabled for retry.
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        // Error stays visible with localized copy (never raw Throwable.message), CameraX does not rebind, and Snap remains enabled for retry.
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals("Capture failed")
+            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_snap_btn")
             .assertIsEnabled()
@@ -964,10 +1034,11 @@ class CameraMicLocalTextureComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         assertEquals(1, bindCount)
         composeRule.onNodeWithTag("camera_capture_error")
             .assertIsDisplayed()
-            .assertTextEquals("No camera available")
+            .assertTextEquals(app.getString(R.string.upload_camera_unavailable))
         composeRule.onNodeWithTag("camera_capture_snap_btn").assertIsNotEnabled()
     }
 
