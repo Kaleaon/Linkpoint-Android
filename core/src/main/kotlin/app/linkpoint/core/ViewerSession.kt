@@ -12813,7 +12813,7 @@ class ViewerSession(
         return updatedItem
     }
 
-    private fun requireRlvaCanShare(recipientId: UUID) {
+    private fun requireRlvaCanShare(recipientId: UUID? = null) {
         if (!rlva.canShare(recipientId)) {
             val msg = "Sharing inventory is blocked by RLVa restrictions."
             _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaShareRestricted))
@@ -23572,6 +23572,7 @@ class ViewerSession(
         require(cleanSubject.isNotEmpty()) { "Notice subject must not be empty" }
         val bucket =
             if (attachment != null) {
+                requireRlvaCanShare(null)
                 require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
                 require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
                     "Group notice attachments must have Copy and Transfer permissions"
