@@ -4,6 +4,7 @@ import app.linkpoint.core.inventory.AisOperations
 import app.linkpoint.core.inventory.InventoryFetchException
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
+import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
@@ -3570,6 +3571,59 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun removeLinksByIdsPrunesDeletedLinksOnPartialUdpDeleteFailure(): Unit = runBlocking {
+        val cofId = UUID.randomUUID()
+        val link1 = InventoryItem(UUID.randomUUID(), cofId, "Shirt Link", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+        val link2 = InventoryItem(UUID.randomUUID(), cofId, "Pants Link", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+        val link3 = InventoryItem(UUID.randomUUID(), cofId, "Shoes Link", ViewerSession.AT_LINK, 18, "", assetId = UUID.randomUUID())
+
+        val partialUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: UUID, targetFolderId: UUID) = Unit
+            override fun removeFolder(folderId: UUID) = Unit
+            override fun purgeFolder(folderId: UUID) = Unit
+            override fun moveItem(itemId: UUID, targetFolderId: UUID, newName: String) = Unit
+            override fun removeItem(itemId: UUID) {
+                if (itemId == link2.id) {
+                    throw IllegalStateException("UDP send failed")
+                }
+            }
+        }
+        val repo = InventoryRepository(
+            aisClient = null,
+            udpDataSource = UdpInventoryDataSource(packetSender = partialUdpSender),
+        )
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(link1, link2, link3)),
+                loaded = setOf(cofId),
+            ),
+        )
+        val failures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> failures += msg to cause },
+        )
+
+        val ok = coordinator.removeLinksByIds(cofId, listOf(link1.id, link2.id, link3.id))
+
+        assertFalse("Partial UDP delete failure must return false", ok)
+        assertEquals(
+            "Successfully deleted COF links must be pruned while the failed link remains",
+            listOf(link2.id),
+            invFlow.value.items[cofId]?.map { it.id },
+        )
+        assertFalse("COF folder must be marked stale after partial UDP delete failure", cofId in invFlow.value.loaded)
+        assertEquals(1, failures.size)
+        assertEquals("UDP send failed", failures[0].second?.message)
     }
 
     private companion object {

@@ -118,6 +118,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -570,10 +571,17 @@ fun AssetUploadScreen(
     var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
     // Multi-asset bulk upload controller
+    val bulkMaxQueueItems = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems
     val bulkController = remember(host, ctx, scope, audioTranscoder) {
         BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
     }
     var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
+
+    LaunchedEffect(host, bulkController) {
+        host.bulkUploadTrimEvent.drop(1).collect { event ->
+            bulkController.trimMemory(event.tier)
+        }
+    }
 
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
@@ -610,11 +618,9 @@ fun AssetUploadScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(bulkController) {
         onDispose {
-            bulkController.thumbnails.values.forEach { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
+            bulkController.dispose()
             host.worldInput.textInputFocused = false
         }
     }
@@ -963,7 +969,9 @@ fun AssetUploadScreen(
     }
 
     // Zero-permission Android Multi-Photo Picker (strictly Google Play policy compliant for images)
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = bulkMaxQueueItems.coerceAtLeast(2)),
+    ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         sharedBannerKind = null
         sharedSourceLabel = null

@@ -32,7 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,8 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -175,6 +179,8 @@ internal fun SavedOutfitContentsList(
     onTakeOffOrDetachItem: (InventoryItem) -> Unit,
     onRemoveItemFromOutfit: (InventoryItem) -> Unit,
     modifier: Modifier = Modifier,
+    isFailedContents: Boolean = false,
+    onRetryLoadContents: (() -> Unit)? = null,
     testTagPrefix: String = "outfit",
     onFindOriginalItem: ((InventoryItem) -> Unit)? = null,
     onEditWearableItem: ((WornWearable) -> Unit)? = null,
@@ -188,7 +194,7 @@ internal fun SavedOutfitContentsList(
     ) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         val isFolderLoaded = folderId in inv.loaded
-        if (isLoadingContents || !isFolderLoaded) {
+        if (isLoadingContents || (!isFolderLoaded && !isFailedContents)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,6 +208,36 @@ internal fun SavedOutfitContentsList(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                 )
+            }
+        } else if (isFailedContents && !isFolderLoaded) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .testTag("${testTagPrefix}_contents_error_$folderId"),
+            ) {
+                Text(
+                    text = stringResource(R.string.outfits_load_contents_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (onRetryLoadContents != null) {
+                    ThemedButton(
+                        onClick = onRetryLoadContents,
+                        enabled = isConnected && !isLoadingContents,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_contents_retry_$folderId"),
+                    ) {
+                        Text(text = stringResource(R.string.action_retry))
+                    }
+                }
             }
         } else {
             val folderContents = remember(inv, folderId) {
