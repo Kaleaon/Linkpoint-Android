@@ -2332,10 +2332,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s verschoben Ebene %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s ersetzte %2$s</string>
     <string name="try_on_diff_wearables_section_title">Kleidung &amp; Alpha-Ebenen</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">Der Ordner „Aktuelles Outfit“ konnte beim Rückgängigmachen der Anprobe nicht aktualisiert werden.</string>
     <string name="try_on_notice_revert_not_connected">Nicht mit Second Life verbunden. Verbinde dich zuerst, um Anprobe-Änderungen rückgängig zu machen.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa blockierte das Rückgängigmachen für: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">Fehlende Ausgangselemente konnten nicht wiederhergestellt werden: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d Slot geändert</item>
         <item quantity="other">%1$d Slots geändert</item>

@@ -351,7 +351,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (core-and-mockgrid)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -631,7 +631,7 @@ jobs:
   lib-lint-debug:
     name: Android Library Debug Lint
     needs: [detect-changes]
-    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'
+    if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -722,7 +722,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (lib-lint-debug)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -733,7 +733,7 @@ jobs:
   app-lint-debug:
     name: Android App Debug Lint
     needs: [detect-changes]
-    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true'
+    if: needs.detect-changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -818,7 +818,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
-        if: always() && !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1496,7 +1496,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-macrobenchmark)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && (steps.app-macrobenchmark-check.outputs.save_config_cache == 'true' || steps.app-macrobenchmark-tests.outputs.save_config_cache == 'true')
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && (steps.app-macrobenchmark-check.outputs.save_config_cache == 'true' || steps.app-macrobenchmark-tests.outputs.save_config_cache == 'true')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1663,7 +1663,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-wear-test-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (wear-test-and-lint)
-        if: always() && !cancelled() && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_config_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_config_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1906,7 +1906,6 @@ jobs:
             :app:benchmarkNativeJ2k \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
-            :app:benchmarkNativeVoiceApm \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -2002,10 +2001,6 @@ jobs:
                 ;;
               NativeVorbisBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeVorbis)
-                continue
-                ;;
-              NativeVoiceApmBenchmark)
-                NATIVE_TASKS+=(:app:benchmarkNativeVoiceApm)
                 continue
                 ;;
             esac
@@ -2138,9 +2133,9 @@ jobs:
           APP_CHECKS_RESULT: ${{ needs.app-checks.result }}
           RUN_APP_UNIT_TESTS: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_UNIT_TESTS_RESULT: ${{ needs.app-unit-tests.result }}
-          RUN_LIB_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+          RUN_LIB_LINT_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           LIB_LINT_DEBUG_RESULT: ${{ needs.lib-lint-debug.result }}
-          RUN_APP_LINT_DEBUG: ${{ github.event_name == 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+          RUN_APP_LINT_DEBUG: ${{ needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_DEBUG_RESULT: ${{ needs.app-lint-debug.result }}
           RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}

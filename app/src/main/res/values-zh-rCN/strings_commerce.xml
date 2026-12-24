@@ -670,6 +670,9 @@
     <plurals name="upload_local_texture_promoted_status">
         <item quantity="other">已上传 \"%1$s\" 并使用服务器纹理 UUID 更新了 %2$d 个 prim。</item>
     </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="other">已上传 \"%1$s\"，但仅向 %3$d 个绑定的 prim 中的 %2$d 个发送了服务器纹理 UUID — 其余未在网格上更新。</item>
+    </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">录制声音片段</string>
     <string name="upload_mic_discard_body">现在关闭将丢弃未保存的音频片段。</string>

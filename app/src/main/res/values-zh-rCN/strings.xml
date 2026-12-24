@@ -2262,10 +2262,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s 从第 %2$d 层移至第 %3$d 层</string>
     <string name="try_on_diff_wearable_replaced">%1$s 替换了 %2$s</string>
     <string name="try_on_diff_wearables_section_title">服装与透明层</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s。%2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">还原试穿更改时更新当前装扮文件夹失败。</string>
     <string name="try_on_notice_revert_not_connected">未连接到 Second Life。请先连接再还原试穿更改。</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa 阻止了以下部位的还原：%1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s、%2$s</string>
+    <string name="try_on_notice_unresolved_revert">无法还原缺失的原始项目：%1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="other">已变更 %1$d 个槽位</item>
     </plurals>
