@@ -1,10 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -31,6 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -38,6 +47,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +58,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class PspXmbShellAccessibilityRobolectricTest {
@@ -903,6 +915,165 @@ class PspXmbShellAccessibilityRobolectricTest {
                     borderRatio >= ColorContrast.WCAG_AA_CHROME,
                 )
             }
+        }
+    }
+
+    private fun renderNodeToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    private fun assertBackdropVisibilityForLayout(
+        layout: LayoutPack,
+        targetTag: String,
+        expectBackdropVisible: Boolean,
+        headerTag: String? = null,
+        content: @Composable () -> Unit,
+    ) {
+        var capturedView: View? = null
+        var showWaveBackdrop by mutableStateOf(false)
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        if (showWaveBackdrop) {
+                            XmbSilkWaveBackdrop(animate = false)
+                        }
+                        content()
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(targetTag).assertIsDisplayed()
+        if (headerTag != null) {
+            val _ = composeRule.onNodeWithTag(headerTag).assertIsDisplayed()
+        }
+
+        val rootView = requireNotNull(capturedView)
+        val withoutWaves = renderNodeToBitmap(rootView, targetTag)
+        val headerWithoutWaves = headerTag?.let { renderNodeToBitmap(rootView, it) }
+        try {
+            composeRule.runOnUiThread {
+                showWaveBackdrop = true
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+
+            val withWaves = renderNodeToBitmap(rootView, targetTag)
+            val headerWithWaves = headerTag?.let { renderNodeToBitmap(rootView, it) }
+            try {
+                if (expectBackdropVisible) {
+                    assertFalse(
+                        "$targetTag under ${layout.key} must remain transparent so XmbSilkWaveBackdrop pixels show through",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                } else {
+                    assertTrue(
+                        "$targetTag under ${layout.key} must retain an opaque root background fill",
+                        withoutWaves.sameAs(withWaves),
+                    )
+                }
+                if (headerWithoutWaves != null && headerWithWaves != null) {
+                    assertTrue(
+                        "$headerTag must keep its opaque header surface separation over XmbSilkWaveBackdrop",
+                        headerWithoutWaves.sameAs(headerWithWaves),
+                    )
+                }
+            } finally {
+                withWaves.recycle()
+                headerWithWaves?.recycle()
+            }
+        } finally {
+            withoutWaves.recycle()
+            headerWithoutWaves?.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun settingsScreenExposesXmbSilkWaveBackdropUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "settings_screen_root",
+            expectBackdropVisible = true,
+        ) {
+            SettingsScreen(host = app.host)
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun settingsScreenKeepsOpaqueRootBackgroundUnderNonPspXmbPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.DEFAULT,
+            targetTag = "settings_screen_root",
+            expectBackdropVisible = false,
+        ) {
+            SettingsScreen(host = app.host)
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun persistentRadarMapPaneExposesXmbSilkWaveBackdropUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "persistent_radar_map_pane",
+            expectBackdropVisible = true,
+            headerTag = "persistent_radar_map_header",
+        ) {
+            PersistentRadarMapPane(
+                host = app.host,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+            )
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun persistentRadarMapPaneKeepsOpaqueRootBackgroundUnderNonPspXmbPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.DEFAULT,
+            targetTag = "persistent_radar_map_pane",
+            expectBackdropVisible = false,
+        ) {
+            PersistentRadarMapPane(
+                host = app.host,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+            )
         }
     }
 }
