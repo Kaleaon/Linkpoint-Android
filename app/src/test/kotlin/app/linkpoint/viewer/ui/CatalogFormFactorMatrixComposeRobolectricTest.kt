@@ -1697,6 +1697,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "compact_phone_360dp_rtl",
             "tablet_1024dp_wide_split_rtl",
         ) + LayoutPackVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
-            OverlayAndDesktopVisualSnapshotSpec.INVARIANT_CONFIG_NAMES
+            OverlayAndDesktopVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
+            CatalogOverlayVisualSnapshotSpec.INVARIANT_CONFIG_NAMES +
+            OverlayFormFactorMatrixSpec.INVARIANT_CONFIG_NAMES
     }
 }

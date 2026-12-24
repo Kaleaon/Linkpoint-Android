@@ -160,6 +160,84 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun all22CanonicalOverlaysAndCommerceShellHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        assertEquals(
+            "Expected 22 canonical overlays in OverlayRegistry.CATALOG_ENTRIES",
+            22,
+            OverlayRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected 23 overlay snapshot entries (22 catalog overlays + ThemedCommerceConfirmationDialog shell)",
+            23,
+            OverlayRegistry.SNAPSHOT_ENTRIES.size,
+        )
+
+        val expectedFiles = CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.map { fileName ->
+            "catalogOverlay=$fileName" to fileName
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid catalog overlay Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun distinctCatalogOverlayBucketsAndOverlaysProduceDistinctPngHashes() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeSet = CatalogOverlayVisualSnapshotSpec.REPRESENTATIVE_STRESS_SURFACE_IDS.toSet()
+        val duplicateIssues = mutableListOf<String>()
+
+        for (entry in OverlayRegistry.SNAPSHOT_ENTRIES) {
+            val bucketsForOverlay = if (entry.surfaceId in representativeSet) {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
+                    CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
+            } else {
+                CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS
+            }
+            val bucketFiles = bucketsForOverlay.map { bucket ->
+                bucket to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlay=${entry.surfaceId}",
+                labeledFiles = bucketFiles,
+            )
+        }
+
+        for (bucket in CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS) {
+            val overlayFiles = OverlayRegistry.SNAPSHOT_ENTRIES.map { entry ->
+                entry.surfaceId to File(
+                    snapshotsDir,
+                    CatalogOverlayVisualSnapshotSpec.snapshotFileName(
+                        surfaceId = entry.surfaceId,
+                        bucket = bucket,
+                    ),
+                )
+            }
+            duplicateIssues += findDuplicatePngHashes(
+                scopeLabel = "catalogOverlayBucket=$bucket",
+                labeledFiles = overlayFiles,
+            )
+        }
+
+        assertTrue(
+            "Detected byte-identical PNGs across catalog overlays or buckets (${duplicateIssues.size}):\n" +
+                duplicateIssues.joinToString("\n"),
+            duplicateIssues.isEmpty(),
+        )
+    }
+
+    @Test
     fun lcarsSuiteHasCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val expectedFiles = LcarsVisualSnapshotSpec.REQUIRED_SNAPSHOTS.map { fileName ->
@@ -325,7 +403,8 @@ class CatalogVisualSnapshotCompletenessTest {
                 }
             }
         }
-        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet()
+        val expectedOverlay = OverlayAndDesktopVisualSnapshotSpec.REQUIRED_SNAPSHOTS.toSet() +
+            CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.toSet()
 
         val orphans = findOrphanedSpecManagedPngs(
             snapshotsDir = snapshotsDir,
@@ -595,6 +674,8 @@ class CatalogVisualSnapshotCompletenessTest {
         fileName.startsWith("catalog_") -> "CatalogFormFactorVisualSnapshotTest"
 
         fileName.startsWith("layout_pack_") -> "LayoutPackMatrixVisualSnapshotTest"
+
+        fileName.startsWith(CatalogOverlayVisualSnapshotSpec.SNAPSHOT_PREFIX) -> "CatalogOverlayVisualSnapshotTest"
 
         fileName.startsWith("overlay_") -> "OverlayAndDesktopVisualSnapshotTest"
 
