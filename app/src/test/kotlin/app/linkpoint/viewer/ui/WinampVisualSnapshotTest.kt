@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -577,6 +578,84 @@ class WinampVisualSnapshotTest {
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    fun compactPhone360dpRetroBevelTextFields() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp")
+        val win95Pack = LayoutPacks.byKey("win95")
+        val win95Palette = Palettes.byKey("win95_classic")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            WinampDeterministicFixture {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LinkpointTheme(palette = winampPalette, layout = winampPack) {
+                        ThemedToolPanel(
+                            title = "Winamp Classic Fields",
+                            subtitle = "External Label & Validation",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedTextField(
+                                    value = "https://ice1.somafm.com/groovesalad",
+                                    onValueChange = {},
+                                    label = { Text("Stream URL") },
+                                    supportingText = { Text("Direct Shoutcast or Icecast stream") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                ThemedTextField(
+                                    value = TextFieldValue("invalid://"),
+                                    onValueChange = {},
+                                    label = { Text("Backup Stream") },
+                                    errorMessage = "Enter a valid HTTP or HTTPS URL",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    LinkpointTheme(palette = win95Palette, layout = win95Pack) {
+                        ThemedToolPanel(
+                            title = "Win95 Classic Fields",
+                            subtitle = "Double Sunken Well & Error",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedTextField(
+                                    value = "Ahern",
+                                    onValueChange = {},
+                                    label = { Text("Region Name") },
+                                    supportingText = { Text("Destination simulator name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                ThemedTextField(
+                                    value = TextFieldValue(""),
+                                    onValueChange = {},
+                                    label = { Text("Parcel Name") },
+                                    errorMessage = "Parcel name is required",
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
