@@ -321,6 +321,7 @@ internal fun WorldToolsMenuSheetContent(
     onToggleGriefPanicShield: () -> Unit = {},
     liveFaceStreaming: Boolean = false,
     onToggleLiveFace: () -> Unit = {},
+    lslBridgeActive: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
@@ -488,6 +489,19 @@ internal fun WorldToolsMenuSheetContent(
                     selected = activeTool == ActiveWorldTool.TARGET_PICKER,
                     onClick = { onSelectTool(ActiveWorldTool.TARGET_PICKER) },
                     modifier = Modifier.testTag("world_tools_target_picker_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(
+                        if (lslBridgeActive) {
+                            R.string.world_tools_lsl_bridge_active
+                        } else {
+                            R.string.world_tools_lsl_bridge
+                        },
+                    ),
+                    icon = LinkpointIcons.Avatar.Fly,
+                    selected = lslBridgeActive || activeTool == ActiveWorldTool.LSL_BRIDGE,
+                    onClick = { onSelectTool(ActiveWorldTool.LSL_BRIDGE) },
+                    modifier = Modifier.testTag("world_lsl_bridge_chip"),
                 ),
             )
             val lagMeterStateDescription = if (lagMeterVisible) {
