@@ -748,13 +748,29 @@ internal class TerrainCompositionUploadBuffers {
  */
 internal class TerrainMaterialOwnership<T : Any>(
     val useLitMaterial: Boolean,
-    val litInstance: T,
+    litInstance: T,
     createUnlitInstance: () -> T,
 ) {
-    val chunkInstance: T = if (useLitMaterial) litInstance else createUnlitInstance()
+    var litInstance: T = litInstance
+        private set
+
+    private val dedicatedUnlitInstance: T? = if (useLitMaterial) null else createUnlitInstance()
+
+    val chunkInstance: T
+        get() = dedicatedUnlitInstance ?: litInstance
 
     val ownsDedicatedChunkInstance: Boolean
-        get() = chunkInstance !== litInstance
+        get() = dedicatedUnlitInstance != null
+
+    /**
+     * Replace the owned [litInstance] in place and return the previous handle so the caller can
+     * unregister and defer-retire it after rebinding all live chunks.
+     */
+    fun replaceLitInstance(nextLitInstance: T): T {
+        val previous = litInstance
+        litInstance = nextLitInstance
+        return previous
+    }
 
     inline fun destroy(
         unregisterLit: (T) -> Unit,
@@ -763,11 +779,162 @@ internal class TerrainMaterialOwnership<T : Any>(
     ) {
         unregisterLit(litInstance)
         destroyInstance(litInstance)
-        if (chunkInstance !== litInstance) {
-            unregisterUnlit(chunkInstance)
-            destroyInstance(chunkInstance)
+        dedicatedUnlitInstance?.let { unlit ->
+            unregisterUnlit(unlit)
+            destroyInstance(unlit)
         }
     }
+}
+
+/**
+ * Pure-Kotlin uniform replay for [TerrainRenderer]'s lit [MaterialInstance] (`terrain.mat` /
+ * `terrain_low.mat`). Initializes or replays every cached composition, PBR layer array, channel
+ * use flag, fallback color, PBR factor, UV transform/offset, tile scale, triplanar flag, and
+ * underwater caustics uniform onto a fresh instance without re-uploading GPU textures.
+ */
+internal fun <TEX : Any> replayTerrainLitUniforms(
+    pbrState: TerrainPbrLayerState,
+    supportsSrgb8A8: Boolean,
+    compositionTexture: TEX?,
+    defaultCompositionTexture: TEX,
+    detailArray: TEX?,
+    defaultDetailArray: TEX,
+    normalArray: TEX?,
+    defaultNormalArray: TEX,
+    mrArray: TEX?,
+    defaultMrArray: TEX,
+    emissiveArray: TEX?,
+    defaultEmissiveArray: TEX,
+    isTextureAlive: (TEX) -> Boolean,
+    triplanarEnabled: Boolean,
+    causticsStrength: Float,
+    causticsTimeSeconds: Float,
+    causticsColorR: Float,
+    causticsColorG: Float,
+    causticsColorB: Float,
+    bindComposition: (TEX) -> Unit,
+    bindArraySampler: (String, TEX) -> Unit,
+    setFloat: (String, Float) -> Unit,
+    setFloat3: (String, Float, Float, Float) -> Unit,
+    setFloat4: (String, Float, Float, Float, Float) -> Unit,
+) {
+    val activeComposition = compositionTexture?.takeIf(isTextureAlive) ?: defaultCompositionTexture
+    if (isTextureAlive(activeComposition)) {
+        bindComposition(activeComposition)
+    }
+    for (i in 0..3) {
+        val fallback = pbrState.appliedFallbacks[i]
+        setFloat3("uFallback$i", fallback[0], fallback[1], fallback[2])
+        val baseColor = pbrState.appliedBaseColorFactors[i]
+        setFloat3("uBaseColorFactor$i", baseColor[0], baseColor[1], baseColor[2])
+        val emissive = pbrState.appliedEmissiveFactors[i]
+        setFloat3("uEmissiveFactor$i", emissive[0], emissive[1], emissive[2])
+        val baseXf = pbrState.appliedBaseTransforms[i]
+        setFloat4("uBaseXform$i", baseXf.m00, baseXf.m01, baseXf.m10, baseXf.m11)
+        val normalXf = pbrState.appliedNormalTransforms[i]
+        setFloat4("uNormalXform$i", normalXf.m00, normalXf.m01, normalXf.m10, normalXf.m11)
+        val mrXf = pbrState.appliedMrTransforms[i]
+        setFloat4("uMrXform$i", mrXf.m00, mrXf.m01, mrXf.m10, mrXf.m11)
+        val occXf = pbrState.appliedOcclusionTransforms[i]
+        setFloat4("uOcclusionXform$i", occXf.m00, occXf.m01, occXf.m10, occXf.m11)
+        val emXf = pbrState.appliedEmissiveTransforms[i]
+        setFloat4("uEmissiveXform$i", emXf.m00, emXf.m01, emXf.m10, emXf.m11)
+    }
+    rebindTerrainArraySamplers(
+        detailArray = detailArray,
+        defaultDetailArray = defaultDetailArray,
+        normalArray = normalArray,
+        defaultNormalArray = defaultNormalArray,
+        mrArray = mrArray,
+        defaultMrArray = defaultMrArray,
+        emissiveArray = emissiveArray,
+        defaultEmissiveArray = defaultEmissiveArray,
+        isTextureAlive = isTextureAlive,
+        bindSampler = bindArraySampler,
+    )
+    setFloat4(
+        "uDetailUse",
+        resolveTerrainSrgbUseFlag(pbrState.detailApplied[0], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.detailApplied[1], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.detailApplied[2], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.detailApplied[3], supportsSrgb8A8),
+    )
+    setFloat4(
+        "uNormalUse",
+        if (pbrState.normalApplied[0]) 1f else 0f,
+        if (pbrState.normalApplied[1]) 1f else 0f,
+        if (pbrState.normalApplied[2]) 1f else 0f,
+        if (pbrState.normalApplied[3]) 1f else 0f,
+    )
+    setFloat4(
+        "uMrUse",
+        if (pbrState.mrApplied[0]) 1f else 0f,
+        if (pbrState.mrApplied[1]) 1f else 0f,
+        if (pbrState.mrApplied[2]) 1f else 0f,
+        if (pbrState.mrApplied[3]) 1f else 0f,
+    )
+    setFloat4(
+        "uOcclusionUse",
+        pbrState.appliedOcclusionUse[0],
+        pbrState.appliedOcclusionUse[1],
+        pbrState.appliedOcclusionUse[2],
+        pbrState.appliedOcclusionUse[3],
+    )
+    setFloat4(
+        "uEmissiveUse",
+        resolveTerrainSrgbUseFlag(pbrState.emissiveApplied[0], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.emissiveApplied[1], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.emissiveApplied[2], supportsSrgb8A8),
+        resolveTerrainSrgbUseFlag(pbrState.emissiveApplied[3], supportsSrgb8A8),
+    )
+    setFloat4(
+        "uRoughnessFactors",
+        pbrState.appliedRoughness[0],
+        pbrState.appliedRoughness[1],
+        pbrState.appliedRoughness[2],
+        pbrState.appliedRoughness[3],
+    )
+    setFloat4(
+        "uMetallicFactors",
+        pbrState.appliedMetallic[0],
+        pbrState.appliedMetallic[1],
+        pbrState.appliedMetallic[2],
+        pbrState.appliedMetallic[3],
+    )
+    setFloat4(
+        "uNormalScales",
+        pbrState.appliedNormalScale[0],
+        pbrState.appliedNormalScale[1],
+        pbrState.appliedNormalScale[2],
+        pbrState.appliedNormalScale[3],
+    )
+    setFloat4(
+        "uOcclusionStrengths",
+        pbrState.appliedOcclusionStrength[0],
+        pbrState.appliedOcclusionStrength[1],
+        pbrState.appliedOcclusionStrength[2],
+        pbrState.appliedOcclusionStrength[3],
+    )
+    val baseXfs = pbrState.appliedBaseTransforms
+    setFloat4("uBaseOffset01", baseXfs[0].offsetU, baseXfs[0].offsetV, baseXfs[1].offsetU, baseXfs[1].offsetV)
+    setFloat4("uBaseOffset23", baseXfs[2].offsetU, baseXfs[2].offsetV, baseXfs[3].offsetU, baseXfs[3].offsetV)
+    val normalXfs = pbrState.appliedNormalTransforms
+    setFloat4("uNormalOffset01", normalXfs[0].offsetU, normalXfs[0].offsetV, normalXfs[1].offsetU, normalXfs[1].offsetV)
+    setFloat4("uNormalOffset23", normalXfs[2].offsetU, normalXfs[2].offsetV, normalXfs[3].offsetU, normalXfs[3].offsetV)
+    val mrXfs = pbrState.appliedMrTransforms
+    setFloat4("uMrOffset01", mrXfs[0].offsetU, mrXfs[0].offsetV, mrXfs[1].offsetU, mrXfs[1].offsetV)
+    setFloat4("uMrOffset23", mrXfs[2].offsetU, mrXfs[2].offsetV, mrXfs[3].offsetU, mrXfs[3].offsetV)
+    val occXfs = pbrState.appliedOcclusionTransforms
+    setFloat4("uOcclusionOffset01", occXfs[0].offsetU, occXfs[0].offsetV, occXfs[1].offsetU, occXfs[1].offsetV)
+    setFloat4("uOcclusionOffset23", occXfs[2].offsetU, occXfs[2].offsetV, occXfs[3].offsetU, occXfs[3].offsetV)
+    val emXfs = pbrState.appliedEmissiveTransforms
+    setFloat4("uEmissiveOffset01", emXfs[0].offsetU, emXfs[0].offsetV, emXfs[1].offsetU, emXfs[1].offsetV)
+    setFloat4("uEmissiveOffset23", emXfs[2].offsetU, emXfs[2].offsetV, emXfs[3].offsetU, emXfs[3].offsetV)
+    setFloat("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
+    setFloat("uUseTriplanar", if (triplanarEnabled) 1f else 0f)
+    setFloat("uUnderwaterCausticsStrength", causticsStrength)
+    setFloat("uUnderwaterCausticsTime", causticsTimeSeconds)
+    setFloat3("uUnderwaterCausticsColor", causticsColorR, causticsColorG, causticsColorB)
 }
 
 /**
@@ -961,6 +1128,10 @@ class TerrainRenderer(
     }
 
     private var appliedUnderwaterCausticsStrength: Float = 0f
+    private var appliedUnderwaterCausticsTime: Float = 0f
+    private var appliedUnderwaterCausticsColorR: Float = 0f
+    private var appliedUnderwaterCausticsColorG: Float = 0f
+    private var appliedUnderwaterCausticsColorB: Float = 0f
 
     /**
      * Pushes tier-gated procedural underwater caustics uniforms onto `terrain.mat`.
@@ -985,6 +1156,10 @@ class TerrainRenderer(
         instance.setParameter("uUnderwaterCausticsTime", timeSeconds)
         instance.setParameter("uUnderwaterCausticsColor", colorR, colorG, colorB)
         appliedUnderwaterCausticsStrength = strength
+        appliedUnderwaterCausticsTime = timeSeconds
+        appliedUnderwaterCausticsColorR = colorR
+        appliedUnderwaterCausticsColorG = colorG
+        appliedUnderwaterCausticsColorB = colorB
     }
 
     fun setVisible(show: Boolean) {
@@ -1058,61 +1233,84 @@ class TerrainRenderer(
                 if (textureDestroyer != null) textureDestroyer.destroyImmediately(tex) else engine.destroyTexture(tex)
             },
         )
-        instance.setParameter("uComposition", materials.white, clampSampler)
-        for (i in 0..3) {
-            val c = pbrState.appliedFallbacks[i]
-            instance.setParameter("uFallback$i", c[0], c[1], c[2])
-            instance.setParameter("uBaseColorFactor$i", 1f, 1f, 1f)
-            instance.setParameter("uEmissiveFactor$i", 0f, 0f, 0f)
-            instance.setParameter("uBaseXform$i", 1f, 0f, 0f, 1f)
-            instance.setParameter("uNormalXform$i", 1f, 0f, 0f, 1f)
-            instance.setParameter("uMrXform$i", 1f, 0f, 0f, 1f)
-            instance.setParameter("uOcclusionXform$i", 1f, 0f, 0f, 1f)
-            instance.setParameter("uEmissiveXform$i", 1f, 0f, 0f, 1f)
-        }
-        instance.setParameter("uDetailArray", defaultDetailArray, materials.sampler)
-        instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)
-        instance.setParameter("uMrArray", defaultMrArray, materials.sampler)
-        instance.setParameter("uEmissiveArray", defaultEmissiveArray, materials.sampler)
-        instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uNormalUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uMrUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uOcclusionUse", 0f, 0f, 0f, 0f)
-        instance.setParameter("uEmissiveUse", 0f, 0f, 0f, 0f)
-        instance.setParameter(
-            "uRoughnessFactors",
-            TERRAIN_LEGACY_ROUGHNESS,
-            TERRAIN_LEGACY_ROUGHNESS,
-            TERRAIN_LEGACY_ROUGHNESS,
-            TERRAIN_LEGACY_ROUGHNESS,
-        )
-        instance.setParameter(
-            "uMetallicFactors",
-            TERRAIN_LEGACY_METALLIC,
-            TERRAIN_LEGACY_METALLIC,
-            TERRAIN_LEGACY_METALLIC,
-            TERRAIN_LEGACY_METALLIC,
-        )
-        instance.setParameter("uNormalScales", 1f, 1f, 1f, 1f)
-        instance.setParameter("uOcclusionStrengths", 0f, 0f, 0f, 0f)
-        instance.setParameter("uBaseOffset01", 0f, 0f, 0f, 0f)
-        instance.setParameter("uBaseOffset23", 0f, 0f, 0f, 0f)
-        instance.setParameter("uNormalOffset01", 0f, 0f, 0f, 0f)
-        instance.setParameter("uNormalOffset23", 0f, 0f, 0f, 0f)
-        instance.setParameter("uMrOffset01", 0f, 0f, 0f, 0f)
-        instance.setParameter("uMrOffset23", 0f, 0f, 0f, 0f)
-        instance.setParameter("uOcclusionOffset01", 0f, 0f, 0f, 0f)
-        instance.setParameter("uOcclusionOffset23", 0f, 0f, 0f, 0f)
-        instance.setParameter("uEmissiveOffset01", 0f, 0f, 0f, 0f)
-        instance.setParameter("uEmissiveOffset23", 0f, 0f, 0f, 0f)
-        instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
-        instance.setParameter("uUseTriplanar", 0f)
-        instance.setParameter("uUnderwaterCausticsStrength", 0f)
-        instance.setParameter("uUnderwaterCausticsTime", 0f)
-        instance.setParameter("uUnderwaterCausticsColor", 0f, 0f, 0f)
+        applyCachedUniformsToLitInstance(instance)
         materials.registerTerrainInstance(instance)
         if (materialOwnership.ownsDedicatedChunkInstance) {
             materials.registerUnlitTerrainInstance(chunkMaterialInstance)
+        }
+    }
+
+    private fun applyCachedUniformsToLitInstance(target: MaterialInstance) {
+        replayTerrainLitUniforms(
+            pbrState = pbrState,
+            supportsSrgb8A8 = textures.supportsSrgb8A8,
+            compositionTexture = composition,
+            defaultCompositionTexture = materials.white,
+            detailArray = pbrArrayUploader.detailArrayTex,
+            defaultDetailArray = defaultDetailArray,
+            normalArray = pbrArrayUploader.normalArrayTex,
+            defaultNormalArray = defaultNormalArray,
+            mrArray = pbrArrayUploader.mrArrayTex,
+            defaultMrArray = defaultMrArray,
+            emissiveArray = pbrArrayUploader.emissiveArrayTex,
+            defaultEmissiveArray = defaultEmissiveArray,
+            isTextureAlive = {
+                safeTextureNativeObject(it) != 0L && textureDestroyer?.isPendingDestroy(it) != true
+            },
+            triplanarEnabled = triplanarEnabled,
+            causticsStrength = appliedUnderwaterCausticsStrength,
+            causticsTimeSeconds = appliedUnderwaterCausticsTime,
+            causticsColorR = appliedUnderwaterCausticsColorR,
+            causticsColorG = appliedUnderwaterCausticsColorG,
+            causticsColorB = appliedUnderwaterCausticsColorB,
+            bindComposition = { tex -> target.setParameter("uComposition", tex, clampSampler) },
+            bindArraySampler = { paramName, tex -> target.setParameter(paramName, tex, materials.sampler) },
+            setFloat = { name, v -> target.setParameter(name, v) },
+            setFloat3 = { name, x, y, z -> target.setParameter(name, x, y, z) },
+            setFloat4 = { name, x, y, z, w -> target.setParameter(name, x, y, z, w) },
+        )
+    }
+
+    /**
+     * Replace the owned lit terrain [MaterialInstance] after [Materials.terrain] swaps in place
+     * across a `usesLowTierLitMaterials` tier boundary. Replays all cached composition, PBR array,
+     * triplanar, and caustics uniforms onto the replacement instance, registers it with [Materials]
+     * (replaying cached lighting/projector/amblit/water-fog globals), rebinds every live chunk
+     * entity via `RenderableManager.setMaterialInstanceAt`, and defers destruction of the previous
+     * instance via [Materials.retireTerrainInstance].
+     *
+     * Must be invoked on the Filament render thread.
+     */
+    fun replaceLitMaterial() {
+        val nextInstance = materials.terrain.createInstance()
+        applyCachedUniformsToLitInstance(nextInstance)
+        val previousInstance = materialOwnership.replaceLitInstance(nextInstance)
+        materials.registerTerrainInstance(nextInstance)
+        if (useLitMaterial) {
+            val rm = engine.renderableManager
+            for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                val entity = chunkEntities[i]
+                if (entity == 0) continue
+                val ri = rm.getInstance(entity)
+                if (ri != 0) {
+                    rm.setMaterialInstanceAt(ri, 0, chunkMaterialInstance)
+                }
+            }
+        }
+        materials.retireTerrainInstance(previousInstance)
+    }
+
+    /** Record all active Filament [MaterialInstance] native handles currently bound to live terrain chunks. */
+    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
+        for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            val entity = chunkEntities[i]
+            if (entity == 0) continue
+            val ri = rm.getInstance(entity)
+            if (ri == 0) continue
+            val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, 0))
+            if (handle != 0L) {
+                val _ = out.add(handle)
+            }
         }
     }
 
