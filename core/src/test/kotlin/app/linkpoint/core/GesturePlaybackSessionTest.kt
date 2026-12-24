@@ -1080,10 +1080,29 @@ class GesturePlaybackSessionTest {
                     assetId = Messages.NULL_UUID,
                 )
 
+                val sentinelGestures = listOf(
+                    app.linkpoint.core.scene.FaceAppearance.BLANK_ID,
+                    app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE,
+                    app.linkpoint.core.scene.AvatarTextureSlots.BOM_HEAD,
+                    app.linkpoint.core.scene.AvatarTextureSlots.BOM_AUX3,
+                ).map { sentinel ->
+                    InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = folderId,
+                        name = "Sentinel Asset Gesture",
+                        assetType = ViewerSession.AT_GESTURE,
+                        invType = 20,
+                        description = "",
+                        assetId = sentinel,
+                    )
+                }
+
                 session.activateGesture(unresolvedLink)
                 session.activateGesture(nullAssetGesture)
+                sentinelGestures.forEach { session.activateGesture(it) }
                 session.playGestureItem(unresolvedLink)
                 session.playGestureItem(nullAssetGesture)
+                sentinelGestures.forEach { session.playGestureItem(it) }
                 // Flush the outbound UDP circuit deterministically so any unexpected ActivateGestures
                 // packet queued before this sentinel would already have been received by FakeSim.
                 session.sendChat("gesture-guard-flush")

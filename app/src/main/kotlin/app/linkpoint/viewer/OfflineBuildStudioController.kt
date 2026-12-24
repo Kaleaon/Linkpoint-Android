@@ -57,6 +57,7 @@ internal data class OfflineBuildStudioPersistenceState(
     val discardedTempFile: Boolean = false,
     val lastAutosaveTimestampMs: Long? = null,
     val lastErrorMessage: String? = null,
+    val hasUnsavedChanges: Boolean = false,
 )
 
 /**
@@ -103,6 +104,7 @@ internal class OfflineBuildStudioController(
             userEditedBeforeInit.set(true)
             dirty.set(true)
             enqueueEditJournalDeltas()
+            _persistenceState.update { it.copy(hasUnsavedChanges = true) }
             scheduleDebouncedAutosave()
         }
     }
@@ -213,15 +215,19 @@ internal class OfflineBuildStudioController(
                             recoveryStatus = status,
                             lastAutosaveTimestampMs = clockMs(),
                             lastErrorMessage = null,
+                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     exported
                 } catch (e: CancellationException) {
                     dirty.set(true)
+                    _persistenceState.update { it.copy(hasUnsavedChanges = true) }
                     throw e
                 } catch (e: Exception) {
                     dirty.set(true)
-                    _persistenceState.update { it.copy(lastErrorMessage = e.message) }
+                    _persistenceState.update {
+                        it.copy(lastErrorMessage = e.message, hasUnsavedChanges = true)
+                    }
                     throw e
                 }
             }
@@ -269,15 +275,18 @@ internal class OfflineBuildStudioController(
                             recoveredFromBackup = result.recoveredFromBackup,
                             discardedTempFile = result.discardedTempFile,
                             lastErrorMessage = null,
+                            hasUnsavedChanges = if (project != null) false else dirty.get(),
                         )
                     }
                     result
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false) }
+                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                _persistenceState.update {
+                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                }
                 throw e
             }
         }
@@ -359,15 +368,18 @@ internal class OfflineBuildStudioController(
                             discardedTempFile = false,
                             lastAutosaveTimestampMs = savedTimestampMs,
                             lastErrorMessage = saveError,
+                            hasUnsavedChanges = dirty.get(),
                         )
                     }
                     imported
                 }
             } catch (e: CancellationException) {
-                _persistenceState.update { it.copy(isWorking = false) }
+                _persistenceState.update { it.copy(isWorking = false, hasUnsavedChanges = dirty.get()) }
                 throw e
             } catch (e: Exception) {
-                _persistenceState.update { it.copy(isWorking = false, lastErrorMessage = e.message) }
+                _persistenceState.update {
+                    it.copy(isWorking = false, lastErrorMessage = e.message, hasUnsavedChanges = dirty.get())
+                }
                 throw e
             }
         }
