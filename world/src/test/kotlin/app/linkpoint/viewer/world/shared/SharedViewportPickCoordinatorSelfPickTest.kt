@@ -481,6 +481,109 @@ class SharedViewportPickCoordinatorSelfPickTest {
     }
 
     @Test
+    fun mouselookHideHeadOnlyPicksNonHeadWornAnimeshWhileSkippingHeadSlotAnimeshAndAvatarRiggedHead() {
+        val headMeshId = UUID(0xD002L, 1L)
+        val headSlotAnimeshLocalId = 102L
+        val avatarRiggedHeadLocalId = 103L
+        val animeshRootLocalId = 104L
+        val animeshChildLocalId = 105L
+
+        val scene = buildScene(includeWornAttachment = false).apply {
+            // Closer head-slot Animesh on Skull (slot 2) -> must be skipped.
+            putForTest(
+                SimObject(
+                    localId = headSlotAnimeshLocalId,
+                    fullId = UUID(0xA002L, headSlotAnimeshLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 2,
+                    position = Vec3(0f, -2.1f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                    sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                    isAnimesh = true,
+                ),
+            )
+            // Closer avatar-bound rigged head on Avatar Center (slot 40) -> must be skipped.
+            putForTest(
+                SimObject(
+                    localId = avatarRiggedHeadLocalId,
+                    fullId = UUID(0xA002L, avatarRiggedHeadLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 40,
+                    position = Vec3(0f, -1.8f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                    sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                ),
+            )
+            // Non-head worn Animesh linkset on Chest (slot 1): root carries isAnimesh = true,
+            // child prim carries head-weighted mesh (isAnimesh = false) and sits closer along the ray.
+            putForTest(
+                SimObject(
+                    localId = animeshRootLocalId,
+                    fullId = UUID(0xA002L, animeshRootLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = SELF_AVATAR_LOCAL_ID,
+                    attachmentPoint = 1,
+                    position = Vec3(0f, -0.9f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                    sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                    isAnimesh = true,
+                ),
+            )
+            putForTest(
+                SimObject(
+                    localId = animeshChildLocalId,
+                    fullId = UUID(0xA002L, animeshChildLocalId),
+                    pcode = PCode.PRIM,
+                    parentId = animeshRootLocalId,
+                    attachmentPoint = 0,
+                    position = Vec3(0f, -0.3f, 0f),
+                    scale = Vec3(1.2f, 1.2f, 1.2f),
+                    params = PrimParams(),
+                    sculpt = SculptInfo(assetId = headMeshId, type = 5),
+                    isAnimesh = false,
+                ),
+            )
+        }
+
+        val cameraRig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val tapHits = ArrayList<PickHit>()
+        val secondaryHits = ArrayList<PickHit>()
+        val snapshot = MouselookSelfVisibilitySnapshot.resolve(
+            scene = scene,
+            isMouselook = true,
+            visibility = MouselookSelfVisibility.HIDE_HEAD_ONLY,
+            selfLocalId = SELF_AVATAR_LOCAL_ID,
+            selfAvatarId = SELF_AVATAR_UUID,
+            isHeadRiggedMesh = { it == headMeshId },
+        )
+        val (coordinator, pool) = buildCoordinator(
+            scene = scene,
+            cameraRig = cameraRig,
+            mouselookSelfVisibility = { MouselookSelfVisibility.HIDE_HEAD_ONLY },
+            mouselookSelfVisibilitySnapshotProvider = { snapshot },
+            isHeadRiggedMesh = { it == headMeshId },
+            onWorldPick = { tapHits += it },
+            onSecondaryPick = { secondaryHits += it },
+        )
+        try {
+            assertAllSixPickEntrypointsHit(
+                coordinator = coordinator,
+                tapHits = tapHits,
+                secondaryHits = secondaryHits,
+                expectedLocalId = animeshChildLocalId,
+                label = "Mouselook HIDE_HEAD_ONLY non-head worn Animesh",
+            )
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
     fun mouselookShowAllAllowsPickingSelfAvatarAndWornAttachment() {
         val scene = buildScene(includeWornAttachment = true)
         val cameraRig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
