@@ -258,6 +258,14 @@ class WorldRadialPieMenuTest {
             )
         }
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        assertNull(
+            "${LayoutPacks.M3_EXPRESSIVE.key} must suppress explicit border under CardStyle.TONAL",
+            resolveRadialPieButtonBorder(look = m3Look, fallbackColor = fallbackColor),
+        )
+
         for (nonRetroPack in listOf(LayoutPacks.POLISHED, LayoutPacks.METRO, LayoutPacks.CYBERPUNK, LayoutPacks.SKEUOMORPH)) {
             val cs = buildLinkpointColorScheme(palette, nonRetroPack)
             val extra = buildLinkpointExtraColors(palette, nonRetroPack)

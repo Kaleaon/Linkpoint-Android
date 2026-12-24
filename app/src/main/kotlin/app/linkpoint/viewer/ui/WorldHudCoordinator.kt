@@ -1226,6 +1226,7 @@ internal fun computeMinimapAndBannerClearance(
     measuredDesktopCameraHudHeight: Dp = 0.dp,
     extraBottomInsetDp: Dp = 0.dp,
     bottomEndClusterAtBottomEnd: Boolean = true,
+    hasDesktopTaskbar: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
     oneHandedUtilityRailVisible: Boolean = shouldShowOneHandedUtilityRail(
         isOneHandedActive = effectiveOneHandedMode.isActive,
@@ -1294,7 +1295,11 @@ internal fun computeMinimapAndBannerClearance(
     }
     val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
-        val aboveTaskbarBottom = 6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        val aboveTaskbarBottom = if (hasDesktopTaskbar) {
+            6.dp + extraBottomInsetDp
+        } else {
+            6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+        }
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
             maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
