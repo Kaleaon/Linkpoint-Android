@@ -84,9 +84,22 @@ class OutboundChatQueueIntegrationTest {
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
             hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        val transitionEpoch = worldTransitionEpoch.incrementAndGet()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
         )
+        // Scope this structural contract to the grid-switch method; unrelated
+        // transition preparations (e.g. cancelling pending Lookbook writes) may
+        // legitimately appear between the same-grid guard and the queue clear.
+        val switchStart = hostSrc.indexOf("private suspend fun switchActiveGridCacheLocked(")
+        val switchEnd = hostSrc.indexOf("\n    private fun clearInMemoryAssetCaches(", switchStart)
+        assertTrue("ViewerHost must expose the grid-switch body", switchStart >= 0 && switchEnd > switchStart)
+        val switchBody = hostSrc.substring(switchStart, switchEnd)
+        val sameGridReturn = switchBody.indexOf(
+            "if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }",
+        )
+        val queueClear = switchBody.indexOf("\n        outboundChatQueue.clear()")
+        val notificationClear = switchBody.indexOf("\n        clearSessionNotifications()")
+        val cacheReset = switchBody.indexOf("\n        withStreamingCacheResetLocked(")
         assertTrue(
-            "ViewerHost.switchActiveGridCacheLocked must clear outboundChatQueue and session notifications on grid change",
-            hostSrc.contains("if (targetKey == caches.activeGridKey()) {\n            activeGridCacheKey.value = targetKey\n            return\n        }\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            "ViewerHost must preserve the same-grid queue and clear outbound chat and session notifications before switching cache",
+            sameGridReturn >= 0 && queueClear > sameGridReturn && notificationClear > queueClear && cacheReset > notificationClear,
         )
         assertTrue(
             "ViewerHost must wire sessionScopeProvider into BackgroundNotificationManager",
