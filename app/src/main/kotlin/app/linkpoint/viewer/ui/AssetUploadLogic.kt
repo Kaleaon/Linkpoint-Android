@@ -451,23 +451,6 @@ object AssetUploadLogic {
         maxIngestionBytes(kind, deviceTier)
     }
 
-    /**
-     * Returns true when `rawBytes` must stay retained in Upload Studio after inspection completes:
-     * Collada meshes (for re-conversion), BVH animations (for re-encoding), materials, and text.
-     * Direct glTF/GLB meshes, images, and transcoded sounds read encoded bytes from [AssetInspection].
-     */
-    internal fun shouldRetainRawBytesAfterInspection(
-        kind: UploadAssetKind,
-        inspection: AssetInspection?,
-    ): Boolean = when (kind) {
-        UploadAssetKind.MESH -> (inspection as? AssetInspection.Mesh)?.isColladaSource == true
-        UploadAssetKind.IMAGE -> false
-        UploadAssetKind.ANIMATION -> true
-        UploadAssetKind.SOUND -> false
-        UploadAssetKind.MATERIAL -> true
-        UploadAssetKind.TEXT -> true
-    }
-
     /** Format a clear user-facing error message when a picked file exceeds [maxBytes]. */
     fun formatTooLargeError(
         kind: UploadAssetKind,

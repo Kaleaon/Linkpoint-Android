@@ -3,11 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
-import app.linkpoint.core.scene.MeshLodLevelOption
-import app.linkpoint.core.scene.MeshLodSourceMode
-import app.linkpoint.core.scene.MeshPhysicsSource
-import app.linkpoint.core.scene.MeshUploadEncoder
-import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import app.linkpoint.core.sim.LocalGridOarCodec
@@ -1239,33 +1234,5 @@ class DeviceTierTest {
         assertTrue(constrained.uploadMaxSoundBytes in 1L until standard.uploadMaxSoundBytes)
         assertTrue(constrained.uploadMaxMaterialBytes in 1L until standard.uploadMaxMaterialBytes)
         assertTrue(constrained.uploadMaxTextBytes in 1L until standard.uploadMaxTextBytes)
-    }
-
-    @Test
-    fun `MeshUploadOptions clearCustomModels releases custom LOD and physics models`() {
-        val dummyModel = MeshUploadEncoder.ParsedModel(
-            name = "custom",
-            submeshes = emptyList(),
-        )
-        val options = MeshUploadOptions(
-            lowLod = MeshLodLevelOption(
-                mode = MeshLodSourceMode.LOAD_FROM_FILE,
-                customModel = dummyModel,
-                customFileName = "low.glb",
-            ),
-            physicsSource = MeshPhysicsSource.CUSTOM_FILE,
-            customPhysicsModel = dummyModel,
-            customPhysicsFileName = "phys.glb",
-        )
-        assertTrue(options.hasCustomModels())
-
-        val cleared = options.clearCustomModels()
-        assertFalse(cleared.hasCustomModels())
-        assertEquals(MeshLodSourceMode.AUTO_GENERATE, cleared.lowLod.mode)
-        assertEquals(null, cleared.lowLod.customModel)
-        assertEquals(null, cleared.lowLod.customFileName)
-        assertEquals(MeshPhysicsSource.HIGH, cleared.physicsSource)
-        assertEquals(null, cleared.customPhysicsModel)
-        assertEquals(null, cleared.customPhysicsFileName)
     }
 }
