@@ -196,6 +196,10 @@
     <string name="automation_trigger_thermal">発熱制御</string>
     <string name="automation_undo_button">元に戻す</string>
     <string name="automation_update_step_button">ステップを更新</string>
+    <string name="block_keypad_bounds_max_error">%1$s以下の値を入力してください</string>
+    <string name="block_keypad_bounds_min_error">%1$s以上の値を入力してください</string>
+    <string name="block_keypad_bounds_range_error">%1$s〜%2$sの値を入力してください</string>
+    <string name="block_keypad_clear_value_cd">値をクリア</string>
     <string name="bom_layer_channel_clear_local_preview">プレビューをクリア</string>
     <string name="bom_layer_channel_local_preview_active">ローカルプレビュー有効 (L$0・クライアントのみ)</string>
     <string name="bom_layer_sketch_bom">BoM をスケッチ</string>
