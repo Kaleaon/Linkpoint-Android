@@ -41,8 +41,6 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_OFF -> R.string.auto_media_commute_briefing_privacy_off
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_ON -> R.string.auto_media_commute_briefing_privacy_on
             MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READING_REDACTED -> R.string.auto_media_commute_briefing_reading_redacted
-            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_MANY -> R.string.auto_media_commute_briefing_ready_many
-            MediaAudioStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY_ONE -> R.string.auto_media_commute_briefing_ready_one
             MediaAudioStringKey.AUTO_MEDIA_CURRENT_PARCEL -> R.string.auto_media_current_parcel
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM -> R.string.auto_media_custom_stream
             MediaAudioStringKey.AUTO_MEDIA_CUSTOM_STREAM_EMPTY -> R.string.auto_media_custom_stream_empty
@@ -137,6 +135,7 @@ object AppMediaAudioHostBridge {
         }
 
         override fun pluralsResId(key: MediaAudioPluralsKey): Int = when (key) {
+            MediaAudioPluralsKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY -> R.plurals.auto_media_commute_briefing_ready
             MediaAudioPluralsKey.SPOKEN_READOUT_DIALOG_CHOICES_OVERFLOW -> R.plurals.spoken_readout_dialog_choices_overflow
         }
     }
@@ -214,9 +213,12 @@ object AppMediaAudioHostBridge {
             performBackgroundPttHaptic = ::performBackgroundPttHaptic,
             configureSharedMediaWebView = ::configureSharedMediaWebView,
             applySharedMediaWebViewMute = ::applySharedMediaWebViewMute,
-            createSharedMediaWebViewClient = { isMutedProvider, onRenderProcessGoneCallback ->
+            createSharedMediaWebViewClient = { isMutedProvider, onRenderProcessGoneCallback, domainFilterCheck, onDomainPromptRequired, onInterceptNavigation ->
                 SharedMediaWebViewClient(
+                    domainFilterCheck = domainFilterCheck,
+                    onDomainPromptRequired = onDomainPromptRequired,
                     isMutedProvider = isMutedProvider,
+                    onInterceptNavigation = onInterceptNavigation,
                     onRenderProcessGoneCallback = { webView ->
                         if (webView != null) onRenderProcessGoneCallback(webView)
                     },
