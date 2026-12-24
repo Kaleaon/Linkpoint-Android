@@ -2936,24 +2936,28 @@ internal fun ShellCompactRailHeaderSection(
             icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = notificationsLabel,
             icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
@@ -2961,6 +2965,7 @@ internal fun ShellCompactRailHeaderSection(
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
+            playInteractionSound = false,
         ),
     )
 
@@ -3398,6 +3403,7 @@ internal fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    playInteractionSound = false,
                 ),
             )
         }
@@ -3408,6 +3414,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3416,6 +3423,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3424,6 +3432,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3433,6 +3442,7 @@ internal fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    playInteractionSound = false,
                 ),
             )
         }

@@ -3001,6 +3001,7 @@ internal fun HeaderActionIcons(
                         .themedBorder(border = LocalLinkpointLook.current.borderStroke(voiceBorderColor), shape = voiceShape)
                         .audioClickable(
                             role = Role.Button,
+                            sound = null,
                             onClick = { showVoiceControls = true },
                         ).semantics(mergeDescendants = true) {
                             contentDescription = voiceCd
@@ -3032,6 +3033,7 @@ internal fun HeaderActionIcons(
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                        sound = null,
                         onClick = onOpenBalance,
                     ).testTag("topbar_balance_pill"),
             ) {
@@ -3087,6 +3089,7 @@ internal fun HeaderActionIcons(
                                 icon = LinkpointIcons.System.Wallet,
                                 onClick = onOpenBalance,
                                 testTag = "topbar_balance_menu_item",
+                                playInteractionSound = false,
                             ),
                         )
                     }
@@ -3097,6 +3100,7 @@ internal fun HeaderActionIcons(
                                 icon = voiceIcon,
                                 onClick = { showVoiceControls = true },
                                 testTag = "topbar_voice_status_menu_item",
+                                playInteractionSound = false,
                             ),
                         )
                     }
@@ -3107,6 +3111,7 @@ internal fun HeaderActionIcons(
                                 icon = LinkpointIcons.Nav.FriendsGroups,
                                 onClick = { host.openAltMonitorSheet() },
                                 testTag = "topbar_alt_monitor_menu_item",
+                                playInteractionSound = false,
                             ),
                         )
                     }
@@ -3136,6 +3141,7 @@ internal fun HeaderActionIcons(
                                 icon = LinkpointIcons.Comms.Notifications,
                                 onClick = host::openNotificationDrawer,
                                 testTag = "topbar_notifications_menu_item",
+                                playInteractionSound = false,
                             ),
                         )
                     }
@@ -3146,6 +3152,7 @@ internal fun HeaderActionIcons(
                                 icon = LinkpointIcons.System.ThemeStudio,
                                 onClick = onOpenAppearance,
                                 testTag = "topbar_appearance_button",
+                                playInteractionSound = false,
                             ),
                         )
                     }
@@ -3155,6 +3162,7 @@ internal fun HeaderActionIcons(
                             icon = LinkpointIcons.Avatar.AccountCircle,
                             onClick = { showAccountHub = true },
                             testTag = "topbar_account_hub_button",
+                            playInteractionSound = false,
                         ),
                     )
                     if (host != null && teleportHistory != null && teleportHistory.canGoBack) {
@@ -3217,6 +3225,7 @@ internal fun HeaderActionIcons(
                 ThemedIconButton(
                     onClick = onOpenAppearance,
                     minSize = actionMinSize,
+                    playInteractionSound = false,
                     modifier = Modifier.testTag("topbar_appearance_button").minimumInteractiveComponentSize(),
                 ) {
                     Icon(LinkpointIcons.System.ThemeStudio, contentDescription = stringResource(R.string.shell_root_theme_and_layout))
@@ -3227,6 +3236,7 @@ internal fun HeaderActionIcons(
             ThemedIconButton(
                 onClick = { showAccountHub = true },
                 minSize = actionMinSize,
+                playInteractionSound = false,
                 modifier =
                 Modifier
                     .testTag("topbar_account_hub_button")

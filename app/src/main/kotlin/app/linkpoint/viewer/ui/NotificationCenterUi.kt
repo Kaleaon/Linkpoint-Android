@@ -162,6 +162,7 @@ fun NotificationBellButton(
     tonalFloating: Boolean = false,
     testTagName: String = "topbar_notifications_button",
     minSize: Dp = 48.dp,
+    playInteractionSound: Boolean = false,
 ) {
     val unreadCount by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
     val doNotDisturb by host.session.doNotDisturb.collectAsStateWithLifecycle()
@@ -229,6 +230,7 @@ fun NotificationBellButton(
                 containerColor = floatingColors.container,
                 contentColor = floatingColors.content,
             ),
+            playInteractionSound = playInteractionSound,
             modifier = modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = accessibilityDesc }
@@ -239,6 +241,7 @@ fun NotificationBellButton(
         ThemedIconButton(
             onClick = onClick,
             minSize = minSize,
+            playInteractionSound = playInteractionSound,
             modifier = modifier
                 .defaultMinSize(minWidth = minSize, minHeight = minSize)
                 .semantics { contentDescription = accessibilityDesc }

@@ -2626,6 +2626,7 @@ data class OverflowMenuAction(
     val enabled: Boolean = true,
     val destructive: Boolean = false,
     val testTag: String? = null,
+    val playInteractionSound: Boolean = true,
 )
 
 /**
@@ -2718,7 +2719,7 @@ fun ThemedOverflowActionMenu(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier),
-                    playInteractionSound = playInteractionSound,
+                    playInteractionSound = playInteractionSound && action.playInteractionSound,
                 )
             }
         }
