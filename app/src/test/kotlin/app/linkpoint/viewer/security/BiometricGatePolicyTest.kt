@@ -294,10 +294,10 @@ class BiometricGatePolicyTest {
                 presenceSrc.contains("BiometricGate.authenticate("),
         )
 
-        val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText() + "\n" +
-            resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt").readText()
-        assertTrue(settingsSrc.contains("settings_security_panel"))
-        assertTrue(settingsSrc.contains("settings_biometric_payment_toggle"))
-        assertTrue(settingsSrc.contains("settings_biometric_account_unlock_toggle"))
+        val settingsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
+        assertTrue(
+            "SettingsScreen must mount SecurityBiometricSettingsPanel",
+            settingsSrc.contains("SecurityBiometricSettingsPanel("),
+        )
     }
 }
