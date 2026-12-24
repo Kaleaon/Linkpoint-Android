@@ -11,6 +11,7 @@ import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineArenaBudget
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -2311,7 +2312,7 @@ class OfflineBuildStudioRendererTest {
 
     @Test
     fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
-        // BoM/invisible sentinels name no material, mesh, or sculpt map:
+        // BoM/invisible/default-avatar sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
@@ -2319,7 +2320,11 @@ class OfflineBuildStudioRendererTest {
         val realMatId = UUID.randomUUID()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
-                if (id == bom || id == invisible) GltfMaterial(metallicFactor = 0.9f) else null
+                if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
+                    GltfMaterial(metallicFactor = 0.9f)
+                } else {
+                    null
+                }
             },
             projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
             projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
@@ -2330,12 +2335,15 @@ class OfflineBuildStudioRendererTest {
         assertNull(resolver.peekMesh(invisible))
         assertNull(resolver.peekSculpt(bom))
         assertNull(resolver.peekSculpt(invisible))
+        assertNull(resolver.peekBaseMaterial(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekMesh(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
+        assertNull(resolver.peekSculpt(AvatarTextureSlots.IMG_DEFAULT_AVATAR))
         val pending = resolver.collectPendingAssets(
             listOf(
                 SimObject(
                     localId = 1L,
                     pcode = PCode.PRIM,
-                    materialIds = listOf(bom, invisible, realMatId),
+                    materialIds = listOf(bom, invisible, AvatarTextureSlots.IMG_DEFAULT_AVATAR, realMatId),
                     sculpt = SculptInfo(assetId = bom, type = 5),
                 ),
                 SimObject(
