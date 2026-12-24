@@ -8715,10 +8715,51 @@ class ViewerHost(
         retryActiveRecovery()
     }
 
-    /** Cancels any active or exhausted auto-reconnect loop without tearing down unrelated local grid state. */
+    /** Cancels any active or exhausted auto-reconnect loop and tears down its foreground service and continuity state. */
     fun cancelAutoReconnect() {
-        autoReconnectController.cancel()
-        autoReconnectController.resetIfExhausted()
+        val wasAutoReconnectActive = autoReconnectController.isActive
+        val currentReconnectState = autoReconnectState.value
+        val _ = executeCancelAutoReconnect(
+            wasAutoReconnectActive = wasAutoReconnectActive,
+            autoReconnectState = currentReconnectState,
+            connectionState = session.state.value,
+            clearUserWantsConnected = { userWantsConnected = false },
+            cancelController = { autoReconnectController.cancel() },
+            resetExhausted = { autoReconnectController.resetIfExhausted() },
+            cancelReconnectLogin = {
+                loginJob?.cancel()
+                loginJob = null
+                loginUi.value = LoginUi.Idle
+            },
+            refreshActiveGrid = { refreshActiveGrid() },
+            drainOutboundChat = { outboundChatQueue.drainAll().map { it.clientId } },
+            clearContinuityState = {
+                session.clearReconnectSnapshot()
+                session.clearVoiceContinuity()
+                chatTranslationController.resetSessionState()
+                chatIntelligenceController.resetSessionState()
+                voiceLiveCaptions.resetForDisconnect()
+                parcelAudio.resetMeteredAudioOverride()
+                parcelAudio.clearReconnectMediaContinuity()
+                clearUntilRelogGroupSnoozes()
+            },
+            cancelConnectionAndStopService = {
+                scope.launch {
+                    session.cancelConnection()
+                    stopViewerService()
+                    syncActiveGridSelection()
+                }
+            },
+            stopServiceAndSyncGrid = {
+                stopViewerService()
+                syncActiveGridSelection()
+            },
+            failTrackedDirectReplies = { drainedIds ->
+                backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
+                    clearSessionNotifications()
+                }
+            },
+        )
     }
 
     fun clearLoginPrompt() {
@@ -18612,6 +18653,45 @@ internal suspend fun cleanupCancelledReconnectAttempt(
     cancelSessionConnection()
     resetLoginUi()
     return true
+}
+
+internal fun executeCancelAutoReconnect(
+    wasAutoReconnectActive: Boolean,
+    autoReconnectState: AutoReconnectState,
+    connectionState: ConnectionState,
+    clearUserWantsConnected: () -> Unit,
+    cancelController: () -> Unit,
+    resetExhausted: () -> Unit,
+    cancelReconnectLogin: () -> Unit,
+    refreshActiveGrid: () -> Unit,
+    drainOutboundChat: () -> List<String>,
+    clearContinuityState: () -> Unit,
+    cancelConnectionAndStopService: () -> Unit,
+    stopServiceAndSyncGrid: () -> Unit,
+    failTrackedDirectReplies: (List<String>) -> Unit,
+): Boolean {
+    val wasAutoReconnectExhausted = autoReconnectState is AutoReconnectState.Exhausted
+    if ((wasAutoReconnectActive || wasAutoReconnectExhausted) && connectionState != ConnectionState.CONNECTED) {
+        clearUserWantsConnected()
+        cancelController()
+        resetExhausted()
+        if (wasAutoReconnectActive) {
+            cancelReconnectLogin()
+        }
+        refreshActiveGrid()
+        val drainedIds = drainOutboundChat()
+        clearContinuityState()
+        if (connectionState != ConnectionState.DISCONNECTED) {
+            cancelConnectionAndStopService()
+        } else {
+            stopServiceAndSyncGrid()
+        }
+        failTrackedDirectReplies(drainedIds)
+        return true
+    }
+    cancelController()
+    resetExhausted()
+    return false
 }
 
 internal fun upsertSavedLookPreset(
