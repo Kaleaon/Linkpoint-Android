@@ -54,6 +54,7 @@ FIXTURE_FILES = (
     "macrobenchmark/build.gradle.kts",
     "macrobenchmark/src/main/AndroidManifest.xml",
     "media-audio/build.gradle.kts",
+    "settings.gradle.kts",
     "tools/compile_materials.sh",
     "tools/opensim/install_libgdiplus.sh",
     "viewer-data/build.gradle.kts",
@@ -4633,7 +4634,59 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             )
 
     def test_fails_when_refresh_steps_omit_settings_test_or_macrobenchmark_tasks(self) -> None:
-        for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
+        with self.subTest(step="write", task=":core:compileSettingsTestKotlin"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:compileSettingsTestKotlin \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "write-verification-metadata step must include :core:compileSettingsTestKotlin",
+                result.stderr,
+            )
+
+        with self.subTest(step="write-forbids-settingsTest"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:compileSettingsTestKotlin \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(
+                content.replace(target, "            :core:settingsTest \\\n", 1),
+                encoding="utf-8",
+            )
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "write-verification-metadata step must use :core:compileSettingsTestKotlin instead of :core:settingsTest",
+                result.stderr,
+            )
+
+        with self.subTest(step="strict", task=":core:settingsTest"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+            content = workflow_path.read_text(encoding="utf-8")
+            target = "            :core:settingsTest \\\n"
+            self.assertEqual(content.count(target), 1)
+            workflow_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "strict re-verification step must include :core:settingsTest",
+                result.stderr,
+            )
+
+        for task in (
+            ":viewer-contracts:compileDebugUnitTestKotlin",
+            ":viewer-contracts:compileReleaseKotlin",
+            ":macrobenchmark:compileBenchmarkKotlin",
+        ):
             with self.subTest(step="write", task=task):
                 fixture = self._create_repo_fixture(writable_dirs=(".github",))
                 workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
@@ -4667,9 +4720,33 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     result.stderr,
                 )
 
+    def test_fails_when_refresh_workflow_omits_settings_gradle_module(self) -> None:
+        fixture = self._create_repo_fixture()
+        settings_path = fixture / "settings.gradle.kts"
+        settings_path.write_text(
+            settings_path.read_text(encoding="utf-8") + '\ninclude(":untracked-module")\n',
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "write-verification-metadata step must include a task for settings.gradle.kts module :untracked-module",
+            result.stderr,
+        )
+        self.assertIn(
+            "strict re-verification step must include a task for settings.gradle.kts module :untracked-module",
+            result.stderr,
+        )
+
     def test_fails_when_docs_refresh_command_omits_settings_test_or_macrobenchmark_tasks(self) -> None:
         for rel_path in ("AGENTS.md", "docs/AUTO-PUBLISH.md"):
-            for task in (":core:settingsTest", ":macrobenchmark:compileBenchmarkKotlin"):
+            for task in (
+                ":core:compileSettingsTestKotlin",
+                ":viewer-contracts:compileDebugUnitTestKotlin",
+                ":viewer-contracts:compileReleaseKotlin",
+                ":macrobenchmark:compileBenchmarkKotlin",
+            ):
                 with self.subTest(file=rel_path, task=task):
                     fixture = self._create_repo_fixture()
                     doc_path = fixture / rel_path
@@ -4694,6 +4771,31 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                         f"{rel_path}: local --write-verification-metadata command must include {task}",
                         result.stderr,
                     )
+
+            with self.subTest(file=rel_path, case="forbids-settingsTest"):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                target = " :core:compileSettingsTestKotlin "
+                idx = content.index("--write-verification-metadata")
+                line_start = content.rfind("\n", 0, idx) + 1
+                line_end = content.find("\n", idx)
+                if line_end == -1:
+                    line_end = len(content)
+                refresh_line = content[line_start:line_end]
+                self.assertIn(target, refresh_line)
+                updated_line = refresh_line.replace(target, " :core:settingsTest ", 1)
+                doc_path.write_text(
+                    content[:line_start] + updated_line + content[line_end:],
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest",
+                    result.stderr,
+                )
 
     def test_fails_when_refresh_steps_omit_lightweight_android_or_wear_tasks(self) -> None:
         tasks = (

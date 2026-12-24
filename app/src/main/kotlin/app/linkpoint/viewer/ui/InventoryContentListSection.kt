@@ -31,6 +31,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -95,6 +96,9 @@ internal fun ColumnScope.InventoryContentListSection(
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val ctx = LocalContext.current
+    val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
+        gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
         val errText = error
         if (folders.isEmpty() && items.isEmpty() && !loading && errText != null) {
@@ -293,6 +297,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
