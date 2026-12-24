@@ -4389,7 +4389,8 @@ class UiLocalizationCoverageTest {
         // Verify the six affected screens route through centralized mappers / string resources
         // and do not render raw preset literals or formatted snake_case keys.
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        val phototoolsSrc = readUtf8(File(uiDir, "PhototoolsDrawer.kt"))
+        val phototoolsSrc = readUtf8(File(uiDir, "PhototoolsDrawer.kt")) + "\n" +
+            readUtf8(File(uiDir, "PhototoolsEnvironmentTab.kt"))
         assertTrue("PhototoolsDrawer should use skyPresetLabelRes", "skyPresetLabelRes(preset)" in phototoolsSrc)
         assertFalse("PhototoolsDrawer must not render raw Text(preset)", "Text(preset)" in phototoolsSrc)
 

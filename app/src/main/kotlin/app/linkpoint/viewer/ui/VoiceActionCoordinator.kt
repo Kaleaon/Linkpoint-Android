@@ -73,6 +73,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -415,7 +416,7 @@ private fun VoiceCaptionModelDownloadBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Text(
@@ -1006,7 +1007,7 @@ internal fun VoiceLiveCaptionOverlayContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 4),
         ) {
             val headerSpacing = densityTokens.listSpacing / 2

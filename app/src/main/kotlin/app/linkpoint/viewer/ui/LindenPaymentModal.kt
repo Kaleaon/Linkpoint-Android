@@ -70,6 +70,7 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
@@ -632,7 +633,10 @@ fun LindenPaymentModal(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -1111,7 +1115,7 @@ private fun PaymentConfirmationSummaryRows(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier.padding(14.dp),
+        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         Text(
@@ -1425,7 +1429,7 @@ private fun ConfirmationDetailRow(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
         Text(
             text = value,
             style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
@@ -1458,7 +1462,7 @@ private fun PaymentTargetSummaryCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             PaymentTargetRecipientHeader(
@@ -1639,7 +1643,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Row(
@@ -1662,7 +1666,7 @@ internal fun BalanceAndPaymentsDialogContent(
                                     modifier = Modifier.testTag("balance_dialog_amount"),
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             ThemedButton(
                                 enabled = isConnected && !isRefreshing,
                                 onClick = {
@@ -1854,7 +1858,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier
-                            .padding(vertical = 8.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("balance_dialog_empty_notices"),
                     )
                 }
@@ -1919,7 +1923,7 @@ private fun BalanceGuardrailSummaryCard(
 
     ThemedCard(
         accentBarColor = if (isOverBudget) cs.error else cs.primary,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("balance_dialog_guardrails_card"),
@@ -1965,7 +1969,7 @@ private fun BalanceGuardrailSummaryCard(
                         modifier = Modifier.testTag("balance_dialog_guardrails_mode"),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 ThemedButton(
                     onClick = onConfigure,
                     variant = ThemedButtonVariant.TEXT,
@@ -2073,7 +2077,7 @@ internal fun PaymentNoticeRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
             Row(
@@ -2092,7 +2096,7 @@ internal fun PaymentNoticeRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = signedAmount,
                     style = MaterialTheme.typography.titleSmall,

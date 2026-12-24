@@ -925,6 +925,7 @@ internal fun ThemedDialog(
                                         .fillMaxWidth()
                                         .weight(1f, fill = fillMaxHeight)
                                         .then(if (scrollableBody) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                        // guardrail-allow-literal-padding: layout pack density clamp bounds
                                         .padding(
                                             horizontal = resolvedBodyHorizontalPad,
                                             vertical = if (pack.look.head == HeadStyle.SWEEP) {

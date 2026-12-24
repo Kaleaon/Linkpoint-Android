@@ -111,6 +111,7 @@ import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -1440,7 +1441,7 @@ fun SharedMediaSheet(
                                         ),
                                     ),
                                 )
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
@@ -1542,7 +1543,7 @@ fun SharedMediaSheet(
                         text = activeStatus?.message?.resolve() ?: stringResource(R.string.world_shared_media_unsupported),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                     )
                 }
             }
@@ -1642,7 +1643,7 @@ fun SharedMediaSheet(
                     .testTag("shared_media_play_pause"),
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1901,7 +1902,7 @@ private fun SharedMediaAddressBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp),
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -1910,7 +1911,7 @@ private fun SharedMediaAddressBar(
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                 Text(
                     text = displayUrl,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1919,7 +1920,7 @@ private fun SharedMediaAddressBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .semantics {
                             contentDescription = "$urlLabel: $displayUrl"
                         }
@@ -2020,7 +2021,7 @@ internal fun SharedMediaStatusBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                .padding(start = LocalLinkpointDensity.current.screenPadding, top = 4.dp, bottom = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -2029,7 +2030,7 @@ internal fun SharedMediaStatusBanner(
                 color = contentColor,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             )
             if (status.isRetryable) {
                 ThemedButton(
@@ -2074,7 +2075,7 @@ internal fun SharedMediaRecoveryOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(cs.surfaceContainerLow)
-            .padding(12.dp)
+            .padding(LocalLinkpointDensity.current.cardPadding)
             .linkpointAssertiveAlert()
             .testTag("shared_media_recovery_overlay"),
         horizontalAlignment = Alignment.CenterHorizontally,
