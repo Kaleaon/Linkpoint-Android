@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,14 +17,19 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.sim.IarArchiveFolder
 import app.linkpoint.core.sim.IarArchiveItem
 import app.linkpoint.core.sim.IarInspectResult
+import app.linkpoint.viewer.LocalGridServerNotRunningException
+import app.linkpoint.viewer.LocalGridStatus
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -194,5 +201,95 @@ class HypergridSuitcaseAndIarUiTest {
         assertEquals(folderId, toggledId)
         val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").performClick()
         assertTrue(imported)
+    }
+
+    @Test
+    fun offlineGridIarPanelDisablesImportAndShowsNoticeWhenServerStopped() {
+        val rootId = UUID.randomUUID()
+        val folderId = UUID.randomUUID()
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Ada Creator",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = rootId,
+            folders = listOf(
+                IarArchiveFolder(id = folderId, parentId = rootId, name = "Travel Outfits", path = "inventory/Travel Outfits"),
+            ),
+            items = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = folderId, name = "Space Coat", assetType = 5),
+            ),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        var imported = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineGridIarPanelContent(
+                    inspectedFileName = "creator-kit.iar",
+                    inspectedIar = parsed,
+                    selectedFolderIds = setOf(folderId),
+                    iarWorking = false,
+                    iarNotice = null,
+                    serverRunning = false,
+                    onToggleFolder = {},
+                    onInspectIarClick = {},
+                    onImportSelectedClick = { imported = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_server_required_notice").assertExists()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_import_button").performClick()
+        assertFalse(imported)
+    }
+
+    @Test
+    fun offlineGridIarPanelShowsServerRequiredNoticeForNonHostingStatuses() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineGridIarPanel(localStatus = LocalGridStatus.Starting)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_server_required_notice").assertExists()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+    }
+
+    @Test
+    fun offlineGridIarPanelHidesServerRequiredNoticeWhenHosting() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineGridIarPanel(
+                    localStatus = LocalGridStatus.Hosting(
+                        loginUrl = "http://127.0.0.1:19000/login",
+                        shareable = false,
+                        inviteCode = null,
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("offline_grid_iar_server_required_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+    }
+
+    @Test
+    fun formatIarImportErrorMapsServerNotRunningExceptionToLocalizedMessage() {
+        val context = RuntimeEnvironment.getApplication()
+        val expectedDetail = context.getString(R.string.offline_grid_iar_server_required)
+        val expectedMessage = context.getString(R.string.offline_grid_iar_import_failed, expectedDetail)
+
+        assertEquals(
+            expectedMessage,
+            formatIarImportError(context, LocalGridServerNotRunningException()),
+        )
+        assertEquals(
+            expectedMessage,
+            formatIarImportError(context, RuntimeException("wrapper", LocalGridServerNotRunningException())),
+        )
     }
 }

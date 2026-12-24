@@ -131,6 +131,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -4594,7 +4595,16 @@ internal fun LoginCardShell(
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
-                        chamferSize = layout.cornerLarge,
+                        chamferSize = resolveLoginCardShellChamferSize(layout),
+                    )
+                }
+
+                layout.navChrome == NavChrome.CYBERPUNK -> {
+                    modifier.cyberpunkTacticalFrameForSurface(
+                        accentColor = cs.primary,
+                        containerColor = look.cardSurface,
+                        colorScheme = cs,
+                        cutSize = layout.cornerLarge,
                     )
                 }
 
@@ -4620,6 +4630,10 @@ internal fun LoginCardShell(
         }
     }
 }
+
+internal fun resolveLoginCardShellChamferSize(
+    layout: app.linkpoint.viewer.theme.LayoutPack,
+): Dp = layout.cornerMedium.coerceAtLeast(6.dp)
 
 internal fun resolveLoginCardShellBorder(
     layout: app.linkpoint.viewer.theme.LayoutPack,
