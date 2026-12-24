@@ -14186,7 +14186,8 @@ class ViewerHost(
 
     fun recordRecentCommandPaletteId(commandId: String) = mcpController.recordRecentCommandPaletteId(commandId)
 
-    fun startQuickRoutine(routine: QuickRoutine) = mcpController.startQuickRoutine(routine)
+    @IgnorableReturnValue
+    fun startQuickRoutine(routine: QuickRoutine): QuickRoutineStartResult = mcpController.startQuickRoutine(routine)
 
     fun stopQuickRoutine() = mcpController.stopQuickRoutine()
 
