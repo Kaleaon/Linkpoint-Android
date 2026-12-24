@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.layout.LpPanelDef
 import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
@@ -58,6 +59,22 @@ private val DESKTOP_MODAL_OVERLAY_IDS: Set<String> = setOf(
     "appearance_sheet",
     "settings_backup",
 )
+
+/**
+ * Returns true when desktop floater mode is active, Zen mode is off, and at least one
+ * non-`world_3d` registry panel is currently open and not minimized.
+ */
+internal fun hasVisibleDesktopFloaters(
+    layoutState: LpLayoutState,
+    desktopFloatersActive: Boolean,
+): Boolean {
+    if (!desktopFloatersActive || layoutState.zen) return false
+    return LpLayoutModel.REGISTRY.any { panelDef ->
+        if (panelDef.id == "world_3d") return@any false
+        val panelState = layoutState.panels[panelDef.id] ?: return@any false
+        panelState.open && !panelState.minimised
+    }
+}
 
 /** Classifies a desktop screen or panel ID into base world, floater, or centered modal overlay. */
 internal fun resolveDesktopScreenMode(screenId: String): DesktopScreenMode = when (screenId.trim().lowercase()) {
