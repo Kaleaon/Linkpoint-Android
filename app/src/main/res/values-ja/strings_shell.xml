@@ -429,11 +429,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">%1$d 個のプリムを LOD + 物理 .zip にエクスポートしました · ファイル: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA をエクスポート中…</string>
     <string name="offline_build_collada_face_limit_error">%1$s は %3$d 面の上限を超えています（面数: %2$d）。エクスポートするにはメッシュ分割または超過面の再割り当てを選択してください。</string>
     <string name="offline_build_collada_face_policy_title">8 面制限ポリシー</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">単一 .dae</string>
     <string name="offline_build_collada_format_title">形式</string>
+    <string name="offline_build_collada_inspecting_faces">プリムの面数制限を確認中…</string>
     <string name="offline_build_collada_policy_fail">失敗（8 面超）</string>
     <string name="offline_build_collada_policy_remap">超過面を再割り当て</string>
     <string name="offline_build_collada_policy_split">メッシュを分割</string>
@@ -540,9 +542,16 @@
     <string name="offline_grid_iar_summary">バージョン %1$s · フォルダ: %2$s · アイテム: %3$s · アセット: %4$s</string>
     <string name="offline_grid_iar_working">.iar アーカイブを読み込み中…</string>
     <string name="offline_grid_pfs_open_btn">.pfsを開く</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">開いて置き換え</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">復元して置き換え</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs プロジェクトを開くと現在のシーンが置き換えられ、元に戻す履歴が消去され、自動保存が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">現在のシーンを置き換えますか？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">自動保存から復元すると現在のシーンが置き換えられ、元に戻す履歴が消去され、未確定の編集が上書きされます。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">保存済みプロジェクトを復元しますか？</string>
     <string name="offline_grid_pfs_recover_btn">自動保存を復元</string>
     <string name="offline_grid_pfs_recovery_available">未確定の自動保存または履歴ジャーナルが検出されました。</string>
     <string name="offline_grid_pfs_save_btn">.pfsを保存</string>
+    <string name="offline_grid_pfs_working_status">.pfs プロジェクトを処理中…</string>
     <string name="offline_hub_accounts_label">アカウント</string>
     <string name="offline_hub_chat_all_channel">すべて (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">すべてのチャンネル</string>

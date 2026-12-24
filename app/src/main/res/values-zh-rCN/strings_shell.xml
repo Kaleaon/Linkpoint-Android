@@ -429,11 +429,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">已将 %1$d 个图元导出为 LOD + 物理 .zip · 文件数：%2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">正在导出 COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 超过 %3$d 面限制（面数：%2$d）。请选择拆分网格或重映射多余面后再导出。</string>
     <string name="offline_build_collada_face_policy_title">8 面限制策略</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 物理 .zip</string>
     <string name="offline_build_collada_format_single_dae">单个 .dae</string>
     <string name="offline_build_collada_format_title">格式</string>
+    <string name="offline_build_collada_inspecting_faces">正在检查图元面数限制…</string>
     <string name="offline_build_collada_policy_fail">失败（&gt;8 面）</string>
     <string name="offline_build_collada_policy_remap">重映射多余面</string>
     <string name="offline_build_collada_policy_split">拆分网格</string>
@@ -540,9 +542,16 @@
     <string name="offline_grid_iar_summary">版本 %1$s · 文件夹：%2$s · 物品：%3$s · 资源：%4$s</string>
     <string name="offline_grid_iar_working">正在读取 .iar 归档…</string>
     <string name="offline_grid_pfs_open_btn">打开 .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">打开并替换</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">恢复并替换</string>
+    <string name="offline_grid_pfs_overwrite_open_message">打开 .pfs 项目将替换当前场景、清空撤销历史，并覆盖自动保存。</string>
+    <string name="offline_grid_pfs_overwrite_open_title">替换当前场景？</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">从自动保存恢复将替换当前场景、清空撤销历史，并覆盖未提交的编辑。</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">恢复已保存的项目？</string>
     <string name="offline_grid_pfs_recover_btn">恢复自动保存</string>
     <string name="offline_grid_pfs_recovery_available">检测到未提交的自动保存或撤销日志。</string>
     <string name="offline_grid_pfs_save_btn">保存 .pfs</string>
+    <string name="offline_grid_pfs_working_status">正在处理 .pfs 项目…</string>
     <string name="offline_hub_accounts_label">账号</string>
     <string name="offline_hub_chat_all_channel">全部 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">全部频道</string>
