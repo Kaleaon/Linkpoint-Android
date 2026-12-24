@@ -978,6 +978,10 @@
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
     <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>
+    <string name="world_action_status_resident_ejected">Ejected %1$s from parcel</string>
+    <string name="world_action_status_resident_ejected_banned">Ejected and banned %1$s from parcel</string>
+    <string name="world_action_status_resident_frozen">Froze %1$s on parcel</string>
+    <string name="world_action_status_resident_unfrozen">Unfroze %1$s on parcel</string>
     <string name="world_action_status_return_sent">Return request sent</string>
     <string name="world_action_status_take_copy_sent">Take Copy request sent</string>
     <string name="world_action_status_take_sent">Take request sent</string>

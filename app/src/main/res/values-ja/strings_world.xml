@@ -954,6 +954,10 @@
     <string name="world_action_status_friend_request_sent">フレンド申請を送信しました</string>
     <string name="world_action_status_move_to_trash_sent">ゴミ箱への移動をリクエストしました</string>
     <string name="world_action_status_no_textures_to_refresh">更新するテクスチャがありません</string>
+    <string name="world_action_status_resident_ejected">%1$sを区画から追放しました</string>
+    <string name="world_action_status_resident_ejected_banned">%1$sを区画から追放してBANしました</string>
+    <string name="world_action_status_resident_frozen">%1$sを区画上で凍結しました</string>
+    <string name="world_action_status_resident_unfrozen">%1$sの区画上での凍結を解除しました</string>
     <string name="world_action_status_return_sent">返却リクエストを送信しました</string>
     <string name="world_action_status_take_copy_sent">コピー回収リクエストを送信しました</string>
     <string name="world_action_status_take_sent">回収リクエストを送信しました</string>

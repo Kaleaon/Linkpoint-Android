@@ -990,6 +990,10 @@
     <string name="world_action_status_friend_request_sent">Richiesta di amicizia inviata</string>
     <string name="world_action_status_move_to_trash_sent">Richiesta di spostamento nel cestino inviata</string>
     <string name="world_action_status_no_textures_to_refresh">Nessuna texture da aggiornare</string>
+    <string name="world_action_status_resident_ejected">%1$s espulso dalla particella</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s espulso e bannato dalla particella</string>
+    <string name="world_action_status_resident_frozen">%1$s congelato nella particella</string>
+    <string name="world_action_status_resident_unfrozen">%1$s scongelato nella particella</string>
     <string name="world_action_status_return_sent">Richiesta di restituzione inviata</string>
     <string name="world_action_status_take_copy_sent">Richiesta di copia inviata</string>
     <string name="world_action_status_take_sent">Richiesta di prelievo inviata</string>

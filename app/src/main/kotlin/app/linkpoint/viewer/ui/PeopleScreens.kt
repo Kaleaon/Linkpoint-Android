@@ -1904,6 +1904,8 @@ private class RadarUiState(
     var confirmRemoveFriendId by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingTeleportPrompt by mutableStateOf<PendingTeleportPrompt?>(null)
     var confirmEstateBanTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmFreezeTarget by mutableStateOf<Pair<UUID, String>?>(null)
+    var confirmEjectTarget by mutableStateOf<Pair<UUID, String>?>(null)
     var pendingParcelBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
 }
 
@@ -1973,6 +1975,9 @@ internal fun RadarScreenContent(
         val parcelBannedList by host.session.parcelBannedList.collectAsStateWithLifecycle()
         val canModerateLand = remember(parcel, groups, estateCovenant) {
             host.session.canManageParcel(parcel)
+        }
+        val canModerateParcelAvatars = remember(parcel, region, groups, estateCovenant) {
+            host.session.canModerateParcelAvatars(parcel, region)
         }
         val canManageEstate = remember(region, host.session.selfId) {
             host.session.canManageEstate(region)
@@ -2087,6 +2092,46 @@ internal fun RadarScreenContent(
                         )
                     }
                 },
+            )
+        }
+        confirmFreezeTarget?.let { (targetId, targetName) ->
+            ParcelFreezeConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_freeze",
+                onFreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = false)
+                    }
+                },
+                onUnfreeze = {
+                    confirmFreezeTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.freezeParcelUser(targetId, unfreeze = true)
+                    }
+                },
+                onDismiss = { confirmFreezeTarget = null },
+            )
+        }
+        confirmEjectTarget?.let { (targetId, targetName) ->
+            ParcelEjectConfirmDialog(
+                residentName = targetName,
+                isConnected = isConnected,
+                testTagPrefix = "radar_eject",
+                onEjectAndBan = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = true)
+                    }
+                },
+                onEjectOnly = {
+                    confirmEjectTarget = null
+                    val _ = runConnectedSessionAction(host.session) {
+                        val _ = host.session.ejectParcelUser(targetId, banFromParcel = false)
+                    }
+                },
+                onDismiss = { confirmEjectTarget = null },
             )
         }
         confirmRemoveFriendId?.let { (fid, fname) ->
@@ -2343,6 +2388,7 @@ internal fun RadarScreenContent(
                         autoPilot = autoPilot,
                         activeBeacon = activeBeacon,
                         canModerateLand = canModerateLand,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
@@ -4823,6 +4869,7 @@ private fun ColumnScope.RadarAvatarListSection(
     autoPilot: AutoPilotState,
     activeBeacon: WorldBeacon?,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
     hideNames: Boolean,
     hideLocation: Boolean,
@@ -4946,6 +4993,7 @@ private fun ColumnScope.RadarAvatarListSection(
                         autoPilot = autoPilot,
                         activeBeacon = activeBeacon,
                         canModerateLand = canModerateLand,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
                         hideNames = hideNames,
                         hideLocation = hideLocation,
@@ -4976,6 +5024,7 @@ private fun RadarAvatarCard(
     autoPilot: AutoPilotState,
     activeBeacon: WorldBeacon?,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
     hideNames: Boolean,
     hideLocation: Boolean,
@@ -5492,6 +5541,7 @@ private fun RadarAvatarCard(
                             residentDisplayName = residentDisplayName,
                             isConnected = isConnected,
                             canModerateLand = canModerateLand,
+                            canModerateParcelAvatars = canModerateParcelAvatars,
                             canManageEstate = canManageEstate,
                         )
                     }
@@ -5511,6 +5561,7 @@ private fun RadarAvatarModerationPanel(
     residentDisplayName: String,
     isConnected: Boolean,
     canModerateLand: Boolean,
+    canModerateParcelAvatars: Boolean,
     canManageEstate: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -5519,7 +5570,7 @@ private fun RadarAvatarModerationPanel(
         if (isModerationOpen) {
             RadarModerationBar(
                 headerText = stringResource(R.string.radar_moderation_avatar_header),
-                permissionHint = if (!canModerateLand) {
+                permissionHint = if (!canModerateLand || !canModerateParcelAvatars) {
                     stringResource(R.string.radar_moderation_no_land_permission)
                 } else {
                     null
@@ -5576,36 +5627,32 @@ private fun RadarAvatarModerationPanel(
                     label = freezeLabel,
                     icon = LinkpointIcons.Action.ScrollFreeze,
                     accent = cs.error,
-                    enabled = isConnected && canModerateLand,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         freezeLabel,
                         residentDisplayName,
                         stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.sendEstateOwnerMessage("freeze", listOf(a.id.toString()))
-                        }
+                        confirmFreezeTarget = a.id to residentDisplayName
                     },
-                    modifier = Modifier.testTag("radar_action_freeze"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_freeze"),
                 )
                 val ejectLabel = stringResource(R.string.group_action_eject)
                 ThemedHudChip(
                     label = ejectLabel,
                     icon = LinkpointIcons.System.Logout,
                     accent = cs.error,
-                    enabled = isConnected && canModerateLand,
+                    enabled = isConnected && canModerateParcelAvatars && a.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         ejectLabel,
                         residentDisplayName,
                         stringResource(R.string.social_people_resident_fallback),
                     ),
                     onClick = {
-                        val _ = runConnectedSessionAction(host.session) {
-                            host.session.sendEstateOwnerMessage("eject", listOf(a.id.toString()))
-                        }
+                        confirmEjectTarget = a.id to residentDisplayName
                     },
-                    modifier = Modifier.testTag("radar_action_eject"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("radar_action_eject"),
                 )
                 val banLabel = stringResource(R.string.group_action_ban)
                 ThemedHudChip(

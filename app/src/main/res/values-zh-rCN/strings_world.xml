@@ -954,6 +954,10 @@
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_move_to_trash_sent">已发送移至回收站请求</string>
     <string name="world_action_status_no_textures_to_refresh">没有可刷新的纹理</string>
+    <string name="world_action_status_resident_ejected">已将 %1$s 驱逐出地块</string>
+    <string name="world_action_status_resident_ejected_banned">已将 %1$s 驱逐并封禁出地块</string>
+    <string name="world_action_status_resident_frozen">已在地块上冻结 %1$s</string>
+    <string name="world_action_status_resident_unfrozen">已在地块上解冻 %1$s</string>
     <string name="world_action_status_return_sent">已发送退回请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>

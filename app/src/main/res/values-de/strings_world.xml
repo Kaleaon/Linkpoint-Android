@@ -972,6 +972,10 @@
     <string name="world_action_status_friend_request_sent">Freundschaftsanfrage gesendet</string>
     <string name="world_action_status_move_to_trash_sent">In Papierkorb verschieben angefordert</string>
     <string name="world_action_status_no_textures_to_refresh">Keine Texturen zum Aktualisieren</string>
+    <string name="world_action_status_resident_ejected">%1$s von Parzelle ausgewiesen</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s von Parzelle ausgewiesen und gebannt</string>
+    <string name="world_action_status_resident_frozen">%1$s auf Parzelle eingefroren</string>
+    <string name="world_action_status_resident_unfrozen">%1$s auf Parzelle aufgetaut</string>
     <string name="world_action_status_return_sent">Rückgabe-Anfrage gesendet</string>
     <string name="world_action_status_take_copy_sent">Kopie-nehmen-Anfrage gesendet</string>
     <string name="world_action_status_take_sent">Nehmen-Anfrage gesendet</string>

@@ -990,6 +990,10 @@
     <string name="world_action_status_friend_request_sent">Demande d\'ami envoyée</string>
     <string name="world_action_status_move_to_trash_sent">Déplacement vers la corbeille demandé</string>
     <string name="world_action_status_no_textures_to_refresh">Aucune texture à actualiser</string>
+    <string name="world_action_status_resident_ejected">%1$s expulsé de la parcelle</string>
+    <string name="world_action_status_resident_ejected_banned">%1$s expulsé et banni de la parcelle</string>
+    <string name="world_action_status_resident_frozen">%1$s gelé sur la parcelle</string>
+    <string name="world_action_status_resident_unfrozen">%1$s dégelé sur la parcelle</string>
     <string name="world_action_status_return_sent">Demande de renvoi envoyée</string>
     <string name="world_action_status_take_copy_sent">Demande de prise de copie envoyée</string>
     <string name="world_action_status_take_sent">Demande de prise envoyée</string>
