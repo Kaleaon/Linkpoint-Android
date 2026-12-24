@@ -22549,10 +22549,22 @@ class ViewerSession(
         val folder = _inventory.value.folders[effectiveBaseFolderId]
         val appliedAttachmentItems = mutableListOf<InventoryItem>()
         var appliedGestureItems: List<InventoryItem> = emptyList()
-        val baseOutfitFolderForCof = if (replace && folder != null && !_inventory.value.isLibraryFolder(folder.id)) {
-            folder
+        val currentInv = _inventory.value
+        val baseOutfitUpdate = if (replace) {
+            val validBaseFolder = folder?.takeUnless {
+                currentInv.isLibraryFolder(it.id) ||
+                    currentInv.isCurrentOutfitFolder(it.id) ||
+                    it.typeDefault == 14 ||
+                    it.id == currentInv.trashFolderId() ||
+                    currentInv.isFolderInTrash(it.id)
+            }
+            if (validBaseFolder != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(validBaseFolder)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
+            }
         } else {
-            null
+            CofSyncCoordinator.BaseOutfitUpdate.Preserve
         }
         val optimisticCofAddIds = LinkedHashSet<UUID>()
         try {
@@ -22680,7 +22692,7 @@ class ViewerSession(
                     cofCoordinator.syncAddItems(
                         itemsToLink = effectiveWearableItems + appliedAttachmentItems + appliedGestureItems,
                         replacedItemIds = removedWearableIds,
-                        baseOutfitFolder = baseOutfitFolderForCof,
+                        baseOutfitUpdate = baseOutfitUpdate,
                         wearableOrderDescriptions = stackableOrderDescriptions,
                     )
                 },
@@ -23028,7 +23040,18 @@ class ViewerSession(
             val restoredAttachmentItems = ArrayList<InventoryItem>()
             val optimisticCofAddIds = LinkedHashSet<UUID>()
             val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
-                inv.folders[id]?.takeUnless { inv.isLibraryFolder(it.id) || inv.isCurrentOutfitFolder(it.id) }
+                inv.folders[id]?.takeUnless {
+                    inv.isLibraryFolder(it.id) ||
+                        inv.isCurrentOutfitFolder(it.id) ||
+                        it.typeDefault == 14 ||
+                        it.id == inv.trashFolderId() ||
+                        inv.isFolderInTrash(it.id)
+                }
+            }
+            val baseOutfitUpdate = if (baseOutfitFolderForCof != null) {
+                CofSyncCoordinator.BaseOutfitUpdate.Replace(baseOutfitFolderForCof)
+            } else {
+                CofSyncCoordinator.BaseOutfitUpdate.Clear
             }
 
             val cofSyncOk = try {
@@ -23079,16 +23102,12 @@ class ViewerSession(
                             true
                         }
                         val itemsToLink = wearableItemsToLink + restoredAttachmentItems
-                        val addOk = if (itemsToLink.isNotEmpty() || baseOutfitFolderForCof != null) {
-                            cofCoordinator.syncAddItems(
-                                itemsToLink = itemsToLink,
-                                replacedItemIds = removeTargetIds,
-                                baseOutfitFolder = baseOutfitFolderForCof,
-                                wearableOrderDescriptions = stackableOrderDescriptions,
-                            )
-                        } else {
-                            true
-                        }
+                        val addOk = cofCoordinator.syncAddItems(
+                            itemsToLink = itemsToLink,
+                            replacedItemIds = removeTargetIds,
+                            baseOutfitUpdate = baseOutfitUpdate,
+                            wearableOrderDescriptions = stackableOrderDescriptions,
+                        )
                         removeOk && addOk
                     },
                     resolveStackableOrderAfterMutation = { committedStackableOrder },
@@ -33423,7 +33442,10 @@ class ViewerSession(
             ?: InventoryFolder(newFolderId, parentId, cleanName, 47, 0)
         var cofUpdated = false
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            cofUpdated = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = savedFolder)
+            cofUpdated = cofCoordinator.syncAddItems(
+                itemsToLink = emptyList(),
+                baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(savedFolder),
+            )
         }
         val skippedBrokenNote = formatSkippedBrokenOutfitLinks(plan.skippedBrokenLinkCount)
         if (skippedBrokenNote != null) {
@@ -33681,7 +33703,10 @@ class ViewerSession(
         }
         if (activeBaseOutfitFolderId() != targetFolderId) {
             appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-                val _ = cofCoordinator.syncAddItems(itemsToLink = emptyList(), baseOutfitFolder = targetFolder)
+                val _ = cofCoordinator.syncAddItems(
+                    itemsToLink = emptyList(),
+                    baseOutfitUpdate = CofSyncCoordinator.BaseOutfitUpdate.Replace(targetFolder),
+                )
             }
         }
         val totalLinked = desiredLinksByTarget.size
