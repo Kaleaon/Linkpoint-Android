@@ -75,7 +75,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> look.inputShape
     }
     val containerColor = when {
-        isFrostedGlassBarActive || navChrome == NavChrome.MAC_AQUA -> Color.Transparent
+        isFrostedGlassBarActive -> Color.Transparent
 
         navChrome == NavChrome.M3_EXPRESSIVE -> look.panelSurface.copy(alpha = 1f)
 
@@ -105,8 +105,7 @@ internal fun resolveWorldChatBarSurfaceConfig(
         else -> defaultBorder
     }
     val applySurfaceTreatment = !isFrostedGlassBarActive &&
-        navChrome != NavChrome.SKEUOMORPH &&
-        navChrome != NavChrome.MAC_AQUA
+        navChrome != NavChrome.SKEUOMORPH
     val contentColor = if (isFrostedGlassBarActive) look.liquidGlassForeground else null
     val liquidGlassBorderColor = if (isFrostedGlassBarActive && inputFocused) {
         look.inputFocusedBorder

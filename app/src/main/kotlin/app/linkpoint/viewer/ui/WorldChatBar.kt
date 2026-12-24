@@ -2016,11 +2016,6 @@ fun WorldChatBar(
                         drawRim = false,
                     )
 
-            WorldChatBarChromeStyle.MAC_AQUA_GEL ->
-                Modifier
-                    .fillMaxWidth()
-                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
-
             WorldChatBarChromeStyle.PIP_BOY_BRACKETS ->
                 Modifier
                     .fillMaxWidth()
@@ -2081,7 +2076,6 @@ fun WorldChatBar(
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = when (look.worldChatChrome.barShadowPolicy) {
                 WorldChatBarShadowPolicy.CARD_ELEVATION -> look.cardElevation
-                WorldChatBarShadowPolicy.NONE -> 0.dp
                 WorldChatBarShadowPolicy.DEFAULT -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,
@@ -2592,7 +2586,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(LocalLinkpointLook.current.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,

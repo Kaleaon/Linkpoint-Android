@@ -526,7 +526,64 @@ object LayoutPacks {
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
     val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
-    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
+    private val SWISS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 26.dp,
+            headerStyle = DesktopHeaderStyle.RULE,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 0.dp,
+            controlRadius = 0.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 6.dp,
+                blurRadius = 16.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.02f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 0.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 0.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 0.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 0.dp,
+            buttonRadius = 0.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 4.dp,
+                blurRadius = 12.dp,
+                color = Color(0x1F000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 26.dp,
+            titleCapRadius = 0.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS.copy(
+        desktopAdaptation = SWISS_DESKTOP_ADAPTATION,
+    )
     val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
     val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
     private val LCARS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
@@ -868,7 +925,41 @@ object LayoutPacks {
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
         desktopAdaptation = LIQUID_GLASS_DESKTOP_ADAPTATION,
     )
-    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
+    private val M3_EXPRESSIVE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = DesktopAdaptation.DEFAULT.windowChrome.titleBarHeight,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 24.dp,
+            controlRadius = 12.dp,
+            borderWidth = 0.dp,
+            shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = DesktopAdaptation.DEFAULT.menuBar.height,
+            fontSize = DesktopAdaptation.DEFAULT.menuBar.fontSize,
+            letterSpacingEm = 0.0f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 16.dp,
+            dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = DesktopAdaptation.DEFAULT.taskbar.height,
+            buttonRadius = 16.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 16.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 20.dp,
+            buttonRadius = 12.dp,
+            shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
+    )
+
+    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE.copy(
+        desktopAdaptation = M3_EXPRESSIVE_DESKTOP_ADAPTATION,
+    )
     val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
     val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
     val RETRO_OS: LayoutPack = CanonicalLayoutPacks.WIN95
@@ -877,12 +968,14 @@ object LayoutPacks {
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
             STARGATE.key -> STARGATE
+            SWISS.key -> SWISS
             LCARS.key -> LCARS
             METRO.key -> METRO
             FRUTIGER_AERO.key -> FRUTIGER_AERO
             RULE_RAIL.key -> RULE_RAIL
             PRESS.key -> PRESS
             LIQUID_GLASS.key -> LIQUID_GLASS
+            M3_EXPRESSIVE.key -> M3_EXPRESSIVE
             else -> pack
         }
     }

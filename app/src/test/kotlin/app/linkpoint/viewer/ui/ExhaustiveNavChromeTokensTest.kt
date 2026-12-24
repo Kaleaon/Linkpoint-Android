@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
+import app.linkpoint.viewer.theme.WorldChatBarShadowPolicy
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -39,7 +40,8 @@ class ExhaustiveNavChromeTokensTest {
         assertEquals(NearbyChatToastChromeStyle.PSP_XMB_FROSTED, psp.toastChromeStyle)
 
         val aqua = LookResolver.worldChatChromeFor(NavChrome.MAC_AQUA)
-        assertEquals(WorldChatBarChromeStyle.MAC_AQUA_GEL, aqua.barChromeStyle)
+        assertEquals(WorldChatBarChromeStyle.STANDARD, aqua.barChromeStyle)
+        assertEquals(WorldChatBarShadowPolicy.DEFAULT, aqua.barShadowPolicy)
         assertEquals(NearbyChatToastChromeStyle.MAC_AQUA_GEL, aqua.toastChromeStyle)
 
         val palette = Palettes.ALL.first()
