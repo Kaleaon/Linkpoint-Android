@@ -2068,16 +2068,25 @@ class StudioPlanRezCoordinator(
                     StudioBuildDeletionPolicy.DELETE_REMOTE -> {
                         for (removed in reconcilePlan.removedItems) {
                             currentCoroutineContext().ensureActive()
-                            if (session.state.value != ConnectionState.CONNECTED) {
+                            if (session.state.value != ConnectionState.CONNECTED || canonicalRegionIdentity(session.region.value) != regionId) {
                                 return StudioPlanRezOutcome.Interrupted(
                                     rezzedCount = rezzedCount,
                                     localIds = trackedLocalIds.toList(),
                                     interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
                                 )
                             }
-                            val liveObj = removed.existingLocalId?.let { session.scene.get(it) }
-                                ?: removed.existingFullId?.let { session.scene.findByFullId(it) }
+                            // Region-local IDs can be reused while earlier phase-3 work is in flight.
+                            // Only the persisted global UUID proves which object the user chose to delete.
+                            val expectedFullId = removed.manifestRecord.gridFullUuidOrNull()
+                                ?.takeUnless { it == UUID(0L, 0L) } ?: continue
+                            val liveObj = session.scene.findByFullId(expectedFullId)
+                                ?.takeIf { it.fullId == expectedFullId && session.scene.get(it.localId)?.fullId == expectedFullId }
                             if (liveObj == null) {
+                                // A missing or replaced previously observed target is ambiguous; retain
+                                // its manifest record for a later reconciliation instead of untracking it.
+                                if (removed.isLiveInScene ||
+                                    removed.manifestRecord.lastGridLocalId?.let { session.scene.get(it) } != null
+                                ) continue
                                 if (manifestPrims.remove(removed.localPrimId) != null) {
                                     untrackedCount += 1
                                     manifestDirty = true
@@ -2094,30 +2103,26 @@ class StudioPlanRezCoordinator(
                                     isChild -> listOf(liveId)
                                     else -> liveChildren
                                 }
+                                if (session.scene.get(liveId)?.fullId != expectedFullId) continue
                                 session.delinkObjects(idsToDelink)
                                 val _ = awaitPrimSafeToDelete(liveId, survivingLiveIds)
                             }
-                            if (session.state.value != ConnectionState.CONNECTED) {
+                            if (session.state.value != ConnectionState.CONNECTED || canonicalRegionIdentity(session.region.value) != regionId) {
                                 return StudioPlanRezOutcome.Interrupted(
                                     rezzedCount = rezzedCount,
                                     localIds = trackedLocalIds.toList(),
                                     interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
                                 )
                             }
-                            val currentLive = session.scene.get(liveId)
-                            if (currentLive == null) {
-                                if (manifestPrims.remove(removed.localPrimId) != null) {
-                                    untrackedCount += 1
-                                    manifestDirty = true
-                                }
-                                persistManifestSnapshot()
-                                continue
-                            }
+                            // Revalidate after the asynchronous delink acknowledgement.
+                            // A replacement at the same local ID must not receive a delete.
+                            if (session.scene.get(liveId)?.fullId != expectedFullId) continue
                             if (!isPrimSafeToDelete(liveId, survivingLiveIds)) {
                                 // Never call deleteObject while SceneStore still shows the prim linked
                                 // to a parent or surviving project prims.
                                 continue
                             }
+                            if (session.scene.get(liveId)?.fullId != expectedFullId) continue
                             session.deleteObject(liveId)
                             val _ = manifestPrims.remove(removed.localPrimId)
                             deletedCount += 1
