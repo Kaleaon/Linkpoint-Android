@@ -3493,6 +3493,145 @@ class ResponsiveLayoutsComposeRobolectricTest {
     }
 
     @Test
+    fun bookPosture840dpRendersWideNavRailSubtractsContainerOriginAndHonorsMinPaneWidth() {
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var observedIsWide = false
+        var observedOriginX = -1f
+        lateinit var density: Density
+        var hingeLeftPx = 0
+        var hingeRightPx = 0
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            density = LocalDensity.current
+            hingeLeftPx = with(density) { 410.dp.roundToPx() }
+            hingeRightPx = with(density) { 430.dp.roundToPx() }
+            val hingeBottomPx = with(density) { 900.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = hingeBottomPx,
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    val snack = remember { SnackbarHostState() }
+                    val activeLayout = LocalLinkpointLayout.current
+                    val activeLook = LocalLinkpointLook.current
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isWide = shouldUseWideNavChrome(
+                            availWidthDp = maxWidth.value,
+                            posture = bookPosture,
+                        )
+                        observedIsWide = isWide
+                        val chromeState = ShellChromeState(
+                            title = "Inventory",
+                            subtitle = "Resident",
+                            balance = "L$ 0",
+                            isWide = isWide,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.INVENTORY,
+                            onSelectDestination = {},
+                            layout = activeLayout,
+                            look = activeLook,
+                        )
+                        LinkpointNavChromeShell(
+                            navChrome = activeLayout.navChrome,
+                            state = chromeState,
+                        ) {
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                        observedOriginX = containerOrigin.x
+                                    },
+                            ) {
+                                NonWorldSplitHost(
+                                    host = app.host,
+                                    destination = NavDestination.INVENTORY,
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = bookPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = constraints.maxWidth.toFloat(),
+                                    containerHeightPx = constraints.maxHeight.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                ) {
+                                    Text("Inventory Primary")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        repeat(4) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+
+        assertTrue(
+            "Expected shouldUseWideNavChrome to enable the start rail at 840dp BOOK posture",
+            observedIsWide,
+        )
+        assertTrue(
+            "Expected LinkpointNavChromeShell to mount a start rail (containerOriginInWindow.x >= 48px), got $observedOriginX",
+            observedOriginX >= with(density) { 48.dp.toPx() },
+        )
+
+        val primaryBounds = composeRule.onNodeWithTag("non_world_split_primary_pane").getBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getBoundsInRoot()
+        val secondaryBounds = composeRule.onNodeWithTag("non_world_split_secondary_pane").getBoundsInRoot()
+
+        val measuredHingeLeftPx = with(density) { hingeBounds.left.toPx() }
+        val measuredHingeRightPx = with(density) { hingeBounds.right.toPx() }
+        assertEquals(
+            "Expected posture_hinge_spacer left to align with window hinge after subtracting containerOriginInWindow.x",
+            hingeLeftPx.toFloat(),
+            measuredHingeLeftPx,
+            2f,
+        )
+        assertEquals(
+            "Expected posture_hinge_spacer right to align with window hinge after subtracting containerOriginInWindow.x",
+            hingeRightPx.toFloat(),
+            measuredHingeRightPx,
+            2f,
+        )
+        assertTrue(
+            "Expected leading BOOK pane >= BOOK_MIN_PANE_WIDTH_DP ($BOOK_MIN_PANE_WIDTH_DP dp), got ${primaryBounds.width.value}dp",
+            primaryBounds.width.value >= BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertTrue(
+            "Expected trailing BOOK pane >= BOOK_MIN_PANE_WIDTH_DP ($BOOK_MIN_PANE_WIDTH_DP dp), got ${secondaryBounds.width.value}dp",
+            secondaryBounds.width.value >= BOOK_MIN_PANE_WIDTH_DP,
+        )
+        assertTrue(
+            "Expected leading pane left of opaque hinge (primary=$primaryBounds, hinge=$hingeBounds)",
+            primaryBounds.right.value <= hingeBounds.left.value + 1.5f,
+        )
+        assertTrue(
+            "Expected trailing pane right of opaque hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
+            secondaryBounds.left.value >= hingeBounds.right.value - 1.5f,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun nonWorldDetailSidePaneRoutesAllCanonicalDetailDestinationsToContextualInspectors() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

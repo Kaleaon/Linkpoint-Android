@@ -121,7 +121,7 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                     includeMeshIntegrityCheck = true,
                     includeAllRegionObjects = true,
                 )
-                val finalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+                val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
                     host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
                     renderer.captureSceneDiagnostics(
                         includeMeshIntegrityCheck = true,
@@ -129,6 +129,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
                     )
                 } else {
                     initial
+                }
+                val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
+                    host.avatarComplexitySummarySnapshot()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
+                } else {
+                    rawFinalSnap
                 }
                 sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
                 sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
