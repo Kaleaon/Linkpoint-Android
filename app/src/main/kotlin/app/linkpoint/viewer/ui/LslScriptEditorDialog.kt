@@ -485,12 +485,14 @@ internal object LslScriptEditorLogic {
 
     fun shouldFetchSource(hasLoadedSource: Boolean, loadAttempt: Int): Boolean = !hasLoadedSource || loadAttempt > 0
 
-    // Null/blank/invisible/BoM sentinel asset IDs name no readable script asset:
+    // Null/blank/invisible/default-avatar/BoM sentinel asset IDs name no
+    // readable script asset:
     // task scripts must load via task transfer, never a ViewerAsset fetch.
     fun isMaskedOrMissingAssetId(assetId: UUID?): Boolean = assetId == null ||
         (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) ||
         assetId == FaceAppearance.BLANK_ID ||
         AvatarTextureSlots.isInvisibleTexture(assetId) ||
+        assetId == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
         AvatarTextureSlots.isBomSentinel(assetId)
 
     fun resolveLoadMode(
@@ -3990,8 +3992,9 @@ internal fun formatLslPreprocessorDiagnostic(
             context.getString(R.string.world_lsl_preproc_diag_switch_duplicate_default, arg0)
 
         LslPreprocessorDiagnosticCode.OUTPUT_SIZE_LIMIT_EXCEEDED ->
-            context.getString(
-                R.string.world_lsl_preproc_diag_output_size_limit_exceeded,
+            context.resources.getQuantityString(
+                R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded,
+                arg0.toIntOrNull() ?: 0,
                 arg0.toIntOrNull() ?: 0,
                 arg1.toIntOrNull() ?: 0,
             )

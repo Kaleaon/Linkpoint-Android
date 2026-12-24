@@ -3,9 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,15 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
@@ -43,22 +36,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.DisplayNameFormat
@@ -68,7 +53,6 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -78,14 +62,11 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.theme.localizedName
-import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
-import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -96,19 +77,13 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.centeredModalMaxHeightFor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -1843,56 +1818,6 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsDiagnosticsPanel(
-    subtitle: String,
-    accentColor: Color,
-    collapsible: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: (() -> Unit)?,
-    collapseToggleTestTag: String?,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-    developerMode: Boolean,
-    autoSaveDownloads: Boolean,
-    performanceMonitor: Boolean,
-    onOpenDeveloperSettings: () -> Unit,
-) {
-    ThemedToolPanel(
-        title = stringResource(R.string.settings_diagnostics_panel_title),
-        subtitle = subtitle,
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_diagnostics_panel"),
-    ) {
-        ThemedButton(
-            onClick = onOpenDeveloperSettings,
-            shape = buttonShape,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_developer_settings"),
-            variant = ThemedButtonVariant.TONAL,
-        ) {
-            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-            val onLabel = stringResource(R.string.world_always_run_state_on)
-            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-            Text(
-                stringResource(
-                    R.string.shell_more_developer_settings_3d_hud_log,
-                    if (developerMode) onLabel else offLabel,
-                    if (autoSaveDownloads) onLabel else offLabel,
-                    if (performanceMonitor) onLabel else offLabel,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
 private fun SettingsChatTypingSection(host: ViewerHost) {
     val playTypingAnimation by host.playTypingAnimation.collectAsStateWithLifecycle()
     val sendLocalTypingIndicators by host.sendLocalTypingIndicators.collectAsStateWithLifecycle()
@@ -1939,285 +1864,6 @@ private fun SettingsChatTypingSection(host: ViewerHost) {
         checked = sendImTypingIndicators,
         onCheckedChange = { enabled -> host.setSendImTypingIndicators(enabled) },
         modifier = Modifier.testTag("settings_send_im_typing_indicators_toggle"),
-    )
-}
-
-@Composable
-private fun SettingsChatCommandAndAutoReplaceSection(
-    host: ViewerHost,
-    buttonShape: androidx.compose.ui.graphics.Shape,
-) {
-    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
-    val chatAllowMuPose by host.chatAllowMuPose.collectAsStateWithLifecycle()
-    val chatAutoCloseOoc by host.chatAutoCloseOoc.collectAsStateWithLifecycle()
-    val chatAutoSplitLongMessages by host.chatAutoSplitLongMessages.collectAsStateWithLifecycle()
-    val chatAutoReplaceEnabled by host.chatAutoReplaceEnabled.collectAsStateWithLifecycle()
-    val chatAutoReplaceLists by host.chatAutoReplaceLists.collectAsStateWithLifecycle()
-    var showAutoReplaceManager by rememberSaveable { mutableStateOf(false) }
-
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_bar_command_line_title),
-        summary =
-        stringResource(
-            if (chatBarCommandLineEnabled) {
-                R.string.settings_chat_bar_command_line_summary_on
-            } else {
-                R.string.settings_chat_bar_command_line_summary_off
-            },
-        ),
-        checked = chatBarCommandLineEnabled,
-        onCheckedChange = { enabled -> host.setChatBarCommandLineEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_bar_command_line_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_allow_mu_pose_title),
-        summary =
-        stringResource(
-            if (chatAllowMuPose) {
-                R.string.settings_chat_allow_mu_pose_summary_on
-            } else {
-                R.string.settings_chat_allow_mu_pose_summary_off
-            },
-        ),
-        checked = chatAllowMuPose,
-        onCheckedChange = { enabled -> host.setChatAllowMuPose(enabled) },
-        modifier = Modifier.testTag("settings_chat_allow_mu_pose_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_close_ooc_title),
-        summary =
-        stringResource(
-            if (chatAutoCloseOoc) {
-                R.string.settings_chat_auto_close_ooc_summary_on
-            } else {
-                R.string.settings_chat_auto_close_ooc_summary_off
-            },
-        ),
-        checked = chatAutoCloseOoc,
-        onCheckedChange = { enabled -> host.setChatAutoCloseOoc(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_close_ooc_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_split_long_messages_title),
-        summary =
-        stringResource(
-            if (chatAutoSplitLongMessages) {
-                R.string.settings_chat_auto_split_long_messages_summary_on
-            } else {
-                R.string.settings_chat_auto_split_long_messages_summary_off
-            },
-        ),
-        checked = chatAutoSplitLongMessages,
-        onCheckedChange = { enabled -> host.setChatAutoSplitLongMessages(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_split_long_messages_toggle"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_chat_auto_replace_title),
-        summary =
-        stringResource(
-            if (chatAutoReplaceEnabled) {
-                R.string.settings_chat_auto_replace_summary_on
-            } else {
-                R.string.settings_chat_auto_replace_summary_off
-            },
-        ),
-        checked = chatAutoReplaceEnabled,
-        onCheckedChange = { enabled -> host.setChatAutoReplaceEnabled(enabled) },
-        modifier = Modifier.testTag("settings_chat_auto_replace_toggle"),
-    )
-    ThemedButton(
-        onClick = { showAutoReplaceManager = true },
-        shape = buttonShape,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("settings_manage_auto_replace_lists"),
-        variant = ThemedButtonVariant.TONAL,
-    ) {
-        Text(
-            stringResource(
-                R.string.settings_manage_auto_replace_lists_button,
-                chatAutoReplaceLists.size,
-            ),
-        )
-    }
-    if (showAutoReplaceManager) {
-        AutoReplaceSettingsDialogHost(
-            host = host,
-            onDismiss = { showAutoReplaceManager = false },
-        )
-    }
-}
-
-@Composable
-internal fun AutoReplaceSettingsDialogHost(
-    host: ViewerHost,
-    onDismiss: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
-    val isTabletOrDesktop = resolveTabletModalBounds(
-        windowWidthDp = windowWidthDp,
-        windowHeightDp = windowHeightDp,
-    ).isBoundedTabletModal
-    val modalShape = LocalLinkpointLook.current.cardShape
-    ThemedModalDialog(
-        onDismissRequest = onDismiss,
-        paneTitle = stringResource(R.string.settings_auto_replace_screen_title),
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-        hingeSafe = false,
-    ) { dismiss ->
-        HingeSafeModalFrame(
-            paneContentAlignment = Alignment.Center,
-            fillWindowWhenUnconstrained = isTabletOrDesktop,
-            scrimColor = if (isTabletOrDesktop) MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f) else Color.Unspecified,
-            scrimTestTag = if (isTabletOrDesktop) "auto_replace_settings_scrim" else null,
-            onScrimClick = if (isTabletOrDesktop) dismiss else null,
-            paneTestTag = "hinge_safe_auto_replace_settings_pane",
-        ) { activePane ->
-            val effectiveHeightDp = if (activePane.isConstrained && activePane.paneHeightDp > 0.dp) {
-                activePane.paneHeightDp
-            } else {
-                windowHeightDp
-            }
-            val bounds = resolveTabletModalBounds(
-                windowWidthDp = windowWidthDp,
-                windowHeightDp = windowHeightDp,
-                safePaneWidthDp = if (activePane.isConstrained) activePane.paneWidthDp else Dp.Unspecified,
-                safePaneHeightDp = if (activePane.isConstrained) activePane.paneHeightDp else Dp.Unspecified,
-                tabletMaxWidthDp = 680.dp,
-                desktopMaxWidthDp = 760.dp,
-                tabletMaxHeightDp = centeredModalMaxHeightFor(effectiveHeightDp),
-                phoneMaxHeightDp = Dp.Unspecified,
-            )
-            if (bounds.isBoundedTabletModal) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeAreaChromePadding()
-                        .imePadding()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.PANEL,
-                        shape = modalShape,
-                        modifier = Modifier
-                            .then(if (bounds.maxWidth != Dp.Unspecified) Modifier.widthIn(max = bounds.maxWidth) else Modifier)
-                            .then(if (bounds.maxHeight != Dp.Unspecified) Modifier.heightIn(max = bounds.maxHeight) else Modifier)
-                            .fillMaxSize()
-                            .semantics { isTraversalGroup = true }
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
-                            }
-                            .testTag("auto_replace_settings_modal_frame"),
-                    ) {
-                        AutoReplaceSettingsScreen(
-                            host = host,
-                            onBack = dismiss,
-                            embeddedInModal = true,
-                        )
-                    }
-                }
-            } else {
-                AutoReplaceSettingsScreen(
-                    host = host,
-                    onBack = dismiss,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsOverheadChatBubblesSection(
-    host: ViewerHost,
-) {
-    val showChatBubbles by host.showChatBubbles.collectAsStateWithLifecycle()
-    val chatBubbleOpacity by host.chatBubbleOpacity.collectAsStateWithLifecycle()
-    val chatBubbleFadeSeconds by host.chatBubbleFadeSeconds.collectAsStateWithLifecycle()
-    val showObjectChatBubbles by host.showObjectChatBubbles.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
-
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(stringResource(R.string.settings_overhead_chat_bubbles_section_title))
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_toggle_title),
-        summary =
-        stringResource(
-            if (showChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_toggle_summary_off
-            },
-        ),
-        checked = showChatBubbles,
-        onCheckedChange = { enabled -> host.setShowChatBubbles(enabled) },
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_toggle"),
-    )
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_overhead_chat_bubbles_opacity_label),
-        value = chatBubbleOpacity,
-        onValueChange = { host.setChatBubbleOpacity(it) },
-        sliderModifier = Modifier.testTag("settings_overhead_chat_bubbles_opacity_slider"),
-        valueRange = Prefs.MIN_CHAT_BUBBLE_OPACITY..Prefs.MAX_CHAT_BUBBLE_OPACITY,
-        steps = 11,
-        unit = SliderValueUnit.PERCENT,
-        valueFormatter = { v -> "${(v * 100f).roundToInt()}%" },
-        summary = stringResource(R.string.settings_overhead_chat_bubbles_opacity_summary),
-        enabled = showChatBubbles,
-    )
-    Text(
-        text = stringResource(R.string.settings_overhead_chat_bubbles_fade_label),
-        style = MaterialTheme.typography.labelLarge,
-        color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
-        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
-            ThemedChip(
-                selected = chatBubbleFadeSeconds == seconds,
-                onClick = { host.setChatBubbleFadeSeconds(seconds) },
-                enabled = showChatBubbles,
-                label = {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.settings_overhead_chat_bubbles_fade_seconds,
-                            seconds,
-                            seconds,
-                        ),
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
-            )
-        }
-    }
-    ThemedSwitchRow(
-        title = stringResource(R.string.settings_overhead_chat_bubbles_object_title),
-        summary =
-        stringResource(
-            if (showObjectChatBubbles) {
-                R.string.settings_overhead_chat_bubbles_object_summary_on
-            } else {
-                R.string.settings_overhead_chat_bubbles_object_summary_off
-            },
-        ),
-        checked = showObjectChatBubbles,
-        onCheckedChange = { enabled -> host.setShowObjectChatBubbles(enabled) },
-        enabled = showChatBubbles,
-        modifier = Modifier.testTag("settings_overhead_chat_bubbles_object_toggle"),
     )
 }
 
@@ -2273,70 +1919,6 @@ internal fun SettingsLookAtPrivacySection(host: ViewerHost) {
         onCheckedChange = host::setShowLookAtLines,
         modifier = Modifier.testTag("settings_lookat_show_lines_toggle"),
     )
-}
-
-@Composable
-private fun SettingsHudOverlayLayoutPanel(
-    host: ViewerHost,
-    accentColor: androidx.compose.ui.graphics.Color,
-    collapsible: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    collapseToggleTestTag: String,
-    onEdit2dHudLayout: (() -> Unit)?,
-) {
-    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
-    val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbarHost = LocalSnackbarHostState.current
-    ThemedToolPanel(
-        title = stringResource(R.string.hud_layout_section_title),
-        subtitle = stringResource(
-            R.string.hud_layout_panel_subtitle,
-            hudOverlayLayout.globalScalePercent,
-            hudOverlayLayout.horizontalPaddingPercent,
-            hudOverlayLayout.topPaddingPercent,
-            hudOverlayLayout.bottomPaddingPercent,
-        ),
-        accentColor = accentColor,
-        collapsible = collapsible,
-        expanded = expanded,
-        onToggleExpanded = onToggleExpanded,
-        collapseToggleTestTag = collapseToggleTestTag,
-        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
-    ) {
-        HudOverlayLayoutControls(
-            settings = hudOverlayLayout,
-            onGlobalScaleChange = host::setGlobalHudScale,
-            onTopEssentialsScaleChange = host::setHudTopEssentialsScale,
-            onMovementPadScaleChange = host::setHudMovementPadScale,
-            onActionClusterScaleChange = host::setHudActionClusterScale,
-            onChatBarScaleChange = host::setHudChatBarScale,
-            onMinimapScaleChange = host::setHudMinimapScale,
-            onPerfOverlayScaleChange = host::setHudPerfOverlayScale,
-            onHorizontalPaddingChange = host::setHudHorizontalPadding,
-            onTopPaddingChange = host::setHudTopPadding,
-            onBottomPaddingChange = host::setHudBottomPadding,
-            onSelectPreset = host::applyHudPaddingPreset,
-            onOneHandedModeChange = host::setHudOneHandedMode,
-            onReset = {
-                resetHudOverlayLayoutSettingsWithUndo(host, ctx, scope, snackbarHost)
-            },
-            onEdit2dLayout = onEdit2dHudLayout,
-            tagPrefix = "settings_hud_layout",
-            showSummary = true,
-            visibility = hudClusterVisibility,
-            onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,
-            onMovementPadVisibleChange = host::setHudMovementPadVisible,
-            onActionClusterVisibleChange = host::setHudActionClusterVisible,
-            onBottomChatBarVisibleChange = host::setHudBottomChatBarVisible,
-            onMiniMapVisibleChange = host::setMiniMapVisible,
-            onPerformanceOverlaysVisibleChange = host::setPerformanceOverlaysVisible,
-            onInlineCamGfxOverlayVisibleChange = host::setHudInlineCamGfxOverlayVisible,
-            onShowAllClusters = host::showAllHudClusters,
-        )
-    }
 }
 
 private fun formatLovenseError(

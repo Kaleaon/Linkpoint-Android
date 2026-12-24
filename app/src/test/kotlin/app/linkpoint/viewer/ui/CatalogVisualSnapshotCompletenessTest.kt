@@ -550,6 +550,46 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun phoneCatalogAll21NavChromePacksHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val navChromeFiles = LayoutPacks.ALL.map { pack ->
+            "pack=${pack.key} (${pack.navChrome})" to
+                PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
+        }
+
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = navChromeFiles,
+        )
+        assertTrue(
+            "Missing or invalid NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun modalBottomSheetsHaveCommittedGoldenPngsAcrossPhoneConfigs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedFiles = ModalSheetVisualSnapshotSpec.REQUIRED_PHONE_BUCKETS.flatMap { bucket ->
+            ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId ->
+                "sheet=$sheetId bucket=$bucket" to
+                    ModalSheetVisualSnapshotSpec.snapshotFileName(bucket = bucket, sheetId = sheetId)
+            }
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = expectedFiles)
+        assertTrue(
+            "Missing or invalid modal bottom sheet Roborazzi golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*ResponsiveLayoutsVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
     fun duplicateHashValidatorDetectsByteIdenticalBuckets() {
         val payload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
         val fileA = tempFolder.newFile("catalog_chat_bucket_a.png").apply { writeBytes(payload) }

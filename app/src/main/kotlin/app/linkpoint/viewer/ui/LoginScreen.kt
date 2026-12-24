@@ -120,6 +120,7 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -2307,7 +2308,7 @@ private fun ColumnScope.LoginStartLocationSection(
         StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
         else -> cs.onSurfaceVariant
     }
-    ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
+    ThemedExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = onStartMenuChange) {
         ThemedTextField(
             value = startLabel,
             onValueChange = {},
@@ -3485,30 +3486,64 @@ private fun LoginResponsiveLayout(
                         movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
                         // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                        Row(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .widthIn(max = compactContentMaxWidth)
                                 .fillMaxWidth()
                                 .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                         ) {
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_sign_in),
-                                icon = LinkpointIcons.System.Login,
-                                selected = compactPane == CompactLoginPane.SIGN_IN,
-                                role = Role.Tab,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_signin"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(R.string.shell_login_tab_splash_destinations),
-                                icon = LinkpointIcons.World.Compass,
-                                selected = compactPane == CompactLoginPane.SPLASH,
-                                role = Role.Tab,
-                                accent = cs.secondary,
-                                onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                modifier = Modifier.weight(1f).testTag("login_pane_splash"),
-                            )
+                            val wrapLoginTabs =
+                                maxWidth < 340.dp || currentEffectiveFontScale() >= 1.5f
+                            val signInIcon = LinkpointIcons.System.Login
+                            val splashIcon = LinkpointIcons.World.Compass
+                            if (wrapLoginTabs) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 8.dp,
+                                    verticalSpacing = 8.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.testTag("login_pane_splash"),
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                                ) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_sign_in),
+                                        icon = signInIcon,
+                                        selected = compactPane == CompactLoginPane.SIGN_IN,
+                                        role = Role.Tab,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
+                                        modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.shell_login_tab_splash_destinations),
+                                        icon = splashIcon,
+                                        selected = compactPane == CompactLoginPane.SPLASH,
+                                        role = Role.Tab,
+                                        accent = cs.secondary,
+                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
+                                        modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 

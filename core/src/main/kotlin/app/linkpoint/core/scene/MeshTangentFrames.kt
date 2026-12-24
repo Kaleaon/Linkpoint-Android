@@ -1,0 +1,361 @@
+package app.linkpoint.core.scene
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * Pure-Kotlin tangent-frame quaternion encoder producing Filament-compatible SNORM16 (`SHORT4`)
+ * quaternions matching `Geometry.packVerticesAppendingInto`.
+ *
+ * Used by [AvatarBodyMesh.MORPH_TARGETS] to precompute morphed tangent frames in `:core` without
+ * depending on Android or Filament JNI.
+ */
+object MeshTangentFrames {
+    private const val QUAT_SHORT_SCALE = 32767f
+
+    /**
+     * Compute UV-aligned orthonormal tangent-frame quaternions for [face] and write `vertexCount * 4`
+     * SNORM16 shorts into [out] starting at [outOffset] (in shorts).
+     */
+    fun packFaceTangentsShort4Into(
+        face: MeshFace,
+        out: ShortArray,
+        outOffset: Int = 0,
+    ) {
+        val vertexCount = face.vertexCount
+        if (vertexCount <= 0) return
+        require(outOffset >= 0 && outOffset + vertexCount * 4 <= out.size) {
+            "Tangent output array too small: need ${outOffset + vertexCount * 4}, have ${out.size}"
+        }
+        val positions = face.positions
+        val normals = face.normals
+        val uvs = face.uvs
+        val indices = face.indices
+        val floatCount = vertexCount * 3
+        val hasUvTriangles = indices.size >= 3 &&
+            positions.size >= floatCount &&
+            uvs.size >= vertexCount * 2
+
+        var tangents: FloatArray? = null
+        var bitangents: FloatArray? = null
+        if (hasUvTriangles) {
+            val tBuf = FloatArray(floatCount)
+            val bBuf = FloatArray(floatCount)
+            var sawDegenerateUv = false
+            var t = 0
+            while (t + 2 < indices.size) {
+                val i0 = indices[t]
+                val i1 = indices[t + 1]
+                val i2 = indices[t + 2]
+                t += 3
+                if (i0 < 0 || i0 >= vertexCount || i1 < 0 || i1 >= vertexCount || i2 < 0 || i2 >= vertexCount) {
+                    continue
+                }
+                val p0 = i0 * 3
+                val p1 = i1 * 3
+                val p2 = i2 * 3
+                val e1x = positions[p1] - positions[p0]
+                val e1y = positions[p1 + 1] - positions[p0 + 1]
+                val e1z = positions[p1 + 2] - positions[p0 + 2]
+                val e2x = positions[p2] - positions[p0]
+                val e2y = positions[p2 + 1] - positions[p0 + 1]
+                val e2z = positions[p2 + 2] - positions[p0 + 2]
+
+                val uv0 = i0 * 2
+                val uv1 = i1 * 2
+                val uv2 = i2 * 2
+                val du1 = uvs[uv1] - uvs[uv0]
+                val dv1 = uvs[uv1 + 1] - uvs[uv0 + 1]
+                val du2 = uvs[uv2] - uvs[uv0]
+                val dv2 = uvs[uv2 + 1] - uvs[uv0 + 1]
+
+                val det = du1 * dv2 - du2 * dv1
+                if (!det.isFinite() || abs(det) <= 1e-12f) {
+                    sawDegenerateUv = true
+                    continue
+                }
+                val invDet = 1f / det
+                val tx = (dv2 * e1x - dv1 * e2x) * invDet
+                val ty = (dv2 * e1y - dv1 * e2y) * invDet
+                val tz = (dv2 * e1z - dv1 * e2z) * invDet
+                val bx = (-du2 * e1x + du1 * e2x) * invDet
+                val by = (-du2 * e1y + du1 * e2y) * invDet
+                val bz = (-du2 * e1z + du1 * e2z) * invDet
+
+                tBuf[p0] += tx
+                tBuf[p0 + 1] += ty
+                tBuf[p0 + 2] += tz
+                tBuf[p1] += tx
+                tBuf[p1 + 1] += ty
+                tBuf[p1 + 2] += tz
+                tBuf[p2] += tx
+                tBuf[p2 + 1] += ty
+                tBuf[p2 + 2] += tz
+
+                bBuf[p0] += bx
+                bBuf[p0 + 1] += by
+                bBuf[p0 + 2] += bz
+                bBuf[p1] += bx
+                bBuf[p1 + 1] += by
+                bBuf[p1 + 2] += bz
+                bBuf[p2] += bx
+                bBuf[p2 + 1] += by
+                bBuf[p2 + 2] += bz
+            }
+            if (sawDegenerateUv) {
+                var dt = 0
+                while (dt + 2 < indices.size) {
+                    val i0 = indices[dt]
+                    val i1 = indices[dt + 1]
+                    val i2 = indices[dt + 2]
+                    dt += 3
+                    if (i0 < 0 || i0 >= vertexCount || i1 < 0 || i1 >= vertexCount || i2 < 0 || i2 >= vertexCount) {
+                        continue
+                    }
+                    val p0 = i0 * 3
+                    val p1 = i1 * 3
+                    val p2 = i2 * 3
+                    val has0 = tBuf[p0] != 0f || tBuf[p0 + 1] != 0f || tBuf[p0 + 2] != 0f
+                    val has1 = tBuf[p1] != 0f || tBuf[p1 + 1] != 0f || tBuf[p1 + 2] != 0f
+                    val has2 = tBuf[p2] != 0f || tBuf[p2 + 1] != 0f || tBuf[p2 + 2] != 0f
+                    val src = when {
+                        has0 -> p0
+                        has1 -> p1
+                        has2 -> p2
+                        else -> -1
+                    }
+                    if (src < 0) continue
+                    if (!has0) {
+                        tBuf[p0] = tBuf[src]
+                        tBuf[p0 + 1] = tBuf[src + 1]
+                        tBuf[p0 + 2] = tBuf[src + 2]
+                        bBuf[p0] = bBuf[src]
+                        bBuf[p0 + 1] = bBuf[src + 1]
+                        bBuf[p0 + 2] = bBuf[src + 2]
+                    }
+                    if (!has1) {
+                        tBuf[p1] = tBuf[src]
+                        tBuf[p1 + 1] = tBuf[src + 1]
+                        tBuf[p1 + 2] = tBuf[src + 2]
+                        bBuf[p1] = bBuf[src]
+                        bBuf[p1 + 1] = bBuf[src + 1]
+                        bBuf[p1 + 2] = bBuf[src + 2]
+                    }
+                    if (!has2) {
+                        tBuf[p2] = tBuf[src]
+                        tBuf[p2 + 1] = tBuf[src + 1]
+                        tBuf[p2 + 2] = tBuf[src + 2]
+                        bBuf[p2] = bBuf[src]
+                        bBuf[p2 + 1] = bBuf[src + 1]
+                        bBuf[p2 + 2] = bBuf[src + 2]
+                    }
+                }
+            }
+            tangents = tBuf
+            bitangents = bBuf
+        }
+
+        for (i in 0 until vertexCount) {
+            val p3 = i * 3
+            val q4 = outOffset + i * 4
+            val nxIn = if (p3 + 2 < normals.size) normals[p3] else 0f
+            val nyIn = if (p3 + 2 < normals.size) normals[p3 + 1] else 0f
+            val nzIn = if (p3 + 2 < normals.size) normals[p3 + 2] else 1f
+            if (tangents != null && bitangents != null) {
+                val txIn = tangents[p3]
+                val tyIn = tangents[p3 + 1]
+                val tzIn = tangents[p3 + 2]
+                val nLenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
+                val nx: Float
+                val ny: Float
+                val nz: Float
+                if (nLenSq.isFinite() && nLenSq > 1e-12f) {
+                    val invN = 1f / sqrt(nLenSq)
+                    nx = nxIn * invN
+                    ny = nyIn * invN
+                    nz = nzIn * invN
+                } else {
+                    nx = 0f
+                    ny = 0f
+                    nz = 1f
+                }
+                val nDotT = nx * txIn + ny * tyIn + nz * tzIn
+                val otx = txIn - nx * nDotT
+                val oty = tyIn - ny * nDotT
+                val otz = tzIn - nz * nDotT
+                val tLenSq = otx * otx + oty * oty + otz * otz
+                if (tLenSq.isFinite() && tLenSq > 1e-12f) {
+                    val invT = 1f / sqrt(tLenSq)
+                    val tx = otx * invT
+                    val ty = oty * invT
+                    val tz = otz * invT
+                    val cx = ny * tz - nz * ty
+                    val cy = nz * tx - nx * tz
+                    val cz = nx * ty - ny * tx
+                    val handedness = if (cx * bitangents[p3] + cy * bitangents[p3 + 1] + cz * bitangents[p3 + 2] < 0f) {
+                        -1f
+                    } else {
+                        1f
+                    }
+                    packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness, out, q4)
+                } else {
+                    packNormalToTangentQuatShort4(nx, ny, nz, out, q4)
+                }
+            } else {
+                packNormalToTangentQuatShort4(nxIn, nyIn, nzIn, out, q4)
+            }
+        }
+    }
+
+    private fun packOrthonormalTbnToShort4(
+        nx: Float,
+        ny: Float,
+        nz: Float,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+        handedness: Float,
+        out: ShortArray,
+        outOffset: Int,
+    ) {
+        val bx = ny * tz - nz * ty
+        val by = nz * tx - nx * tz
+        val bz = nx * ty - ny * tx
+
+        val m00 = tx
+        val m01 = bx
+        val m02 = nx
+        val m10 = ty
+        val m11 = by
+        val m12 = ny
+        val m20 = tz
+        val m21 = bz
+        val m22 = nz
+        val trace = m00 + m11 + m22
+        var qx: Float
+        var qy: Float
+        var qz: Float
+        var qw: Float
+        if (trace > 0f) {
+            val s = sqrt(trace + 1f) * 2f
+            qw = 0.25f * s
+            qx = (m21 - m12) / s
+            qy = (m02 - m20) / s
+            qz = (m10 - m01) / s
+        } else if (m00 > m11 && m00 > m22) {
+            val s = sqrt(1f + m00 - m11 - m22) * 2f
+            qw = (m21 - m12) / s
+            qx = 0.25f * s
+            qy = (m01 + m10) / s
+            qz = (m02 + m20) / s
+        } else if (m11 > m22) {
+            val s = sqrt(1f + m11 - m00 - m22) * 2f
+            qw = (m02 - m20) / s
+            qx = (m01 + m10) / s
+            qy = 0.25f * s
+            qz = (m12 + m21) / s
+        } else {
+            val s = sqrt(1f + m22 - m00 - m11) * 2f
+            qw = (m10 - m01) / s
+            qx = (m02 + m20) / s
+            qy = (m12 + m21) / s
+            qz = 0.25f * s
+        }
+
+        val qLen = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        if (qLen.isFinite() && qLen > 1e-6f) {
+            val invQ = 1f / qLen
+            qx *= invQ
+            qy *= invQ
+            qz *= invQ
+            qw *= invQ
+        } else {
+            qx = 0f
+            qy = 0f
+            qz = 0f
+            qw = 1f
+        }
+        if (qw < 0f) {
+            qx = -qx
+            qy = -qy
+            qz = -qz
+            qw = -qw
+        }
+        val minBias = 1f / QUAT_SHORT_SCALE
+        if (qw < minBias) {
+            qw = minBias
+            val scale = sqrt((1f - minBias * minBias).coerceAtLeast(0f))
+            val xyzLen = sqrt(qx * qx + qy * qy + qz * qz)
+            if (xyzLen > 1e-6f) {
+                val k = scale / xyzLen
+                qx *= k
+                qy *= k
+                qz *= k
+            }
+        }
+        val rightHanded = handedness >= 0f
+        if (!rightHanded) {
+            qx = -qx
+            qy = -qy
+            qz = -qz
+            qw = -qw
+        }
+        out[outOffset] = (qx * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort()
+        out[outOffset + 1] = (qy * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort()
+        out[outOffset + 2] = (qz * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, 32767).toShort()
+        out[outOffset + 3] = if (rightHanded) {
+            (qw * QUAT_SHORT_SCALE).roundToInt().coerceIn(1, 32767).toShort()
+        } else {
+            (qw * QUAT_SHORT_SCALE).roundToInt().coerceIn(-32767, -1).toShort()
+        }
+    }
+
+    private fun packNormalToTangentQuatShort4(
+        nxIn: Float,
+        nyIn: Float,
+        nzIn: Float,
+        out: ShortArray,
+        outOffset: Int,
+    ) {
+        val lenSq = nxIn * nxIn + nyIn * nyIn + nzIn * nzIn
+        val nx: Float
+        val ny: Float
+        val nz: Float
+        if (lenSq.isFinite() && lenSq > 1e-12f) {
+            val inv = 1f / sqrt(lenSq)
+            nx = nxIn * inv
+            ny = nyIn * inv
+            nz = nzIn * inv
+        } else {
+            nx = 0f
+            ny = 0f
+            nz = 1f
+        }
+
+        var tx: Float
+        var ty: Float
+        var tz: Float
+        if (abs(nz) < 0.999f) {
+            tx = -ny
+            ty = nx
+            tz = 0f
+        } else {
+            tx = 0f
+            ty = -nz
+            tz = ny
+        }
+        val tLen = sqrt(tx * tx + ty * ty + tz * tz)
+        if (tLen > 1e-6f) {
+            val invT = 1f / tLen
+            tx *= invT
+            ty *= invT
+            tz *= invT
+        } else {
+            tx = 1f
+            ty = 0f
+            tz = 0f
+        }
+        packOrthonormalTbnToShort4(nx, ny, nz, tx, ty, tz, handedness = 1f, out = out, outOffset = outOffset)
+    }
+}
