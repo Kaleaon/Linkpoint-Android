@@ -45,6 +45,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -516,10 +517,15 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     oneHandedUtilityRailHeightPx = 0
                 }
             }
-            val topEssentialsCustom = !zenMode && !isOneHandedActive && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
+            val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+                viewportWidthDp = maxWidth.value,
+                viewportHeightDp = maxHeight.value,
+            )
+            val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(active2dOrientation)
+            val topEssentialsCustom = !zenMode && !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.TOP_ESSENTIALS)
             // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools)
             if (!zenMode) {
-                val perfLagCustom = !isOneHandedActive && hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
+                val perfLagCustom = !isOneHandedActive && activeClusterPositions.containsKey(Hud2dClusterId.PERF_LAG)
                 val perfLagActive = hudVisibility.showPerformanceOverlays
                 if (!isOneHandedActive && (hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode)) {
                     DisposableEffect(Unit) {
@@ -881,10 +887,16 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     hudScalePercent = hudScalePercent,
                     onHudScalePercentChange = { hudScalePercent = it },
                     onExitHudEditLayoutMode = { hudEditLayoutMode = false },
-                    hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions,
+                    hasCustom2dHudPositions = hudOverlayLayout.hasCustomClusterPositions(active2dOrientation),
                     onReset2dHudLayout = {
                         performHaptic(HapticEffect.CHIP_TAP)
-                        resetHud2dClusterPositionsWithUndo(host, ctx, scope, worldSnackbarHost)
+                        resetHud2dClusterPositionsWithUndo(
+                            host = host,
+                            ctx = ctx,
+                            scope = scope,
+                            snackbarHost = worldSnackbarHost,
+                            orientation = active2dOrientation,
+                        )
                     },
                     onExitHud2dEditLayoutMode = {
                         performHaptic(HapticEffect.CONFIRM)
