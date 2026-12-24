@@ -28,8 +28,10 @@
     <string name="auto_media_commute_briefing_reading_im">Reading unread IM digest</string>
     <string name="auto_media_commute_briefing_reading_local">Reading unread local chat digest</string>
     <string name="auto_media_commute_briefing_reading_redacted">Privacy Shield active · Redacted briefing</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d unread summaries ready</string>
-    <string name="auto_media_commute_briefing_ready_one">1 unread summary ready</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d unread summary ready</item>
+        <item quantity="other">%1$d unread summaries ready</item>
+    </plurals>
     <string name="auto_media_current_parcel">Current Parcel</string>
     <string name="auto_media_custom_stream">Custom Stream</string>
     <string name="auto_media_custom_stream_empty">No custom stream set</string>

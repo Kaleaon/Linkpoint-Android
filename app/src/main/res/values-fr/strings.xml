@@ -27,8 +27,11 @@
     <string name="auto_media_commute_briefing_reading_im">Lecture du résumé de MI non lu</string>
     <string name="auto_media_commute_briefing_reading_local">Lecture du résumé de chat local non lu</string>
     <string name="auto_media_commute_briefing_reading_redacted">Bouclier de confidentialité actif · Briefing masqué</string>
-    <string name="auto_media_commute_briefing_ready_many">%1$d résumés non lus prêts</string>
-    <string name="auto_media_commute_briefing_ready_one">1 résumé non lu prêt</string>
+    <plurals name="auto_media_commute_briefing_ready">
+        <item quantity="one">%1$d résumé non lu prêt</item>
+        <item quantity="many">%1$d résumés non lus prêts</item>
+        <item quantity="other">%1$d résumés non lus prêts</item>
+    </plurals>
     <string name="auto_media_current_parcel">Parcelle actuelle</string>
     <string name="auto_media_custom_stream">Flux personnalisé</string>
     <string name="auto_media_custom_stream_empty">Aucun flux personnalisé défini</string>

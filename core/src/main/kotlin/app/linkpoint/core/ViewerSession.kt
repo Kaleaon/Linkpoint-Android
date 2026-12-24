@@ -1336,7 +1336,12 @@ class ViewerSession(
     private var lastOutfitsFoldersRef: Map<UUID, InventoryFolder>? = null
     private var lastOutfitsItemsRef: Map<UUID, List<InventoryItem>>? = null
     private var lastOutfitsLibraryRootId: UUID? = null
-    private var lastOutfitsLinkTargetMap: Map<UUID, InventoryItem?> = emptyMap()
+    private data class TrackedOutfitsLinkTarget(
+        val item: InventoryItem?,
+        val inTrash: Boolean,
+    )
+
+    private var lastOutfitsLinkTargetMap: Map<UUID, TrackedOutfitsLinkTarget> = emptyMap()
 
     private val landmarkPublishLock = Any()
     private var favoriteLandmarkOrder: List<UUID> = emptyList()
@@ -1448,7 +1453,7 @@ class ViewerSession(
                 var linkTargetsChanged = false
                 if (!outfitsChanged && effective.items !== lastOutfitsItemsRef && lastOutfitsLinkTargetMap.isNotEmpty()) {
                     for ((targetId, prevTarget) in lastOutfitsLinkTargetMap) {
-                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget) {
+                        if (findOutfitsLinkTarget(effective, targetId) != prevTarget.item) {
                             linkTargetsChanged = true
                             break
                         }
@@ -1514,21 +1519,13 @@ class ViewerSession(
                     }
                 }
             }
-            val nextLinkTargetMap = LinkedHashMap<UUID, InventoryItem?>()
+            val nextLinkTargetMap = LinkedHashMap<UUID, TrackedOutfitsLinkTarget>()
             for (item in cofItems) {
-                if (item.assetType != AT_LINK) continue
-                val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                if (targetId !in nextLinkTargetMap) {
-                    nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                }
+                recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
             }
             for (items in outfitFolderItems.values) {
                 for (item in items) {
-                    if (item.assetType != AT_LINK) continue
-                    val targetId = item.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-                    if (targetId !in nextLinkTargetMap) {
-                        nextLinkTargetMap[targetId] = findOutfitsLinkTarget(effective, targetId)
-                    }
+                    recordOutfitsLinkChain(effective, item, nextLinkTargetMap)
                 }
             }
             val nextLinkTargetRevision = if (lastOutfitsInventoryState != null && nextLinkTargetMap != lastOutfitsLinkTargetMap) {
@@ -1557,6 +1554,30 @@ class ViewerSession(
             if (next != current) {
                 _outfitsInventorySnapshot.value = next
             }
+        }
+    }
+
+    private fun recordOutfitsLinkChain(
+        effective: InventoryState,
+        rootItem: InventoryItem,
+        out: MutableMap<UUID, TrackedOutfitsLinkTarget>,
+    ) {
+        if (rootItem.assetType != AT_LINK) return
+        var cur = rootItem
+        val visited = HashSet<UUID>()
+        val _ = visited.add(cur.id)
+        while (cur.assetType == AT_LINK) {
+            val targetId = cur.assetId?.takeUnless { it == Messages.NULL_UUID } ?: break
+            if (!visited.add(targetId)) break
+            val existing = out[targetId]
+            val target = if (existing != null) existing.item else findOutfitsLinkTarget(effective, targetId)
+            if (existing == null) {
+                out[targetId] = TrackedOutfitsLinkTarget(
+                    item = target,
+                    inTrash = effective.isItemOrTargetInTrash(rootItem, resolved = target ?: rootItem),
+                )
+            }
+            cur = target ?: break
         }
     }
 
