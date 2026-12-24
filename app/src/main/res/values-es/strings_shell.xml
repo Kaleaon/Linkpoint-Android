@@ -1009,6 +1009,11 @@
     <string name="service_live_update_rally_content_short">Reunión · %1$d/%2$d llegaron</string>
     <string name="service_region_restart_content">Región reiniciando</string>
     <string name="service_status_audio_muted">Audio del mundo silenciado</string>
+    <plurals name="service_status_companion_alts_online">
+        <item quantity="one">%1$d alt en línea</item>
+        <item quantity="many">%1$d alts en línea</item>
+        <item quantity="other">%1$d alts en línea</item>
+    </plurals>
     <string name="service_status_connected">Conectado</string>
     <string name="service_status_connecting_grid">Conectando a la red…</string>
     <string name="service_status_connecting_region">Conectando a %1$s…</string>
