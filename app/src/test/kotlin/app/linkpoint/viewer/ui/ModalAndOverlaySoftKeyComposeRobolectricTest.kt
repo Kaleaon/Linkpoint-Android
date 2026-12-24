@@ -528,8 +528,8 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                         }
 
                         "modal_dialog" -> ThemedModalDialog(
-                            onDismissRequest = { dismissedCount++ },
                             paneTitle = "Modal Dialog",
+                            onDismissRequest = { dismissedCount++ },
                         ) { _ ->
                             Text("Modal Dialog")
                         }

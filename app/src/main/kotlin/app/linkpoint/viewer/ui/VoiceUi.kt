@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -486,7 +485,7 @@ fun VoiceCockpitPill(
         if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED) {
             ThemedHudChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
-                icon = Icons.Filled.Tune,
+                icon = LinkpointIcons.System.Sliders,
                 onClick = onOpenControls,
                 modifier = pillMinSize.testTag("voice_mixer_open"),
             )
