@@ -31,6 +31,7 @@ import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.*
 import kotlinx.coroutines.ensureActive
@@ -1648,7 +1649,11 @@ internal class ViewerSessionInventoryMutationHandler(
             require(!state.isFolderInTrash(folderId) && folderId != state.trashFolderId()) {
                 "Move this folder out of Trash before changing its thumbnail."
             }
-            val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+            // A BoM sentinel names no thumbnail texture: clear like the null
+            // UUID instead of persisting/storing it. Blank/invisible stay real.
+            val effectiveThumb = thumbnailId?.takeUnless {
+                it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+            }
             val result = inventoryRepository().updateCategoryThumbnail(
                 folderId = folderId.toString(),
                 thumbnailId = effectiveThumb,
@@ -1682,7 +1687,9 @@ internal class ViewerSessionInventoryMutationHandler(
             require(!currentItem.isLink) { "Inventory links are read-only and cannot be modified." }
             require(!state.isItemInTrash(currentItem)) { "Move this item out of Trash before changing its thumbnail." }
             require(!state.isItemInCurrentOutfit(currentItem)) { "Items in Current Outfit cannot be modified directly." }
-            val effectiveThumb = thumbnailId?.takeUnless { it == Messages.NULL_UUID }
+            val effectiveThumb = thumbnailId?.takeUnless {
+                it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+            }
             val result = inventoryRepository().updateItemThumbnail(
                 itemId = itemId.toString(),
                 thumbnailId = effectiveThumb,
@@ -1952,7 +1959,9 @@ internal class ViewerSessionInventoryMutationHandler(
             }
             val effectiveThumbnailId = when {
                 update.clearThumbnail -> null
-                update.thumbnailId != null -> update.thumbnailId.takeUnless { it == Messages.NULL_UUID }
+                update.thumbnailId != null -> update.thumbnailId.takeUnless {
+                    it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+                }
                 else -> currentItem.thumbnailId
             }
             val sanitizedUpdate = InventoryItemPropertiesUpdate(
@@ -1965,8 +1974,11 @@ internal class ViewerSessionInventoryMutationHandler(
                 salePrice = validatedSalePrice,
                 groupId = update.groupId,
                 groupOwned = update.groupOwned,
-                thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless { it == Messages.NULL_UUID },
-                clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID,
+                thumbnailId = if (update.clearThumbnail) null else update.thumbnailId?.takeUnless {
+                    it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it)
+                },
+                clearThumbnail = update.clearThumbnail || update.thumbnailId == Messages.NULL_UUID ||
+                    (update.thumbnailId?.let { AvatarTextureSlots.isBomSentinel(it) } == true),
             )
             val candidate = currentItem.copy(
                 name = cleanName ?: currentItem.name,
