@@ -41,6 +41,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -83,13 +84,13 @@ enum class ClassifiedCategory(val id: Int, val label: String, @param:StringRes v
     }
 }
 
-/** Parses an optional UUID string; returns `Result.success(null)` when blank or zero-UUID. */
+/** Parses an optional UUID string; returns `Result.success(null)` when blank, zero-UUID, or a BoM sentinel. */
 internal fun parseOptionalUuid(raw: String): Result<UUID?> {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return Result.success(null)
     return runCatching {
         val parsed = UUID.fromString(trimmed)
-        parsed.takeUnless { it == Messages.NULL_UUID }
+        parsed.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
     }
 }
 
@@ -145,7 +146,7 @@ internal fun ProfileTexturePreview(
     previewSize: Dp = 88.dp,
 ) {
     val cs = MaterialTheme.colorScheme
-    val validId = textureId?.takeUnless { it == Messages.NULL_UUID }
+    val validId = textureId?.takeUnless { it == Messages.NULL_UUID || AvatarTextureSlots.isBomSentinel(it) }
     val maxDimensionPx = with(LocalDensity.current) { previewSize.roundToPx().coerceAtLeast(1) }
     var imageBitmap by remember(validId, maxDimensionPx) { mutableStateOf<ImageBitmap?>(null) }
 
