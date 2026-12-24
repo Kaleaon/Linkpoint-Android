@@ -27,6 +27,7 @@ import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -52,7 +53,7 @@ private fun LandmarkSummaryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -153,7 +154,7 @@ internal fun InventoryLandmarkInspectorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // 1. Landmark Title & Description
@@ -182,7 +183,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         text = landmark.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 30.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.controlHorizontalPadding + LocalLinkpointDensity.current.listSpacing),
                     )
                 }
             }
@@ -200,7 +201,7 @@ internal fun InventoryLandmarkInspectorSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                                 .testTag("inventory_landmark_inspector_loading"),
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -290,7 +291,7 @@ internal fun InventoryLandmarkInspectorSheet(
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.social_info_teleport))
             }
 
@@ -410,7 +411,7 @@ internal fun InventoryLandmarkInspectorSheet(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         }
     }
 }

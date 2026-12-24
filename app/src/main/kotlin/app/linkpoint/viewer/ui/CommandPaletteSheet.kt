@@ -86,6 +86,7 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -443,7 +444,7 @@ internal fun CommandPaletteSheetContent(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(max = 620.dp)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
             .testTag("command_palette_content"),
     ) {
         // Polite TalkBack live region announcing match count and top match
@@ -500,7 +501,7 @@ internal fun CommandPaletteSheetContent(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
         // Horizontal Scrollable Category Filter Chips
         CommandPaletteCategoryRow(
@@ -514,7 +515,7 @@ internal fun CommandPaletteSheetContent(
 
         // Emergency Kill Switch status banner
         if (killSwitchEngaged) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.errorContainer,
@@ -526,7 +527,7 @@ internal fun CommandPaletteSheetContent(
                     .testTag("command_palette_kill_switch_banner"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -546,7 +547,7 @@ internal fun CommandPaletteSheetContent(
         // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
         val activeApproval = pendingApprovals.firstOrNull()
         if (activeApproval != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
             CommandPaletteApprovalCard(
                 approval = activeApproval,
                 onApprove = { onResolveApproval(activeApproval.id, McpApprovalChoice.APPROVE_ONCE) },
@@ -556,7 +557,7 @@ internal fun CommandPaletteSheetContent(
 
         // Inline execution feedback banner with optional Undo
         feedback?.let { fb ->
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = if (fb.isError) cs.errorContainer else cs.secondaryContainer,
@@ -568,7 +569,7 @@ internal fun CommandPaletteSheetContent(
                     .testTag("command_palette_feedback_banner"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -596,7 +597,7 @@ internal fun CommandPaletteSheetContent(
                                 )
                             },
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("command_palette_undo_button"),
@@ -617,14 +618,14 @@ internal fun CommandPaletteSheetContent(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
         // Scrollable Command Results
         if (matches.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 32.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2)
                     .testTag("command_palette_empty_state"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -644,7 +645,7 @@ internal fun CommandPaletteSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
             ) {
                 // Best Match section
@@ -829,7 +830,7 @@ private fun CommandPaletteSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
+                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -863,7 +864,7 @@ private fun CommandPaletteSearchBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .testTag("command_palette_search_input"),
                 )
             }
@@ -969,7 +970,7 @@ private fun CommandPaletteCategoryRow(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -1012,7 +1013,7 @@ private fun BestMatchCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(14.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1068,7 +1069,7 @@ private fun BestMatchCard(
                             containerColor = cs.primaryContainer,
                             contentColor = cs.onPrimaryContainer,
                         ),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                        contentPadding = LocalLinkpointDensity.current.buttonContentPadding,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                             .testTag("command_palette_run_${entry.id}"),
@@ -1083,9 +1084,9 @@ private fun BestMatchCard(
 
                 // Inline editable parameter chips
                 if (entry.slots.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                     Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                         for (slot in entry.slots) {
                             SlotEditorRow(
@@ -1145,7 +1146,7 @@ private fun SlotEditorRow(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
                             )
                         }
                     }
@@ -1167,7 +1168,7 @@ private fun SlotEditorRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -1219,7 +1220,7 @@ private fun CommandRoutineRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clickable(enabled = !disabled, role = Role.Button, onClick = onRun)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1293,7 +1294,7 @@ private fun CommandActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .clickable(enabled = !disabled, role = Role.Button, onClick = onSelectOrRun)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("command_palette_row_${entry.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
@@ -1385,7 +1386,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1412,7 +1413,7 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1454,7 +1455,7 @@ private fun CommandPaletteApprovalCard(
             .testTag("command_palette_approval_prompt"),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(

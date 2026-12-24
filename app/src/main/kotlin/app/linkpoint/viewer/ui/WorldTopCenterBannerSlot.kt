@@ -30,6 +30,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SafeArrivalOverrideState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.HudOption
@@ -85,8 +86,8 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             .fillMaxWidth()
             .padding(
                 bottom = thumbDockBottomPadding,
-                start = 12.dp,
-                end = 12.dp,
+                start = LocalLinkpointDensity.current.screenPadding,
+                end = LocalLinkpointDensity.current.screenPadding,
             )
     } else {
         Modifier
@@ -94,7 +95,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
             .fillMaxWidth()
             .padding(
                 top = if (zenMode) computeHudTopClearance(0.dp) else hudTopClearance,
-                start = 12.dp,
+                start = LocalLinkpointDensity.current.screenPadding,
                 end = topBannerEndPadding,
             )
     }

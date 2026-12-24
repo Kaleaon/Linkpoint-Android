@@ -78,6 +78,7 @@ import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
@@ -1055,7 +1056,7 @@ internal fun SettingsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.settings_language_change_action))
                                     }
                                 }
@@ -1321,7 +1322,7 @@ internal fun SettingsScreen(
                                         variant = ThemedButtonVariant.TONAL,
                                     ) {
                                         Icon(Icons.Filled.Gamepad, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                         Text(stringResource(R.string.shell_more_visual_game_controller_key_mapping))
                                     }
                                 }
@@ -1988,7 +1989,7 @@ private fun SettingsDiagnosticsPanel(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
             Text(
@@ -2212,7 +2213,7 @@ internal fun AutoReplaceSettingsDialogHost(
                         .fillMaxSize()
                         .safeAreaChromePadding()
                         .imePadding()
-                        .padding(24.dp),
+                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     ThemedSurface(

@@ -77,6 +77,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -738,14 +739,14 @@ internal fun ChangeThumbnailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 20.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             // Sheet Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -790,7 +791,7 @@ internal fun ChangeThumbnailSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+                        .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
                         .then(
                             if (inlineIsError) {
                                 Modifier.linkpointAssertiveAlert()
@@ -896,7 +897,7 @@ internal fun ChangeThumbnailSheet(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
 
             // Destructive Clear Thumbnail button
             val hasThumbnail = target.currentThumbnailId?.takeUnless { it == Messages.NULL_UUID } != null ||
@@ -1099,7 +1100,7 @@ private fun ChangeThumbnailPreviewHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
+            .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThemedSurface(
@@ -1137,7 +1138,7 @@ private fun ChangeThumbnailPreviewHeader(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
         Text(
             text = stringResource(
                 if (aisSupported) {

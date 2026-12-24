@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -493,7 +494,7 @@ internal fun DesktopMenuBar(
                 .fillMaxWidth()
                 .then(if (isFrosted) Modifier else Modifier.safeTopBarPadding())
                 .heightIn(min = menuBarChrome.height)
-                .padding(horizontal = if (isFrosted) 10.dp else 6.dp, vertical = 2.dp),
+                .padding(horizontal = if (isFrosted) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -660,7 +661,7 @@ internal fun DesktopMenuButtonsRow(
                         isOpen -> barExpandedContentColor ?: cs.onPrimaryContainer
                         else -> barContentColor ?: cs.onSurface
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = triggerVerticalPadding),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = triggerVerticalPadding),
                     focusRequester = headerFocusRequesters[index],
                     onFocused = {
                         if (navState.focusedMenuIndex != index) {
@@ -1119,7 +1120,7 @@ internal fun DesktopTaskbar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = taskbarMinHeight)
-                    .padding(horizontal = 8.dp, vertical = taskbarVerticalPadding),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = taskbarVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
@@ -1257,7 +1258,7 @@ internal fun DesktopTaskbar(
                     enabled = true,
                     onClick = desktop.onToggleCamHud,
                     shape = controlShape,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
                     modifier = Modifier.testTag("desktop_taskbar_cam_hud_toggle"),
                 ) { contentColor ->

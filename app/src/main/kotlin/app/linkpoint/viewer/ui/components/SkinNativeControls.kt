@@ -71,6 +71,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.NavChrome
@@ -372,7 +373,7 @@ fun SkinSwitchIndicator(
                         if (checked) cs.primary else stateTokens.switchUncheckedAccentBorderColor,
                         resolved.controlTrackShape,
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                     .testTag("skin_switch_terminal"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -524,7 +525,7 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
                     .background(if (checked) cs.surfaceContainerHighest else cs.surfaceContainer)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                     .testTag("skin_switch_winamp"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -555,7 +556,7 @@ fun SkinSwitchIndicator(
                     .alpha(disabledAlpha)
                     .bevel3DFrame(raised = !checked, thickness = 1.5.dp)
                     .background(if (checked) cs.primaryContainer else cs.surfaceContainer)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                     .testTag("skin_switch_win95"),
                 contentAlignment = Alignment.Center,
             ) {

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -34,6 +33,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
@@ -166,7 +166,7 @@ internal fun TranscriptList(
             modifier = Modifier.fillMaxSize(),
             listModifier = Modifier.testTag("chat_transcript_list"),
             state = listState,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = LocalLinkpointDensity.current.cardContentPadding,
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             itemsIndexed(messages, key = { _, msg -> msg.id }) { idx, msg ->
@@ -475,7 +475,7 @@ internal fun TranscriptList(
                                 .testTag("$rowTestTagPrefix${msg.id}"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(12.dp),
+                                modifier = Modifier.padding(start = rowSurfaceStyle.startAccentBarWidth).padding(LocalLinkpointDensity.current.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 renderMessageBody()

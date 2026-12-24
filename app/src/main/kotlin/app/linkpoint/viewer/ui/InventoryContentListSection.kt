@@ -35,6 +35,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -133,7 +134,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
                         )
                     }
                 }
@@ -183,7 +184,7 @@ internal fun ColumnScope.InventoryContentListSection(
                             scrollable = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.sectionSpacing * 2),
                         )
                     }
                 }
@@ -451,7 +452,7 @@ internal fun InventoryBulkActionBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (busy && progress != null && progressVerb != null) {

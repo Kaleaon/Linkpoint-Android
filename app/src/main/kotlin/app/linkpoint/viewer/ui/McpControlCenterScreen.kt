@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -181,7 +182,7 @@ fun McpControlCenterScreen(
     ResponsiveLazyColumn(
         modifier = modifier.fillMaxSize(),
         listModifier = Modifier.testTag("mcp_control_center_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         applyShellOverlayBottomPadding = true,
     ) {
@@ -352,7 +353,7 @@ fun McpControlCenterScreen(
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.opaqueContainerColors(ContainerTone.TERTIARY).content,
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                             )
                         }
                     }
@@ -510,7 +511,7 @@ fun McpControlCenterScreen(
                         color = cs.onSurfaceVariant,
                     )
                     McpCodeBlockSurface {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                        Column(modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                             Text(
                                 text = primaryDisplayUrl,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -545,7 +546,7 @@ fun McpControlCenterScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                                 modifier =
                                 Modifier
-                                    .padding(10.dp)
+                                    .padding(LocalLinkpointDensity.current.listSpacing)
                                     .testTag("mcp_tls_fingerprint_text"),
                             )
                         }
@@ -578,7 +579,7 @@ fun McpControlCenterScreen(
                         Text(
                             text = if (showToken) token else "••••••••••••••••••••••••••••••••",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         )
                     }
 
@@ -592,7 +593,7 @@ fun McpControlCenterScreen(
                             Text(
                                 text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                             )
                         }
                         Text(
@@ -1010,7 +1011,7 @@ fun McpControlCenterScreen(
                     text = stringResource(R.string.settings_mcp_control_center_no_agent_tool_calls_recorded),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
         } else {
@@ -1033,7 +1034,7 @@ fun McpControlCenterScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Row(
@@ -1063,7 +1064,7 @@ fun McpControlCenterScreen(
             }
         }
 
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing)) }
     }
 
     if (showRotateTokenConfirm) {
@@ -1208,7 +1209,7 @@ private fun AppFunctionsControlCard(
                             cs.onSurfaceVariant
                         },
                         modifier = Modifier
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
                             .testTag("mcp_app_functions_synced_count"),
                     )
                 }

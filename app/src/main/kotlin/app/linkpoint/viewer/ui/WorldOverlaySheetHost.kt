@@ -65,6 +65,7 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -130,13 +131,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         modifier = Modifier
                             .align(activeEdgeAlignment)
                             .padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (activeHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             )
                             .testTag("world_one_handed_thumb_stack"),
@@ -162,13 +163,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.movementPadAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.movementPadHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
@@ -199,13 +200,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             protectedTopEndBounds = protectedTopEndBounds,
                             defaultAlignment = bottomSlots.camFlyAlignment,
                             defaultModeModifier = Modifier.padding(
-                                start = 12.dp + extraHudPadH,
+                                start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
                                 end = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
-                                    maxOf(12.dp + extraHudPadH, trailingDrawerClearance)
+                                    maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance)
                                 } else {
-                                    12.dp + extraHudPadH
+                                    LocalLinkpointDensity.current.screenPadding + extraHudPadH
                                 },
-                                top = 12.dp,
+                                top = LocalLinkpointDensity.current.cardPadding,
                                 bottom = hudBottomClearance,
                             ),
                             trailingDrawerClearanceDp = trailingDrawerClearance,
@@ -318,8 +319,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(
-                            start = 12.dp + extraHudPadH,
-                            end = maxOf(12.dp + extraHudPadH, trailingDrawerClearance),
+                            start = LocalLinkpointDensity.current.screenPadding + extraHudPadH,
+                            end = maxOf(LocalLinkpointDensity.current.screenPadding + extraHudPadH, trailingDrawerClearance),
                             bottom = inlineBottomPadding,
                         ),
                 )
@@ -421,8 +422,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     defaultAlignment = Alignment.BottomCenter,
                     modifier = Modifier.widthIn(max = chatBarMaxWidth),
                     defaultModeModifier = Modifier.padding(
-                        start = 8.dp + extraHudPadH,
-                        end = 8.dp + extraHudPadH,
+                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                        end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
                         top = 6.dp,
                         bottom = 6.dp + extraHudPadBottom,
                     ),
@@ -1558,7 +1559,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {

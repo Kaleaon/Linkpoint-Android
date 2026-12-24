@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -1048,7 +1049,7 @@ internal fun PersistentRadarMapPane(
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
                         .padding(
-                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
                             vertical = if (compactChrome) 4.dp else 6.dp,
                         )
                         .testTag("persistent_radar_map_header"),
@@ -1069,7 +1070,7 @@ internal fun PersistentRadarMapPane(
                         .fillMaxWidth()
                         .background(cs.surfaceContainer)
                         .padding(
-                            horizontal = if (compactChrome) 8.dp else 10.dp,
+                            horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
                             vertical = if (compactChrome) 4.dp else 6.dp,
                         )
                         .testTag("persistent_radar_map_header"),
@@ -1275,7 +1276,7 @@ internal fun MapMiniReadout(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(

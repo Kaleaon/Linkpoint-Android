@@ -24,6 +24,7 @@ import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1090,7 +1091,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                             LinkpointLoadingState(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
+                                    .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                                 layout = LinkpointLoadingLayout.Block,
                                 label = stringResource(R.string.commerce_notecard_loading_label),
                             )

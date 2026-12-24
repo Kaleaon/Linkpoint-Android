@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
@@ -107,7 +108,7 @@ fun <T> LinkpointAsyncStateContainer(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .then(
                         if (testTagPrefix != null) {
                             Modifier.testTag("${testTagPrefix}_empty")

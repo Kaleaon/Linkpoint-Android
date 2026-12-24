@@ -48,6 +48,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.MotionProfile
@@ -315,7 +316,7 @@ fun TeleportModalSheetContent(
         modifier = modifier
             .fillMaxWidth()
             .safeTopBarPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         contentAlignment = Alignment.TopCenter,
     ) {
         val failedPaneTitle = stringResource(R.string.world_map_teleport_failed)
@@ -335,7 +336,7 @@ fun TeleportModalSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -584,7 +585,7 @@ fun TeleportModalSheetContent(
                                 .testTag("teleport_auto_retry_countdown"),
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
@@ -693,7 +694,7 @@ fun TeleportModalSheetContent(
                 }
 
                 if (historyExpanded) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
                 }
                 SearchableTeleportHistoryDropdown(
                     entries = recentLocations,

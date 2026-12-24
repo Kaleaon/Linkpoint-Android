@@ -38,6 +38,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -144,7 +145,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                         }
                         Column(
                             modifier = Modifier
-                                .padding(start = 8.dp, end = 4.dp)
+                                .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = 4.dp)
                                 .weight(1f),
                         ) {
                             Text(
@@ -271,7 +272,7 @@ internal fun InventoryHeaderAndBreadcrumbs(
                     .fillMaxWidth()
                     .semantics { contentDescription = breadcrumbCd }
                     .testTag("inventory_breadcrumb_row"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(
                     (LocalLinkpointLook.current.densityTokens.listSpacing / 2).coerceIn(2.dp, 6.dp),
@@ -870,7 +871,7 @@ internal fun ClassicInventoryStickyToolbar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(start = 10.dp, end = 2.dp),
+                            .padding(start = LocalLinkpointDensity.current.listSpacing, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(

@@ -82,6 +82,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -1361,7 +1362,7 @@ private fun MetroMoreLiveTile(
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
             .background(backgroundColor, RectangleShape)
             .audioClickable(role = Role.Button, onClick = tile.onClick)
-            .padding(12.dp)
+            .padding(LocalLinkpointDensity.current.cardPadding)
             .testTag(tile.testTag),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -1396,7 +1397,7 @@ private fun MetroMoreLiveTile(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -1521,7 +1522,7 @@ private fun ReportAbuseMoreRoute(host: ViewerHost) {
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
             ) {
                 Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.report_abuse_title))
             }
         }
@@ -1754,7 +1755,7 @@ internal fun MoreProfileCard(
                     .moreSurfaceInnerBackdrop(
                         clipBackdropInsideSurface && look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

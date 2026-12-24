@@ -45,6 +45,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -232,7 +233,7 @@ internal fun WorldWornHudSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
         ) {
             WornHudPanel(
                 wornHuds = wornHuds,
@@ -516,7 +517,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag("world_tools_teleport_history_empty"),
             )
         } else {
@@ -555,7 +556,7 @@ internal fun WorldToolsTeleportHistoryPanel(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             ThemedButton(
                                 onClick = { onTeleport(entry) },
                                 enabled = canTeleport,
@@ -571,6 +572,6 @@ internal fun WorldToolsTeleportHistoryPanel(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
     }
 }

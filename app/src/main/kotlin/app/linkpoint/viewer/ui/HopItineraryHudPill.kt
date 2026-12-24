@@ -42,6 +42,7 @@ import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.CrossGridHopStopPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -105,7 +106,7 @@ fun HopItineraryHudPill(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,7 +177,7 @@ fun HopItineraryHudPill(
                 ThemedButton(
                     onClick = onNextStop,
                     enabled = nextStop != null,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("hop_hud_next_stop"),
@@ -229,7 +230,7 @@ fun HopItineraryHudPill(
                             onClick = onSkipStop,
                             enabled = nextStop != null && itinerary.pendingCount > 0,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_skip"),
@@ -250,7 +251,7 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onTogglePause,
                             variant = ThemedButtonVariant.TONAL,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_pause"),
@@ -273,7 +274,7 @@ fun HopItineraryHudPill(
                         ThemedButton(
                             onClick = onExit,
                             variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("hop_hud_exit"),

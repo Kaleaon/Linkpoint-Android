@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -596,8 +597,8 @@ internal fun SoundRadarOverlayContent(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = 8.dp + extraHudPadH,
-                end = maxOf(8.dp + extraHudPadH, trailingDrawerClearance),
+                start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                end = maxOf(LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, trailingDrawerClearance),
                 top = hudTopClearance,
                 bottom = hudBottomClearance,
             )

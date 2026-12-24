@@ -37,6 +37,7 @@ import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -174,7 +175,7 @@ internal fun EstateTelehubDialog(
                         text = stringResource(R.string.settings_estate_admin_read_only_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     )
                 }
             }
@@ -190,7 +191,7 @@ internal fun EstateTelehubDialog(
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 ) {
                     when {
                         !telehubState.loaded -> {
@@ -302,7 +303,7 @@ internal fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(12.dp)
+                                .padding(LocalLinkpointDensity.current.cardPadding)
                                 .testTag("estate_telehub_no_objects_text"),
                         )
                     }
@@ -330,7 +331,7 @@ internal fun EstateTelehubDialog(
                                 onClick = { selectedObjectId = candidate.fullId },
                                 variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 selected = isSelected,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -438,7 +439,7 @@ internal fun EstateTelehubDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(12.dp)
+                                .padding(LocalLinkpointDensity.current.cardPadding)
                                 .testTag("estate_telehub_no_spawnpoints_text"),
                         )
                     } else {
@@ -455,7 +456,7 @@ internal fun EstateTelehubDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = 14.dp, end = 4.dp)
+                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp)
                                         .testTag("estate_telehub_spawnpoint_row_$index"),
                                 ) {
                                     Text(

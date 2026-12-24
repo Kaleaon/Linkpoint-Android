@@ -79,6 +79,7 @@ import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -789,7 +790,7 @@ private fun OfflineChatLogsTab(
                     .weight(1f)
                     .testTag("offline_hub_chat_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 items(
                     items = window.records,
@@ -820,7 +821,7 @@ private fun OfflineChatLogsTab(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(
                                     text = tsLabel,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1057,7 +1058,7 @@ private fun OfflineLandmarksTab(
                     .weight(1f)
                     .testTag("offline_hub_landmarks_list"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                contentPadding = PaddingValues(bottom = 12.dp),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 if (favorites.isNotEmpty()) {
                     item(key = "favorites_header") {
@@ -1099,7 +1100,7 @@ private fun OfflineLandmarksTab(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.secondary,
                             modifier = Modifier
-                                .padding(top = 8.dp)
+                                .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .linkpointHeading()
                                 .testTag("offline_hub_recents_header"),
                         )
@@ -1180,7 +1181,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onCopySlurl,
                     variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1201,7 +1202,7 @@ private fun OfflineLandmarkCard(
                 ThemedButton(
                     onClick = onConnectAndTeleport,
                     variant = ThemedButtonVariant.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
@@ -1422,7 +1423,7 @@ private fun OfflineOutfitsTab(
                         .testTag("offline_hub_outfits_grid"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    contentPadding = PaddingValues(bottom = 12.dp),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                 ) {
                     items(filteredOutfits, key = { it.folderId }) { entry ->
                         val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
@@ -1591,11 +1592,11 @@ private fun OfflineOutfitCard(
                         containerColor = cs.primaryContainer,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("offline_hub_outfit_pinned_${entry.folderId}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -1617,7 +1618,7 @@ private fun OfflineOutfitCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(

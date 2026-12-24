@@ -45,6 +45,7 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.viewer.McpUiAutomation
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
@@ -375,7 +376,7 @@ fun McpApprovalOverlayCard(
         showTopStrip = true,
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
@@ -449,7 +450,7 @@ fun McpApprovalOverlayCard(
                     text = "${pending.toolName}: ${pending.argumentsSummary}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             }
 

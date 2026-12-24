@@ -61,6 +61,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -454,7 +455,7 @@ fun AppearanceBottomSheet(
                         animated = true,
                         contentDescription = null,
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = sheetTitle,
@@ -518,7 +519,7 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
@@ -1054,7 +1055,7 @@ internal fun AppearanceStudioLauncherCard(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
     }
@@ -1422,7 +1423,7 @@ private fun LiveDesignPreviewCard(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = previewPad, vertical = 10.dp),
+                                        .padding(horizontal = previewPad, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
@@ -1589,7 +1590,7 @@ private fun LiveDesignPreviewCard(
                                                 } else {
                                                     previewLook.chipInactiveContent
                                                 },
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                                             )
                                         }
                                     }
@@ -1776,7 +1777,7 @@ private fun FeaturedDesignCombosStrip(
                         .testTag("featured_combo_${combo.id}"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
@@ -1852,7 +1853,7 @@ private fun AppearanceLayoutPackSection(
                                 onToggleCrtEffects(it)
                             },
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
                         if (crtPausedByPowerPolicy) {
@@ -1861,7 +1862,7 @@ private fun AppearanceLayoutPackSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                                     .testTag("appearance_crt_paused_note"),
                             )
                         }
@@ -1891,7 +1892,7 @@ private fun AppearanceLayoutPackSection(
                                 onToggleGlassEffects(it)
                             },
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_glass_effects_switch"),
                         )
                         if (glassPausedByPowerPolicy) {
@@ -1900,7 +1901,7 @@ private fun AppearanceLayoutPackSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                                     .testTag("appearance_glass_paused_note"),
                             )
                         }
@@ -2027,7 +2028,7 @@ private fun AppearanceColourPackSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -2169,7 +2170,7 @@ private fun AppearanceColourPackSection(
                                 .semantics {
                                     stateDescription = groupStateDescription
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
                         ) {
                             PresetGroupHeaderStrip(
@@ -2190,7 +2191,7 @@ private fun AppearanceColourPackSection(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -2340,7 +2341,7 @@ private fun LayoutPackTile(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 enum class BlockKeypadAxis {
@@ -324,7 +325,7 @@ fun BlockKeypadDialog(
                     ThemedButton(
                         onClick = { activeAxis = axis },
                         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -352,7 +353,7 @@ fun BlockKeypadDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     horizontalAlignment = Alignment.End,
                 ) {
                     Text(
@@ -400,7 +401,7 @@ fun BlockKeypadDialog(
                     ThemedButton(
                         onClick = { updateActiveDraft(BlockKeypadLogic.applyPreset(preset)) },
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

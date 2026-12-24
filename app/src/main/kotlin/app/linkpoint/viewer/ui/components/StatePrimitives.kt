@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -260,7 +261,7 @@ fun LinkpointStateBlock(
                                 fontFamily = LocalLinkpointLook.current.monoFontFamily,
                             ),
                             color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         )
                     }
                 }

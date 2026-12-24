@@ -43,6 +43,7 @@ import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -151,7 +152,7 @@ fun VisualLensSheet(
                         labelColor = cs.onSurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                             .testTag("visual_lens_scanning_indicator"),
                     )
                 }
@@ -616,7 +617,7 @@ private fun VisualLensExtractedTextSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                     modifier = Modifier
-                        .padding(12.dp)
+                        .padding(LocalLinkpointDensity.current.cardPadding)
                         .testTag("visual_lens_extracted_text"),
                 )
             }
@@ -716,7 +717,7 @@ private fun VisualLensTranslationFeedback(
                     .testTag("visual_lens_model_download_prompt"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Text(

@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -338,7 +339,7 @@ internal fun OfflineDressingRoomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .safeAreaChromePadding()
-                    .padding(horizontal = if (bounds.isBoundedTabletModal) 24.dp else 12.dp, vertical = 16.dp),
+                    .padding(horizontal = if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.sectionSpacing),
                 contentAlignment = Alignment.Center,
             ) {
                 ThemedCard(
@@ -715,7 +716,7 @@ private fun DressingRoomViewport(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 if (renderer != null) {
@@ -846,7 +847,7 @@ private fun DressingRoomActionBar(
             onClick = onSavePortrait,
             enabled = canSavePortrait,
             variant = ThemedButtonVariant.OUTLINED,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -867,7 +868,7 @@ private fun DressingRoomActionBar(
         ThemedButton(
             onClick = onQueueForNextLogin,
             variant = if (isQueuedForNextLogin) ThemedButtonVariant.TONAL else ThemedButtonVariant.PRIMARY,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)

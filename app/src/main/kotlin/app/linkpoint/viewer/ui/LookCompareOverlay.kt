@@ -77,6 +77,7 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
@@ -337,7 +338,7 @@ private fun PressAndHoldCompareChip(
         borderColor = borderColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
@@ -508,14 +509,14 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(beforeBadgeTestTag),
             )
             SplitBadgePill(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
-                    .padding(8.dp)
+                    .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                     .testTag(afterBadgeTestTag),
             )
         }
@@ -624,7 +625,7 @@ private fun SplitBadgePill(
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {
-        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
@@ -837,7 +838,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.SnapshotPreviewBeforeAf
             onClick = { onSplitCurtainEnabledChange(!splitCurtainEnabled) },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(8.dp)
+                .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
                 .testTag("snapshot_preview_split_compare_toggle"),
         )
     }

@@ -49,6 +49,7 @@ import app.linkpoint.viewer.TryOnSessionState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -193,7 +194,7 @@ internal fun TryOnFloatingBar(
                     .defaultMinSize(minHeight = 56.dp)
                     .audioClickable(role = Role.Button, onClick = onExpandDiff)
                     .semantics { contentDescription = expandCd }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
@@ -244,7 +245,7 @@ internal fun TryOnFloatingBar(
                         onClick = onRevert,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_revert_button"),
@@ -262,7 +263,7 @@ internal fun TryOnFloatingBar(
                         onClick = onKeep,
                         enabled = !state.isReverting,
                         variant = ThemedButtonVariant.PRIMARY,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("try_on_bar_keep_button"),
@@ -287,7 +288,7 @@ internal fun TryOnFloatingBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
                         .linkpointAssertiveAlert()
                         .testTag("try_on_bar_notice"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -342,13 +343,13 @@ internal fun TryOnDiffBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 20.dp)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("try_on_diff_sheet"),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -381,7 +382,7 @@ internal fun TryOnDiffBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
             ) {
                 if (!state.lastNotice.isNullOrBlank()) {
@@ -395,7 +396,7 @@ internal fun TryOnDiffBottomSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                         ) {
@@ -574,7 +575,7 @@ private fun TryOnAttachmentDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_attachment_row_${entry.pointId}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -664,7 +665,7 @@ private fun TryOnWearableDiffRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("try_on_diff_wearable_row_${entry.slot.code}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -748,7 +749,7 @@ private fun TryOnComplexityImpactSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 Row(
@@ -766,7 +767,7 @@ private fun TryOnComplexityImpactSection(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.size(8.dp))
+                    Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         text = percentText,
                         style = MaterialTheme.typography.labelMedium,

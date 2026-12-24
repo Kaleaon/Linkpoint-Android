@@ -67,6 +67,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -633,7 +634,7 @@ internal fun InventoryLinkManagerSheetContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -673,7 +674,7 @@ internal fun InventoryLinkManagerSheetContent(
             onSelectTab = { activeTab = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         )
 
         // 3. Inline Warning Banner when InventoryState.unloadedFolderCount > 0
@@ -684,8 +685,8 @@ internal fun InventoryLinkManagerSheetContent(
                 onScanRemaining = onScanRemainingFolders,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                    .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }
 
@@ -696,8 +697,8 @@ internal fun InventoryLinkManagerSheetContent(
                 onCancel = { activeJob?.cancel() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 10.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                    .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
             )
         }
         if (bulkProgress == null) {
@@ -730,8 +731,8 @@ internal fun InventoryLinkManagerSheetContent(
                     onRetryFailed = retryAction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 10.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                        .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                 )
             }
         }
@@ -800,7 +801,7 @@ internal fun InventoryLinkManagerSheetContent(
                             )
                         }
                     }
-                    item(key = "find_bottom_spacer") { Spacer(modifier = Modifier.height(8.dp)) }
+                    item(key = "find_bottom_spacer") { Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing)) }
                 }
 
                 // Sticky Footer for Find Links multi-select deletion
@@ -960,7 +961,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f, fill = false)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
             .testTag("link_manager_replace_list"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -1027,7 +1028,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1061,7 +1062,7 @@ private fun ColumnScope.LinkManagerReplaceTab(
                             role = Role.Switch,
                             onValueChange = { onDeleteLinksOnlyChange(it) },
                         )
-                        .padding(vertical = 10.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding)
                         .testTag("link_manager_delete_only_row"),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1233,8 +1234,8 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 10.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -1256,7 +1257,7 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (brokenLinks.isEmpty()) {
@@ -1297,7 +1298,7 @@ private fun ColumnScope.LinkManagerBrokenLinksTab(
                     }
                 }
             }
-            item(key = "broken_bottom_spacer") { Spacer(modifier = Modifier.height(8.dp)) }
+            item(key = "broken_bottom_spacer") { Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.itemSpacing)) }
         }
     }
 
@@ -1405,7 +1406,7 @@ private fun SegmentedTabButton(
                 sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
                 onClick = onClick,
             )
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
     ) {
         Text(
             text = label,
@@ -1434,7 +1435,7 @@ private fun UnloadedFoldersBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1505,7 +1506,7 @@ private fun LinkManagerProgressBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -1579,7 +1580,7 @@ private fun LinkManagerResultBanner(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Text(
@@ -1745,7 +1746,7 @@ private fun LinkManagerItemCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1817,7 +1818,7 @@ private fun FindLinkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1892,7 +1893,7 @@ internal fun ReplaceAffectedRow(
                 role = Role.Checkbox,
                 onValueChange = { onToggle() },
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("link_manager_replace_row_${match.linkItem.id}"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -1951,7 +1952,7 @@ private fun BrokenLinkRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2021,7 +2022,7 @@ private fun StickySheetFooter(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         ) {
             content()
         }
@@ -2042,7 +2043,7 @@ private fun EmptyStateNote(text: String) {
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
         )
     }
 }
@@ -2111,8 +2112,8 @@ internal fun LinkManagerItemPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -2182,7 +2183,7 @@ internal fun LinkManagerItemPickerSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2219,7 +2220,7 @@ internal fun LinkManagerItemPickerSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

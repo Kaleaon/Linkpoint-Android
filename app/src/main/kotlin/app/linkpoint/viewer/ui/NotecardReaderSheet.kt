@@ -57,6 +57,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -298,7 +299,7 @@ internal fun NotecardReaderBottomSheet(
                         LinkpointLoadingState(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = LocalLinkpointDensity.current.controlHorizontalPadding),
                             layout = LinkpointLoadingLayout.Block,
                             label = stringResource(R.string.notecard_loading),
                         )

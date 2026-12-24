@@ -79,6 +79,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -1721,7 +1722,7 @@ fun AssetUploadScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(LocalLinkpointDensity.current.cardPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
             val isWide = !windowLayoutClass.isCompactHeight && maxWidth >= 820.dp

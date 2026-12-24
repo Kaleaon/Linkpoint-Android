@@ -45,6 +45,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -81,7 +82,7 @@ private fun BuildStudioPbrCapabilityBanner(message: String) {
             text = message,
             style = MaterialTheme.typography.labelMedium,
             color = cs.onErrorContainer,
-            modifier = Modifier.padding(10.dp).linkpointPoliteStatus(),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing).linkpointPoliteStatus(),
         )
     }
 }
@@ -400,7 +401,7 @@ internal fun BuildStudioPbrSection(
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -621,7 +622,7 @@ internal fun BuildStudioPbrSection(
                 text = stringResource(R.string.world_build_studio_pbr_apply_base_prompt),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             )
         }
     }

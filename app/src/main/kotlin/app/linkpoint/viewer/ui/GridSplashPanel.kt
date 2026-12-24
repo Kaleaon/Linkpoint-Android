@@ -67,6 +67,7 @@ import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
@@ -309,7 +310,7 @@ fun GridSplashPanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -347,7 +348,7 @@ fun GridSplashPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -370,7 +371,7 @@ fun GridSplashPanel(
                                     .testTag("grid_splash_open_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_splash_page))
                             }
                         }
@@ -393,7 +394,7 @@ fun GridSplashPanel(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -416,7 +417,7 @@ fun GridSplashPanel(
                                     .testTag("grid_destinations_open_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
                             }
                         }
@@ -481,7 +482,7 @@ fun GridSplashPanel(
                     modifier = Modifier
                         .fillMaxSize()
                         .safeAreaChromePadding()
-                        .padding(if (bounds.isBoundedTabletModal) 24.dp else 12.dp),
+                        .padding(if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.cardPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     ThemedToolPanel(
@@ -569,7 +570,7 @@ internal fun GridInfoDetails(
             borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Text(
                     text = info?.gridName ?: grid.label,
                     style = MaterialTheme.typography.titleSmall,
@@ -611,7 +612,7 @@ internal fun GridInfoDetails(
                     .testTag("grid_info_error"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -639,7 +640,7 @@ internal fun GridInfoDetails(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.action_retry))
                     }
                 }
@@ -659,7 +660,7 @@ internal fun GridInfoDetails(
                         text = incident,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurface,
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -717,7 +718,7 @@ internal fun GridInfoDetails(
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.shell_grid_splash_refresh_live_grid_info))
         }
     }
@@ -882,7 +883,7 @@ internal fun SlurlWebViewErrorFallback(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -894,7 +895,7 @@ internal fun SlurlWebViewErrorFallback(
                     .linkpointAssertiveAlert()
                     .testTag("slurl_webview_error_alert"),
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
             ) {
@@ -937,7 +938,7 @@ internal fun SlurlWebViewErrorFallback(
                 }
             }
             browserLaunchError?.let { errMsg ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = MaterialTheme.colorScheme.opaqueContainerColors(ContainerTone.ERROR).container,
@@ -948,7 +949,7 @@ internal fun SlurlWebViewErrorFallback(
                         .testTag("slurl_webview_browser_error"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -1099,7 +1100,7 @@ internal fun SlurlWebView(
                 layout = LinkpointLoadingLayout.Inline,
                 label = loadingLabel,
                 boundedAnimation = true,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("slurl_webview_loading_banner"),

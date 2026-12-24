@@ -44,6 +44,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -1111,8 +1112,8 @@ internal fun InventoryPickerBrowserContent(
             .then(
                 if (showHeader) {
                     Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 20.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                        .padding(bottom = LocalLinkpointDensity.current.sectionSpacing)
                 } else {
                     Modifier
                 },
@@ -1296,7 +1297,7 @@ internal fun InventoryPickerBrowserContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(14.dp)
+                        .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag("${testTagPrefix}_empty_state"),
                 )
             }
@@ -1325,8 +1326,8 @@ internal fun InventoryPickerBrowserContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = 12.dp,
-                                    end = if (folderAction != null) 4.dp else 12.dp,
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = if (folderAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
                                     top = 4.dp,
                                     bottom = 4.dp,
                                 ),
@@ -1421,10 +1422,10 @@ internal fun InventoryPickerBrowserContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    start = 12.dp,
-                                    end = if (itemAction != null) 4.dp else 12.dp,
-                                    top = if (itemAction != null) 4.dp else 10.dp,
-                                    bottom = if (itemAction != null) 4.dp else 10.dp,
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
+                                    top = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),

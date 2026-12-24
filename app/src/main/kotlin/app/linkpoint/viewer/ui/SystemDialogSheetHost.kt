@@ -76,6 +76,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
@@ -256,7 +257,7 @@ fun AutoPilotFloatingChip(
     }
     ThemedSurface(
         modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .widthIn(max = 420.dp)
             .testTag("autopilot_status_banner"),
         role = ThemedSurfaceRole.CARD,
@@ -266,7 +267,7 @@ fun AutoPilotFloatingChip(
         border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = 0.55f)),
     ) {
         Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -286,7 +287,7 @@ fun AutoPilotFloatingChip(
             ThemedButton(
                 onClick = onStop,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("autopilot_stop_button"),
@@ -677,7 +678,7 @@ private fun SystemDialogSheetContainer(
                         .fillMaxWidth()
                         .heightIn(max = constrainedMaxHeight)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag(sheetTestTag),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -717,7 +718,7 @@ private fun SystemDialogSheetContainer(
                                         text = stringResource(R.string.system_dialog_queue_counter, queueSize),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -1188,7 +1189,7 @@ private fun OfferSheetContent(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     )
                 }
                 if (offer.text.isNotBlank()) {

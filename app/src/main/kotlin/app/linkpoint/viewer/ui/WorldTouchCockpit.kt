@@ -90,6 +90,7 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -377,7 +378,7 @@ fun WorldTouchCockpit(
                     TouchCockpitTab.PHOTOTOOLS -> Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
                             .testTag("world_touch_cockpit_phototools_pane"),
                     ) {
                         phototoolsContent()
@@ -446,7 +447,7 @@ private fun TouchCockpitSeatedStandBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -481,7 +482,7 @@ private fun TouchCockpitSeatedStandBanner(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.size(8.dp))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.world_world_action_stand),
                     style = MaterialTheme.typography.titleSmall,
@@ -527,7 +528,7 @@ private fun TouchCockpitContextualActionsBanner(
         modifier = Modifier
             .fillMaxWidth()
             .background(look.panelSurface)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
             .testTag("world_touch_cockpit_contextual_banner"),
         horizontalSpacing = 8.dp,
         verticalSpacing = 6.dp,
@@ -791,7 +792,7 @@ private fun TouchCockpitHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -831,7 +832,7 @@ private fun TouchCockpitTabStrip(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedFlowActionRow(
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
@@ -859,7 +860,7 @@ private fun TouchCockpitTabStrip(
                     .testTag("world_touch_cockpit_tab_${tab.name.lowercase()}"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -940,7 +941,7 @@ private fun CameraTrackpadPane(
     }
 
     Column(
-        modifier = modifier.padding(10.dp),
+        modifier = modifier.padding(LocalLinkpointDensity.current.listSpacing),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         Row(
@@ -1145,7 +1146,7 @@ private fun CameraTrackpadPane(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
+                        .padding(LocalLinkpointDensity.current.cardPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1529,7 +1530,7 @@ private fun TouchCockpitDrivePadColumn(
                             enabled = driveState.inputEnabled,
                             containerColor = cs.surfaceContainerHigh,
                         )
-                        Spacer(Modifier.size(48.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.minTouchTarget))
                         DirectionalPadButton(
                             icon = if (isDpadStrafeMode) {
                                 Icons.Filled.KeyboardDoubleArrowRight

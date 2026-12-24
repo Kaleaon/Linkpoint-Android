@@ -60,6 +60,7 @@ import app.linkpoint.viewer.NfcWriteResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -245,7 +246,7 @@ fun QrPairingSheet(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 8.dp),
+                .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -257,7 +258,7 @@ fun QrPairingSheet(
                 Modifier
                     .clip(MaterialTheme.shapes.medium)
                     .background(QrQuietZoneBackground)
-                    .padding(16.dp)
+                    .padding(LocalLinkpointDensity.current.sectionSpacing)
                     .testTag("qr_white_quiet_zone"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -274,7 +275,7 @@ fun QrPairingSheet(
                         color = QrModuleForeground,
                         modifier =
                         Modifier
-                            .padding(16.dp)
+                            .padding(LocalLinkpointDensity.current.sectionSpacing)
                             .linkpointPoliteStatus()
                             .testTag("qr_encode_error"),
                     )
@@ -294,7 +295,7 @@ fun QrPairingSheet(
                         .testTag("qr_secure_notice"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -304,7 +305,7 @@ fun QrPairingSheet(
                             tint = cs.primary,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(
                             text = stringResource(R.string.qr_screen_capture_blocked),
                             style = MaterialTheme.typography.bodySmall,
@@ -326,7 +327,7 @@ fun QrPairingSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.screenPadding)) {
                         Text(
                             text = includeSecretsTitle,
                             style = MaterialTheme.typography.titleSmall,
@@ -371,7 +372,7 @@ fun QrPairingSheet(
                             .testTag("qr_secrets_warning_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Text(
@@ -432,7 +433,7 @@ fun QrPairingSheet(
                         .testTag("qr_summary_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         summaryRows.forEachIndexed { index, row ->
@@ -535,7 +536,7 @@ fun QrPairingSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_scan))
                     }
                 }
@@ -555,7 +556,7 @@ fun QrPairingSheet(
                             .testTag("qr_nfc_waiting_card"),
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             Row(
@@ -619,7 +620,7 @@ fun QrPairingSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                         Text(stringResource(R.string.qr_action_write_nfc))
                     }
                 }
@@ -649,7 +650,7 @@ fun QrPairingSheet(
                             text = statusText,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (nfcStatusIsError) cs.error else cs.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         )
                     }
                 }
@@ -709,7 +710,7 @@ fun ScannedLocalRegionConfirmDialog(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(

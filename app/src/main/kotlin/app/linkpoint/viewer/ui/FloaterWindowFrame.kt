@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.FloaterActionButtonStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -667,7 +668,7 @@ internal fun FloaterWindowFrame(
                                 .widthIn(min = chrome.elbowBadge.elbowWidth)
                                 .clip(chrome.elbowBadge.shape)
                                 .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
-                                .padding(horizontal = 10.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("floater_elbow_badge_$panelId"),
                             contentAlignment = Alignment.Center,

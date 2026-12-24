@@ -24,6 +24,7 @@ import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -98,7 +99,7 @@ internal fun PlacesMoveLandmarkDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = (12 + folder.depth * 14).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(start = (12 + folder.depth * 14).dp, end = LocalLinkpointDensity.current.screenPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

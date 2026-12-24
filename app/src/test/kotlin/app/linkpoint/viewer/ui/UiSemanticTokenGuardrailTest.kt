@@ -295,6 +295,17 @@ class UiSemanticTokenGuardrailTest {
     )
     private val zeroContentPaddingRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)""")
     private val inlineZeroPaddingExemptionRegex = Regex("""//\s*guardrail-allow-zero-padding:\s*\S+""")
+    private val paddingCallStartRegex = Regex("""\.padding\s*\(""")
+    private val contentPaddingCallStartRegex = Regex("""\bcontentPadding\s*=\s*PaddingValues\s*\(""")
+    private val spacerCallStartRegex = Regex("""(?<![A-Za-z0-9_.])Spacer\s*\(""")
+    private val dpLiteralValueRegex = Regex("""(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\.dp\b""")
+    private val inlineLiteralPaddingExemptionRegex = Regex("""//\s*guardrail-allow-literal-padding:\s*\S+""")
+    private val inlineLiteralContentPaddingExemptionRegex = Regex(
+        """//\s*guardrail-allow-literal-(?:content-)?padding:\s*\S+""",
+    )
+    private val inlineLiteralSpacerExemptionRegex = Regex(
+        """//\s*guardrail-allow-literal-(?:spacer|padding):\s*\S+""",
+    )
     private val inlineCommentStripRegex = Regex("""//.*$""")
     private val nonZeroLiteralElevationRegex = Regex(
         """\b(?:shadowElevation|tonalElevation)\s*=[^,\n]*?\b(?!0(?:\.0+)?\.dp\b)\d+(?:\.\d+)?\.dp\b""",
@@ -347,6 +358,34 @@ class UiSemanticTokenGuardrailTest {
      * migrated; ceilings only ratchet downward.
      */
     private val legacyLiteralSpacedByAllowlist = emptyMap<String, Int>()
+
+    /**
+     * Ratcheted per-file ceiling for unexempted `.padding(...)` calls containing literal `>= 8.dp`
+     * values across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
+     * `LocalLinkpointDensity.current` / `LocalLinkpointLook.current.densityTokens` (or
+     * `LookResolver.densityTokensFor` in Glance widgets), or document genuine optical offsets /
+     * fixed hardware geometry with `// guardrail-allow-literal-padding: <reason>`.
+     */
+    private val legacyLiteralPaddingAllowlist = emptyMap<String, Int>()
+
+    /**
+     * Ratcheted per-file ceiling for unexempted `contentPadding = PaddingValues(...)` calls
+     * containing literal `>= 8.dp` values across `viewer/ui/` and
+     * `widgets/PresenceGlanceWidget.kt`. Use `ResolvedDensityTokens` helpers
+     * (`screenContentPadding`, `cardContentPadding`, `rowContentPadding`, `buttonContentPadding`,
+     * `textButtonContentPadding`, `menuItemContentPadding`), or document genuine exceptions with
+     * `// guardrail-allow-literal-content-padding: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
+     */
+    private val legacyLiteralContentPaddingAllowlist = emptyMap<String, Int>()
+
+    /**
+     * Ratcheted per-file ceiling for unexempted `Spacer(...)` calls containing literal `>= 8.dp`
+     * dimensions across `viewer/ui/` and `widgets/PresenceGlanceWidget.kt`. Use
+     * `ResolvedDensityTokens` (`itemSpacing`, `listSpacing`, `sectionSpacing`, `minTouchTarget`),
+     * or document genuine optical offsets / fixed hardware geometry with
+     * `// guardrail-allow-literal-spacer: <reason>` (or `// guardrail-allow-literal-padding: <reason>`).
+     */
+    private val legacyLiteralSpacerAllowlist = emptyMap<String, Int>()
 
     private val rawSnackbarHostExemptFiles = setOf(
         "components/UndoSnackbar.kt",
@@ -2964,6 +3003,312 @@ class UiSemanticTokenGuardrailTest {
         assertTrue(
             "Expected exactly 2 literal-spacing violations (unexempted line 1 and empty-reason line 2), got: $literalSpacingViolations",
             literalSpacingViolations.size == 2,
+        )
+    }
+
+    private fun stripCommentsForLine(line: String, inBlockComment: Boolean): Pair<String, Boolean> {
+        var activeBlock = inBlockComment
+        val out = StringBuilder(line.length)
+        var i = 0
+        while (i < line.length) {
+            if (activeBlock) {
+                if (i + 1 < line.length && line[i] == '*' && line[i + 1] == '/') {
+                    activeBlock = false
+                    i += 2
+                } else {
+                    i++
+                }
+            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '/') {
+                break
+            } else if (i + 1 < line.length && line[i] == '/' && line[i + 1] == '*') {
+                activeBlock = true
+                i += 2
+            } else {
+                out.append(line[i])
+                i++
+            }
+        }
+        return out.toString() to activeBlock
+    }
+
+    private fun hasDpLiteralAtLeast(text: String, thresholdDp: Double = 8.0): Boolean {
+        var match = dpLiteralValueRegex.find(text)
+        while (match != null) {
+            val value = match.groupValues[1].toDoubleOrNull() ?: 0.0
+            if (value >= thresholdDp) return true
+            match = match.next()
+        }
+        return false
+    }
+
+    private fun findDensityTokenCallViolations(
+        relPath: String,
+        lines: List<String>,
+        callStartRegex: Regex,
+        exemptionRegex: Regex,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        val codeLines = ArrayList<String>(lines.size)
+        var inBlock = false
+        for (line in lines) {
+            val (stripped, nextBlock) = stripCommentsForLine(line, inBlock)
+            codeLines += stripped
+            inBlock = nextBlock
+        }
+
+        lines.forEachIndexed { idx, rawLine ->
+            val codeLine = codeLines[idx]
+            var match = callStartRegex.find(codeLine)
+            while (match != null) {
+                val argBuilder = StringBuilder()
+                var depth = 0
+                var scanIdx = idx
+                var charIdx = match.range.last
+                var closed = false
+                while (scanIdx < codeLines.size && !closed) {
+                    val scanCode = codeLines[scanIdx]
+                    while (charIdx < scanCode.length) {
+                        val ch = scanCode[charIdx]
+                        argBuilder.append(ch)
+                        if (ch == '(') {
+                            depth++
+                        } else if (ch == ')') {
+                            depth--
+                            if (depth == 0) {
+                                closed = true
+                                break
+                            }
+                        }
+                        charIdx++
+                    }
+                    if (!closed) {
+                        argBuilder.append(' ')
+                        scanIdx++
+                        charIdx = 0
+                    }
+                }
+                val endLineIdx = if (scanIdx < lines.size) scanIdx else lines.lastIndex
+                if (hasDpLiteralAtLeast(argBuilder.toString(), 8.0)) {
+                    var exempted = false
+                    val checkStart = if (idx > 0) idx - 1 else idx
+                    for (checkIdx in checkStart..endLineIdx) {
+                        if (exemptionRegex.find(lines[checkIdx]) != null) {
+                            exempted = true
+                            break
+                        }
+                    }
+                    if (!exempted) {
+                        violations += "$relPath:${idx + 1}: ${rawLine.trim()}"
+                    }
+                }
+                match = match.next()
+            }
+        }
+        return violations
+    }
+
+    private fun findLiteralPaddingViolations(relPath: String, lines: List<String>): List<String> = findDensityTokenCallViolations(
+        relPath = relPath,
+        lines = lines,
+        callStartRegex = paddingCallStartRegex,
+        exemptionRegex = inlineLiteralPaddingExemptionRegex,
+    )
+
+    private fun findLiteralContentPaddingViolations(relPath: String, lines: List<String>): List<String> = findDensityTokenCallViolations(
+        relPath = relPath,
+        lines = lines,
+        callStartRegex = contentPaddingCallStartRegex,
+        exemptionRegex = inlineLiteralContentPaddingExemptionRegex,
+    )
+
+    private fun findLiteralSpacerViolations(relPath: String, lines: List<String>): List<String> = findDensityTokenCallViolations(
+        relPath = relPath,
+        lines = lines,
+        callStartRegex = spacerCallStartRegex,
+        exemptionRegex = inlineLiteralSpacerExemptionRegex,
+    )
+
+    private fun listDensityGuardedFiles(): List<Pair<String, File>> {
+        val uiFiles = listUiKotlinFiles(resolveUiDir())
+        val glanceWidget = File(resolveWidgetsDir(), "PresenceGlanceWidget.kt")
+        assertTrue(
+            "Expected PresenceGlanceWidget.kt to exist at ${glanceWidget.path}",
+            glanceWidget.isFile,
+        )
+        return uiFiles + ("widgets/PresenceGlanceWidget.kt" to glanceWidget)
+    }
+
+    @Test
+    fun noNewLiteralPaddingCalls() {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listDensityGuardedFiles()) {
+            val hits = findLiteralPaddingViolations(relPath, readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyLiteralPaddingAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 8.dp .padding(...) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyLiteralPaddingAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralPaddingAllowlist entry (0 remaining literal >= 8.dp .padding calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        assertTrue(
+            "Found new unexempted literal >= 8.dp .padding(...) call(s) outside the ratcheted allowlist " +
+                "(use LocalLinkpointDensity.current / LocalLinkpointLook.current.densityTokens or " +
+                "LookResolver.densityTokensFor, or document genuine optical/hardware offsets with " +
+                "`// guardrail-allow-literal-padding: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noNewLiteralContentPaddingCalls() {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listDensityGuardedFiles()) {
+            val hits = findLiteralContentPaddingViolations(relPath, readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyLiteralContentPaddingAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 8.dp contentPadding = PaddingValues(...) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyLiteralContentPaddingAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralContentPaddingAllowlist entry (0 remaining literal >= 8.dp contentPadding calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralContentPaddingAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        assertTrue(
+            "Found new unexempted literal >= 8.dp contentPadding = PaddingValues(...) call(s) outside the ratcheted allowlist " +
+                "(use ResolvedDensityTokens helpers such as screenContentPadding/cardContentPadding/rowContentPadding/buttonContentPadding, " +
+                "or document genuine exceptions with `// guardrail-allow-literal-content-padding: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noNewLiteralSpacerCalls() {
+        val violations = mutableListOf<String>()
+        val observedCounts = mutableMapOf<String, Int>()
+
+        for ((relPath, file) in listDensityGuardedFiles()) {
+            val hits = findLiteralSpacerViolations(relPath, readSourceLines(file))
+            if (hits.isEmpty()) continue
+            observedCounts[relPath] = hits.size
+            val ceiling = legacyLiteralSpacerAllowlist[relPath]
+            if (ceiling == null) {
+                violations += hits
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: unexempted literal >= 8.dp Spacer(...) count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+
+        for ((relPath, ceiling) in legacyLiteralSpacerAllowlist) {
+            val actual = observedCounts[relPath] ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale legacyLiteralSpacerAllowlist entry (0 remaining literal >= 8.dp Spacer calls; remove from allowlist, ceiling was $ceiling)"
+            } else if (actual < ceiling) {
+                violations += "$relPath: over-sized legacyLiteralSpacerAllowlist cap (actual $actual < ceiling $ceiling; ratchet cap down)"
+            }
+        }
+
+        assertTrue(
+            "Found new unexempted literal >= 8.dp Spacer(...) call(s) outside the ratcheted allowlist " +
+                "(use ResolvedDensityTokens itemSpacing/listSpacing/sectionSpacing/minTouchTarget or " +
+                "LookResolver.densityTokensFor, or document genuine exceptions with `// guardrail-allow-literal-spacer: <reason>`):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun literalPaddingContentPaddingAndSpacerGuardrailHelpersRejectViolationsAndAcceptExemptions() {
+        val paddingSample = listOf(
+            "Box(Modifier.padding(12.dp)) {}",
+            "Box(Modifier.padding(",
+            "    horizontal = 16.dp,",
+            "    vertical = 4.dp,",
+            ")) {}",
+            "Box(Modifier.padding(8.dp)) {} // guardrail-allow-literal-padding:",
+            "Box(Modifier.padding(8.dp)) {} // guardrail-allow-literal-padding: optical bezel alignment",
+            "// guardrail-allow-literal-padding: hardware hinge clearance",
+            "Box(Modifier.padding(16.dp)) {}",
+            "Box(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {}",
+            "Box(Modifier.padding(density.screenPadding)) {}",
+            "// Box(Modifier.padding(16.dp)) {} commented out",
+            "/* Box(Modifier.padding(24.dp)) {} block commented */",
+        )
+        val paddingViolations = findLiteralPaddingViolations("SamplePadding.kt", paddingSample)
+        assertEquals(
+            "Expected exactly 3 literal padding violations (lines 1, 2, and empty-reason line 6), got: $paddingViolations",
+            3,
+            paddingViolations.size,
+        )
+
+        val contentPaddingSample = listOf(
+            "LazyColumn(contentPadding = PaddingValues(12.dp)) {}",
+            "ThemedButton(contentPadding = PaddingValues(",
+            "    horizontal = 12.dp,",
+            "    vertical = 6.dp,",
+            ")) {}",
+            "ThemedButton(contentPadding = PaddingValues(8.dp)) {} // guardrail-allow-literal-content-padding:",
+            "ThemedButton(contentPadding = PaddingValues(8.dp)) {} // guardrail-allow-literal-content-padding: fixed chip inset",
+            "// guardrail-allow-literal-padding: fixed toolbar inset",
+            "ThemedButton(contentPadding = PaddingValues(10.dp)) {}",
+            "ThemedButton(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {}",
+            "ThemedButton(contentPadding = density.buttonContentPadding) {}",
+            "// LazyColumn(contentPadding = PaddingValues(16.dp)) {} commented out",
+        )
+        val contentPaddingViolations = findLiteralContentPaddingViolations("SampleContentPadding.kt", contentPaddingSample)
+        assertEquals(
+            "Expected exactly 3 literal contentPadding violations (lines 1, 2, and empty-reason line 6), got: $contentPaddingViolations",
+            3,
+            contentPaddingViolations.size,
+        )
+
+        val spacerSample = listOf(
+            "Spacer(Modifier.height(16.dp))",
+            "Spacer(",
+            "    modifier = Modifier.width(8.dp),",
+            ")",
+            "Spacer(Modifier.size(12.dp)) // guardrail-allow-literal-spacer:",
+            "Spacer(Modifier.width(12.dp)) // guardrail-allow-literal-spacer: optical balance",
+            "// guardrail-allow-literal-padding: hardware safe-area gap",
+            "Spacer(Modifier.height(24.dp))",
+            "Spacer(Modifier.height(4.dp))",
+            "Spacer(Modifier.height(density.sectionSpacing))",
+            "Spacer(Modifier.width(density.itemSpacing))",
+            "// Spacer(Modifier.height(16.dp)) commented out",
+            "/* Spacer(Modifier.width(12.dp)) block commented */",
+        )
+        val spacerViolations = findLiteralSpacerViolations("SampleSpacer.kt", spacerSample)
+        assertEquals(
+            "Expected exactly 3 literal Spacer violations (lines 1, 2, and empty-reason line 5), got: $spacerViolations",
+            3,
+            spacerViolations.size,
         )
     }
 

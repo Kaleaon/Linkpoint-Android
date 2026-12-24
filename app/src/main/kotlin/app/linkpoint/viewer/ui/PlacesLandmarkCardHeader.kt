@@ -27,6 +27,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -67,7 +68,7 @@ internal fun PlacesLandmarkCardHeader(
             tint = cs.primary,
             modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.name,

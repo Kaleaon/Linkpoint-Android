@@ -55,6 +55,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -984,7 +985,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onRequestApplyParcel,
                 enabled = !working && canApplyParcel,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -1002,7 +1003,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onRequestApplyRegion,
                 enabled = !working,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -1024,7 +1025,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onLoadInventory,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_load_inventory_button"),
@@ -1041,7 +1042,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onOpenSaveDialog,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_open_save_dialog_button"),
@@ -1058,7 +1059,7 @@ private fun EepEditorPinnedFooter(
                 onClick = onRevert,
                 enabled = !working,
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("eep_revert_local"),

@@ -60,6 +60,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -311,7 +312,7 @@ private fun MarketplaceSearchAndFilterHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -365,7 +366,7 @@ private fun MarketplaceSearchAndFilterHeader(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("marketplace_filter_row"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -437,13 +438,13 @@ private fun MarketplaceErrorBanner(
         borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("marketplace_error_banner"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -526,7 +527,7 @@ private fun MarketplaceListingsBody(
 
         else -> {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                 modifier = Modifier
                     .fillMaxSize()
@@ -553,10 +554,10 @@ private fun MarketplaceNotMerchantCard(
     onRegister: () -> Unit,
 ) {
     ThemedCard(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(LocalLinkpointDensity.current.sectionSpacing)
             .testTag("marketplace_not_merchant_card"),
     ) {
         Column(
@@ -586,7 +587,7 @@ private fun MarketplaceNotMerchantCard(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(stringResource(R.string.inventory_marketplace_not_merchant_action))
             }
         }
@@ -605,7 +606,7 @@ private fun MarketplaceListingCard(
 ) {
     val cardTag = "marketplace_card_${row.stableKey}"
     ThemedCard(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(cardTag),
@@ -796,7 +797,7 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         useDefaultBorder = false,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
