@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -25,6 +25,7 @@ import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlin.math.roundToInt
 
 /** Physical foldable posture classification derived from Jetpack WindowManager [FoldingFeature]. */
 enum class DevicePostureKind {
@@ -822,6 +823,33 @@ internal fun resolveHingeSafeOverlayPane(
     }
 }
 
+/**
+ * Pure, JVM-testable resolver computing the bottom window inset in pixels already covered below a
+ * top-anchored tabletop [HingeSafeOverlayFrame] pane (lower pane + hinge gap + any offset between
+ * the host container bottom and the window bottom).
+ *
+ * Returns `0` for unconstrained panes, `FLAT` or `BOOK` postures, and `BOTTOM`-anchored tabletop
+ * panes so child `.imePadding()` continues to lift content in those modes.
+ */
+internal fun resolveHingeSafeOverlayConsumedBottomInsetPx(
+    safePanePx: ModalSafePanePx,
+    verticalAnchor: HingeSafeOverlayVerticalAnchor,
+    containerHeightPx: Float,
+    containerOriginY: Float = 0f,
+    windowHeightPx: Float = containerOriginY + containerHeightPx,
+): Int {
+    if (!safePanePx.isConstrained ||
+        safePanePx.postureKind != DevicePostureKind.TABLETOP ||
+        verticalAnchor != HingeSafeOverlayVerticalAnchor.TOP
+    ) {
+        return 0
+    }
+    val lowerCoveredPx = (containerHeightPx - safePanePx.bottomPx).coerceAtLeast(0f)
+    val containerBottomToWindowBottomPx =
+        (windowHeightPx - (containerOriginY + containerHeightPx)).coerceAtLeast(0f)
+    return (lowerCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+}
+
 internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -834,8 +862,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
  */
 @Composable
 internal fun rememberWindowPosture(): WindowPostureState {
-    val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
+    val activity = LocalActivity.current
     val postureFlow =
         remember(activity) {
             if (activity != null) {

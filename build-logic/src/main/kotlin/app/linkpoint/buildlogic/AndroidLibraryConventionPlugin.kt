@@ -87,6 +87,12 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 moduleProp = "linkpoint.${camelModuleName}TestMaxParallelForks",
                 globalProp = "linkpoint.maxTestForks",
             )
+        val configuredTestForkEvery =
+            resolveConfiguredTestForkEvery(
+                providers = target.providers,
+                moduleProp = "linkpoint.${camelModuleName}TestForkEvery",
+                defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
+            )
         val unitTestTimeoutMinutes =
             resolveConfiguredUnitTestTimeoutMinutes(
                 providers = target.providers,
@@ -128,17 +134,16 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 unitTests.all { test ->
                     test.enabled = hasModuleTestSources
                     test.maxHeapSize = testMaxHeapSize
-                    test.forkEvery = 300
                     test.timeout.set(Duration.ofMinutes(unitTestTimeoutMinutes))
                     configureAdaptiveMaxParallelForks(
                         test,
                         configuredMaxParallelForks,
                         defaultMaxForksCap,
                     )
-                    test.jvmArgs(
-                        "-XX:MaxMetaspaceSize=1024m",
-                        "-XX:+UseG1GC",
-                        "-XX:SoftRefLRUPolicyMSPerMB=50",
+                    configureTestWorkerIsolation(
+                        test = test,
+                        forkEvery = configuredTestForkEvery,
+                        maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
                     )
                     prepareSharedRobolectricDependencies?.let { robolectricTask ->
                         test.dependsOn(robolectricTask)

@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.theme
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.os.Build
 import android.view.View
 import android.view.ViewParent
@@ -10,7 +7,9 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
@@ -151,6 +150,106 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
 /**
+ * Whether the current composition subtree is already hosted inside an active frosted glass
+ * container (`ThemedDockedSheetSurface`, frosted `ThemedSurface`/`ThemedCard`, or an explicit
+ * `themedLiquidGlass` card). Descendant surfaces read this to skip nested `liquidGlassSurface`
+ * shader passes and render lightweight tonal inset containers instead.
+ *
+ * Must only be set to `true` when [LocalGlassEffectsEnabled] is `true` and the host actively
+ * applies a frosted glass backdrop.
+ */
+val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
+
+/**
+ * Resolves the primary foreground ink color for text/icons rendered inside a frosted glass host,
+ * returning [ResolvedLook.liquidGlassForeground] when [isFrosted] is `true` and [fallback]
+ * otherwise.
+ */
+internal fun resolveFrostedPrimaryInk(
+    isFrosted: Boolean,
+    look: ResolvedLook,
+    fallback: Color,
+): Color = if (isFrosted) look.liquidGlassForeground else fallback
+
+/**
+ * Resolves the secondary foreground ink color for subtitles/metadata rendered inside a frosted
+ * glass host, returning [ResolvedLook.liquidGlassSecondaryForeground] when [isFrosted] is `true`
+ * and [fallback] otherwise.
+ */
+internal fun resolveFrostedSecondaryInk(
+    isFrosted: Boolean,
+    look: ResolvedLook,
+    fallback: Color,
+): Color = if (isFrosted) look.liquidGlassSecondaryForeground else fallback
+
+/**
+ * Resolves an accent foreground ink color for emphasized titles/icons rendered inside a frosted
+ * glass host, returning [ResolvedLook.liquidGlassAccentForeground] when [isFrosted] is `true`
+ * and [fallback] otherwise. When a custom [preferred] accent differs from `colorScheme.primary`
+ * and a [colorScheme] is supplied, validates it against the frosted card composite envelope via
+ * [ColorContrast.ensureMinContrastAgainstAll].
+ */
+internal fun resolveFrostedAccentInk(
+    isFrosted: Boolean,
+    look: ResolvedLook,
+    fallback: Color,
+    preferred: Color = Color.Unspecified,
+    colorScheme: ColorScheme? = null,
+    isLight: Boolean = false,
+): Color {
+    if (!isFrosted) return fallback
+    if (preferred == Color.Unspecified || colorScheme == null || preferred == colorScheme.primary) {
+        return look.liquidGlassAccentForeground
+    }
+    val baseTint = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = baseTint,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    )
+    val envelope = listOf(baseTint) + ColorContrast.liquidGlassCompositeEnvelope(
+        tint = frostedTint,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = preferred,
+        backgrounds = envelope,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+/**
+ * Returns a lightweight tonal inset fill for child tiles/cards nested inside an active frosted
+ * glass host, keeping them visually distinguishable from the parent glass surface without
+ * stacking a second shader pass or degrading WCAG AA text contrast.
+ */
+internal fun resolveFrostedInsetContainerColor(
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+): Color = colorScheme.surfaceContainerLowest.copy(alpha = if (isLight) 0.20f else 0.18f)
+
+/**
+ * Returns a single subtle hairline border for child tiles/cards nested inside an active frosted
+ * glass host, avoiding a second rim shader while maintaining clear visual separation.
+ */
+internal fun resolveFrostedInsetBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): BorderStroke {
+    val borderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
+        look.liquidGlassRimBorder
+    } else {
+        colorScheme.outlineVariant
+    }
+    return look.borderStroke(color = borderColor.copy(alpha = 0.42f), width = 1.dp)
+}
+
+/**
  * Whether live API 31+ `RenderEffect` 2D Compose backdrop blur is allowed by [UiEffectsPolicy]
  * (`LocalGlassEffectsEnabled == true`, [DeviceHardwareTier.STANDARD], and
  * `UiEffectsState.powerOrThermalSuspended == false`).
@@ -227,12 +326,33 @@ const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
 const val HUD_OVERLAY_SURFACE_ALPHA: Float = 0.95f
 
 /**
- * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainer]) using
+ * Returns a look-aware, scene-safe HUD backdrop fill ([ColorScheme.surfaceContainerHigh] for
+ * [CardStyle.TONAL] and [ColorScheme.surfaceContainer] for all other card styles) using
  * [ResolvedLook.hudOverlaySurfaceAlpha] with a minimum [HUD_OVERLAY_SURFACE_ALPHA] floor.
  * Resolves to opaque `1.0f` in Brutalist mode while preserving >= 4.5:1 WCAG 2.1 AA text
  * contrast over arbitrary 3D viewports across all 128 canonical palette modes.
  */
-fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color = surfaceContainer.copy(alpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA))
+fun ColorScheme.hudOverlaySurface(look: ResolvedLook): Color {
+    val baseAlpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA)
+    if (look.look.card != CardStyle.TONAL) {
+        return surfaceContainer.copy(alpha = baseAlpha)
+    }
+    var alpha = baseAlpha
+    while (alpha < 1f) {
+        val candidate = surfaceContainerHigh.copy(alpha = alpha)
+        val overBlack = ColorContrast.compositeOver(candidate, Color.Black)
+        val overWhite = ColorContrast.compositeOver(candidate, Color.White)
+        val meetsContrast = ColorContrast.contrastRatio(onSurface, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurface, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(onSurfaceVariant, overWhite) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(primary, overBlack) >= ColorContrast.WCAG_AA_TEXT &&
+            ColorContrast.contrastRatio(primary, overWhite) >= ColorContrast.WCAG_AA_TEXT
+        if (meetsContrast) return candidate
+        alpha = (alpha + 0.01f).coerceAtMost(1f)
+    }
+    return surfaceContainerHigh.copy(alpha = 1f)
+}
 
 /**
  * Returns a look-aware HUD overlay border color using [ResolvedLook.hudOverlayBorderAlpha].
@@ -1329,12 +1449,6 @@ fun buildLinkpointExtraColors(
     )
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 private fun findDialogWindow(view: View): Window? {
     if (view is DialogWindowProvider) return view.window
     var current: ViewParent? = view.parent
@@ -1569,11 +1683,11 @@ fun LinkpointTheme(
     val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
     val view = LocalView.current
+    val activity = LocalActivity.current
     val isInInspection = LocalInspectionMode.current
     val isLightUi = extra.isLight
     if (!isInInspection) {
-        DisposableEffect(view, isLightUi, uiMode) {
-            val activity = view.context.findActivity()
+        DisposableEffect(view, activity, isLightUi, uiMode) {
             if (activity != null) {
                 val barStyle = systemBarStyleFor(isLightUi)
                 if (activity is ComponentActivity) {

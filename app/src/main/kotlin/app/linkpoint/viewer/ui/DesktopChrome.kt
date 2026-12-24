@@ -76,6 +76,7 @@ import app.linkpoint.viewer.DesktopBuildCommand
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -324,15 +325,16 @@ internal fun DesktopWorkspaceShell(
 /**
  * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
  * Omits the flat border under sharp retro [SurfaceTreatment.BEVEL] packs (`WIN95_CLASSIC`,
- * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed; otherwise prefers the
- * contrast-verified [ResolvedLook.panelBorder] and falls back to [ResolvedLook.borderStroke]
- * when a layout pack defines no panel border.
+ * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed, and under borderless
+ * [CardStyle.TONAL] packs (`M3_EXPRESSIVE`) whose [ResolvedLook.panelBorder] is `null`;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a non-tonal layout pack defines no panel border.
  */
 internal fun resolveDesktopBarBorder(
     look: ResolvedLook,
     fallbackColor: Color,
     isSharpBevel: Boolean = LookResolver.isSharpBevel(LayoutPacks.byKey(look.layoutKey)),
-): BorderStroke? = if (isSharpBevel) {
+): BorderStroke? = if (isSharpBevel || (look.look.card == CardStyle.TONAL && look.panelBorder == null)) {
     null
 } else {
     look.panelBorder ?: look.borderStroke(fallbackColor)
@@ -423,6 +425,9 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -432,6 +437,9 @@ internal fun DesktopMenuBar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -805,19 +813,10 @@ internal fun DesktopMenuButtonsRow(
 
                                 else -> UiInteractionSound.BUTTON_TAP
                             }
-                            val itemToggleSound: ((Boolean) -> UiInteractionSound?)? =
-                                when (val action = item.action) {
-                                    is DesktopMenuAction.ToggleFloater ->
-                                        if (isDestinationBackedDesktopFloater(action.floaterId)) {
-                                            { nextValue ->
-                                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
-                                            }
-                                        } else {
-                                            null
-                                        }
-
-                                    else -> null
-                                }
+                            val itemToggleSound = resolveDesktopMenuItemToggleSound(
+                                action = item.action,
+                                isDesktopFloatersMode = isDesktopFloatersMode,
+                            )
                             DesktopDropdownMenuItemRow(
                                 id = item.id,
                                 label = item.labelRes?.let { stringResource(it) }.orEmpty(),
@@ -1012,6 +1011,9 @@ internal fun DesktopTaskbar(
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val barColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -1021,6 +1023,9 @@ internal fun DesktopTaskbar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null
@@ -1287,18 +1292,12 @@ internal fun DesktopTaskbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = dockHorizontalArrangement,
                 ) {
+                    val isDesktopFloatersMode = state.splitMode == SplitCockpitMode.DESKTOP_FLOATERS
                     desktop.dockButtons.forEach { btn ->
-                        val dockSound: ((Boolean) -> UiInteractionSound?)? = when (btn.id) {
-                            DesktopDockButtonId.INV,
-                            DesktopDockButtonId.RADAR,
-                            -> { nextValue ->
-                                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
-                            }
-
-                            DesktopDockButtonId.MAP -> { _ -> null }
-
-                            else -> null
-                        }
+                        val dockSound = resolveDesktopDockButtonSound(
+                            buttonId = btn.id,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                        )
                         DesktopTaskbarToggleButton(
                             accessibleLabel = stringResource(btn.id.contentDescriptionRes),
                             active = btn.active,
@@ -1391,6 +1390,57 @@ private fun isDestinationBackedDesktopFloater(floaterId: String): Boolean = when
     else -> false
 }
 
+internal fun shouldSuppressDesktopFloaterOpenSound(
+    floaterId: String,
+    isDesktopFloatersMode: Boolean,
+): Boolean = !isDesktopFloatersMode && isDestinationBackedDesktopFloater(floaterId)
+
+/**
+ * Resolves the [Modifier.audioToggleable] sound lambda for a View menu item in
+ * [DesktopMenuButtonsRow]. Returns `null` when default `TOGGLE_ON` / `TOGGLE_OFF` cues should
+ * play, and suppresses only the open cue when [shouldSuppressDesktopFloaterOpenSound] applies so
+ * destination routing emits a single [UiInteractionSound.TAB_SWITCH].
+ */
+internal fun resolveDesktopMenuItemToggleSound(
+    action: DesktopMenuAction?,
+    isDesktopFloatersMode: Boolean,
+): ((Boolean) -> UiInteractionSound?)? = when (action) {
+    is DesktopMenuAction.ToggleFloater ->
+        if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
+            { nextValue ->
+                if (nextValue) null else UiInteractionSound.TOGGLE_OFF
+            }
+        } else {
+            null
+        }
+
+    else -> null
+}
+
+/**
+ * Resolves the [Modifier.audioToggleable] sound lambda for a taskbar dock button in
+ * [DesktopTaskbar] from [resolveDesktopDockAction]. Direct destination actions (such as
+ * [DesktopDockButtonId.MAP]) remain suppressed in all modes, while destination-backed floater
+ * toggles (`INV`, `RADAR`) suppress their open cue only outside desktop floaters mode.
+ */
+internal fun resolveDesktopDockButtonSound(
+    buttonId: DesktopDockButtonId,
+    isDesktopFloatersMode: Boolean,
+): ((Boolean) -> UiInteractionSound?)? = when (val action = resolveDesktopDockAction(buttonId)) {
+    DesktopMenuAction.OpenOutfits,
+    DesktopMenuAction.ToggleWorldMap,
+    DesktopMenuAction.OpenParcel,
+    -> { _ -> null }
+
+    is DesktopMenuAction.ToggleFloater ->
+        resolveDesktopMenuItemToggleSound(
+            action = action,
+            isDesktopFloatersMode = isDesktopFloatersMode,
+        )
+
+    else -> null
+}
+
 /**
  * Resolves the semantic [UiInteractionSound] for a keyboard-invoked [DesktopMenuAction],
  * staying aligned with pointer deduplication rules so destination-backed actions routed through
@@ -1413,7 +1463,7 @@ internal fun resolveDesktopMenuActionSound(
             ?: false
         if (isCurrentlyOpen) {
             UiInteractionSound.TOGGLE_OFF
-        } else if (!isDesktopFloatersMode && isDestinationBackedDesktopFloater(action.floaterId)) {
+        } else if (shouldSuppressDesktopFloaterOpenSound(action.floaterId, isDesktopFloatersMode)) {
             null
         } else {
             UiInteractionSound.TOGGLE_ON
@@ -1589,12 +1639,22 @@ internal fun executeDesktopMenuAction(
             onPinWorldDestination = {},
         )
     },
+    onOpenMoreModal: ((String?) -> Unit)? = null,
 ) {
     val isConnected = session.state.value == ConnectionState.CONNECTED
-    when (action) {
-        DesktopMenuAction.UploadAsset -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+    fun openMoreSubscreen(moreScreen: String) {
+        if (isDesktopFloatersMode && onOpenMoreModal != null) {
+            onOpenMoreModal(moreScreen)
+        } else {
+            val _ = host.requestAppNavigation(
+                tab = "MORE",
+                moreScreen = moreScreen,
+                preserveReturnDestination = true,
+            )
         }
+    }
+    when (action) {
+        DesktopMenuAction.UploadAsset -> openMoreSubscreen("ASSET_UPLOAD")
 
         DesktopMenuAction.TakeSnapshot -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PHOTOTOOLS")
@@ -1604,7 +1664,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("settings")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "SETTINGS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1612,9 +1676,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
         }
 
-        DesktopMenuAction.OpenAbout -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "HELP_GRID_STATUS")
-        }
+        DesktopMenuAction.OpenAbout -> openMoreSubscreen("HELP_GRID_STATUS")
 
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
 
@@ -1648,9 +1710,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AO")
         }
 
-        DesktopMenuAction.OpenGestures -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "GESTURES")
-        }
+        DesktopMenuAction.OpenGestures -> openMoreSubscreen("GESTURES")
 
         is DesktopMenuAction.ToggleFloater -> onToggleFloater(action.floaterId)
 
@@ -1707,18 +1767,28 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenAreaSearch -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "AREA_SEARCH")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("objects")
+            } else {
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "AREA_SEARCH",
+                    preserveReturnDestination = true,
+                )
+            }
         }
 
-        DesktopMenuAction.ShowKeyboardShortcuts -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CONTROLS")
-        }
+        DesktopMenuAction.ShowKeyboardShortcuts -> openMoreSubscreen("CONTROLS")
 
         DesktopMenuAction.OpenDiagnostics -> {
             if (isDesktopFloatersMode) {
                 onOpenFloater("diagnostics")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "DIAGNOSTICS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "DIAGNOSTICS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1730,7 +1800,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("cache")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "CACHE",
+                    preserveReturnDestination = true,
+                )
             }
         }
 

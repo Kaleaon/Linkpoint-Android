@@ -79,9 +79,12 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
@@ -186,6 +189,12 @@ internal fun PipBoyConsoleShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val pipBoyContrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val crtEnabled = LocalCrtEffectsEnabled.current
     val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
     val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
@@ -309,7 +318,7 @@ internal fun PipBoyConsoleShell(
                         )
                     }
                 }
-                ThemedVerticalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.65f))
+                ThemedVerticalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
             }
 
             ShellScaffoldFrame(
@@ -561,7 +570,10 @@ internal fun PipBoyConsoleShell(
                             // consumed system top/bottom safe-area insets; overlayInsets reports
                             // only the floating telemetry strip height so World HUD overlays clear
                             // it without double-counting system bars.
-                            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides overlayInsets,
+                                LocalShellCompactHeightPolicy provides compactPolicy,
+                            ) {
                                 content()
                             }
                             if (worldTelemetryExpanded) {
@@ -570,7 +582,7 @@ internal fun PipBoyConsoleShell(
                                         .align(Alignment.TopCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { floatingTelemetryHeightPx = it.height }
-                                        .background(cs.surface.copy(alpha = 0.88f)),
+                                        .background(cs.hudOverlaySurface(state.look)),
                                 ) {
                                     PipBoyTelemetryStrip(
                                         agentPosition = agentPosition,
@@ -591,7 +603,9 @@ internal fun PipBoyConsoleShell(
                             }
                         }
                     } else {
-                        content()
+                        CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
+                            content()
+                        }
                     }
                 },
             )
@@ -615,6 +629,7 @@ private fun PipBoyWorldTelemetryToggleButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val activeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     val buttonShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val toggleDescription = stringResource(
@@ -629,6 +644,7 @@ private fun PipBoyWorldTelemetryToggleButton(
             .audioToggleable(
                 value = expanded,
                 role = Role.Button,
+                hapticEffect = { next -> if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF },
                 onValueChange = { onToggle() },
             )
             .testTag("shell_pipboy_telemetry_toggle"),
@@ -699,6 +715,7 @@ private fun PipBoyTelemetryStrip(
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
         if (shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = maxWidth, effectiveFontScale = scale)) {
             Column(
                 modifier = Modifier
@@ -1466,14 +1483,7 @@ internal fun resolveStargateTabChromeColors(
         ) {
             Triple(dualSurfaceBorder, activeBg, defaultActiveContent)
         } else {
-            val borderAnchor = if (
-                ColorContrast.contrastRatio(Color.White, outerBg) >=
-                ColorContrast.contrastRatio(Color.Black, outerBg)
-            ) {
-                Color.White
-            } else {
-                Color.Black
-            }
+            val borderAnchor = ColorContrast.highestContrastAnchor(outerBg)
             val adjustedContainer = ColorContrast.ensureMinContrast(
                 fg = activeBg,
                 bg = borderAnchor,

@@ -559,6 +559,47 @@ class GlesWaterPlanarReflectionAndRefractionTest {
             ),
         )
 
+        // Disabling water refraction while offscreen SDR rendering stays active triggers a single
+        // reallocation to release sceneDepthTex and attach a non-sampleable depth renderbuffer.
+        val refractDisabled = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            depthTexUnsupported = false,
+            preferHdrColorTarget = false,
+            wantWaterRefraction = false,
+        )
+        assertTrue(refractDisabled.allocateSceneFbo)
+        assertFalse(refractDisabled.allocateWaterRefractionFbo)
+        assertFalse(refractDisabled.allocateDepthTexture)
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = true,
+                plan = refractDisabled,
+                isHdrColorTargetActive = false,
+            ),
+        )
+        // Steady-state after depth downgrade does not reallocate.
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = refractDisabled,
+                isHdrColorTargetActive = false,
+            ),
+        )
+
         // If depth textures are unsupported on an ES 3.0 GPU, color-only refraction still allocates without depth.
         val colorOnlyRefract = GlesPostBloomPass.resolveAllocationPlan(
             isEs3 = true,
@@ -574,6 +615,17 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         )
         assertTrue(colorOnlyRefract.allocateWaterRefractionFbo)
         assertFalse(colorOnlyRefract.allocateDepthTexture)
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = colorOnlyRefract,
+                isHdrColorTargetActive = false,
+            ),
+        )
 
         // ES 2.0 allocates zero FBOs even when water refraction is requested.
         val es2Plan = GlesPostBloomPass.resolveAllocationPlan(

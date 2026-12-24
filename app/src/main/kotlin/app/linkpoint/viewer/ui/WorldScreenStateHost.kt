@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.Prefs
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.world.ArCoreAvailabilityProber
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
 import app.linkpoint.viewer.world.ArCoreFallbackReason
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -197,6 +199,7 @@ internal data class WorldHudLayoutMetrics(
     val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
     val showMacroStrip: Boolean = false,
     val hudTapMacros: List<HudTapMacro> = emptyList(),
+    val activeTopBannerHeightDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -274,6 +277,7 @@ internal class WorldScreenState(
     val targetPickerTriggerFocusRequester = FocusRequester()
     val mcpKillChipFocusRequester = FocusRequester()
     val liveCaptionHeightPxState = mutableIntStateOf(0)
+    val liveCaptionOffsetPxState = mutableIntStateOf(0)
     val chatInputBarHeightPxState = mutableIntStateOf(0)
     val fwdInteraction = MutableInteractionSource()
     val backInteraction = MutableInteractionSource()
@@ -319,6 +323,7 @@ internal class WorldScreenState(
     var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
+    var arSpatialInspectorSubject by mutableStateOf<ArSpatialInspectorSubject?>(null)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -676,6 +681,7 @@ internal class WorldScreenState(
     val anyOverlayOpen: Boolean get() = selectedPick != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
+        arSpatialInspectorSubject != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
@@ -1123,7 +1129,11 @@ internal class WorldScreenState(
     }
     val previewCameraRailAction: (CameraRail) -> Unit = { rail ->
         performHaptic(HapticEffect.CHIP_TAP)
-        val started = renderer.cameraRig.startCameraRail(rail = rail, recordingActive = false)
+        val started = renderer.cameraRig.startCameraRail(
+            rail = rail,
+            recordingActive = false,
+            restorePoseOnEnd = true,
+        )
         if (!started) {
             performHaptic(HapticEffect.REJECT)
         }
@@ -1595,6 +1605,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, keepWorldInBackground) { renderer.backgroundWarmupEnabled = keepWorldInBackground }
+    val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, pocketModeEnabled) { renderer.pocketModeEnabled = pocketModeEnabled }
     val developerMode by host.developerModeEnabled.collectAsStateWithLifecycle()
     val perfMonitorEnabled by host.performanceMonitorEnabled.collectAsStateWithLifecycle()
     val showRenderStats by host.showRenderStats.collectAsStateWithLifecycle()
@@ -1795,10 +1807,12 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
         renderer,
         cameraPassthroughState.isArCoreActive,
         cameraPassthroughState.liveLightMatchEnabled,
+        arSpatialInspectorSubject,
     ) {
+        val passthroughAllowed = arSpatialInspectorSubject == null
         renderer.setArCorePassthroughConfig(
-            enabled = cameraPassthroughState.isArCoreActive,
-            liveLightMatchEnabled = cameraPassthroughState.liveLightMatchEnabled,
+            enabled = passthroughAllowed && cameraPassthroughState.isArCoreActive,
+            liveLightMatchEnabled = passthroughAllowed && cameraPassthroughState.liveLightMatchEnabled,
         )
     }
     LaunchedEffect(renderer, hudLoupeModeEnabled, hudMacroRecordModeEnabled) {
@@ -2282,15 +2296,23 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
     layout = layoutVal
     layoutState = layoutStateVal
 
-    val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
+    val syncWorldRenderState = remember(
+        owner,
+        isActive,
+        renderer,
+        keepWorldInBackground,
+        batterySaver,
+        arSpatialInspectorSubject,
+    ) {
         { resumed: Boolean, started: Boolean, inPip: Boolean ->
             isLifecycleResumed = resumed
-            val shouldRenderVisible = PictureInPicturePolicy.shouldRenderWorldViewport(
-                isActive = isActive,
-                isResumed = resumed,
-                isStarted = started,
-                isInPictureInPictureMode = inPip,
-            )
+            val shouldRenderVisible = arSpatialInspectorSubject == null &&
+                PictureInPicturePolicy.shouldRenderWorldViewport(
+                    isActive = isActive,
+                    isResumed = resumed,
+                    isStarted = started,
+                    isInPictureInPictureMode = inPip,
+                )
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {
@@ -2396,11 +2418,14 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     extraHudPadBottom: Dp,
     trailingDrawerClearance: Dp,
 ): Pair<Dp, Dp> {
-    val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+    val effectiveLiveCaptionHeightPx = computeEffectiveLiveCaptionBottomClearancePx(
+        captionHeightPx = liveCaptionHeightPxState.intValue,
+        offsetYPx = liveCaptionOffsetPxState.intValue,
+    )
     val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-    val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+    val persistentBottomChromeVisible = effectiveLiveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
     val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-        liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
+        liveCaptionHeightDp = with(density) { effectiveLiveCaptionHeightPx.toDp() },
         chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
         extraBottomPadding = extraHudPadBottom,
     )
@@ -2473,7 +2498,12 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     extraFixedObstacles: List<HudRect> = emptyList(),
     keypadActive: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
-    if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && hudOverlayLayout.clusterPositions.isEmpty())) {
+    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+    )
+    val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(activeOrientation)
+    if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && activeClusterPositions.isEmpty())) {
         return emptyMap()
     }
     val hasRenderedTelemetry = hudVisibility.showPerformanceOverlays &&
@@ -2515,7 +2545,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]
-        val usesGrid = hud2dEditLayoutMode || hudOverlayLayout.clusterPositions.containsKey(clusterId)
+        val usesGrid = hud2dEditLayoutMode || activeClusterPositions.containsKey(clusterId)
         if (usesGrid) {
             val widthDp = (measured?.first ?: 48f).coerceAtLeast(48f)
             val heightDp = (measured?.second ?: 48f).coerceAtLeast(48f)
@@ -2524,7 +2554,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
                     clusterId = clusterId,
                     widthDp = widthDp,
                     heightDp = heightDp,
-                    customPosition = hudOverlayLayout.clusterPositions[clusterId],
+                    customPosition = activeClusterPositions[clusterId],
                 ),
             )
         } else {
@@ -2577,6 +2607,10 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
     defaultModeModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val activeOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = metrics.maxWidth.value,
+        viewportHeightDp = metrics.maxHeight.value,
+    )
     with(boxScope) {
         Hud2dClusterSlotBox(
             clusterId = clusterId,
@@ -2594,8 +2628,8 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             resolvedBoundsOverride = metrics.resolved2dClusterPlacements[clusterId]?.bounds,
             suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
-            onCommitPosition = host::setHud2dClusterPosition,
-            onResetClusterPosition = host::clearHud2dClusterPosition,
+            onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },
+            onResetClusterPosition = { id -> host.clearHud2dClusterPosition(id, activeOrientation) },
             onDragGuideChange = { active2dDragGuide = it },
             content = content,
         )
