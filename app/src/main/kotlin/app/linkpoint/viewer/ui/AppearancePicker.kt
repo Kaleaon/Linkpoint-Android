@@ -2310,7 +2310,7 @@ internal fun resolvePresetGroupCardBorder(
 } else {
     look.borderStroke(
         color = groupAccent.copy(alpha = 0.72f),
-        width = 1.5.dp,
+        width = look.emphasisBorderWidth(1.5.dp),
     )
 }
 
@@ -2447,13 +2447,36 @@ private fun LayoutPackTile(
 
 internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-    NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
+
+    NavChrome.ORBITAL_HUD,
+    NavChrome.LIQUID_GLASS,
+    -> CornerRadius(10f, 10f)
+
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.SKEUOMORPH,
+    NavChrome.MAC_AQUA,
+    -> CornerRadius(9f, 9f)
+
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    -> CornerRadius(8f, 8f)
+
     NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
+
+    NavChrome.TOP_PIVOT,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.LEFT_RAIL,
+    NavChrome.CYBERPUNK,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    -> CornerRadius(0f, 0f)
+
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
-    else -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(
