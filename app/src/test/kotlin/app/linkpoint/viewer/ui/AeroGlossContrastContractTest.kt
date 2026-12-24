@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -20,7 +22,9 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlContentColor
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -464,6 +468,164 @@ class AeroGlossContrastContractTest {
     }
 
     @Test
+    fun canvasHudOverlaysPassWcagAaAndOpaqueFallbackAcrossAll64PalettesUnderFrutigerAero() {
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aeroPack)
+            val extra = buildLinkpointExtraColors(palette, aeroPack)
+            val look = LookResolver.resolve(aeroPack, cs, extra)
+            val tag = "${palette.key}×${aeroPack.key}"
+
+            for (glassEnabled in listOf(true, false)) {
+                val modeTag = "$tag(glass=$glassEnabled)"
+
+                // 1. ViewportHoverTooltipOverlay frame style
+                val tooltipStyle = resolveViewportHoverTooltipFrameStyle(
+                    layout = aeroPack,
+                    look = look,
+                    colorScheme = cs,
+                    extraColors = extra,
+                    glassEnabled = glassEnabled,
+                )
+                assertTrue("$modeTag tooltip must enable Aero gloss", tooltipStyle.useAeroGloss)
+                if (!glassEnabled) {
+                    assertEquals("$modeTag tooltip opaque fallback alpha", 1f, tooltipStyle.fillColor.alpha, 0.0001f)
+                }
+                val tooltipGlossed = ColorContrast.aeroGlossCompositedSurface(
+                    tooltipStyle.fillColor,
+                    tooltipStyle.aeroHighlight,
+                )
+                val tooltipBaseRatio = ColorContrast.contrastRatio(tooltipStyle.textColor, tooltipStyle.fillColor.copy(alpha = 1f))
+                val tooltipGlossedRatio = ColorContrast.contrastRatio(tooltipStyle.textColor, tooltipGlossed)
+                val tooltipBorderRatio = ColorContrast.contrastRatio(tooltipStyle.borderColor, tooltipStyle.fillColor.copy(alpha = 1f))
+                if (tooltipBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$modeTag tooltip text vs base ${"%.2f".format(tooltipBaseRatio)}:1 < 4.5:1"
+                }
+                if (tooltipGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$modeTag tooltip text vs glossed ${"%.2f".format(tooltipGlossedRatio)}:1 < 4.5:1"
+                }
+                if (tooltipBorderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$modeTag tooltip border ${"%.2f".format(tooltipBorderRatio)}:1 < 3.0:1"
+                }
+
+                // 2. ProjectedWorldLabelOverlay frame style + nameplate text
+                val labelStyle = resolveProjectedWorldLabelFrameStyle(
+                    layout = aeroPack,
+                    look = look,
+                    colorScheme = cs,
+                    extraColors = extra,
+                    glassEnabled = glassEnabled,
+                )
+                assertTrue("$modeTag projected label must enable Aero gloss", labelStyle.useAeroGloss)
+                if (!glassEnabled) {
+                    assertEquals("$modeTag nameplate opaque fallback alpha", 1f, labelStyle.nameplateFill.alpha, 0.0001f)
+                    assertEquals("$modeTag hover pill opaque fallback alpha", 1f, labelStyle.hoverFill.alpha, 0.0001f)
+                }
+                val labelBorderRatio = ColorContrast.contrastRatio(
+                    labelStyle.borderColor,
+                    labelStyle.nameplateFill.copy(alpha = 1f),
+                )
+                if (labelBorderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$modeTag nameplate border ${"%.2f".format(labelBorderRatio)}:1 < 3.0:1"
+                }
+                val nameplateText = resolveNameplateTextColor(
+                    rawColor = cs.onSurface,
+                    pillFill = labelStyle.nameplateFill,
+                    aeroHighlight = labelStyle.aeroHighlight,
+                )
+                val nameplateBgBlack = ColorContrast.compositeOver(labelStyle.nameplateFill, Color.Black)
+                val nameplateBgWhite = ColorContrast.compositeOver(labelStyle.nameplateFill, Color.White)
+                val nameplateGlossedBlack = ColorContrast.aeroGlossCompositedSurface(nameplateBgBlack, labelStyle.aeroHighlight)
+                val nameplateGlossedWhite = ColorContrast.aeroGlossCompositedSurface(nameplateBgWhite, labelStyle.aeroHighlight)
+                for ((bgName, bg) in listOf(
+                    "baseBlack" to nameplateBgBlack,
+                    "baseWhite" to nameplateBgWhite,
+                    "glossedBlack" to nameplateGlossedBlack,
+                    "glossedWhite" to nameplateGlossedWhite,
+                )) {
+                    val ratio = ColorContrast.contrastRatio(nameplateText, bg)
+                    if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$modeTag nameplate text vs $bgName ${"%.2f".format(ratio)}:1 < 4.5:1"
+                    }
+                }
+
+                // 3. WorldRadialPieMenu slice colors
+                val pieColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = glassEnabled,
+                )
+                if (!glassEnabled) {
+                    assertEquals("$modeTag pie active opaque fallback", 1f, pieColors.activeFill.alpha, 0.0001f)
+                    assertEquals("$modeTag pie inactive opaque fallback", 1f, pieColors.inactiveFill.alpha, 0.0001f)
+                    assertEquals("$modeTag pie disabled opaque fallback", 1f, pieColors.disabledFill.alpha, 0.0001f)
+                }
+                val pieGloss = resolveFrutigerAeroGlossColors(cs, extra)
+                val activeGlossed = ColorContrast.aeroGlossCompositedSurface(pieColors.activeFill, pieGloss.highlight)
+                val inactiveGlossed = ColorContrast.aeroGlossCompositedSurface(pieColors.inactiveFill, pieGloss.highlight)
+                val pieTextChecks = listOf(
+                    "pieActive vs base" to ColorContrast.contrastRatio(pieColors.activeText, pieColors.activeFill.copy(alpha = 1f)),
+                    "pieActive vs glossed" to ColorContrast.contrastRatio(pieColors.activeText, activeGlossed),
+                    "pieInactive vs base" to ColorContrast.contrastRatio(pieColors.inactiveText, pieColors.inactiveFill.copy(alpha = 1f)),
+                    "pieInactive vs glossed" to ColorContrast.contrastRatio(pieColors.inactiveText, inactiveGlossed),
+                )
+                for ((name, ratio) in pieTextChecks) {
+                    if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$modeTag $name ${"%.2f".format(ratio)}:1 < 4.5:1"
+                    }
+                }
+                val pieRimChecks = listOf(
+                    "pieActiveStroke" to ColorContrast.contrastRatio(pieColors.activeStroke, pieColors.activeFill.copy(alpha = 1f)),
+                    "pieInactiveStroke" to ColorContrast.contrastRatio(pieColors.inactiveStroke, pieColors.inactiveFill.copy(alpha = 1f)),
+                )
+                for ((name, ratio) in pieRimChecks) {
+                    if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "$modeTag $name ${"%.2f".format(ratio)}:1 < 3.0:1"
+                    }
+                }
+
+                // 4. VirtualTouchJoystick opaque fallback & halo contrast
+                val joystickColors = resolveJoystickContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    isPressed = false,
+                    isRunDetent = false,
+                    opaqueBaseFill = !glassEnabled,
+                )
+                if (!glassEnabled) {
+                    assertEquals("$modeTag joystick opaque fallback", 1f, joystickColors.baseFill.alpha, 0.0001f)
+                }
+                val joystickHaloRatio = ColorContrast.contrastRatio(joystickColors.outerBorder, joystickColors.outerHalo)
+                if (joystickHaloRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$modeTag joystick outerBorder vs outerHalo ${"%.2f".format(joystickHaloRatio)}:1 < 3.0:1"
+                }
+            }
+
+            // 5. SoundRadarOverlay Aero ring & cardinal tick contrast
+            val radarColors = resolveSoundRadarContrastColors(cs, extra)
+            val radarHalo = radarColors.aeroTickHalo.copy(alpha = 1f)
+            val radarChecks = listOf(
+                "radar aeroFrontTick" to ColorContrast.contrastRatio(radarColors.aeroFrontTick, radarHalo),
+                "radar aeroSideTick" to ColorContrast.contrastRatio(radarColors.aeroSideTick, radarHalo),
+                "radar aeroRingRim" to ColorContrast.contrastRatio(radarColors.aeroRingRim, radarHalo),
+            )
+            for ((name, ratio) in radarChecks) {
+                if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                    failures += "$tag $name ${"%.2f".format(ratio)}:1 < 3.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Canvas HUD overlay Aero gloss WCAG AA contrast failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun all171AeroPalettePairsPassWcagAaForRawCanonicalAndRuntimeResolvedTokens() {
         val aeroPack = LayoutPacks.FRUTIGER_AERO
         val targetKeys = listOf("aero", "aero_aurora", "aurora")
@@ -710,6 +872,91 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Unified button/surface gloss highlight contract failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aeroLoginHeaderSnackbarAndLoginCardPolicyPassWcagAaAndZeroShadowAcrossAll64Palettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                val highlight = ColorContrast.specularHighlightFor(cs)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. LoginHeaderStyle.FRUTIGER_AERO_GLOSS label must pass >= 4.5:1 against raw & glossed primaryContainer
+                val headerLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+                val glossedHeaderBg = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+                val headerBaseRatio = ColorContrast.contrastRatio(headerLabelColor, cs.primaryContainer)
+                val headerGlossedRatio = ColorContrast.contrastRatio(headerLabelColor, glossedHeaderBg)
+                if (headerBaseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs base primaryContainer ${"%.2f".format(headerBaseRatio)}:1 < 4.5:1"
+                }
+                if (headerGlossedRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                    failures += "$tag login header vs glossed primaryContainer ${"%.2f".format(headerGlossedRatio)}:1 < 4.5:1"
+                }
+
+                // 2. LinkpointSnackbarStyle under GLOSS must pass >= 4.5:1 for content/action and >= 3.0:1 for border
+                val snackbar = resolveLinkpointSnackbarStyle(look, cs)
+                val glossedSnackbarBg = ColorContrast.aeroGlossCompositedSurface(snackbar.containerColor, highlight)
+                for ((bgName, bg) in listOf("base" to snackbar.containerColor, "glossed" to glossedSnackbarBg)) {
+                    val contentRatio = ColorContrast.contrastRatio(snackbar.contentColor, bg)
+                    if (contentRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar content vs $bgName ${"%.2f".format(contentRatio)}:1 < 4.5:1"
+                    }
+                    val actionRatio = ColorContrast.contrastRatio(snackbar.actionContentColor, bg)
+                    if (actionRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "$tag snackbar action vs $bgName ${"%.2f".format(actionRatio)}:1 < 4.5:1"
+                    }
+                    val borderColor = (snackbar.border?.brush as? SolidColor)?.value
+                    if (borderColor != null) {
+                        val borderRatio = ColorContrast.contrastRatio(borderColor, bg)
+                        if (borderRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag snackbar border vs $bgName ${"%.2f".format(borderRatio)}:1 < 3.0:1"
+                        }
+                    }
+                }
+
+                // 3. CardStyle.GLOSS login card routed through ThemedSurface zeroes elevation when glassEnabled=true
+                val (_, glassOnPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = null,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertTrue("$tag CardStyle.GLOSS glassEnabled=true must use shader backdrop", glassOnPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true tonalElevation", 0.dp, glassOnPolicy.tonalElevation)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=true shadowElevation", 0.dp, glassOnPolicy.shadowElevation)
+
+                val (_, glassOffPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.cardShape,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    useDefaultBorder = false,
+                    shadowElevation = look.cardElevation,
+                )
+                assertFalse("$tag CardStyle.GLOSS glassEnabled=false must not use shader backdrop", glassOffPolicy.useShaderBackdrop)
+                assertEquals("$tag CardStyle.GLOSS glassEnabled=false shadowElevation", look.cardElevation, glassOffPolicy.shadowElevation)
+            }
+        }
+
+        assertTrue(
+            "Aero login header/snackbar gloss contrast contract failures:\n" + failures.joinToString("\n"),
             failures.isEmpty(),
         )
     }

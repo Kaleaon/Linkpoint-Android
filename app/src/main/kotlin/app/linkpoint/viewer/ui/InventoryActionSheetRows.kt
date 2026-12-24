@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -83,7 +80,7 @@ internal fun InventoryActionSheetShareRow(
         },
         leadingContent = {
             Icon(
-                Icons.Filled.PersonAdd,
+                LinkpointIcons.Avatar.AddFriend,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -121,7 +118,7 @@ internal fun InventoryActionSheetLinkItems(
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.inventory_action_find_all_links)) },
             supportingContent = { Text(stringResource(R.string.inventory_action_find_all_links_subtitle)) },
-            leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button) { onFindAllLinks(target) }
@@ -239,7 +236,7 @@ internal fun InventoryLinkedFolderOutfitActions(
     SafeListItem(
         headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
         supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .alpha(rowAlpha)

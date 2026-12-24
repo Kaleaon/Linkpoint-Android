@@ -94,12 +94,14 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
@@ -1239,10 +1241,11 @@ private fun CommandRoutineRow(
             )
         }
         Column(modifier = Modifier.weight(1f)) {
+            val stateTokens = rememberThemedControlStateTokens()
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1263,10 +1266,11 @@ private fun CommandRoutineRow(
                 .semantics { contentDescription = runCd }
                 .testTag("command_palette_run_${entry.id}"),
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             Icon(
                 imageVector = LinkpointIcons.Media.Play,
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.35f) else cs.primary,
+                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.primary,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -1298,6 +1302,7 @@ private fun CommandActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
     ) {
+        val stateTokens = rememberThemedControlStateTokens()
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1308,7 +1313,7 @@ private fun CommandActionRow(
             Icon(
                 imageVector = leadingIconOverride ?: iconForEntry(entry),
                 contentDescription = null,
-                tint = if (disabled) cs.onSurfaceVariant.copy(alpha = 0.4f) else cs.onSurfaceVariant,
+                tint = if (disabled) stateTokens.listRowDisabledIconColor else cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1316,7 +1321,7 @@ private fun CommandActionRow(
             Text(
                 text = entry.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (disabled) cs.onSurface.copy(alpha = 0.45f) else cs.onSurface,
+                color = if (disabled) stateTokens.listRowDisabledTitleColor else cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1480,9 +1485,9 @@ private fun CommandPaletteApprovalCard(
                     color = cs.onTertiaryContainer,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalSpacing = density.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDeny,

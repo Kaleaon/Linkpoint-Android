@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -485,13 +486,14 @@ internal fun EstateTelehubDialog(
                                             .size(48.dp)
                                             .testTag("estate_telehub_remove_spawnpoint_$index"),
                                     ) {
+                                        val stateTokens = rememberThemedControlStateTokens()
                                         Icon(
                                             imageVector = LinkpointIcons.Action.Trash,
                                             contentDescription = stringResource(
                                                 R.string.settings_estate_telehub_remove_spawnpoint_cd,
                                                 displayIndex,
                                             ),
-                                            tint = if (canEdit) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                                            tint = if (canEdit) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }

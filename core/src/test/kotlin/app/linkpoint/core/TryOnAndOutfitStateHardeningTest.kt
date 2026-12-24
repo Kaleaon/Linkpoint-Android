@@ -732,4 +732,901 @@ class TryOnAndOutfitStateHardeningTest {
             }
         }
     }
+
+    @Test
+    fun `outfitsInventorySnapshot increments linkTargetRevision when ancestor folder of linked outfit item moves into and out of Trash`() {
+        runBlocking {
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitAId = UUID.randomUUID()
+            val trashId = UUID.randomUUID()
+            val wardrobeId = UUID.randomUUID()
+            val jacketsId = UUID.randomUUID()
+            val unrelatedId = UUID.randomUUID()
+            val linkItemId = UUID.randomUUID()
+            val targetItemId = UUID.randomUUID()
+
+            val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+            val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+            val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+            val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Cyber Streetwear", 47, 1)
+            val trash = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+            val wardrobe = InventoryFolder(wardrobeId, rootId, "Wardrobe", 5, 1)
+            val jackets = InventoryFolder(jacketsId, wardrobeId, "Jackets", 5, 1)
+            val unrelated = InventoryFolder(unrelatedId, rootId, "Textures", 0, 1)
+
+            val outfitLink = InventoryItem(
+                id = linkItemId,
+                parentId = outfitAId,
+                name = "Cyber Jacket Link",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = targetItemId,
+            )
+            val jacketTarget = InventoryItem(
+                id = targetItemId,
+                parentId = jacketsId,
+                name = "Cyber Jacket Real Target",
+                description = "",
+                assetType = 5,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = UUID.randomUUID(),
+            )
+
+            val okHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    val baseFolders = mapOf(
+                        rootId to root,
+                        cofId to cof,
+                        myOutfitsId to myOutfits,
+                        outfitAId to outfitA,
+                        trashId to trash,
+                        wardrobeId to wardrobe,
+                        jacketsId to jackets,
+                        unrelatedId to unrelated,
+                    )
+                    setInventory(
+                        session,
+                        InventoryState(
+                            rootId = rootId,
+                            folders = baseFolders,
+                            items = mapOf(
+                                outfitAId to listOf(outfitLink),
+                                jacketsId to listOf(jacketTarget),
+                            ),
+                            loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, jacketsId),
+                        ),
+                    )
+                    val snap1 = session.outfitsInventorySnapshot.awaitState(what = "initial outfits snapshot") {
+                        it.outfitFolderItems[outfitAId]?.size == 1
+                    }
+                    assertFalse(session.inventory.value.isItemByIdInitialized())
+
+                    // 1. Moving an unrelated folder into Trash must keep outfitsInventorySnapshot reference-equal.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (unrelatedId to unrelated.copy(parentId = trashId)),
+                        ),
+                    )
+                    assertSame(
+                        "Moving an unrelated folder into Trash must not republish outfitsInventorySnapshot",
+                        snap1,
+                        session.outfitsInventorySnapshot.value,
+                    )
+                    assertFalse(session.inventory.value.isItemByIdInitialized())
+
+                    // 2. Moving the ancestor folder (Wardrobe) into Trash must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = trashId)),
+                        ),
+                    )
+                    val snap2 = session.outfitsInventorySnapshot.awaitState(what = "snapshot updated after ancestor folder trashed") {
+                        it.linkTargetRevision > snap1.linkTargetRevision
+                    }
+                    assertNotSame(snap1, snap2)
+                    assertEquals(snap1.linkTargetRevision + 1L, snap2.linkTargetRevision)
+                    assertTrue(session.inventory.value.isItemOrTargetInTrash(outfitLink, resolved = jacketTarget))
+
+                    // 3. Restoring the ancestor folder (Wardrobe) from Trash must increment linkTargetRevision again.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (wardrobeId to wardrobe.copy(parentId = rootId)),
+                        ),
+                    )
+                    val snap3 = session.outfitsInventorySnapshot.awaitState(what = "snapshot updated after ancestor folder restored") {
+                        it.linkTargetRevision > snap2.linkTargetRevision
+                    }
+                    assertNotSame(snap2, snap3)
+                    assertEquals(snap2.linkTargetRevision + 1L, snap3.linkTargetRevision)
+                    assertFalse(session.inventory.value.isItemOrTargetInTrash(outfitLink, resolved = jacketTarget))
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `outfitsInventorySnapshot tracks multi-hop AT_LINK chains and guards against link cycles`() {
+        runBlocking {
+            val rootId = UUID.randomUUID()
+            val cofId = UUID.randomUUID()
+            val myOutfitsId = UUID.randomUUID()
+            val outfitAId = UUID.randomUUID()
+            val trashId = UUID.randomUUID()
+            val linksFolderId = UUID.randomUUID()
+            val clothingId = UUID.randomUUID()
+            val objectsId = UUID.randomUUID()
+            val unrelatedId = UUID.randomUUID()
+
+            val outfitLinkId = UUID.randomUUID()
+            val midLinkId = UUID.randomUUID()
+            val finalTargetId = UUID.randomUUID()
+
+            val cofLinkId = UUID.randomUUID()
+            val cofMidLinkId = UUID.randomUUID()
+            val cofTargetId = UUID.randomUUID()
+
+            val cycleAId = UUID.randomUUID()
+            val cycleBId = UUID.randomUUID()
+            val selfCycleId = UUID.randomUUID()
+
+            val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+            val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+            val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+            val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Layered Look", 47, 1)
+            val trash = InventoryFolder(trashId, rootId, "Trash", 14, 1)
+            val linksFolder = InventoryFolder(linksFolderId, rootId, "Saved Links", -1, 1)
+            val clothing = InventoryFolder(clothingId, rootId, "Clothing", 5, 1)
+            val objects = InventoryFolder(objectsId, rootId, "Objects", 6, 1)
+            val unrelated = InventoryFolder(unrelatedId, rootId, "Landmarks", 3, 1)
+
+            val outfitLink = InventoryItem(
+                id = outfitLinkId,
+                parentId = outfitAId,
+                name = "Outfit Hop 1",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = midLinkId,
+            )
+            val midLink = InventoryItem(
+                id = midLinkId,
+                parentId = linksFolderId,
+                name = "Outfit Hop 2",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = finalTargetId,
+            )
+            val finalTarget = InventoryItem(
+                id = finalTargetId,
+                parentId = clothingId,
+                name = "Chained Jacket",
+                description = "",
+                assetType = 5,
+                invType = 18,
+                flags = WearableType.JACKET.code,
+                assetId = UUID.randomUUID(),
+            )
+
+            val cofLink = InventoryItem(
+                id = cofLinkId,
+                parentId = cofId,
+                name = "COF Hop 1",
+                description = "",
+                assetType = 24,
+                invType = 6,
+                assetId = cofMidLinkId,
+            )
+            val cofMidLink = InventoryItem(
+                id = cofMidLinkId,
+                parentId = linksFolderId,
+                name = "COF Hop 2",
+                description = "",
+                assetType = 24,
+                invType = 6,
+                assetId = cofTargetId,
+            )
+            val cofTarget = InventoryItem(
+                id = cofTargetId,
+                parentId = objectsId,
+                name = "Chained Visor HUD",
+                description = "",
+                assetType = 6,
+                invType = 6,
+                assetId = UUID.randomUUID(),
+            )
+
+            val cycleA = InventoryItem(
+                id = cycleAId,
+                parentId = outfitAId,
+                name = "Cycle A",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = cycleBId,
+            )
+            val cycleB = InventoryItem(
+                id = cycleBId,
+                parentId = linksFolderId,
+                name = "Cycle B",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = cycleAId,
+            )
+            val selfCycle = InventoryItem(
+                id = selfCycleId,
+                parentId = outfitAId,
+                name = "Self Cycle",
+                description = "",
+                assetType = 24,
+                invType = 18,
+                assetId = selfCycleId,
+            )
+
+            val okHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    val baseFolders = mapOf(
+                        rootId to root,
+                        cofId to cof,
+                        myOutfitsId to myOutfits,
+                        outfitAId to outfitA,
+                        trashId to trash,
+                        linksFolderId to linksFolder,
+                        clothingId to clothing,
+                        objectsId to objects,
+                        unrelatedId to unrelated,
+                    )
+                    // Initial state: midLink and cycleB are loaded, finalTarget and cofMidLink/cofTarget are not yet loaded.
+                    setInventory(
+                        session,
+                        InventoryState(
+                            rootId = rootId,
+                            folders = baseFolders,
+                            items = mapOf(
+                                cofId to listOf(cofLink),
+                                outfitAId to listOf(outfitLink, cycleA, selfCycle),
+                                linksFolderId to listOf(midLink, cycleB),
+                            ),
+                            loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, linksFolderId),
+                        ),
+                    )
+                    val snap1 = session.outfitsInventorySnapshot.awaitState(what = "initial multi-hop snapshot") {
+                        it.outfitFolderItems[outfitAId]?.size == 3 && it.cofItems.size == 1
+                    }
+
+                    // 1. Loading the 2nd-hop target of outfitLink must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (clothingId to listOf(finalTarget)),
+                            loaded = session.inventory.value.loaded + clothingId,
+                        ),
+                    )
+                    val snap2 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target loaded") {
+                        it.linkTargetRevision > snap1.linkTargetRevision
+                    }
+                    assertEquals(snap1.linkTargetRevision + 1L, snap2.linkTargetRevision)
+
+                    // 2. Renaming the 2nd-hop target must increment linkTargetRevision.
+                    val renamedTarget = finalTarget.copy(name = "Chained Jacket v2")
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (clothingId to listOf(renamedTarget)),
+                        ),
+                    )
+                    val snap3 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target renamed") {
+                        it.linkTargetRevision > snap2.linkTargetRevision
+                    }
+                    assertEquals(snap2.linkTargetRevision + 1L, snap3.linkTargetRevision)
+
+                    // 3. Moving the 2nd-hop target's folder into Trash must increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            folders = session.inventory.value.folders + (clothingId to clothing.copy(parentId = trashId)),
+                        ),
+                    )
+                    val snap4 = session.outfitsInventorySnapshot.awaitState(what = "2nd-hop target folder trashed") {
+                        it.linkTargetRevision > snap3.linkTargetRevision
+                    }
+                    assertEquals(snap3.linkTargetRevision + 1L, snap4.linkTargetRevision)
+
+                    // 4. Loading COF 1st-hop intermediate link and then 2nd-hop target must each increment linkTargetRevision.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (linksFolderId to listOf(midLink, cycleB, cofMidLink)),
+                        ),
+                    )
+                    val snap5 = session.outfitsInventorySnapshot.awaitState(what = "COF intermediate hop loaded") {
+                        it.linkTargetRevision > snap4.linkTargetRevision
+                    }
+                    assertEquals(snap4.linkTargetRevision + 1L, snap5.linkTargetRevision)
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (objectsId to listOf(cofTarget)),
+                            loaded = session.inventory.value.loaded + objectsId,
+                        ),
+                    )
+                    val snap6 = session.outfitsInventorySnapshot.awaitState(what = "COF 2nd-hop target loaded") {
+                        it.linkTargetRevision > snap5.linkTargetRevision
+                    }
+                    assertEquals(snap5.linkTargetRevision + 1L, snap6.linkTargetRevision)
+
+                    // 5. Unrelated folder load must still keep outfitsInventorySnapshot reference-equal.
+                    val unrelatedLandmark = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = unrelatedId,
+                        name = "Unrelated Plaza",
+                        description = "",
+                        assetType = 3,
+                        invType = 3,
+                        assetId = UUID.randomUUID(),
+                    )
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = session.inventory.value.items + (unrelatedId to listOf(unrelatedLandmark)),
+                            loaded = session.inventory.value.loaded + unrelatedId,
+                        ),
+                    )
+                    assertSame(snap6, session.outfitsInventorySnapshot.value)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    private fun buildFetchInventory2ItemLlsd(
+        itemId: UUID,
+        parentId: UUID,
+        name: String,
+        assetType: Int,
+        invType: Int,
+        flags: Int,
+        assetId: UUID,
+        ownerId: UUID,
+    ): Map<String, Any?> = mapOf(
+        "item_id" to itemId,
+        "parent_id" to parentId,
+        "name" to name,
+        "type" to assetType,
+        "inv_type" to invType,
+        "desc" to "",
+        "asset_id" to assetId,
+        "flags" to flags,
+        "created_at" to 1_700_000_000,
+        "permissions" to mapOf(
+            "creator_id" to ownerId,
+            "owner_id" to ownerId,
+            "last_owner_id" to ownerId,
+            "group_id" to Messages.NULL_UUID,
+            "is_owner_group" to false,
+            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+            "group_mask" to 0,
+            "everyone_mask" to 0,
+            "next_owner_mask" to InventoryItem.PERM_ALL.toInt(),
+        ),
+        "sale_info" to mapOf(
+            "sale_type" to 0,
+            "sale_price" to 0,
+        ),
+    )
+
+    @Test
+    fun revertToTryOnSnapshotBatchFetchesUnloadedBaselineItemsAndRestoresAttachmentsAndCofLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val unopenedHairFolderId = UUID.randomUUID()
+        val unopenedClothingFolderId = UUID.randomUUID()
+        val baseHairId = UUID.randomUUID()
+        val baseHairAssetId = UUID.randomUUID()
+        val baseShirtId = UUID.randomUUID()
+        val baseShirtAssetId = UUID.randomUUID()
+        val demoShirtId = UUID.randomUUID()
+        val demoShirtAssetId = UUID.randomUUID()
+        val cofDemoShirtLinkId = UUID.randomUUID()
+
+        val cofDemoShirtLink = InventoryItem(
+            id = cofDemoShirtLinkId,
+            parentId = cofId,
+            name = "Demo Shirt",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            assetId = demoShirtId,
+        )
+
+        val fetchBatchCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val fetchedBatchSizes = java.util.Collections.synchronizedList(mutableListOf<Int>())
+
+        FakeSim().use { sim ->
+            val fetchHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-inv2")).toByteArray(),
+                    )
+
+                    "https://sim.test/fetch-inv2" -> {
+                        val _ = fetchBatchCalls.incrementAndGet()
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqIds = (req?.get("items") as? List<*>)
+                            ?.mapNotNull { (it as? Map<*, *>)?.get("item_id") as? UUID }
+                            .orEmpty()
+                        val _ = fetchedBatchSizes.add(reqIds.size)
+                        val items = buildList {
+                            if (baseHairId in reqIds) {
+                                add(
+                                    buildFetchInventory2ItemLlsd(
+                                        itemId = baseHairId,
+                                        parentId = unopenedHairFolderId,
+                                        name = "Baseline Hair",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 2,
+                                        assetId = baseHairAssetId,
+                                        ownerId = sim.agent,
+                                    ),
+                                )
+                            }
+                            if (baseShirtId in reqIds) {
+                                add(
+                                    buildFetchInventory2ItemLlsd(
+                                        itemId = baseShirtId,
+                                        parentId = unopenedClothingFolderId,
+                                        name = "Baseline Shirt",
+                                        assetType = 5,
+                                        invType = 18,
+                                        flags = WearableType.SHIRT.code,
+                                        assetId = baseShirtAssetId,
+                                        ownerId = sim.agent,
+                                    ),
+                                )
+                            }
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to items)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(fetchHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(
+                                InventoryFolder(unopenedHairFolderId, rootId, "Hair", -1, 1),
+                                InventoryFolder(unopenedClothingFolderId, rootId, "Clothing", 5, 1),
+                            ),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
+
+                    // Only COF is loaded; unopenedHairFolderId and unopenedClothingFolderId are NOT loaded.
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(cofId to listOf(cofDemoShirtLink)),
+                            loaded = setOf(rootId, cofId),
+                        ),
+                    )
+
+                    injectWornWearables(
+                        sim = sim,
+                        serial = 1L,
+                        entries = listOf(Triple(demoShirtId, demoShirtAssetId, WearableType.SHIRT)),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "demo shirt worn") {
+                        it[WearableType.SHIRT]?.any { w -> w.itemId == demoShirtId } == true
+                    }
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(baseHairId, baseShirtId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = mapOf(
+                            WearableType.SHIRT to listOf(
+                                WornWearable(WearableType.SHIRT, baseShirtId, baseShirtAssetId, "Baseline Shirt"),
+                            ),
+                        ),
+                        attachmentsByItemId = mapOf(
+                            baseHairId to TryOnAttachmentRecord(
+                                itemId = baseHairId,
+                                name = "Baseline Hair",
+                                pointId = 2,
+                                pointLabel = "Skull",
+                            ),
+                        ),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+                    assertTrue("Expected full revert after batch-fetching unloaded baseline items, got $result", result.isFullRevert)
+                    assertTrue("Expected no unresolved items, got ${result.unresolvedItems}", result.unresolvedItems.isEmpty())
+                    assertEquals(1, result.restoredAttachmentCount)
+                    assertEquals(1, result.restoredWearableSlotCount)
+                    assertEquals("Expected one batched FetchInventory2 call", 1, fetchBatchCalls.get())
+                    assertEquals("Expected both unloaded baseline items in the single batch", listOf(2), fetchedBatchSizes.toList())
+
+                    // Baseline shirt is worn again.
+                    assertEquals(
+                        listOf(baseShirtId),
+                        session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                    )
+                    // Displaced baseline attachment was re-attached over UDP.
+                    assertTrue(
+                        "Expected attachment rez packet for restored baseline hair",
+                        sim.packets.any {
+                            it.first == Msg.RezSingleAttachmentFromInv || it.first == Msg.RezMultipleAttachmentsFromInv
+                        },
+                    )
+                    // COF links contain both restored baseline shirt and restored baseline hair, without demo shirt.
+                    val cofTargetIds = session.inventory.value.items[cofId]
+                        .orEmpty()
+                        .mapNotNull { it.assetId }
+                        .toSet()
+                    assertTrue("COF must contain restored baseline shirt link, got $cofTargetIds", baseShirtId in cofTargetIds)
+                    assertTrue("COF must contain restored baseline hair link, got $cofTargetIds", baseHairId in cofTargetIds)
+                    assertFalse("COF must not retain demo shirt link, got $cofTargetIds", demoShirtId in cofTargetIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotTracksUnresolvedBaselineItemsAndGuardsCofLinkRemovalOnPartialFetchFailure() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val unopenedFolderId = UUID.randomUUID()
+        val resolvableHairId = UUID.randomUUID()
+        val resolvableHairAssetId = UUID.randomUUID()
+        val missingBootsId = UUID.randomUUID()
+        val missingShirtId = UUID.randomUUID()
+        val missingShirtAssetId = UUID.randomUUID()
+        val demoShirtId = UUID.randomUUID()
+        val demoShirtAssetId = UUID.randomUUID()
+        val cofDemoShirtLinkId = UUID.randomUUID()
+
+        val cofDemoShirtLink = InventoryItem(
+            id = cofDemoShirtLinkId,
+            parentId = cofId,
+            name = "Demo Shirt",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+            assetId = demoShirtId,
+        )
+
+        FakeSim().use { sim ->
+            val partialHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-inv2")).toByteArray(),
+                    )
+
+                    "https://sim.test/fetch-inv2" -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqIds = (req?.get("items") as? List<*>)
+                            ?.mapNotNull { (it as? Map<*, *>)?.get("item_id") as? UUID }
+                            .orEmpty()
+                        // Only resolvableHairId succeeds; missingBootsId and missingShirtId are omitted.
+                        val items = if (resolvableHairId in reqIds) {
+                            listOf(
+                                buildFetchInventory2ItemLlsd(
+                                    itemId = resolvableHairId,
+                                    parentId = unopenedFolderId,
+                                    name = "Resolvable Hair",
+                                    assetType = 6,
+                                    invType = 6,
+                                    flags = 2,
+                                    assetId = resolvableHairAssetId,
+                                    ownerId = sim.agent,
+                                ),
+                            )
+                        } else {
+                            emptyList()
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to items)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(partialHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(unopenedFolderId, rootId, "Outfits", -1, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(cofId to listOf(cofDemoShirtLink)),
+                            loaded = setOf(rootId, cofId),
+                        ),
+                    )
+
+                    injectWornWearables(
+                        sim = sim,
+                        serial = 1L,
+                        entries = listOf(Triple(demoShirtId, demoShirtAssetId, WearableType.SHIRT)),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "demo shirt worn") {
+                        it[WearableType.SHIRT]?.any { w -> w.itemId == demoShirtId } == true
+                    }
+
+                    val baseline = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(resolvableHairId, missingBootsId, missingShirtId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = mapOf(
+                            WearableType.SHIRT to listOf(
+                                WornWearable(WearableType.SHIRT, missingShirtId, missingShirtAssetId, "Deleted Shirt"),
+                            ),
+                        ),
+                        attachmentsByItemId = mapOf(
+                            resolvableHairId to TryOnAttachmentRecord(
+                                itemId = resolvableHairId,
+                                name = "Resolvable Hair",
+                                pointId = 2,
+                                pointLabel = "Skull",
+                            ),
+                            missingBootsId to TryOnAttachmentRecord(
+                                itemId = missingBootsId,
+                                name = "Deleted Boots",
+                                pointId = 7,
+                                pointLabel = "Left Foot",
+                            ),
+                        ),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(baseline)
+                    assertFalse("Partial fetch failure must not report full revert", result.isFullRevert)
+                    assertTrue("Partial fetch failure must report partial revert", result.isPartialRevert)
+                    assertNull("COF sync itself succeeded for available items", result.failureMessage)
+                    assertEquals("Available baseline attachment must still restore", 1, result.restoredAttachmentCount)
+                    assertEquals(
+                        setOf(missingBootsId, missingShirtId),
+                        result.unresolvedItems.map { it.itemId }.toSet(),
+                    )
+
+                    // Guarded COF link removal: demo shirt COF link must NOT be removed when baseline shirt is unresolved.
+                    val cofTargetIds = session.inventory.value.items[cofId]
+                        .orEmpty()
+                        .mapNotNull { it.assetId }
+                        .toSet()
+                    assertTrue(
+                        "COF must retain existing shirt link when baseline shirt cannot be resolved, got $cofTargetIds",
+                        demoShirtId in cofTargetIds,
+                    )
+                    assertTrue(
+                        "COF must add link for resolved baseline hair, got $cofTargetIds",
+                        resolvableHairId in cofTargetIds,
+                    )
+                    assertEquals(
+                        "Unresolved wearable slot must preserve current worn shirt to stay consistent with COF",
+                        listOf(demoShirtId),
+                        session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun singleItemTryOnRestoreAndValidateResolveUnloadedItemsAndFailClosedWhenDeleted() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val unopenedFolderId = UUID.randomUUID()
+        val unloadedAttId = UUID.randomUUID()
+        val unloadedAttAssetId = UUID.randomUUID()
+        val unloadedShirtId = UUID.randomUUID()
+        val unloadedShirtAssetId = UUID.randomUUID()
+        val deletedAttId = UUID.randomUUID()
+
+        FakeSim().use { sim ->
+            val fetchHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventory2" to "https://sim.test/fetch-inv2")).toByteArray(),
+                    )
+
+                    "https://sim.test/fetch-inv2" -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqIds = (req?.get("items") as? List<*>)
+                            ?.mapNotNull { (it as? Map<*, *>)?.get("item_id") as? UUID }
+                            .orEmpty()
+                        val items = buildList {
+                            if (unloadedAttId in reqIds) {
+                                add(
+                                    buildFetchInventory2ItemLlsd(
+                                        itemId = unloadedAttId,
+                                        parentId = unopenedFolderId,
+                                        name = "Unloaded Hair",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 2,
+                                        assetId = unloadedAttAssetId,
+                                        ownerId = sim.agent,
+                                    ),
+                                )
+                            }
+                            if (unloadedShirtId in reqIds) {
+                                add(
+                                    buildFetchInventory2ItemLlsd(
+                                        itemId = unloadedShirtId,
+                                        parentId = unopenedFolderId,
+                                        name = "Unloaded Shirt",
+                                        assetType = 5,
+                                        invType = 18,
+                                        flags = WearableType.SHIRT.code,
+                                        assetId = unloadedShirtAssetId,
+                                        ownerId = sim.agent,
+                                    ),
+                                )
+                            }
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to items)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            withSessionScope { scope ->
+                val session = createTestViewerSession(fetchHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(unopenedFolderId, rootId, "Clothing", 5, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(cofId to emptyList()),
+                            loaded = setOf(rootId, cofId),
+                        ),
+                    )
+                    val baseShapeId = UUID.randomUUID()
+                    injectWornWearables(
+                        sim = sim,
+                        serial = 1L,
+                        entries = listOf(Triple(baseShapeId, UUID.randomUUID(), WearableType.SHAPE)),
+                    )
+                    val _ = session.wornWearables.awaitState(what = "initial wearables synced") {
+                        it[WearableType.SHAPE]?.any { w -> w.itemId == baseShapeId } == true
+                    }
+
+                    // 1. Deleted baseline attachment fails validation without touching worn state.
+                    val deletedRes = session.validateTryOnAttachmentRestoreResult(deletedAttId, pointId = 2)
+                    assertTrue("Deleted attachment validation must fail, got $deletedRes", deletedRes is OutfitActionResult.Failed)
+
+                    // 2. Unloaded baseline attachment validates and restores on demand via FetchInventory2.
+                    val validRes = session.validateTryOnAttachmentRestoreResult(unloadedAttId, pointId = 2)
+                    assertTrue("Unloaded attachment validation must succeed via FetchInventory2, got $validRes", validRes.isSuccess)
+                    assertNotNull("Validation must populate inventory cache", session.inventory.value.findItem(unloadedAttId))
+
+                    val attRestoreRes = session.restoreTryOnAttachmentItemResult(unloadedAttId, pointId = 2)
+                    assertTrue("Single-item attachment restore must succeed, got $attRestoreRes", attRestoreRes.isSuccess)
+                    assertTrue(
+                        "Expected RezSingleAttachmentFromInv packet for restored attachment",
+                        sim.packets.any { it.first == Msg.RezSingleAttachmentFromInv },
+                    )
+
+                    // 3. Unloaded baseline wearable restores on demand via FetchInventory2.
+                    val wearRestoreRes = session.restoreTryOnWearableItemResult(unloadedShirtId, WearableType.SHIRT)
+                    assertTrue("Single-item wearable restore must succeed via FetchInventory2, got $wearRestoreRes", wearRestoreRes.isSuccess)
+                    assertEquals(
+                        listOf(unloadedShirtId),
+                        session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId },
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
 }
