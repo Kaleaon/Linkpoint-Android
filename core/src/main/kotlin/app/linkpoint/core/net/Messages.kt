@@ -46,6 +46,7 @@ import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
@@ -852,6 +853,10 @@ data class MapItemInfo(
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
+
+    /** A BoM sentinel (`IMG_USE_BAKED_*`) names no display texture (snapshot/insignia/profile/map/dialog/parcel media/terrain): mask like the null UUID. Blank/invisible stay real. */
+    private fun textureIdOrNull(id: UUID): UUID =
+        if (AvatarTextureSlots.isBomSentinel(id)) NULL_UUID else id
 
     /** `ELLPath::LL_PATH_NONE` (`lldir.h`), used by `RequestXfer` for simulator RAW terrain downloads. */
     const val XFER_FILE_PATH_NONE = 0
@@ -2842,14 +2847,14 @@ object Messages {
             .str1(description.take(254))
             .str1(musicUrl.take(254))
             .str1(mediaUrl.take(254))
-            .uuid(mediaId)
+            .uuid(textureIdOrNull(mediaId)) // MediaID
             .u8(if (mediaAutoScale) 1 else 0)
             .uuid(groupId)
             .s32(passPrice)
             .f32(passHours)
             .u8(category and 0xFF) // Category
             .uuid(authBuyerId) // AuthBuyerID
-            .uuid(snapshotId) // SnapshotID
+            .uuid(textureIdOrNull(snapshotId)) // SnapshotID
             .vec3(userLocation.x, userLocation.y, userLocation.z) // UserLocation
             .vec3(userLookAt.x, userLookAt.y, userLookAt.z) // UserLookAt
             .u8(landingType)
@@ -3792,8 +3797,8 @@ object Messages {
     ): Outgoing = Outgoing(
         Msg.AvatarPropertiesUpdate,
         agentData(agentId, sessionId)
-            .uuid(imageId)
-            .uuid(flImageId)
+            .uuid(textureIdOrNull(imageId))
+            .uuid(textureIdOrNull(flImageId))
             .str2(aboutText.take(4096))
             .str1(flAboutText.take(254))
             .bool(allowPublish)
@@ -3841,7 +3846,7 @@ object Messages {
             .uuid(parcelId)
             .str1(name.take(254))
             .str2(desc.take(4096))
-            .uuid(snapshotId)
+            .uuid(textureIdOrNull(snapshotId))
             .vec3d(posGlobalX, posGlobalY, posGlobalZ)
             .s32(sortOrder)
             .bool(enabled)
@@ -3885,7 +3890,7 @@ object Messages {
             .str2(desc.take(4096))
             .uuid(parcelId)
             .u32(parentEstate)
-            .uuid(snapshotId)
+            .uuid(textureIdOrNull(snapshotId))
             .vec3d(posGlobalX, posGlobalY, posGlobalZ)
             .u8(classifiedFlags and 0xFF)
             .s32(priceForListing)
@@ -4348,7 +4353,7 @@ object Messages {
                 .str1(cleanName.take(254))
                 .str2(charter.take(1024))
                 .bool(showInList)
-                .uuid(insigniaId)
+                .uuid(textureIdOrNull(insigniaId))
                 .s32(membershipFee.coerceAtLeast(0))
                 .bool(openEnrollment)
                 .bool(allowPublish)
@@ -4376,7 +4381,7 @@ object Messages {
             .uuid(groupId)
             .str2(charter.take(1024))
             .bool(showInList)
-            .uuid(insigniaId)
+            .uuid(textureIdOrNull(insigniaId))
             .s32(membershipFee.coerceAtLeast(0))
             .bool(openEnrollment)
             .bool(allowPublish)
@@ -4626,7 +4631,7 @@ object Messages {
                     val _ = r.f32()
                     val _ = r.uuid() // billable factor, cache id
                     repeat(4) { val _ = r.uuid() } // terrain base textures (unused)
-                    val detail = List(4) { r.uuid() }
+                    val detail = List(4) { textureIdOrNull(r.uuid()) }
                     val starts = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     val ranges = floatArrayOf(r.f32(), r.f32(), r.f32(), r.f32())
                     var regionId: UUID? = null
@@ -4659,7 +4664,7 @@ object Messages {
                             // Optional trailing PBR terrain block (Variable): 4 material UUIDs + optional 4 TextureTransforms.
                             val pbrCount = r.u8()
                             if (pbrCount > 0 && r.remaining >= 64) {
-                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID } }
+                                materialIds = List(4) { r.uuid().takeIf { id -> id != NULL_UUID && !AvatarTextureSlots.isBomSentinel(id) } }
                                 if (r.remaining >= 80) {
                                     materialTransforms = List(4) {
                                         val offsetU = r.f32().takeIf { it.isFinite() } ?: 0f
@@ -5000,7 +5005,7 @@ object Messages {
 
             Msg.ParcelMediaUpdate -> {
                 val url = r.str1()
-                val id = r.uuid()
+                val id = textureIdOrNull(r.uuid())
                 val auto = r.u8() != 0
                 // The extended block is missing from older simulators.
                 if (r.remaining >= 2) {
@@ -5028,7 +5033,7 @@ object Messages {
                 val objectName = r.str1()
                 val message = r.str2()
                 val channel = r.s32()
-                val imageId = r.uuid()
+                val imageId = textureIdOrNull(r.uuid())
                 val buttons = List(r.u8()) { r.str1() }
                 // Newer templates append an OwnerData block (one owner id per entry, in
                 // practice one). Older simulators end after the buttons; both are accepted.
@@ -5118,7 +5123,7 @@ object Messages {
                 val n = r.u8()
                 Incoming.MapBlocks(
                     List(n) {
-                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), r.uuid())
+                        MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), textureIdOrNull(r.uuid()))
                     },
                 )
             }
@@ -5155,8 +5160,8 @@ object Messages {
             Msg.AvatarPropertiesReply -> {
                 r.uuid()
                 val avatar = r.uuid()
-                val image = r.uuid()
-                val flImage = r.uuid()
+                val image = textureIdOrNull(r.uuid())
+                val flImage = textureIdOrNull(r.uuid())
                 val partner = r.uuid()
                 val about = r.str2()
                 val flAbout = r.str1()
@@ -5183,7 +5188,7 @@ object Messages {
                             groupId = groupId,
                             groupName = groupName,
                             groupTitle = groupTitle,
-                            insigniaId = insignia.takeUnless { it == NULL_UUID },
+                            insigniaId = insignia.takeUnless { it == NULL_UUID || AvatarTextureSlots.isBomSentinel(it) },
                             groupPowers = powers,
                             acceptNotices = acceptNotices,
                         )
@@ -5345,7 +5350,7 @@ object Messages {
                             globalY = globalY,
                             globalZ = globalZ,
                             simName = simName,
-                            snapshotId = snapshotId,
+                            snapshotId = textureIdOrNull(snapshotId),
                             dwell = dwell,
                             price = price,
                             productSku = productSku,
@@ -5654,7 +5659,7 @@ object Messages {
                         charter = charter,
                         memberTitle = memberTitle,
                         founderId = founderId,
-                        insigniaId = insigniaId,
+                        insigniaId = textureIdOrNull(insigniaId),
                         membershipFee = membershipFee,
                         openEnrollment = openEnrollment,
                         memberCount = memberCount,
@@ -5962,7 +5967,7 @@ object Messages {
                         globalY = globalY,
                         globalZ = globalZ,
                         simName = simName,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         dwell = dwell,
                         salePrice = salePrice,
                         auctionId = auctionId,
@@ -6221,7 +6226,7 @@ object Messages {
                         parcelId = parcelId,
                         name = name,
                         description = desc,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         userName = userName,
                         originalName = originalName,
                         simName = simName,
@@ -6272,7 +6277,7 @@ object Messages {
                         description = desc,
                         parcelId = parcelId,
                         parentEstate = parentEstate,
-                        snapshotId = snapshotId,
+                        snapshotId = textureIdOrNull(snapshotId),
                         simName = simName,
                         posGlobalX = pos[0],
                         posGlobalY = pos[1],

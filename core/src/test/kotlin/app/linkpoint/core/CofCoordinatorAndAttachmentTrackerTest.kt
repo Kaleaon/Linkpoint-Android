@@ -1535,21 +1535,22 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     }
 
                     method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
-                        val payload = body?.toString(Charsets.UTF_8).orEmpty()
-                        when {
-                            payload.contains(concurrentShirtId.toString()) -> {
-                                // Hold mutationMutex while wearOutfitFolderResult reaches runCofMutationAndSync.
-                                concurrentMutationEntered.complete(Unit)
-                                releaseConcurrentMutation.await()
-                                HttpResponse(200, """{"item_id":"$concurrentShirtLinkId"}""".toByteArray(Charsets.UTF_8))
-                            }
-
-                            payload.contains(concurrentAttachId.toString()) ->
-                                HttpResponse(200, """{"item_id":"$concurrentAttachLinkId"}""".toByteArray(Charsets.UTF_8))
-
-                            else ->
-                                HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                        val parsed = Llsd.parseXml(requireNotNull(body)) as Map<*, *>
+                        val targets = (parsed["links"] as List<*>).map { (it as Map<*, *>)["linked_id"].toString() }
+                        if (concurrentShirtId.toString() in targets) {
+                            // Hold mutationMutex while wearOutfitFolderResult reaches runCofMutationAndSync.
+                            concurrentMutationEntered.complete(Unit)
+                            releaseConcurrentMutation.await()
                         }
+                        val linksJson = targets.joinToString(",") { target ->
+                            val linkId = when (target) {
+                                concurrentShirtId.toString() -> concurrentShirtLinkId
+                                concurrentAttachId.toString() -> concurrentAttachLinkId
+                                else -> UUID.randomUUID()
+                            }
+                            """{"item_id":"$linkId","target_id":"$target"}"""
+                        }
+                        HttpResponse(200, """{"_embedded":{"links":[$linksJson]}}""".toByteArray(Charsets.UTF_8))
                     }
 
                     method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
@@ -1585,9 +1586,8 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue(session.attachInventoryItem(concurrentAttach))
 
                 // Start outfit replacement while the concurrent COF links have NOT yet committed to _inventory.
-                val replaceJob = scope.launch {
-                    val res = session.wearOutfitFolderResult(newOutfitId, replace = true)
-                    assertTrue("Expected outfit replacement to succeed, got $res", res.isSuccess)
+                val replaceJob = async {
+                    session.wearOutfitFolderResult(newOutfitId, replace = true)
                 }
 
                 // Wait until wearOutfitFolderResult has detached concurrentAttach (so it is past pre-lock snapshot).
@@ -1597,7 +1597,8 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
                 // Release the concurrent COF mutations so they commit right before wearOutfitFolderResult enters runCofMutationAndSync.
                 releaseConcurrentMutation.complete(Unit)
-                kotlinx.coroutines.withTimeout(5_000) { replaceJob.join() }
+                val replacement = kotlinx.coroutines.withTimeout(5_000) { replaceJob.await() }
+                assertTrue("Expected outfit replacement to succeed, got $replacement", replacement.isSuccess)
 
                 assertTrue(
                     "Concurrently added shirt COF link must be removed on replace, deletedIds=$deletedIds",
@@ -2646,10 +2647,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     }
 
                     method == "POST" && url.startsWith("https://sim.test/ais/category/$cofId?tid=") -> {
+                        val parsed = Llsd.parseXml(requireNotNull(body)) as Map<*, *>
+                        val linksJson = (parsed["links"] as List<*>).joinToString(",") { link ->
+                            val target = (link as Map<*, *>)["linked_id"].toString()
+                            """{"item_id":"${UUID.randomUUID()}","target_id":"$target"}"""
+                        }
                         val nextVer = serverCofVersion.incrementAndGet()
                         HttpResponse(
                             200,
-                            """{"_embedded":{"links":[{"item_id":"${UUID.randomUUID()}"}]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(Charsets.UTF_8),
+                            """{"_embedded":{"links":[$linksJson]},"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(Charsets.UTF_8),
                         )
                     }
 
@@ -2718,9 +2724,8 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 bakePosts.clear()
 
                 // Launch outfit replacement and inject KillObject as soon as DetachAttachmentIntoInv is observed.
-                val replaceJob = scope.launch {
-                    val res = session.wearOutfitFolderResult(newOutfitId, replace = true)
-                    assertTrue("Expected outfit replacement to succeed, got $res", res.isSuccess)
+                val replaceJob = async {
+                    session.wearOutfitFolderResult(newOutfitId, replace = true)
                 }
                 sim.activitySignal.awaitCondition(what = "oldAttach detached by replace") {
                     oldAttachId in sim.detachedAttachments
@@ -2729,7 +2734,8 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 session.scene.awaitSceneValue(what = "oldAttach removed by KillObject") { scene ->
                     if (scene.get(oldAttachLocalId) == null) Unit else null
                 }
-                kotlinx.coroutines.withTimeout(5_000) { replaceJob.join() }
+                val replacement = kotlinx.coroutines.withTimeout(5_000) { replaceJob.await() }
+                assertTrue("Expected outfit replacement to succeed, got $replacement", replacement.isSuccess)
 
                 bakeSignal.awaitCondition(what = "SSA bake posted") { bakePosts.isNotEmpty() }
                 // Give any stray queued COF mutation / SSA bake a chance to run if deduplication failed.

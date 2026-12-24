@@ -805,6 +805,9 @@ class ThemedModalChromeContractTest {
         "qr/QrPairingSheet.kt",
         "PhototoolsDrawer.kt",
         "PhototoolsEnvironmentTab.kt",
+        "PhototoolsLookTab.kt",
+        "SecurityBiometricSettingsPanel.kt",
+        "AccountMaturitySettingsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 

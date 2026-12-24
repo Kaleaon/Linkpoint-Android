@@ -281,35 +281,11 @@ fun LoginScreen(host: ViewerHost) {
     var pendingDeleteGrid by remember { mutableStateOf<Grid?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
     var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
+    var scannedCustomGridTlsFingerprint by rememberSaveable { mutableStateOf<String?>(null) }
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
-    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
-    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
-    RegisterSoftKeys(
-        left = if (startupOverlay == StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginOptionsSoftKeyLabel,
-                onInvoke = { showAppearance = true },
-            )
-        } else {
-            null
-        },
-        center = SoftKeyAction(
-            label = loginSelectSoftKeyLabel,
-            legendOnly = true,
-        ),
-        right = if (startupOverlay != StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginBackSoftKeyLabel,
-                onInvoke = { startupOverlay = StartupOverlay.NONE },
-            )
-        } else {
-            null
-        },
-    )
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
     LoginStartupOverlayNavigationEffect(host, startupOverlay) { target ->
@@ -465,6 +441,31 @@ fun LoginScreen(host: ViewerHost) {
         { openedDiagnosticsDirectly = false },
         { openedFromDeveloperSettings = false },
         { startupOverlay = it },
+    )
+    val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
+    val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
+    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
+    RegisterSoftKeys(
+        left = if (startupOverlay == StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginOptionsSoftKeyLabel,
+                onInvoke = { showAppearance = true },
+            )
+        } else {
+            null
+        },
+        center = SoftKeyAction(
+            label = loginSelectSoftKeyLabel,
+            legendOnly = true,
+        ),
+        right = if (startupOverlay != StartupOverlay.NONE) {
+            SoftKeyAction(
+                label = loginBackSoftKeyLabel,
+                onInvoke = navigateStartupOverlayBack,
+            )
+        } else {
+            null
+        },
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
@@ -661,6 +662,7 @@ fun LoginScreen(host: ViewerHost) {
         onConfirmScannedLocalRegion = { scanned ->
             scannedCustomGridUri = scanned.loginUrl
             scannedCustomGridLabel = scanned.label ?: context.getString(R.string.shell_local_region_default_name)
+            scannedCustomGridTlsFingerprint = scanned.tlsFingerprintSha256
             password = scanned.inviteCode
             passwordEditedManually = true
             showAddGridDialog = true
@@ -726,6 +728,7 @@ fun LoginScreen(host: ViewerHost) {
         showLanguagePicker = showLanguagePicker, onDismissLanguagePicker = { showLanguagePicker = false },
         showAddGridDialog = showAddGridDialog, scannedCustomGridUri = scannedCustomGridUri,
         scannedCustomGridLabel = scannedCustomGridLabel,
+        scannedCustomGridTlsFingerprint = scannedCustomGridTlsFingerprint,
         onApplyScannedInviteCode = { code ->
             password = code
             passwordEditedManually = true
@@ -734,6 +737,7 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         onAddGrid = { rawUri, nickname ->
             val added = host.addCustomGrid(rawUri, nickname)
@@ -743,6 +747,7 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
             val added = host.addCustomGrid(
@@ -757,6 +762,23 @@ fun LoginScreen(host: ViewerHost) {
             showAddGridDialog = false
             scannedCustomGridUri = ""
             scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
+        },
+        onAddGridWithTlsPin = { rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
+            val added = host.addCustomGrid(
+                rawUri,
+                nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+                tlsFingerprintSha256 = tlsFingerprintSha256,
+            )
+            gridKey = added.key
+            selectedDest = null
+            if (start.startsWith("uri:")) start = "last"
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
         },
         editingCustomGrid = editingCustomGrid,
         onDismissEditGrid = { editingCustomGrid = null },
