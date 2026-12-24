@@ -626,10 +626,10 @@ internal fun TransactionLedgerCard(
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-            app.linkpoint.viewer.ui.components.ThemedFlowActionRow(
+            ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                verticalSpacing = 4.dp,
-                modifier = Modifier.fillMaxWidth(),
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onViewReceipt,

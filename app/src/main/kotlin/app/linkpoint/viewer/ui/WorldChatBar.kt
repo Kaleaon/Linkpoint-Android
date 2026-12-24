@@ -128,7 +128,6 @@ import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1982,11 +1981,6 @@ fun WorldChatBar(
                         drawRim = false,
                     )
 
-            NavChrome.MAC_AQUA ->
-                Modifier
-                    .fillMaxWidth()
-                    .macAquaGel(tint = cs.surfaceContainerHigh, cornerRadius = pack.cornerSmall.coerceAtLeast(10.dp))
-
             NavChrome.PIP_BOY ->
                 Modifier
                     .fillMaxWidth()
@@ -2047,7 +2041,6 @@ fun WorldChatBar(
             tonalElevation = resolveWorldChatBarTonalElevation(pack = pack, look = look),
             shadowElevation = when (pack.navChrome) {
                 NavChrome.SKEUOMORPH -> look.cardElevation
-                NavChrome.MAC_AQUA -> 0.dp
                 else -> null
             },
             applySurfaceTreatment = chatBarSurfaceConfig.applySurfaceTreatment,

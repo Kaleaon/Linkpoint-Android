@@ -1712,6 +1712,14 @@
     <string name="world_build_studio_features_section_physics">Physik</string>
     <string name="world_build_studio_features_section_projector">Lichtprojektor</string>
     <string name="world_build_studio_features_section_reflection_probe">Reflexionssonde</string>
+    <string name="world_build_studio_filter_limit_distance_off_chip">Max. Distanz</string>
+    <string name="world_build_studio_filter_limit_distance_on_chip">Max.: %1$sm</string>
+    <string name="world_build_studio_filter_movable_chip">Beweglich</string>
+    <string name="world_build_studio_filter_my_objects_chip">Meine Objekte</string>
+    <string name="world_build_studio_filter_rejected_generic">Durch aktive Auswahlfilter übersprungen</string>
+    <string name="world_build_studio_filter_rejected_not_movable">Übersprungen: Objekt ist gesperrt oder unbeweglich</string>
+    <string name="world_build_studio_filter_rejected_not_owned">Übersprungen: Objekt gehört dir nicht</string>
+    <string name="world_build_studio_filter_rejected_out_of_range">Übersprungen: Objekt liegt außerhalb des %1$sm-Auswahllimits</string>
     <string name="world_build_studio_fix_invalid_numbers_status">Ungültige Zahlenfelder vor dem Anwenden korrigieren</string>
     <string name="world_build_studio_flag_locked">Gesperrt</string>
     <string name="world_build_studio_flag_phantom">Phantom</string>
@@ -1728,13 +1736,14 @@
     <string name="world_build_studio_grid_frame_world">Welt</string>
     <string name="world_build_studio_grid_options">Rasteroptionen</string>
     <string name="world_build_studio_grid_options_saved_status">Rasteroptionen gespeichert</string>
-    <string name="world_build_studio_grid_options_title">Rasteroptionen</string>
+    <string name="world_build_studio_grid_options_title">Raster- &amp; Auswahloptionen</string>
     <string name="world_build_studio_grid_precision_dec_cd">Dezimalstellen verringern</string>
     <string name="world_build_studio_grid_precision_inc_cd">Dezimalstellen erhöhen</string>
     <string name="world_build_studio_grid_reference_label">Referenzobjekt</string>
     <string name="world_build_studio_grid_reference_none">Prim als Referenz auswählen</string>
     <string name="world_build_studio_grid_rotation_step_label">Drehschritt (°)</string>
     <string name="world_build_studio_grid_rotation_step_range_error">Wert zwischen 0,01 und 359,99 eingeben</string>
+    <string name="world_build_studio_grid_section_title">Raster</string>
     <string name="world_build_studio_grid_snap_off">Einrasten</string>
     <string name="world_build_studio_grid_snap_on">Raster: %1$sm</string>
     <string name="world_build_studio_grid_sub_units_label">An Untereinheiten ausrichten</string>
@@ -1746,6 +1755,7 @@
     <string name="world_build_studio_invalid_number_error">Ungültige Zahl</string>
     <string name="world_build_studio_invalid_uuid_error">Geben Sie einen gültigen 36-stelligen UUID ein oder wählen Sie aus dem Inventar.</string>
     <string name="world_build_studio_legacy_tint_color">Farbton</string>
+    <string name="world_build_studio_limit_select_distance_label">Auswahlentfernung begrenzen</string>
     <string name="world_build_studio_link">Verknüpfen</string>
     <plurals name="world_build_studio_linked_prims">
         <item quantity="one">%1$d Prim verknüpft (Wurzel #%2$d)</item>
@@ -1781,6 +1791,9 @@
     <string name="world_build_studio_mapping">Texturzuordnung</string>
     <string name="world_build_studio_mapping_default">Standard</string>
     <string name="world_build_studio_mapping_planar">Eben</string>
+    <string name="world_build_studio_max_select_distance_label">Max. Auswahlentfernung (m)</string>
+    <string name="world_build_studio_max_select_distance_range_error">Wert zwischen 1 und 256 eingeben</string>
+    <string name="world_build_studio_max_select_distance_range_hint">Bereich: 1 bis 256 m vom Avatar</string>
     <string name="world_build_studio_media_active_title">Aktive Medien · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Aktive Medien · Automatische Größe</string>
     <string name="world_build_studio_media_align_uv">UV ausrichten</string>
@@ -2032,6 +2045,11 @@
         <item quantity="one">%1$d Skript in %2$s gestoppt</item>
         <item quantity="other">%1$d Skripte in %2$s gestoppt</item>
     </plurals>
+    <string name="world_build_studio_select_movable_only_label">Nur bewegliche Objekte auswählen</string>
+    <string name="world_build_studio_select_movable_only_summary">Gesperrte oder unbewegliche Objekte überspringen</string>
+    <string name="world_build_studio_select_owned_only_label">Nur eigene Objekte auswählen</string>
+    <string name="world_build_studio_select_owned_only_summary">Prims anderer Einwohner ignorieren</string>
+    <string name="world_build_studio_selection_filters_section_title">Auswahlfilter</string>
     <plurals name="world_build_studio_selection_summary">
         <item quantity="one">%1$d prim ausgewählt · #%2$d</item>
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
@@ -2927,6 +2945,9 @@
     <string name="world_map_jump_go">Springen</string>
     <string name="world_map_jump_grid_x">Grid-X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid-Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Zu Koordinaten &lt;%1$d, %2$d, %3$d&gt; springen</string>
+    <string name="world_map_jump_to_coordinates_current_region">Aktuelle Region · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Ausgewählte Region · %1$s</string>
     <string name="world_map_landmark_create_failed">Landmarke konnte nicht erstellt werden</string>
     <string name="world_map_landmark_created_inventory">Landmarke im Inventar erstellt</string>
     <string name="world_map_landmark_saved_pinned">Landmarke gespeichert und bei Favoriten angeheftet</string>

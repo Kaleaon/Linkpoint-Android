@@ -264,6 +264,19 @@ internal class BenchmarkWorkloadServer(
                     textures = textures,
                     normalScale = 1.0f,
                     occlusionStrength = 0.85f,
+                    clearcoatFactor = when (slot) {
+                        0 -> 0.85f
+                        2 -> 0.5f
+                        else -> 0f
+                    },
+                    clearcoatRoughnessFactor = when (slot) {
+                        0 -> 0.15f
+                        2 -> 0.25f
+                        else -> 0f
+                    },
+                    sheenColorFactor = if (slot == 1) floatArrayOf(0.8f, 0.72f, 0.65f) else floatArrayOf(0f, 0f, 0f),
+                    sheenRoughnessFactor = if (slot == 1) 0.45f else 0f,
+                    unlit = slot == 3,
                 )
                 val envelope = mapOf(
                     "version" to "1.1",

@@ -21,6 +21,7 @@ import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.WearableCategory
@@ -257,6 +258,25 @@ fun GridSearchPlaceCategory.labelRes(): Int = when (this) {
     GridSearchPlaceCategory.STAGE -> R.string.enum_grid_search_place_category_stage
     GridSearchPlaceCategory.OTHER -> R.string.enum_grid_search_place_category_other
     GridSearchPlaceCategory.RENTAL -> R.string.enum_grid_search_place_category_rental
+}
+
+@StringRes
+fun ParcelCategory.labelRes(): Int = when (this) {
+    ParcelCategory.NONE -> R.string.enum_parcel_category_none
+    ParcelCategory.LINDEN -> R.string.enum_parcel_category_linden
+    ParcelCategory.ADULT -> R.string.enum_parcel_category_adult
+    ParcelCategory.ARTS -> R.string.enum_parcel_category_arts
+    ParcelCategory.BUSINESS -> R.string.enum_parcel_category_business
+    ParcelCategory.EDUCATIONAL -> R.string.enum_parcel_category_educational
+    ParcelCategory.GAMING -> R.string.enum_parcel_category_gaming
+    ParcelCategory.HANGOUT -> R.string.enum_parcel_category_hangout
+    ParcelCategory.NEWCOMER -> R.string.enum_parcel_category_newcomer
+    ParcelCategory.PARK -> R.string.enum_parcel_category_park
+    ParcelCategory.RESIDENTIAL -> R.string.enum_parcel_category_residential
+    ParcelCategory.SHOPPING -> R.string.enum_parcel_category_shopping
+    ParcelCategory.STAGE -> R.string.enum_parcel_category_stage
+    ParcelCategory.OTHER -> R.string.enum_parcel_category_other
+    ParcelCategory.RENTAL -> R.string.enum_parcel_category_rental
 }
 
 @StringRes

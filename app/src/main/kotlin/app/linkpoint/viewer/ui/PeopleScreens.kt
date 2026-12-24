@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EstateAccessDeltaFlags
@@ -737,6 +738,11 @@ fun FriendsScreen(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val region by host.session.region.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val friendLocations by host.session.friendLocations.collectAsStateWithLifecycle()
+    val nearbyById = remember(nearby) { nearby.associateBy { it.id } }
     val offers by host.session.offers.collectAsStateWithLifecycle()
     val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
     val contacts by host.contacts.collectAsStateWithLifecycle()
@@ -876,6 +882,27 @@ fun FriendsScreen(
                         contactSetState = contactSetState,
                         locale = defaultLocale,
                     )
+                }
+                val remoteLocatableFriendIds = remember(visibleFriends, nearbyById, host.session.selfId) {
+                    visibleFriends.mapNotNull { friend ->
+                        if (canLocateFriendOnMap(friend, host.session.selfId) && friend.id !in nearbyById) {
+                            friend.id
+                        } else {
+                            null
+                        }
+                    }
+                }
+                LaunchedEffect(isConnected, remoteLocatableFriendIds) {
+                    if (isConnected && remoteLocatableFriendIds.isNotEmpty()) {
+                        var remaining = remoteLocatableFriendIds.size
+                        while (remaining > 0) {
+                            val sent = host.session.requestFriendLocations(remoteLocatableFriendIds)
+                            if (sent <= 0) break
+                            remaining -= sent
+                            if (sent < ViewerSession.AUTO_FIND_AGENT_MAX_BATCH_SIZE || remaining <= 0) break
+                            delay(ViewerSession.AUTO_FIND_AGENT_MIN_BATCH_INTERVAL_MS)
+                        }
+                    }
                 }
                 val look = LocalLinkpointLook.current
                 Column(listMod) {
@@ -1035,6 +1062,14 @@ fun FriendsScreen(
                                     val resolvedSet = ContactSets.resolve(contactSetState, f.id, isBlocked = blocked)
                                     val isConferenceSelected = conferenceSelectMode && f.id in selectedConferenceIds
                                     val isSelected = if (conferenceSelectMode) isConferenceSelected else selectedFriend?.id == f.id
+                                    val onlineLocation = resolveFriendOnlineLocation(
+                                        friend = f,
+                                        selfId = host.session.selfId,
+                                        nearbyById = nearbyById,
+                                        region = region,
+                                        friendLocations = friendLocations,
+                                        mapBlocks = mapBlocks,
+                                    )
                                     Box(
                                         modifier = Modifier.padding(
                                             start = 12.dp,
@@ -1048,6 +1083,7 @@ fun FriendsScreen(
                                             isConnected = isConnected,
                                             blocked = blocked,
                                             resolvedSet = resolvedSet,
+                                            onlineLocation = onlineLocation,
                                             conferenceSelectMode = conferenceSelectMode,
                                             isConferenceSelected = isConferenceSelected,
                                             isSelected = isSelected,
@@ -1064,6 +1100,7 @@ fun FriendsScreen(
                                                     selectedFriendId = f.id
                                                 }
                                             },
+                                            onLocateOnMap = { host.locateFriendOnMap(f.id) },
                                             onQuickMessage = {
                                                 host.imTarget.value = f.id to (f.name ?: "")
                                             },
@@ -1074,6 +1111,12 @@ fun FriendsScreen(
                                                     mode = TeleportMessageMode.OFFER,
                                                     isFriend = true,
                                                 )
+                                            },
+                                            onOpenProfile = {
+                                                host.openProfile(f.id, f.name ?: "")
+                                            },
+                                            onPayLinden = {
+                                                host.openPaymentModal(PaymentTarget.Resident(f.id, f.name ?: "—"))
                                             },
                                             onToggleRight = { updatedMask ->
                                                 val _ = runConnectedSessionAction(host.session) {
@@ -1471,12 +1514,16 @@ private fun FriendListCard(
     isConnected: Boolean,
     blocked: Boolean,
     resolvedSet: ResolvedContactSetInfo,
+    onlineLocation: FriendOnlineLocation?,
     conferenceSelectMode: Boolean,
     isConferenceSelected: Boolean,
     isSelected: Boolean,
     onRowClick: () -> Unit,
+    onLocateOnMap: () -> Unit,
     onQuickMessage: () -> Unit,
     onQuickOfferTeleport: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onPayLinden: () -> Unit,
     onToggleRight: (Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1526,31 +1573,43 @@ private fun FriendListCard(
                     }
                 },
                 supportingContent = {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     ) {
-                        ThemedStatusBadge(
-                            label = presenceLabel,
-                            icon = if (friend.online == true) LinkpointIcons.Status.Confirm else null,
-                            tone = if (friend.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
-                            stateDescriptionText = presenceLabel,
-                        )
-                        if (blocked) {
-                            val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
                             ThemedStatusBadge(
-                                label = blockedLabel,
-                                icon = LinkpointIcons.Action.BlockBan,
-                                tone = StatusBadgeTone.ERROR,
-                                stateDescriptionText = blockedLabel,
+                                label = presenceLabel,
+                                icon = if (friend.online == true) LinkpointIcons.Status.Confirm else null,
+                                tone = if (friend.online == true) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                                stateDescriptionText = presenceLabel,
                             )
-                        } else {
-                            for (set in resolvedSet.sets.take(3)) {
-                                ContactSetBadge(
-                                    set = set,
-                                    modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                            if (blocked) {
+                                val blockedLabel = stringResource(R.string.social_people_badge_blocked)
+                                ThemedStatusBadge(
+                                    label = blockedLabel,
+                                    icon = LinkpointIcons.Action.BlockBan,
+                                    tone = StatusBadgeTone.ERROR,
+                                    stateDescriptionText = blockedLabel,
                                 )
+                            } else {
+                                for (set in resolvedSet.sets.take(3)) {
+                                    ContactSetBadge(
+                                        set = set,
+                                        modifier = Modifier.testTag("friend_set_badge_${friend.id}_${set.id}"),
+                                    )
+                                }
                             }
+                        }
+                        if (onlineLocation != null) {
+                            FriendOnlineLocationRow(
+                                friend = friend,
+                                location = onlineLocation,
+                                residentFallback = residentFallback,
+                                onLocateOnMap = onLocateOnMap,
+                            )
                         }
                     }
                 },
@@ -1622,13 +1681,16 @@ private fun FriendListCard(
                 val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
                 val messageLabel = stringResource(R.string.social_people_message)
                 val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
+                val profileLabel = stringResource(R.string.social_people_profile)
+                val payLabel = stringResource(R.string.social_people_pay_linden)
 
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                        .testTag("friend_row_permissions_${friend.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_online),
@@ -1661,6 +1723,7 @@ private fun FriendListCard(
                     ThemedHudChip(
                         label = stringResource(R.string.social_people_perm_short_edit),
                         checked = modifyGranted,
+                        accent = cs.secondary,
                         enabled = isConnected,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             modifyObjectsLabel,
@@ -1672,10 +1735,24 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("friend_row_perm_modify_${friend.id}"),
                     )
+                }
+
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("friend_row_divider_${friend.id}"),
+                )
+
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("friend_row_actions_${friend.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
                     ThemedHudChip(
                         label = messageLabel,
                         icon = Icons.AutoMirrored.Filled.Chat,
-                        active = true,
+                        active = friend.online == true,
                         enabled = friend.name != null,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             messageLabel,
@@ -1700,6 +1777,34 @@ private fun FriendListCard(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("friend_row_offer_tp_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = profileLabel,
+                        icon = LinkpointIcons.Avatar.Profile,
+                        enabled = friend.name != null,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            profileLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onOpenProfile,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_profile_${friend.id}"),
+                    )
+                    ThemedHudChip(
+                        label = payLabel,
+                        icon = LinkpointIcons.World.Currency,
+                        enabled = friend.id != selfId,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                            payLabel,
+                            friend.name,
+                            residentFallback,
+                        ),
+                        onClick = onPayLinden,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("friend_row_pay_${friend.id}"),
                     )
                 }
             }

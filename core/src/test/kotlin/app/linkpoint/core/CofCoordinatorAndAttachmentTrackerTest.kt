@@ -527,7 +527,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("takeOffWearable must fetch unloaded COF before deleting link: ${sim.events}", takeOffFetchIdx in 0 until takeOffDelIdx)
                 assertTrue("takeOffWearable must run syncAppearanceToGrid after COF delete: ${sim.events}", takeOffDelIdx in 0 until takeOffAppearIdx)
 
-                // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                // 3) takeOffWearableItemResult on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
                 val appearanceCountBeforePants = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
                 sim.inject(
                     simAgentWearablesUpdate(
@@ -546,15 +546,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
-                assertTrue(session.takeOffWearableItem(pantsItem.id))
-                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearableItem") {
+                assertTrue(session.takeOffWearableItemResult(pantsItem.id).isSuccess)
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearableItemResult") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val itemFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val itemDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$pantsLinkId")
                 val itemAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
-                assertTrue("takeOffWearableItem must fetch unloaded COF before deleting link: ${sim.events}", itemFetchIdx in 0 until itemDelIdx)
-                assertTrue("takeOffWearableItem must run syncAppearanceToGrid after COF delete: ${sim.events}", itemDelIdx in 0 until itemAppearIdx)
+                assertTrue("takeOffWearableItemResult must fetch unloaded COF before deleting link: ${sim.events}", itemFetchIdx in 0 until itemDelIdx)
+                assertTrue("takeOffWearableItemResult must run syncAppearanceToGrid after COF delete: ${sim.events}", itemDelIdx in 0 until itemAppearIdx)
 
                 // 4) detachInventoryItem on unloaded COF -> fetches COF, deletes attachment link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
@@ -569,19 +569,21 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("detachInventoryItem must fetch unloaded COF before deleting link: ${sim.events}", detachFetchIdx in 0 until detachDelIdx)
                 assertTrue("detachInventoryItem must run syncAppearanceToGrid after COF delete: ${sim.events}", detachDelIdx in 0 until detachAppearIdx)
 
-                // 5) wearFolderOutfitItems on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
+                // 5) wearFolderOutfitItemsResult on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 seedFolderItems(session, outfitId, listOf(socksItem), markLoaded = true)
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
-                assertEquals(1, session.wearFolderOutfitItems(outfitId))
-                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearFolderOutfitItems") {
+                val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing folder items, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearFolderOutfitItemsResult") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
                 val folderFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val folderCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$socksLinkId")
                 val folderAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
-                assertTrue("wearFolderOutfitItems must fetch unloaded COF before creating link: ${sim.events}", folderFetchIdx in 0 until folderCreateIdx)
-                assertTrue("wearFolderOutfitItems must run syncAppearanceToGrid after COF write: ${sim.events}", folderCreateIdx in 0 until folderAppearIdx)
+                assertTrue("wearFolderOutfitItemsResult must fetch unloaded COF before creating link: ${sim.events}", folderFetchIdx in 0 until folderCreateIdx)
+                assertTrue("wearFolderOutfitItemsResult must run syncAppearanceToGrid after COF write: ${sim.events}", folderCreateIdx in 0 until folderAppearIdx)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -3109,7 +3111,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
     }
 
     @Test
-    fun wearFolderOutfitItemsOnAttachmentOnlyFolderTriggersAppearanceSyncAfterCofMutation(): Unit = runBlocking {
+    fun wearFolderOutfitItemsResultOnAttachmentOnlyFolderTriggersAppearanceSyncAfterCofMutation(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val myOutfitsId = UUID.randomUUID()
@@ -3167,7 +3169,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 seedFolderItems(session, outfitId, listOf(braceletItem), markLoaded = true)
                 sim.events.clear()
 
-                assertEquals(1, session.wearFolderOutfitItems(outfitId))
+                val folderRes = session.wearFolderOutfitItemsResult(outfitId)
+                assertTrue("Expected Success wearing attachment-only folder, got $folderRes", folderRes is app.linkpoint.core.model.OutfitActionResult.Success)
+                assertEquals(1, (folderRes as app.linkpoint.core.model.OutfitActionResult.Success).itemCount)
                 sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after attachment-only folder wear") {
                     sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }

@@ -638,6 +638,135 @@ fun ThemedTextField(
     shape: Shape? = null,
     accessibilityLabel: String? = null,
 ) {
+    ThemedTextFieldShell(
+        modifier = modifier,
+        enabled = enabled,
+        supportingText = supportingText,
+        isError = isError,
+        errorMessage = errorMessage,
+        shape = shape,
+        accessibilityLabel = accessibilityLabel,
+    ) { resolvedModifier, resolvedSupportingText, effectiveIsError, interactionSource, resolvedShape, colors ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = resolvedModifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = resolvedSupportingText,
+            isError = effectiveIsError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            interactionSource = interactionSource,
+            shape = resolvedShape,
+            colors = colors,
+        )
+    }
+}
+
+/**
+ * Semantic look-driven text field wrapper (`TextFieldValue` overload) replacing raw Material 3
+ * `OutlinedTextField` / `TextField` across screen files. Applies [LocalLinkpointLook] input shape,
+ * surface container, and WCAG 2.2 AA border and text colors.
+ *
+ * When [errorMessage] is non-blank, sets `isError`, attaches TalkBack `SemanticsProperties.Error`
+ * via [Modifier.linkpointFieldError], and renders a polite live-region `supportingText` if the
+ * caller did not provide custom [supportingText].
+ *
+ * When [accessibilityLabel] is non-blank, attaches `SemanticsProperties.ContentDescription` via
+ * [Modifier.linkpointFieldLabel] so TalkBack announces a persistent accessible name even when
+ * [label] is omitted (for example, compact single-row inputs paired with an adjacent button or an
+ * external header label). On `OutlinedTextField`, setting `contentDescription` can override merged
+ * [label] text in some TalkBack versions; prefer [label] for standard form inputs and supply
+ * [accessibilityLabel] only when [label] is `null` or when intentionally overriding the spoken
+ * name.
+ */
+@Composable
+fun ThemedTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    errorMessage: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: Shape? = null,
+    accessibilityLabel: String? = null,
+) {
+    ThemedTextFieldShell(
+        modifier = modifier,
+        enabled = enabled,
+        supportingText = supportingText,
+        isError = isError,
+        errorMessage = errorMessage,
+        shape = shape,
+        accessibilityLabel = accessibilityLabel,
+    ) { resolvedModifier, resolvedSupportingText, effectiveIsError, interactionSource, resolvedShape, colors ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = resolvedModifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = resolvedSupportingText,
+            isError = effectiveIsError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            interactionSource = interactionSource,
+            shape = resolvedShape,
+            colors = colors,
+        )
+    }
+}
+
+@Composable
+private fun ThemedTextFieldShell(
+    modifier: Modifier,
+    enabled: Boolean,
+    supportingText: (@Composable () -> Unit)?,
+    isError: Boolean,
+    errorMessage: String?,
+    shape: Shape?,
+    accessibilityLabel: String?,
+    content: @Composable (
+        resolvedModifier: Modifier,
+        resolvedSupportingText: (@Composable () -> Unit)?,
+        effectiveIsError: Boolean,
+        interactionSource: MutableInteractionSource,
+        resolvedShape: Shape,
+        colors: TextFieldColors,
+    ) -> Unit,
+) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
@@ -656,45 +785,32 @@ fun ThemedTextField(
         supportingText = supportingText,
         errorMessage = errorMessage,
     )
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage)
-            .themedTextFieldChromeModifier(
-                look = look,
-                colorScheme = cs,
-                stateTokens = stateTokens,
-                resolvedShape = resolvedShape,
-                useFrostedGlass = useFrostedGlass,
-                enabled = enabled,
-                isError = effectiveIsError,
-                isFocused = isFocused,
-            ),
-        enabled = enabled,
-        readOnly = readOnly,
-        textStyle = textStyle,
-        label = label,
-        placeholder = placeholder,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        supportingText = resolvedSupportingText,
-        isError = effectiveIsError,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
-        interactionSource = interactionSource,
-        shape = resolvedShape,
-        colors = resolveThemedTextFieldColors(
+    val resolvedModifier = modifier
+        .linkpointFieldLabel(accessibilityLabel)
+        .linkpointFieldError(errorMessage)
+        .themedTextFieldChromeModifier(
             look = look,
             colorScheme = cs,
+            stateTokens = stateTokens,
+            resolvedShape = resolvedShape,
             useFrostedGlass = useFrostedGlass,
-            forceOpaqueContainer = isFrostedSurface && !glassEnabled,
-        ),
+            enabled = enabled,
+            isError = effectiveIsError,
+            isFocused = isFocused,
+        )
+    val colors = resolveThemedTextFieldColors(
+        look = look,
+        colorScheme = cs,
+        useFrostedGlass = useFrostedGlass,
+        forceOpaqueContainer = isFrostedSurface && !glassEnabled,
+    )
+    content(
+        resolvedModifier,
+        resolvedSupportingText,
+        effectiveIsError,
+        interactionSource,
+        resolvedShape,
+        colors,
     )
 }
 
@@ -948,90 +1064,6 @@ internal fun resolveThemedTextFieldColors(
         errorSupportingTextColor = stateTokens.errorSupportingTextColor,
         cursorColor = look.inputFocusedBorder,
         errorCursorColor = stateTokens.errorCursorColor,
-    )
-}
-
-@Composable
-fun ThemedTextField(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    readOnly: Boolean = false,
-    textStyle: TextStyle = LocalTextStyle.current,
-    label: (@Composable () -> Unit)? = null,
-    placeholder: (@Composable () -> Unit)? = null,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    supportingText: (@Composable () -> Unit)? = null,
-    isError: Boolean = false,
-    errorMessage: String? = null,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    singleLine: Boolean = false,
-    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    minLines: Int = 1,
-    shape: Shape? = null,
-    accessibilityLabel: String? = null,
-) {
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
-    val useFrostedGlass = isFrostedSurface && glassEnabled
-    val resolvedShape = shape ?: look.inputShape
-    val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs)
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused = if (useFrostedGlass) {
-        interactionSource.collectIsFocusedAsState().value
-    } else {
-        false
-    }
-    val resolvedSupportingText = resolveThemedTextFieldSupportingText(
-        supportingText = supportingText,
-        errorMessage = errorMessage,
-    )
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage)
-            .themedTextFieldChromeModifier(
-                look = look,
-                colorScheme = cs,
-                stateTokens = stateTokens,
-                resolvedShape = resolvedShape,
-                useFrostedGlass = useFrostedGlass,
-                enabled = enabled,
-                isError = effectiveIsError,
-                isFocused = isFocused,
-            ),
-        enabled = enabled,
-        readOnly = readOnly,
-        textStyle = textStyle,
-        label = label,
-        placeholder = placeholder,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        supportingText = resolvedSupportingText,
-        isError = effectiveIsError,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
-        interactionSource = interactionSource,
-        shape = resolvedShape,
-        colors = resolveThemedTextFieldColors(
-            look = look,
-            colorScheme = cs,
-            useFrostedGlass = useFrostedGlass,
-            forceOpaqueContainer = isFrostedSurface && !glassEnabled,
-        ),
     )
 }
 
@@ -2371,9 +2403,14 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -2594,16 +2631,21 @@ internal fun Modifier.drawTopHairlineRule(
 internal fun resolveThemedCardContentPadding(
     look: ResolvedLook,
     contentPadding: PaddingValues?,
+    containerColor: Color = look.cardSurface,
 ): PaddingValues {
     if (contentPadding != null) return contentPadding
     val defaultPadding = look.densityTokens.cardContentPadding
     return when (look.look.card) {
-        CardStyle.RULE -> PaddingValues(
-            start = 2.dp,
-            top = defaultPadding.calculateTopPadding(),
-            end = 2.dp,
-            bottom = defaultPadding.calculateBottomPadding(),
-        )
+        CardStyle.RULE -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+            PaddingValues(
+                start = 2.dp,
+                top = defaultPadding.calculateTopPadding(),
+                end = 2.dp,
+                bottom = defaultPadding.calculateBottomPadding(),
+            )
+        } else {
+            defaultPadding
+        }
 
         CardStyle.QUIET -> PaddingValues(
             start = 0.dp,
@@ -2843,6 +2885,7 @@ fun ThemedSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -2861,6 +2904,7 @@ fun ThemedSurface(
         contentPadding = contentPadding,
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
+        allowRuleBorderRouting = allowRuleBorderRouting,
         content = content,
     )
 }
@@ -3008,13 +3052,13 @@ fun ThemedCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding)
     val layout = LocalLinkpointLayout.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val resolvedShape = shape ?: look.cardShape
     val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding, resolvedContainer)
     val resolvedContent = contentColor ?: look.cardContentColor
     val surfacePolicy = resolveThemedCardSurfacePolicy(
         look = look,
@@ -3029,7 +3073,14 @@ fun ThemedCard(
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val accentWidth = look.cardAccentBarWidth
-    val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val resolvedAccentColor = resolveThemedCardAccentBarColor(
+        look = look,
+        accentBarColor = accentBarColor,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
     val accentOutlineWidth = look.cardAccentOutlineWidth
     val resolvedAccentOutlineColor = when {
         accentOutlineWidth <= 0.dp || accentBarColor == null || accentBarColor == Color.Transparent -> Color.Transparent
@@ -3969,6 +4020,7 @@ fun ThemedClickableSurface(
     contentPadding: PaddingValues? = null,
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -3991,7 +4043,41 @@ fun ThemedClickableSurface(
         useDefaultBorder = useDefaultBorder,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
+        allowRuleBorderRouting = allowRuleBorderRouting,
     )
+    val ruleStyle = resolveThemedSurfaceRuleStyle(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
+        containerColor = style.containerColor,
+        colorScheme = cs,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
+        Modifier.drawWithContent {
+            drawContent()
+            if (ruleStyle.topRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.topRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, rulePx),
+                )
+            }
+            if (ruleStyle.bottomRuleWidth > 0.dp) {
+                val rulePx = ruleStyle.bottomRuleWidth.toPx()
+                drawRect(
+                    color = ruleStyle.ruleColor,
+                    topLeft = Offset(0f, size.height - rulePx),
+                    size = Size(size.width, rulePx),
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
     val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
         enabled = enabled,
         color = style.containerColor,
@@ -4074,6 +4160,7 @@ fun ThemedClickableSurface(
                             drawRim = resolvedSurfaceColors.border == null,
                             doubleBevel = look.retroControlBevel.doubleBevel,
                         )
+                        .then(ruleDecorationModifier)
                         .then(if (contentPadding != null) Modifier.padding(contentPadding) else Modifier),
                     propagateMinConstraints = true,
                 ) {

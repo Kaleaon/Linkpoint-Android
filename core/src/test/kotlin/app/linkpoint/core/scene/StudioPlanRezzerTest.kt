@@ -546,6 +546,53 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun missingAnchorFailsClosedInsteadOfFabricatingRegionCentre() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.agentPosition.value = null
+        val coordinator = StudioPlanRezCoordinator(session)
+        val plan = StudioPlan(
+            name = "Unanchored",
+            prims = listOf(StudioPlanPrim(name = "Block")),
+        )
+        val project = plan.toPrimforgeProject()
+
+        // No override, no manifest anchor, no agent position: no plan at all,
+        // never a fabricated Vec3(128, 128, 30) region-centre anchor.
+        assertNull(coordinator.planReconciliation(project = project, manifest = null))
+
+        val preflight = coordinator.evaluatePreflight(project, manifest = null)
+        assertFalse(preflight.canRez)
+        assertTrue(StudioPlanPreflightBlocker.AnchorUnavailable in preflight.blockers)
+
+        val outcome = coordinator.rezPlan(plan = plan, uploadLocalTextures = true)
+        assertTrue("Expected Blocked, got $outcome", outcome is StudioPlanRezOutcome.Blocked)
+        val blocked = outcome as StudioPlanRezOutcome.Blocked
+        assertTrue(StudioPlanPreflightBlocker.AnchorUnavailable in blocked.preflight.blockers)
+        assertTrue("Expected no uploads or rez calls, got ${session.callLog}", session.callLog.isEmpty())
+
+        // An explicit override or a persisted manifest anchor each resolve the anchor.
+        val overridePlan = coordinator.planReconciliation(
+            project = project,
+            manifest = null,
+            anchorOverride = Vec3(10f, 20f, 30f),
+        )
+        assertNotNull(overridePlan)
+        assertEquals(Vec3(10f, 20f, 30f), overridePlan!!.anchorPosition)
+
+        val manifest = StudioBuildSyncManifest(
+            accountScope = "acct",
+            projectId = project.manifest.projectId,
+            projectName = project.manifest.projectName,
+            regionId = "region",
+            anchorPosition = listOf(40f, 50f, 60f),
+        )
+        val manifestPlan = coordinator.planReconciliation(project = project, manifest = manifest)
+        assertNotNull(manifestPlan)
+        assertEquals(Vec3(40f, 50f, 60f), manifestPlan!!.anchorPosition)
+        assertTrue(coordinator.evaluatePreflight(project, manifest = manifest).canRez)
+    }
+
+    @Test
     fun preflightPreservesAllBlockersAndAttachesAdvisoryLandImpactAndOfflineBudget() {
         val complexPlan = StudioPlan(
             name = "Twisted Arch",
@@ -2599,7 +2646,7 @@ class StudioPlanRezzerTest {
             project = updatedProject,
             anchorOverride = anchor,
             relativeToRoot = false,
-        )
+        )!!
         assertEquals(
             listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
             postUpdatePlan.items.map { it.kind },
@@ -2695,7 +2742,7 @@ class StudioPlanRezzerTest {
         assertEquals(2, liveChild.materialIds.size)
 
         // Immediate re-plan must classify every prim as SKIP_UNCHANGED (zero false drift).
-        val replan = coordinator.planReconciliation(project = project)
+        val replan = coordinator.planReconciliation(project = project)!!
         assertEquals(
             listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
             replan.items.map { it.kind },
@@ -2703,7 +2750,7 @@ class StudioPlanRezzerTest {
 
         // Trailing NIL_UUID differences in SceneStore.materialIds must NOT cause false drift.
         session.scene.updateObjectLocal(1001L) { it.copy(materialIds = it.materialIds + Llsd.NIL_UUID) }
-        val replanWithTrailingNil = coordinator.planReconciliation(project = project)
+        val replanWithTrailingNil = coordinator.planReconciliation(project = project)!!
         assertEquals(
             listOf(StudioBuildReconcileActionKind.SKIP_UNCHANGED, StudioBuildReconcileActionKind.SKIP_UNCHANGED),
             replanWithTrailingNil.items.map { it.kind },
@@ -2711,7 +2758,7 @@ class StudioPlanRezzerTest {
 
         // Remotely modifying the linked child must still trigger CONFLICT_REMOTE_DRIFT on the child only.
         session.scene.updateObjectLocal(1002L) { it.copy(position = it.position + Vec3(0.5f, 0f, 0f)) }
-        val driftPlan = coordinator.planReconciliation(project = project)
+        val driftPlan = coordinator.planReconciliation(project = project)!!
         assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, driftPlan.items[0].kind)
         assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, driftPlan.items[1].kind)
     }
