@@ -547,6 +547,8 @@
     <string name="outfits_avatar_health_open_button">打开</string>
     <string name="outfits_remove_folder_failed_fallback">无法脱下 %1$s</string>
     <string name="outfits_remove_folder_success_fallback">已脱下 %1$s</string>
+    <string name="phototools_action_stage_avatars">编排虚拟形象</string>
+    <string name="phototools_action_stage_avatars_count">编排虚拟形象 (%1$d)</string>
     <string name="phototools_camera_rail_default_name">轨道 %1$d（%2$d秒）</string>
     <string name="phototools_clear_reference_a">清除 A</string>
     <string name="phototools_clear_reference_a_cd">清除已固定的参考 A</string>
@@ -1417,7 +1419,9 @@
     <string name="world_build_rez_studio_plan_error_open_file">无法打开所选文件。</string>
     <string name="world_build_rez_studio_plan_error_too_large">工作室方案文件超过了 %1$d MB 限制。</string>
     <string name="world_build_rez_studio_plan_failed_blocked_by_session">查看器会话阻止了生成图元“%1$s”。</string>
-    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</string>
+    <plurals name="world_build_rez_studio_plan_failed_missing_asset_payload">
+        <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
@@ -1519,7 +1523,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha 遮罩</string>
     <string name="world_build_studio_alpha_mode_none">无</string>
     <string name="world_build_studio_apply_shape_parameters">应用形状参数</string>
-    <string name="world_build_studio_apply_texture_color">应用纹理颜色( C)</string>
     <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
@@ -1710,7 +1713,14 @@
     <string name="world_build_studio_grid_units_label">单位 (m)</string>
     <string name="world_build_studio_grid_units_range_error">请输入 0.01 到 5.0 之间的数值</string>
     <string name="world_build_studio_hide_uuid">隐藏 UUID</string>
+    <string name="world_build_studio_hole_size_x">孔洞尺寸 X</string>
+    <string name="world_build_studio_hole_size_y">孔洞尺寸 Y</string>
     <string name="world_build_studio_hollow">镂空</string>
+    <string name="world_build_studio_hollow_shape">镂空形状</string>
+    <string name="world_build_studio_hollow_shape_circle">圆形</string>
+    <string name="world_build_studio_hollow_shape_default">默认</string>
+    <string name="world_build_studio_hollow_shape_square">正方形</string>
+    <string name="world_build_studio_hollow_shape_triangle">三角形</string>
     <string name="world_build_studio_inspect">检查</string>
     <string name="world_build_studio_invalid_number_error">无效数字</string>
     <string name="world_build_studio_invalid_uuid_error">输入有效的36个字符 UUID 或从清单中取出 。</string>
@@ -1925,9 +1935,11 @@
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">雕塑体</string>
     <string name="world_build_studio_profile_cut_begin">轮廓切割起点</string>
     <string name="world_build_studio_profile_cut_end">轮廓切割终点</string>
     <string name="world_build_studio_quick_permissions">快速权限</string>
+    <string name="world_build_studio_radius_offset">半径偏移</string>
     <string name="world_build_studio_read">读取</string>
     <string name="world_build_studio_region_pos_section">区域坐标 (m)</string>
     <string name="world_build_studio_region_pos_subtitle">区域坐标 %1$s, %2$s, %3$s</string>
@@ -1935,6 +1947,7 @@
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
     <string name="world_build_studio_repeat_v">重复五号</string>
+    <string name="world_build_studio_revolutions">旋转圈数</string>
     <string name="world_build_studio_rgb_channels">红 %1$d  绿 %2$d  蓝 %3$d</string>
     <string name="world_build_studio_rot_x">烂X</string>
     <string name="world_build_studio_rot_y">烂 Y</string>
@@ -2004,6 +2017,18 @@
     <plurals name="world_build_studio_scripts_stop_all_status">
         <item quantity="other">已停止 %2$s 中的 %1$d 个脚本</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">应用雕塑参数</string>
+    <string name="world_build_studio_sculpt_invert">反转</string>
+    <string name="world_build_studio_sculpt_map_label">雕塑贴图纹理</string>
+    <string name="world_build_studio_sculpt_map_pick">选择纹理</string>
+    <string name="world_build_studio_sculpt_map_picker_title">选择雕塑贴图纹理</string>
+    <string name="world_build_studio_sculpt_mirror">镜像</string>
+    <string name="world_build_studio_sculpt_status_updated">已发送雕塑参数更新</string>
+    <string name="world_build_studio_sculpt_stitching">缝合类型</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">圆柱</string>
+    <string name="world_build_studio_sculpt_stitching_plane">平面</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">球体</string>
+    <string name="world_build_studio_sculpt_stitching_torus">圆环体</string>
     <string name="world_build_studio_select_movable_only_label">仅选择可移动物体</string>
     <string name="world_build_studio_select_movable_only_summary">跳过已锁定或不可移动的物体</string>
     <string name="world_build_studio_select_owned_only_label">仅选择我的物体</string>
@@ -2013,6 +2038,7 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2033,6 +2059,7 @@
     <string name="world_build_studio_size_x">大小 X</string>
     <string name="world_build_studio_size_y">大小 Y</string>
     <string name="world_build_studio_size_z">大小 Z</string>
+    <string name="world_build_studio_skew">斜切</string>
     <string name="world_build_studio_specular_color">高光颜色</string>
     <string name="world_build_studio_specular_map">高光贴图</string>
     <string name="world_build_studio_specular_uv">高光 UV</string>
@@ -2188,7 +2215,6 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
-    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>
@@ -2197,7 +2223,9 @@
     <string name="world_command_palette_kill_switch_banner">紧急终止开关已启用。在代理控制中心重新启用之前，所有命令执行均已禁用。</string>
     <string name="world_command_palette_listening">正在聆听…请说出命令</string>
     <string name="world_command_palette_listening_muted_voice">正在聆听…空间语音已暂时静音</string>
-    <string name="world_command_palette_matches_announcement">%1$d 个匹配项。最佳匹配：%2$s</string>
+    <plurals name="world_command_palette_matches_announcement">
+        <item quantity="other">%1$d 个匹配项。最佳匹配：%2$s</item>
+    </plurals>
     <string name="world_command_palette_no_matches_announcement">无匹配命令</string>
     <string name="world_command_palette_routine_started">已启动流程：%1$s</string>
     <string name="world_command_palette_run">运行</string>
@@ -2767,11 +2795,13 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">包含 \"%2$s\" 时超出最大 #include 深度（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">包含 \"%2$s\" 时超出 #include 总展开次数上限（%1$d）</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">展开 %2$s 时超出最大宏展开次数（%1$d）</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="other">预处理后的脚本大小（%1$d 字节）超出 %2$d 字节（64 KiB）的上传限制</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">switch(%1$s) 中存在重复的 default: 标签</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">switch(%1$s) 后缺少 \'{\'</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">未结束的 switch 块（缺少 \'}\'）</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(...) 表达式</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">未结束的 switch(…) 表达式</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">意外的 #elif，缺少匹配的 #if</string>
     <string name="world_lsl_preproc_diag_unexpected_else">意外的 #else，缺少匹配的 #if</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">意外的 #endif，缺少匹配的 #if</string>
@@ -3272,7 +3302,13 @@
     <string name="world_oxp_backup_deny_unsupported_asset">.oxp 导出不支持此资产类型</string>
     <string name="world_oxp_backup_entry_limit_exceeded_summary">导出已停止：%1$s 超出此设备的单资源 %2$d MB 限制。</string>
     <string name="world_oxp_backup_export_button">导出 .oxp</string>
-    <string name="world_oxp_backup_failed_downloads_detail">有 %1$d 项资产和 %2$d 项内容下载失败。</string>
+    <plurals name="world_oxp_backup_failed_downloads_assets">
+        <item quantity="other">%1$d 项资产下载失败</item>
+    </plurals>
+    <plurals name="world_oxp_backup_failed_downloads_contents">
+        <item quantity="other">%1$d 项内容下载失败</item>
+    </plurals>
+    <string name="world_oxp_backup_failed_downloads_detail">%1$s；%2$s。</string>
     <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
     <string name="world_oxp_backup_include_contents_summary">打包允许的脚本、记事卡、声音和动画</string>
     <string name="world_oxp_backup_include_contents_title">包含对象内容</string>
@@ -3613,6 +3649,8 @@
     <string name="world_pose_stand_stance_neutral_stand">站姿</string>
     <string name="world_pose_stand_stance_t_pose">T 字姿势</string>
     <string name="world_pose_stand_title">姿势架</string>
+    <string name="world_poser_align_face_target">面向目标</string>
+    <string name="world_poser_align_match_height">对齐高度</string>
     <plurals name="world_poser_bones_posed_locally">
         <item quantity="other">本地已摆姿 %1$d 根骨骼</item>
     </plurals>
@@ -3660,8 +3698,11 @@
     <plurals name="world_poser_capture_success">
         <item quantity="other">已从姿势捕获应用 %1$d 个关节（点击撤销以还原）。</item>
     </plurals>
+    <string name="world_poser_confirm_delete_group_preset_message">从已保存的合照场景预设中移除“%1$s”？</string>
+    <string name="world_poser_confirm_delete_group_preset_title">删除合照预设？</string>
     <string name="world_poser_confirm_delete_preset_message">永久去除已保存的自定义外置预设\"%1$s\".</string>
     <string name="world_poser_confirm_delete_preset_title">删除 Pose 预设 ?</string>
+    <string name="world_poser_delete_group_preset_cd">删除合照预设 %1$s</string>
     <string name="world_poser_delete_preset_cd">删除预设 %1$s</string>
     <string name="world_poser_enable_local_title">启用本地摆姿器</string>
     <string name="world_poser_export_anim_action">导出 .anim</string>
@@ -3671,6 +3712,7 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
     </plurals>
+    <string name="world_poser_group_preset_apply_summary">在本地为你和附近的虚拟形象应用角色姿势</string>
     <string name="world_poser_invalid_pose">无效姿势</string>
     <string name="world_poser_joint_pitch">%1$s 俯仰</string>
     <string name="world_poser_joint_roll">%1$s 滚转</string>
@@ -3682,6 +3724,9 @@
         <item quantity="other">%1$d 根骨骼生效中 · 本地预览</item>
     </plurals>
     <string name="world_poser_panel_subtitle_idle">实时关节调节与预设</string>
+    <plurals name="world_poser_panel_subtitle_staged">
+        <item quantity="other">已编排 %1$d 个虚拟形象</item>
+    </plurals>
     <string name="world_poser_panel_title">化身摆姿工作室</string>
     <string name="world_poser_publish_anim_action">发布动画</string>
     <plurals name="world_poser_publish_anim_summary">
@@ -3728,13 +3773,30 @@
     <string name="world_poser_publish_success">已将“%1$s”上传至动画物品栏。</string>
     <string name="world_poser_publish_success_playing">已将“%1$s”上传至动画并在世界内开始播放。</string>
     <string name="world_poser_publish_uploading">正在将 .anim 上传至动画…</string>
+    <string name="world_poser_reset_all_avatars">全部重置</string>
+    <string name="world_poser_reset_all_avatars_undo">已清除所有编排的虚拟形象姿势与偏移</string>
     <string name="world_poser_reset_all_undo">重置所有浮雕骨头</string>
     <string name="world_poser_reset_joint_chip">重置关节</string>
+    <string name="world_poser_reset_target">重置目标</string>
     <string name="world_poser_save">保存</string>
+    <string name="world_poser_save_group_preset_name">合照预设名称</string>
     <string name="world_poser_save_pose_name">保存 Pose 名称</string>
     <string name="world_poser_section_body_group_joint">身体部位与关节</string>
+    <string name="world_poser_section_group_presets">合照场景预设</string>
     <string name="world_poser_section_publish_capture">发布、导出与捕获</string>
     <string name="world_poser_section_quick_presets">快捷姿势预设</string>
+    <string name="world_poser_section_spatial_alignment">空间对齐（本地）</string>
+    <string name="world_poser_section_target_avatar">目标虚拟形象</string>
+    <string name="world_poser_spatial_dec_cd">减小 %1$s</string>
+    <string name="world_poser_spatial_degrees_value">%1$s°</string>
+    <string name="world_poser_spatial_inc_cd">增大 %1$s</string>
+    <string name="world_poser_spatial_offset_x">X 偏移</string>
+    <string name="world_poser_spatial_offset_y">Y 偏移</string>
+    <string name="world_poser_spatial_offset_yaw">偏航旋转</string>
+    <string name="world_poser_spatial_offset_z">高度 Z</string>
+    <string name="world_poser_target_jellydoll_badge">%1$s（简化）</string>
+    <string name="world_poser_target_jellydoll_notice">该虚拟形象当前处于简化显示（JellyDoll）。本地空间对齐仍有效；如需查看骨骼姿势，请提高复杂度上限或始终渲染该形象。</string>
+    <string name="world_poser_target_self">我（自己）</string>
     <string name="world_poser_timeline_add_keyframe">添加关键帧</string>
     <string name="world_poser_timeline_delete_keyframe">删除</string>
     <string name="world_poser_timeline_duplicate_keyframe">复制</string>

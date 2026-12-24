@@ -2011,24 +2011,51 @@ class LookTokenAndControlContractTest {
                 val resolved = LookResolver.resolve(layout, scheme, extra)
                 val tabRowStyle = resolveThemedTabRowStyle(resolved)
 
-                if (layout.look.seg == SegStyle.PIVOT) {
-                    assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
-                    assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
-                    assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
-                    assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
-                    assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
-                    assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
-                    assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
-                } else {
-                    assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
-                    assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
-                    assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
-                    assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
-                    assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
-                    assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                when (layout.look.seg) {
+                    SegStyle.PIVOT -> {
+                        assertEquals("$tag pivot tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertFalse("$tag pivot tab showDivider must be false", tabRowStyle.showDivider)
+                        assertEquals("$tag pivot tab dividerColor must be transparent", Color.Transparent, tabRowStyle.dividerColor)
+                        assertEquals("$tag pivot tab dividerThickness must be 0.dp", 0.dp, tabRowStyle.dividerThickness)
+                        assertEquals("$tag pivot tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag pivot tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag pivot tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag pivot tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag pivot tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                    }
+
+                    SegStyle.TEXT -> {
+                        assertEquals("$tag text tab containerColor must be transparent", Color.Transparent, tabRowStyle.containerColor)
+                        assertTrue("$tag text tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals(
+                            "$tag text tab dividerColor must use headerDividerColor at segmentedDividerAlpha",
+                            resolved.headerDividerColor.copy(alpha = resolved.segmentedDividerAlpha),
+                            tabRowStyle.dividerColor,
+                        )
+                        assertEquals("$tag text tab dividerColor must be opaque", 1.0f, tabRowStyle.dividerColor.alpha, 0.0001f)
+                        assertEquals("$tag text tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertEquals("$tag text tab indicatorShape must be RectangleShape", RectangleShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag text tab contentColor must use segActiveContent", resolved.segActiveContent, tabRowStyle.contentColor)
+                        assertEquals("$tag text tab unselectedContentColor must use segInactiveContent", resolved.segInactiveContent, tabRowStyle.unselectedContentColor)
+                        assertMinContrast("$tag text tab selected content", tabRowStyle.contentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag text tab unselected content", tabRowStyle.unselectedContentColor, scheme.surface, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast(
+                            "$tag text tab divider",
+                            ColorContrast.compositeOver(tabRowStyle.dividerColor, scheme.surface),
+                            scheme.surface,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                    }
+
+                    SegStyle.FILL -> {
+                        assertTrue("$tag tab showDivider must be true", tabRowStyle.showDivider)
+                        assertEquals("$tag tab containerColor must use sectionSurface", resolved.sectionSurface, tabRowStyle.containerColor)
+                        assertEquals("$tag tab indicatorShape must use navIndicatorShape", resolved.navIndicatorShape, tabRowStyle.indicatorShape)
+                        assertEquals("$tag tab dividerThickness must use controlBorderWidth", resolved.controlBorderWidth, tabRowStyle.dividerThickness)
+                        assertMinContrast("$tag tab selected content", tabRowStyle.contentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab unselected content", tabRowStyle.unselectedContentColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_TEXT)
+                        assertMinContrast("$tag tab divider", tabRowStyle.dividerColor, tabRowStyle.containerColor, ColorContrast.WCAG_AA_CHROME)
+                    }
                 }
             }
         }
@@ -5659,6 +5686,7 @@ class LookTokenAndControlContractTest {
     fun linearProgressStyleUsesButtCapsAndSuppressesStopIndicatorForRectangleTracks() {
         val palette = Palettes.ALL.first()
         var rectangleCount = 0
+        var chamferedCount = 0
         var roundedCount = 0
 
         for (pack in LayoutPacks.ALL) {
@@ -5667,32 +5695,37 @@ class LookTokenAndControlContractTest {
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
             val style = resolveThemedLinearProgressStyle(look.progressTrackShape)
 
-            if (look.progressTrackShape == RectangleShape) {
-                rectangleCount++
-                assertEquals("${pack.key} sharp progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
-                assertEquals("${pack.key} sharp progress track must use 0.dp gap", 0.dp, style.gapSize)
-                assertTrue("${pack.key} sharp progress track must suppress stop indicator", style.suppressStopIndicator)
+            if (look.progressTrackShape == RectangleShape || look.progressTrackShape is CutCornerShape) {
+                if (look.progressTrackShape == RectangleShape) {
+                    rectangleCount++
+                } else {
+                    chamferedCount++
+                }
+                assertEquals("${pack.key} angular progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
+                assertEquals("${pack.key} angular progress track must use 0.dp gap", 0.dp, style.gapSize)
+                assertTrue("${pack.key} angular progress track must suppress stop indicator", style.suppressStopIndicator)
             } else {
                 if (look.progressTrackShape is RoundedCornerShape) {
                     roundedCount++
                 }
                 assertEquals(
-                    "${pack.key} non-rectangle progress track must keep Material 3 stroke cap",
+                    "${pack.key} rounded progress track must keep Material 3 stroke cap",
                     ProgressIndicatorDefaults.LinearStrokeCap,
                     style.strokeCap,
                 )
                 assertNull(
-                    "${pack.key} non-rectangle progress track must keep Material 3 default gap size",
+                    "${pack.key} rounded progress track must keep Material 3 default gap size",
                     style.gapSize,
                 )
                 assertFalse(
-                    "${pack.key} non-rectangle progress track must preserve Material 3 stop indicator",
+                    "${pack.key} rounded progress track must preserve Material 3 stop indicator",
                     style.suppressStopIndicator,
                 )
             }
         }
 
         assertTrue("Expected at least one RectangleShape progress track pack", rectangleCount > 0)
+        assertTrue("Expected at least one CutCornerShape progress track pack", chamferedCount > 0)
         assertTrue("Expected at least one RoundedCornerShape progress track pack", roundedCount > 0)
 
         val swissScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
@@ -5703,6 +5736,20 @@ class LookTokenAndControlContractTest {
         assertEquals(StrokeCap.Butt, swissStyle.strokeCap)
         assertEquals(0.dp, swissStyle.gapSize)
         assertTrue(swissStyle.suppressStopIndicator)
+
+        val cyberpunkScheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkScheme)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra, palette.effects, palette.desktopAdaptation)
+        assertTrue("CYBERPUNK progressTrackShape must be CutCornerShape", cyberpunkLook.progressTrackShape is CutCornerShape)
+        val cyberpunkStyle = resolveThemedLinearProgressStyle(cyberpunkLook.progressTrackShape)
+        assertEquals(StrokeCap.Butt, cyberpunkStyle.strokeCap)
+        assertEquals(0.dp, cyberpunkStyle.gapSize)
+        assertTrue(cyberpunkStyle.suppressStopIndicator)
+
+        val customChamferStyle = resolveThemedLinearProgressStyle(CutCornerShape(8.dp))
+        assertEquals(StrokeCap.Butt, customChamferStyle.strokeCap)
+        assertEquals(0.dp, customChamferStyle.gapSize)
+        assertTrue(customChamferStyle.suppressStopIndicator)
     }
 
     @Test

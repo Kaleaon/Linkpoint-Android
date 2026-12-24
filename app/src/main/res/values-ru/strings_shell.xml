@@ -546,13 +546,9 @@
     <string name="offline_build_shape_prism">Призма</string>
     <string name="offline_build_shape_sphere">Сфера</string>
     <string name="offline_build_shape_torus">Тор</string>
-    <string name="offline_build_studio_alpha">Альфа</string>
-    <string name="offline_build_studio_blank_texture">Пустая</string>
-    <string name="offline_build_studio_clear_texture">Очистить</string>
     <string name="offline_build_studio_create_prim">Создать прим</string>
     <string name="offline_build_studio_delete">Удалить</string>
     <string name="offline_build_studio_empty_scene">В локальной сцене пока нет примов. Нажмите «Создать прим», чтобы начать.</string>
-    <string name="offline_build_studio_position_section">Позиция (м)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d прим · %2$d выбрано</item>
         <item quantity="few">%1$d прима · %2$d выбрано</item>
@@ -561,7 +557,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Выбрать все</string>
     <string name="offline_build_studio_subtitle">Локальная мастерская примов · Без аккаунта и сети</string>
-    <string name="offline_build_studio_texture_label">Текстура: %1$s</string>
     <string name="offline_build_studio_title">Офлайн-студия строительства</string>
     <string name="offline_build_studio_viewport_cd">3D-окно автономной студии строительства</string>
     <string name="offline_build_studio_viewport_fallback_body">3D-предпросмотр приостановлен или недоступен на этом устройстве. Числовые элементы управления объектом, текстурой и выравниванием полностью активны.</string>
@@ -1407,6 +1402,16 @@
     <string name="shell_classic_winamp_status_online">Second Life · В сети</string>
     <string name="shell_crystal_loader_content_description">Загрузка</string>
     <string name="shell_crystal_logo_content_description">Кристаллический логотип Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d к/с</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Не в сети</string>
+    <string name="shell_cyberpunk_telemetry_status_online">В сети</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Переподключение</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Задержка симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Симулятор стабилен</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Предупреждение симулятора</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Подключение</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Частота кадров: %1$s, Состояние: %2$s, Регион: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Недоступно</string>
     <string name="shell_design_pack_chevron">ШЕВРОН %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // ЗАБЛОК.</string>
     <string name="shell_design_pack_link">ЛИНК</string>

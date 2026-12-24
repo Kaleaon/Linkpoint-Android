@@ -148,6 +148,12 @@ data class DeviceTierDefaults(
     val inboundShareBatchMaxBytes: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
     val bulkUploadMaxSpoolBytes: Long = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
     val bulkUploadMaxQueueItems: Int = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+    val uploadMaxMeshBytes: Long = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+    val uploadMaxImageBytes: Long = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+    val uploadMaxAnimationBytes: Long = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+    val uploadMaxSoundBytes: Long = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+    val uploadMaxMaterialBytes: Long = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+    val uploadMaxTextBytes: Long = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
     val filamatCacheMaxBytes: Long = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
     val outfitLookbookMaxBytes: Long = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
     val outfitLookbookMaxFilesPerAccount: Int = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -191,6 +197,7 @@ data class DeviceTierDefaults(
     val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
     val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
     val legacyBakeStrictDecodeBound: Boolean = false,
+    val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -298,6 +305,18 @@ data class DeviceTierDefaults(
         const val DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES: Long = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES
         const val CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 25
         const val DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS: Int = 50
+        const val CONSTRAINED_UPLOAD_MAX_MESH_BYTES: Long = 16L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_MESH_BYTES: Long = 50L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_IMAGE_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_IMAGE_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_ANIMATION_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_ANIMATION_BYTES: Long = 10L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_SOUND_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_SOUND_BYTES: Long = 20L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_MATERIAL_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_MATERIAL_BYTES: Long = 2L * 1024L * 1024L
+        const val CONSTRAINED_UPLOAD_MAX_TEXT_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_UPLOAD_MAX_TEXT_BYTES: Long = 2L * 1024L * 1024L
         const val CONSTRAINED_FILAMAT_CACHE_MAX_BYTES: Long = 6L * 1024L * 1024L
         const val DEFAULT_FILAMAT_CACHE_MAX_BYTES: Long = 16L * 1024L * 1024L
         const val CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES: Long = 4L * 1024L * 1024L
@@ -449,6 +468,9 @@ data class DeviceTierDefaults(
         const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
+        const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
+        const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
+        const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -648,6 +670,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = CONSTRAINED_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = CONSTRAINED_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = CONSTRAINED_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = CONSTRAINED_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = CONSTRAINED_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = CONSTRAINED_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = CONSTRAINED_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = CONSTRAINED_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = CONSTRAINED_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = CONSTRAINED_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -691,6 +719,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = true,
+            maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -786,6 +815,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -829,6 +864,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -924,6 +960,12 @@ data class DeviceTierDefaults(
             inboundShareBatchMaxBytes = DEFAULT_INBOUND_SHARE_BATCH_MAX_BYTES,
             bulkUploadMaxSpoolBytes = DEFAULT_BULK_UPLOAD_MAX_SPOOL_BYTES,
             bulkUploadMaxQueueItems = DEFAULT_BULK_UPLOAD_MAX_QUEUE_ITEMS,
+            uploadMaxMeshBytes = DEFAULT_UPLOAD_MAX_MESH_BYTES,
+            uploadMaxImageBytes = DEFAULT_UPLOAD_MAX_IMAGE_BYTES,
+            uploadMaxAnimationBytes = DEFAULT_UPLOAD_MAX_ANIMATION_BYTES,
+            uploadMaxSoundBytes = DEFAULT_UPLOAD_MAX_SOUND_BYTES,
+            uploadMaxMaterialBytes = DEFAULT_UPLOAD_MAX_MATERIAL_BYTES,
+            uploadMaxTextBytes = DEFAULT_UPLOAD_MAX_TEXT_BYTES,
             filamatCacheMaxBytes = DEFAULT_FILAMAT_CACHE_MAX_BYTES,
             outfitLookbookMaxBytes = DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES,
             outfitLookbookMaxFilesPerAccount = DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT,
@@ -967,6 +1009,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
