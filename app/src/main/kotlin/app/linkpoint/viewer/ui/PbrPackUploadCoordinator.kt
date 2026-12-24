@@ -180,16 +180,6 @@ data class PbrPackUploadSession(
     )
 
     /**
-     * Evict encoded J2C bytes for unconfirmed texture slots and invalidate stale quotes while
-     * preserving [confirmedTextureIds] so partial retries never re-charge L$.
-     */
-    fun evictUnconfirmedMapBytes(): PbrPackUploadSession = copy(
-        encodedMapsJ2c = encodedMapsJ2c.filterKeys { it in confirmedTextureIds },
-        quotedMaps = emptyMap(),
-        quotedMaterial = null,
-    )
-
-    /**
      * Build the final [GltfMaterial] once all three server texture UUIDs are confirmed.
      * Shares the packed ORM UUID across both [TextureSlot.METALLIC_ROUGHNESS] and
      * [TextureSlot.OCCLUSION] so [GltfMaterial.toGltfJson] references three textures instead of four.

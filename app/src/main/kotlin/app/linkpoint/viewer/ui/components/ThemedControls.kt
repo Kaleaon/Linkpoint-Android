@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,6 +42,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuBoxScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -2406,7 +2408,7 @@ fun ThemedVerticalDivider(
 
 /**
  * Themed primary tab row driven by [LocalLinkpointLook] for default container color,
- * WCAG-verified content color, divider color, and indicator shape (`navIndicatorShape`).
+ * WCAG-verified content color, divider color, and indicator shape (from [resolveThemedTabRowStyle]).
  * Screen files use this instead of raw Material 3 `PrimaryTabRow` so tab chrome stays
  * behind the themed-control boundary (`LookTokenAndControlContractTest`).
  */
@@ -2418,7 +2420,7 @@ fun ThemedTabRow(
     containerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).containerColor,
     contentColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).contentColor,
     dividerColor: Color = resolveThemedTabRowStyle(LocalLinkpointLook.current).dividerColor,
-    indicatorShape: Shape = LocalLinkpointLook.current.navIndicatorShape,
+    indicatorShape: Shape = resolveThemedTabRowStyle(LocalLinkpointLook.current).indicatorShape,
     scrollable: Boolean = false,
     tabs: @Composable () -> Unit,
 ) {
@@ -2427,6 +2429,7 @@ fun ThemedTabRow(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isRetroBevel = look.usesRetroBevelChrome()
     val isPivot = look.look.seg == SegStyle.PIVOT
+    val isTextSeg = look.look.seg == SegStyle.TEXT
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
     val isAquaPorcelain = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
@@ -2507,13 +2510,13 @@ fun ThemedTabRow(
             edgePadding = 0.dp,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
@@ -2536,13 +2539,13 @@ fun ThemedTabRow(
             contentColor = contentColor,
             indicator = {
                 if (!isAquaPorcelain && !isGlossSurface) {
-                    if (isPivot) {
+                    if (isPivot || isTextSeg) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex, matchContentSize = true),
                             width = Dp.Unspecified,
                             height = 2.dp,
                             color = contentColor,
-                            shape = RectangleShape,
+                            shape = if (isPivot) RectangleShape else indicatorShape,
                         )
                     } else {
                         TabRowDefaults.PrimaryIndicator(
@@ -3137,7 +3140,7 @@ internal fun resolveThemedCardContentPadding(
 }
 
 @Composable
-private fun FrostedSurfaceContentTheme(
+internal fun FrostedSurfaceContentTheme(
     frostedSpec: FrostedSurfaceTreatmentSpec?,
     colorScheme: ColorScheme,
     content: @Composable () -> Unit,
@@ -3162,6 +3165,64 @@ private fun FrostedSurfaceContentTheme(
         }
     } else {
         content()
+    }
+}
+
+/**
+ * Shared frosted backdrop host scope for chrome containers (navigation bars, dialogs, HUD
+ * overlays, standalone tool panels, dropdown menus, and login cards) that paint a frosted glass
+ * shader outside [ThemedSurface]/[ThemedCard].
+ *
+ * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
+ * [SurfaceTreatment.FROSTED], resolves a [FrostedSurfaceTreatmentSpec] via
+ * [resolveFrostedSurfaceTreatment] and provides [LocalFrostedBackdropHost], calibrated
+ * [LocalContentColor], and calibrated [MaterialTheme.colorScheme] / [LocalLinkpointColorScheme]
+ * tokens so nested cards render inset containers instead of double-stacking frosted glass and all
+ * 64 canonical palettes satisfy WCAG 2.2 AA (>= 4.5:1) foreground contrast.
+ *
+ * Acts as a pure pass-through when [active] is `false`, glass effects are disabled, or the active
+ * layout pack does not use frosted backdrops.
+ */
+@Composable
+internal fun FrostedBackdropScope(
+    active: Boolean,
+    containerTint: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    rawContentColor: Color = LocalContentColor.current,
+    glassAlpha: Float = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+    refractionStrength: Float = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+    content: @Composable () -> Unit,
+) {
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val look = LocalLinkpointLook.current
+    if (!active || !glassEnabled || look.surfaceTreatment != SurfaceTreatment.FROSTED) {
+        content()
+        return
+    }
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val resolvedTint = if (containerTint == Color.Unspecified || containerTint == Color.Transparent) {
+        cs.surfaceContainerHigh
+    } else {
+        containerTint
+    }
+    val frostedSpec = resolveFrostedSurfaceTreatment(
+        resolvedContainer = resolvedTint,
+        isLight = lp.isLight,
+        colorScheme = cs,
+        rawContentColor = rawContentColor,
+        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+        overlayBlendMode = look.paletteOverlayBlendMode,
+        alpha = glassAlpha,
+        refractionStrength = refractionStrength,
+    )
+    FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
+        CompositionLocalProvider(
+            LocalFrostedBackdropHost provides true,
+            LocalContentColor provides frostedSpec.contentColor,
+        ) {
+            content()
+        }
     }
 }
 
@@ -4582,7 +4643,15 @@ fun ThemedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            columnScope.content()
+            FrostedBackdropScope(
+                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                containerTint = containerColor,
+                rawContentColor = cs.onSurface,
+                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            ) {
+                columnScope.content()
+            }
         }
     }
 }
@@ -4672,6 +4741,38 @@ fun ThemedPopup(
             }
         }
     }
+}
+
+/**
+ * Audio-aware wrapper around Material 3 [ExposedDropdownMenuBox].
+ *
+ * Emits [UiInteractionSound.DRAWER_OPEN] when expanding the menu so exposed dropdown triggers
+ * emit consistent interface audio alongside [ThemedExposedDropdownMenu] and
+ * [ThemedDropdownMenuItem].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemedExposedDropdownMenuBox(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    playInteractionSound: Boolean = true,
+    content: @Composable ExposedDropdownMenuBoxScope.() -> Unit,
+) {
+    val performUiAudio = rememberUiAudioPerformer()
+    val currentExpanded by rememberUpdatedState(expanded)
+    val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { nextExpanded ->
+            if (playInteractionSound && nextExpanded && !currentExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            }
+            currentOnExpandedChange(nextExpanded)
+        },
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**
@@ -5037,7 +5138,7 @@ internal data class ThemedLinearProgressStyle(
     val suppressStopIndicator: Boolean,
 )
 
-internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape) {
+internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape || progressTrackShape is CutCornerShape) {
     ThemedLinearProgressStyle(
         strokeCap = StrokeCap.Butt,
         gapSize = 0.dp,
@@ -5058,7 +5159,8 @@ internal fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): Themed
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
  * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens,
- * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] tracks.
+ * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -5107,7 +5209,8 @@ fun ThemedLinearProgressIndicator(
  * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). Otherwise
  * delegates to Material 3 [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape]
- * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] tracks.
+ * and semantic color tokens, using [StrokeCap.Butt] and `0.dp` gap on sharp [RectangleShape] and
+ * chamfered [CutCornerShape] tracks.
  */
 @Composable
 fun ThemedLinearProgressIndicator(

@@ -530,13 +530,9 @@
     <string name="offline_build_shape_prism">Prisma</string>
     <string name="offline_build_shape_sphere">Esfera</string>
     <string name="offline_build_shape_torus">Toro</string>
-    <string name="offline_build_studio_alpha">Alfa</string>
-    <string name="offline_build_studio_blank_texture">Em branco</string>
-    <string name="offline_build_studio_clear_texture">Limpar</string>
     <string name="offline_build_studio_create_prim">Criar prim</string>
     <string name="offline_build_studio_delete">Excluir</string>
     <string name="offline_build_studio_empty_scene">Ainda não há prims na cena local. Toque em Criar prim para começar.</string>
-    <string name="offline_build_studio_position_section">Posição (m)</string>
     <plurals name="offline_build_studio_prim_count">
         <item quantity="one">%1$d prim · %2$d selecionado</item>
         <item quantity="many">%1$d prims · %2$d selecionados</item>
@@ -544,7 +540,6 @@
     </plurals>
     <string name="offline_build_studio_select_all">Selecionar tudo</string>
     <string name="offline_build_studio_subtitle">Espaço local de prims · Sem conta ou rede</string>
-    <string name="offline_build_studio_texture_label">Textura: %1$s</string>
     <string name="offline_build_studio_title">Estúdio de construção offline</string>
     <string name="offline_build_studio_viewport_cd">Visualizador 3D do Estúdio de Construção Offline</string>
     <string name="offline_build_studio_viewport_fallback_body">A prévia 3D está pausada ou indisponível neste dispositivo. Os controles numéricos de Objeto, Textura e Alinhamento permanecem totalmente ativos.</string>
@@ -600,6 +595,8 @@
     <string name="offline_grid_iar_limit_folders">O arquivo excede o limite de pastas (%1$s)</string>
     <string name="offline_grid_iar_limit_items">O arquivo excede o limite de itens (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">O arquivo excede o limite total descompactado (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Capacidade do armazenamento local de recursos atingida (%1$s); recursos existentes preservados</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Limite de recursos locais atingido (%1$s); recursos existentes preservados</string>
     <string name="offline_grid_iar_malformed_path">O arquivo contém um caminho inseguro ou inválido.</string>
     <string name="offline_grid_iar_open_failed">Não foi possível abrir o arquivo .iar selecionado.</string>
     <string name="offline_grid_iar_select_folders">Selecione pastas para importar</string>
@@ -1353,6 +1350,16 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
     <string name="shell_crystal_loader_content_description">Carregando</string>
     <string name="shell_crystal_logo_content_description">Logotipo de cristal do Linkpoint</string>
+    <string name="shell_cyberpunk_telemetry_fps_value">%1$d qps</string>
+    <string name="shell_cyberpunk_telemetry_status_offline">Desconectado</string>
+    <string name="shell_cyberpunk_telemetry_status_online">Conectado</string>
+    <string name="shell_cyberpunk_telemetry_status_retry">Reconectando</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_lag">Simulador lento</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_ok">Simulador estável</string>
+    <string name="shell_cyberpunk_telemetry_status_sim_warn">Aviso do simulador</string>
+    <string name="shell_cyberpunk_telemetry_status_sync">Conectando</string>
+    <string name="shell_cyberpunk_telemetry_summary_cd">Taxa de quadros: %1$s, Status: %2$s, Região: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_unavailable">Indisponível</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // BLOQUEADO</string>
     <string name="shell_design_pack_link">CONEXÃO</string>

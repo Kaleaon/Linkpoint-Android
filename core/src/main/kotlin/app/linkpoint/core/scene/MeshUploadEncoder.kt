@@ -39,18 +39,7 @@ data class MeshLodLevelOption(
     val targetRatio: Float = 1.0f,
     val customModel: MeshUploadEncoder.ParsedModel? = null,
     val customFileName: String? = null,
-) {
-    /** Drop any custom loaded LOD mesh to release heap memory while preserving auto-generation ratios. */
-    fun clearCustomModel(): MeshLodLevelOption = if (customModel == null && customFileName == null) {
-        this
-    } else {
-        copy(
-            mode = if (mode == MeshLodSourceMode.LOAD_FROM_FILE) MeshLodSourceMode.AUTO_GENERATE else mode,
-            customModel = null,
-            customFileName = null,
-        )
-    }
-}
+)
 
 /** Geometry source used to build the physics shape for an uploaded mesh. */
 enum class MeshPhysicsSource {
@@ -120,24 +109,6 @@ data class MeshUploadOptions(
         MeshLodTier.LOW -> copy(lowLod = option)
         MeshLodTier.LOWEST -> copy(lowestLod = option)
     }
-
-    /** True when any custom LOD or custom physics [MeshUploadEncoder.ParsedModel] is currently retained. */
-    fun hasCustomModels(): Boolean = highLod.customModel != null ||
-        mediumLod.customModel != null ||
-        lowLod.customModel != null ||
-        lowestLod.customModel != null ||
-        customPhysicsModel != null
-
-    /** Drop all custom LOD and physics models to release heap memory on aggressive memory trims. */
-    fun clearCustomModels(): MeshUploadOptions = copy(
-        highLod = highLod.clearCustomModel(),
-        mediumLod = mediumLod.clearCustomModel(),
-        lowLod = lowLod.clearCustomModel(),
-        lowestLod = lowestLod.clearCustomModel(),
-        physicsSource = if (physicsSource == MeshPhysicsSource.CUSTOM_FILE) MeshPhysicsSource.HIGH else physicsSource,
-        customPhysicsModel = null,
-        customPhysicsFileName = null,
-    )
 }
 
 /**
