@@ -49,6 +49,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -70,9 +71,11 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private data class NotificationCategoryRowSpec(
     val channel: BackgroundNotificationChannel,
@@ -97,13 +100,18 @@ internal data class NotificationTonePickerRequest(
 @Stable
 internal class NotificationTonePickerCoordinator internal constructor(
     private val pendingDndRequestProvider: () -> NotificationTonePickerRequest?,
+    private val unreadableToneErrorProvider: () -> Boolean = { false },
     private val onRequestTonePicker: (NotificationTonePickerRequest) -> Unit,
     private val onConfirmPendingDndRotation: () -> Unit,
     private val onOpenPendingDndChannelSettings: () -> Unit,
     private val onDismissPendingDndRotation: () -> Unit,
+    private val onDismissUnreadableToneError: () -> Unit = {},
 ) {
     val pendingDndRotationRequest: NotificationTonePickerRequest?
         get() = pendingDndRequestProvider()
+
+    val unreadableToneErrorVisible: Boolean
+        get() = unreadableToneErrorProvider()
 
     fun requestTonePicker(request: NotificationTonePickerRequest) {
         onRequestTonePicker(request)
@@ -119,6 +127,10 @@ internal class NotificationTonePickerCoordinator internal constructor(
 
     fun dismissPendingDndRotation() {
         onDismissPendingDndRotation()
+    }
+
+    fun dismissUnreadableToneError() {
+        onDismissUnreadableToneError()
     }
 }
 
@@ -160,6 +172,8 @@ internal fun rememberNotificationTonePickerCoordinator(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     canBypassDndChecker: (String) -> Boolean = host::activeChannelKeyCanBypassDnd,
 ): NotificationTonePickerCoordinator {
+    val ctx = LocalContext.current
+    val appContext = remember(ctx) { ctx.applicationContext ?: ctx }
     val scope = rememberCoroutineScope()
     val currentHost by rememberUpdatedState(host)
     val currentIoDispatcher by rememberUpdatedState(ioDispatcher)
@@ -168,7 +182,10 @@ internal fun rememberNotificationTonePickerCoordinator(
     var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSpecialPickerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDndRotationRequest by remember { mutableStateOf<NotificationTonePickerRequest?>(null) }
+    var unreadableToneErrorVisible by remember { mutableStateOf(false) }
     val dndCheckInFlight = remember { AtomicBoolean(false) }
+    val validationGeneration = remember { AtomicLong(0L) }
+    var validationJob by remember { mutableStateOf<Job?>(null) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -187,37 +204,65 @@ internal fun rememberNotificationTonePickerCoordinator(
                     Uri::class.java,
                 )
             }
-            when (specialPickerKey) {
+            val target: Pair<String?, (String?) -> Unit> = when (specialPickerKey) {
                 Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_RINGTONE_URI?.toString(),
-                    )
-                    currentHost.setIncomingVoiceCallRingtone(mappedTone)
+                    Settings.System.DEFAULT_RINGTONE_URI?.toString() to { tone ->
+                        currentHost.setIncomingVoiceCallRingtone(tone)
+                    }
                 }
 
                 Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    currentHost.setMissedVoiceCallTone(mappedTone)
+                    Settings.System.DEFAULT_NOTIFICATION_URI?.toString() to { tone ->
+                        currentHost.setMissedVoiceCallTone(tone)
+                    }
                 }
 
                 Prefs.APP_UPDATES_TONE_CHANNEL_ID -> {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    currentHost.setAppUpdatesTone(mappedTone)
+                    Settings.System.DEFAULT_NOTIFICATION_URI?.toString() to { tone ->
+                        currentHost.setAppUpdatesTone(tone)
+                    }
                 }
 
                 else -> if (channel != null) {
-                    val mappedTone = mapPickedNotificationToneUri(
-                        pickedUriString = pickedUri?.toString(),
-                        defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
-                    )
-                    currentHost.setNotificationTone(channel, mappedTone)
+                    Settings.System.DEFAULT_NOTIFICATION_URI?.toString() to { tone ->
+                        currentHost.setNotificationTone(channel, tone)
+                    }
+                } else {
+                    return@rememberLauncherForActivityResult
+                }
+            }
+            val (defaultUriString, applyTone) = target
+
+            val mappedTone = mapPickedNotificationToneUri(
+                pickedUriString = pickedUri?.toString(),
+                defaultUriString = defaultUriString,
+            )
+            unreadableToneErrorVisible = false
+            validationJob?.cancel()
+            val generation = validationGeneration.incrementAndGet()
+            val requiresReadabilityCheck = pickedUri != null &&
+                mappedTone != null &&
+                !Prefs.isSilentNotificationTone(mappedTone)
+            if (!requiresReadabilityCheck) {
+                applyTone(mappedTone)
+            } else {
+                validationJob = scope.launch {
+                    val readable = withContext(currentIoDispatcher) {
+                        val canRead = NotificationToneUriValidator.isReadable(appContext, pickedUri)
+                        if (canRead) {
+                            val _ = NotificationToneUriValidator.takePersistableReadPermission(
+                                context = appContext,
+                                uri = pickedUri,
+                            )
+                        }
+                        canRead
+                    }
+                    if (validationGeneration.get() != generation) return@launch
+                    if (readable) {
+                        applyTone(mappedTone)
+                    } else {
+                        unreadableToneErrorVisible = true
+                    }
                 }
             }
         }
@@ -225,6 +270,7 @@ internal fun rememberNotificationTonePickerCoordinator(
 
     fun launchChannelTonePicker(request: NotificationTonePickerRequest) {
         currentHost.stopNotificationTonePreview()
+        unreadableToneErrorVisible = false
         pendingPickerChannelName = request.channelName
         pendingSpecialPickerKey = request.specialKey
         val intent = buildRingtonePickerIntent(
@@ -242,6 +288,7 @@ internal fun rememberNotificationTonePickerCoordinator(
     return remember(scope, ringtonePickerLauncher) {
         NotificationTonePickerCoordinator(
             pendingDndRequestProvider = { pendingDndRotationRequest },
+            unreadableToneErrorProvider = { unreadableToneErrorVisible },
             onRequestTonePicker = { request ->
                 if (pendingDndRotationRequest == null && dndCheckInFlight.compareAndSet(false, true)) {
                     val job = scope.launch {
@@ -276,7 +323,53 @@ internal fun rememberNotificationTonePickerCoordinator(
             onDismissPendingDndRotation = {
                 pendingDndRotationRequest = null
             },
+            onDismissUnreadableToneError = {
+                unreadableToneErrorVisible = false
+            },
         )
+    }
+}
+
+@Composable
+internal fun NotificationUnreadableToneNotice(
+    coordinator: NotificationTonePickerCoordinator,
+    modifier: Modifier = Modifier,
+) {
+    if (!coordinator.unreadableToneErrorVisible) return
+    ThemedSurface(
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .linkpointAssertiveAlert()
+            .testTag("sound_notif_unreadable_tone_notice"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.sound_notif_tone_unreadable_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.linkpointHeading(),
+            )
+            Text(
+                text = stringResource(R.string.sound_notif_tone_unreadable_body),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            ThemedButton(
+                onClick = coordinator::dismissUnreadableToneError,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sound_notif_unreadable_tone_dismiss"),
+            ) {
+                Text(text = stringResource(R.string.sound_notif_dnd_reenable_dismiss))
+            }
+        }
     }
 }
 
@@ -872,6 +965,7 @@ internal fun NotificationAlertsAndTonesPanel(
         subtitle = stringResource(R.string.sound_notif_panel_subtitle),
         modifier = Modifier.testTag(SOUND_NOTIFICATIONS_PANEL_KEY),
     ) {
+        NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
         if (dndOverrideLostChannels.isNotEmpty()) {
             val channelTitleByKey = buildMap {
                 for (spec in categories) {

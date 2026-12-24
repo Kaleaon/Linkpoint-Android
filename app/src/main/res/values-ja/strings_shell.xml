@@ -557,6 +557,8 @@
     <string name="offline_grid_iar_limit_folders">フォルダ数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_items">アイテム数の上限を超えています (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">展開後の合計サイズが上限を超えています (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">ローカルアセットストアの容量上限に達しました（%1$s）。既存のアセットは保持されます</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">ローカルアセット数の上限に達しました（%1$s）。既存のアセットは保持されます</string>
     <string name="offline_grid_iar_malformed_path">アーカイブに安全でない、または不正なパスが含まれています。</string>
     <string name="offline_grid_iar_open_failed">選択した .iar アーカイブを開けませんでした。</string>
     <string name="offline_grid_iar_select_folders">インポートするフォルダを選択</string>
