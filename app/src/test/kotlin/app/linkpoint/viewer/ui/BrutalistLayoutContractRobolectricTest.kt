@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -79,6 +80,8 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
@@ -411,6 +414,10 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.0f, look.hudBannerBorderAlpha, 0.0001f)
         assertEquals(1.0f, look.hudOverlayBorderAlpha, 0.0001f)
         assertEquals(RectangleShape, look.hudStatusIndicatorShape)
+        val brutalistScheme = buildLinkpointColorScheme(Palettes.ALL.first(), brutalistPack)
+        assertEquals(1.0f, brutalistScheme.hudOverlaySurface(look).alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look).alpha, 0.0001f)
+        assertEquals(1.0f, brutalistScheme.hudOverlayBorderColor(look, brutalistScheme.primary).alpha, 0.0001f)
 
         // Non-Brutalist packs keep their existing translucent overlay & tracking tokens
         val liquidGlassPack = LayoutPacks.LIQUID_GLASS
@@ -428,6 +435,8 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(0.85f, lgLook.hudBannerBorderAlpha, 0.0001f)
         assertEquals(0.55f, lgLook.hudOverlayBorderAlpha, 0.0001f)
         assertEquals(CircleShape, lgLook.hudStatusIndicatorShape)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgScheme.hudOverlaySurface(lgLook).alpha, 0.005f)
+        assertEquals(0.55f, lgScheme.hudOverlayBorderColor(lgLook).alpha, 0.005f)
     }
 
     @Test
@@ -712,6 +721,90 @@ class BrutalistLayoutContractRobolectricTest {
         }
     }
 
+    @Test
+    fun brutalistHudOverlaysResolveOpaqueSurfacesBordersAndCompactToastSpacing() {
+        val palette = Palettes.ALL.first()
+        val brutalistScheme = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistScheme, brutalistExtra)
+
+        val polishedPack = LayoutPacks.POLISHED
+        val polishedScheme = buildLinkpointColorScheme(palette, polishedPack)
+        val polishedExtra = buildLinkpointExtraColors(palette, polishedPack)
+        val polishedLook = LookResolver.resolve(polishedPack, polishedScheme, polishedExtra)
+
+        // Notification bell floating colors
+        val brutalistBell = resolveNotificationBellFloatingColors(brutalistScheme, brutalistLook, hasCaution = false)
+        assertEquals(1.0f, brutalistBell.container.alpha, 0.0001f)
+        val polishedBell = resolveNotificationBellFloatingColors(polishedScheme, polishedLook, hasCaution = false)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, polishedBell.container.alpha, 0.005f)
+
+        // Viewport hover tooltip & minimap resident callout
+        val brutalistTooltip = resolveViewportHoverTooltipFrameStyle(brutalistPack, brutalistLook, brutalistScheme)
+        assertEquals(HudOverlayCornerStyle.SHARP, brutalistTooltip.cornerStyle)
+        assertEquals(1.0f, brutalistTooltip.fillColor.alpha, 0.0001f)
+        assertEquals(1.0f, brutalistTooltip.borderColor.alpha, 0.0001f)
+        val polishedTooltip = resolveViewportHoverTooltipFrameStyle(polishedPack, polishedLook, polishedScheme)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, polishedTooltip.fillColor.alpha, 0.005f)
+        assertEquals(0.65f, polishedTooltip.borderColor.alpha, 0.005f)
+
+        val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistScheme)
+        assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.0001f)
+        val brutalistCalloutBorderColor = (brutalistCallout.border.brush as? SolidColor)?.value
+        assertNotNull(brutalistCalloutBorderColor)
+        assertEquals(1.0f, brutalistCalloutBorderColor!!.alpha, 0.0001f)
+
+        // Nearby chat overlay strip toast surface alpha, border, and spacing
+        assertEquals(brutalistLook.densityTokens.listSpacing, resolveNearbyChatToastSpacing(brutalistPack, brutalistLook))
+        assertEquals(4.dp, resolveNearbyChatToastSpacing(brutalistPack, brutalistLook))
+        assertEquals(6.dp, resolveNearbyChatToastSpacing(polishedPack, polishedLook))
+
+        for (age in 0..2) {
+            assertEquals(1.0f, resolveNearbyChatToastSurfaceAlpha(brutalistPack, brutalistLook, age), 0.0001f)
+        }
+        assertEquals(0.88f, resolveNearbyChatToastSurfaceAlpha(polishedPack, polishedLook, 0), 0.0001f)
+        assertEquals(0.72f, resolveNearbyChatToastSurfaceAlpha(polishedPack, polishedLook, 2), 0.0001f)
+
+        val brutalistToastBorder = resolveNearbyChatToastBorder(brutalistPack, brutalistLook, borderAlpha = 0.35f)
+        assertNotNull(brutalistToastBorder)
+        assertEquals(brutalistLook.controlBorderWidth, brutalistToastBorder!!.width)
+        val brutalistToastBorderColor = (brutalistToastBorder.brush as? SolidColor)?.value
+        assertNotNull(brutalistToastBorderColor)
+        assertEquals(1.0f, brutalistToastBorderColor!!.alpha, 0.0001f)
+
+        val polishedToastBorder = resolveNearbyChatToastBorder(polishedPack, polishedLook, borderAlpha = 0.35f)
+        assertNotNull(polishedToastBorder)
+        val polishedToastBorderColor = (polishedToastBorder!!.brush as? SolidColor)?.value
+        assertNotNull(polishedToastBorderColor)
+        assertEquals(0.35f, polishedToastBorderColor!!.alpha, 0.005f)
+
+        // Compose render smoke check for Brutalist status banners
+        var resumeClicks = 0
+        var openMenuClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = brutalistPack,
+            ) {
+                Column {
+                    WorldFrozenBanner(onResume = { resumeClicks++ })
+                    WorldQuickTouchBanner(
+                        message = "Wooden Chair",
+                        onOpenMenu = { openMenuClicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_frozen_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_frozen_resume_button").performClick()
+        val _ = composeRule.onNodeWithTag("world_quick_touch_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_quick_touch_open_sheet").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, resumeClicks)
+        assertEquals(1, openMenuClicks)
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(
         session: ViewerSession,
@@ -867,5 +960,73 @@ class BrutalistLayoutContractRobolectricTest {
             setSessionFlow(session, "_notifications", emptyList<NotificationRecord>())
             setSessionFlow(session, "_offers", emptyList<PendingOffer>())
         }
+    }
+
+    @Test
+    fun lookAwareHudOverlaySurfaceAndBorderHelpersEnforceBrutalistOpaqueBoxContract() {
+        val palette = Palettes.ALL.first()
+
+        val brutalistCs = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+
+        val liquidGlassPack = LayoutPacks.LIQUID_GLASS
+        val lgCs = buildLinkpointColorScheme(palette, liquidGlassPack)
+        val lgExtra = buildLinkpointExtraColors(palette, liquidGlassPack)
+        val lgLook = LookResolver.resolve(liquidGlassPack, lgCs, lgExtra)
+
+        val skeuoPack = LayoutPacks.SKEUOMORPH
+        val skeuoCs = buildLinkpointColorScheme(palette, skeuoPack)
+        val skeuoExtra = buildLinkpointExtraColors(palette, skeuoPack)
+        val skeuoLook = LookResolver.resolve(skeuoPack, skeuoCs, skeuoExtra)
+
+        // ColorScheme.hudOverlaySurface(look) & hudOverlayBorderColor(look)
+        assertEquals(1.0f, brutalistCs.hudOverlaySurface(brutalistLook).alpha, 0.005f)
+        assertEquals(1.0f, brutalistCs.hudOverlayBorderColor(brutalistLook).alpha, 0.005f)
+        assertEquals(1.0f, brutalistCs.hudOverlayBorderColor(brutalistLook, brutalistCs.tertiary).alpha, 0.005f)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgCs.hudOverlaySurface(lgLook).alpha, 0.005f)
+        assertEquals(lgLook.hudOverlayBorderAlpha, lgCs.hudOverlayBorderColor(lgLook).alpha, 0.005f)
+
+        // NotificationCenterUi floating bell
+        val brutalistBell = resolveNotificationBellFloatingColors(brutalistCs, brutalistLook, hasCaution = false)
+        assertEquals(1.0f, brutalistBell.container.alpha, 0.005f)
+        val lgBell = resolveNotificationBellFloatingColors(lgCs, lgLook, hasCaution = false)
+        assertEquals(HUD_OVERLAY_SURFACE_ALPHA, lgBell.container.alpha, 0.005f)
+
+        // ViewportHoverTooltipOverlay & MinimapResidentCalloutChrome
+        val brutalistTooltip = resolveViewportHoverTooltipFrameStyle(brutalistPack, brutalistLook, brutalistCs)
+        assertEquals(1.0f, brutalistTooltip.fillColor.alpha, 0.005f)
+        assertEquals(1.0f, brutalistTooltip.borderColor.alpha, 0.005f)
+        assertEquals(0.dp, brutalistTooltip.cornerSizeDp)
+        val brutalistCallout = resolveMinimapResidentCalloutChrome(brutalistPack, brutalistLook, brutalistCs)
+        assertEquals(1.0f, brutalistCallout.containerColor.alpha, 0.005f)
+        assertEquals(1.0f, (brutalistCallout.border.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+
+        // WorldRadialPieMenu button borders
+        val brutalistPieBorder = requireNotNull(
+            resolveRadialPieButtonBorder(
+                look = brutalistLook,
+                fallbackColor = brutalistCs.hudOverlayBorderColor(brutalistLook),
+            ),
+        )
+        assertEquals(1.dp, brutalistPieBorder.width)
+        assertEquals(1.0f, (brutalistPieBorder.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+
+        // NearbyChatOverlayStrip surface alpha, border, and compact listSpacing (4.dp)
+        assertEquals(4.dp, brutalistLook.densityTokens.listSpacing)
+        assertEquals(1.0f, resolveNearbyChatToastSurfaceAlpha(brutalistPack, brutalistLook, ageFromNewest = 2), 0.005f)
+        assertEquals(0.72f, resolveNearbyChatToastSurfaceAlpha(liquidGlassPack, lgLook, ageFromNewest = 2), 0.005f)
+        assertEquals(0.80f, resolveNearbyChatToastSurfaceAlpha(skeuoPack, skeuoLook, ageFromNewest = 2), 0.005f)
+
+        val brutalistToastBorder = requireNotNull(
+            resolveNearbyChatToastBorder(brutalistPack, brutalistLook, borderAlpha = 0.35f),
+        )
+        assertEquals(brutalistLook.controlBorderWidth, brutalistToastBorder.width)
+        assertEquals(1.0f, (brutalistToastBorder.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
+
+        val lgToastBorder = requireNotNull(
+            resolveNearbyChatToastBorder(liquidGlassPack, lgLook, borderAlpha = 0.35f),
+        )
+        assertEquals(0.35f, (lgToastBorder.brush as? SolidColor)?.value?.alpha ?: 0f, 0.005f)
     }
 }

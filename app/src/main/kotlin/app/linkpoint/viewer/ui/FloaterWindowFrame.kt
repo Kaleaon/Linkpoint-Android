@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -121,6 +121,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import kotlin.math.roundToInt
 
 private const val KEYBOARD_STEP_DP = 16
@@ -342,6 +343,7 @@ internal fun FloaterWindowFrame(
         val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
         val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
         val isGlossChrome = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+        val isFrostedChrome = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val titleBarBackground = if (chrome.isGlassChrome && !glassEnabled) {
             chrome.titleBarBackground.copy(alpha = 1f)
         } else {
@@ -420,9 +422,13 @@ internal fun FloaterWindowFrame(
                 var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                 val titlebarFocusShape = if (shaded) chrome.shape else RectangleShape
                 val wc = look.desktopAdaptation.windowChrome
-                val titleBarCornerRadius = (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
-                    .takeIf { it > 0.dp }
-                    ?: if (shaded) layout.cornerSmall else layout.cornerMedium
+                val titleBarCornerRadius = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                    if (shaded) layout.cornerSmall else layout.cornerLarge
+                } else {
+                    (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
+                        .takeIf { it > 0.dp }
+                        ?: if (shaded) layout.cornerSmall else layout.cornerMedium
+                }
                 val headerDecorationModifier = when {
                     isSharpBevel -> Modifier.bevel3DFrame(sunken = false, doubleBevel = false)
 
@@ -432,6 +438,25 @@ internal fun FloaterWindowFrame(
                         raised = true,
                         drawRim = false,
                     )
+
+                    isFrostedChrome ->
+                        Modifier
+                            .themedLiquidGlass(
+                                cornerRadius = titleBarCornerRadius,
+                                bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
+                                alpha = titleBarBackground.alpha.coerceIn(0.72f, 0.90f),
+                                refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                                tintOverride = titleBarBackground.copy(alpha = 1f),
+                                drawRim = false,
+                            )
+                            .drawBehind {
+                                drawLine(
+                                    color = chrome.titleBarForeground.copy(alpha = 0.24f),
+                                    start = Offset(0f, 0.5.dp.toPx()),
+                                    end = Offset(size.width, 0.5.dp.toPx()),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
 
                     isMacAquaChrome -> Modifier.macAquaPinstripe()
 
@@ -532,7 +557,7 @@ internal fun FloaterWindowFrame(
                         .heightIn(min = headerHeightDp)
                         .height(IntrinsicSize.Min)
                         .then(
-                            if (isMacAquaChrome || isMacAqua) {
+                            if (isMacAquaChrome || isMacAqua || isFrostedChrome) {
                                 Modifier
                             } else {
                                 Modifier.background(titleBarBackground)
@@ -944,7 +969,7 @@ private fun FloaterStandardCaptionButtons(
     if (canMinimise) {
         FloaterCaptionButton(
             chrome = chrome,
-            icon = Icons.Filled.Remove,
+            icon = LinkpointIcons.Action.Decrease,
             contentDescription = minimiseCd,
             chromeTestTag = "floater_minimise_chrome_$panelId",
             sound = UiInteractionSound.DRAWER_CLOSE,
@@ -977,30 +1002,65 @@ private fun MacAquaTrafficLightButton(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
-    val lp = LocalLinkpoint.current
-    val cs = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
     val minTouchTarget = look.densityTokens.minTouchTarget
     val density = LocalDensity.current
     val enforceFullTouchHeight = density.fontScale > 1.0f
+
+    MacAquaTrafficLightOrbButton(
+        dotColor = dotColor,
+        rimBackground = chrome.titleBarBackground,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        minWidth = minTouchTarget,
+        minHeight = if (enforceFullTouchHeight) {
+            minTouchTarget
+        } else {
+            maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
+        },
+        enforceMinimumInteractiveSize = enforceFullTouchHeight,
+        stateDescription = stateDescription,
+        chromeTestTag = chromeTestTag,
+        sound = sound,
+    )
+}
+
+/**
+ * Interactive Mac OS X Aqua circular gel orb button with a `12.dp` gel sphere, WCAG AA chrome
+ * contrast rim, keyboard focus ring, and minimum touch target hit box. Shared between
+ * [FloaterWindowFrame] traffic-light controls and [DesktopCameraHud] close chrome.
+ */
+@Composable
+internal fun MacAquaTrafficLightOrbButton(
+    dotColor: Color,
+    rimBackground: Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    minWidth: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
+    minHeight: Dp = LocalLinkpointLook.current.densityTokens.minTouchTarget,
+    enforceMinimumInteractiveSize: Boolean = false,
+    stateDescription: String? = null,
+    chromeTestTag: String? = null,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+) {
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
     val rimColor = ColorContrast.ensureMinContrast(
         fg = cs.outline,
-        bg = chrome.titleBarBackground,
+        bg = rimBackground,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
 
     Box(
         modifier = modifier
             .defaultMinSize(
-                minWidth = minTouchTarget,
-                minHeight = if (enforceFullTouchHeight) {
-                    minTouchTarget
-                } else {
-                    maxOf(chrome.actionButtonSize, chrome.titleBarHeight)
-                },
+                minWidth = minWidth,
+                minHeight = minHeight,
             )
             .then(
-                if (enforceFullTouchHeight) {
+                if (enforceMinimumInteractiveSize) {
                     Modifier.minimumInteractiveComponentSize()
                 } else {
                     Modifier

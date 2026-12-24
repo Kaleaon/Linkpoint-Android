@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
@@ -681,6 +680,8 @@ internal fun SettingsScreen(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
+    val lslBridgeConfig by host.lslBridgeConfig.collectAsStateWithLifecycle()
+    val lslBridgeStatus by host.lslBridgeStatus.collectAsStateWithLifecycle()
     val lovenseScope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var lovenseHostText by rememberSaveable(lovenseConfig.host) { mutableStateOf(lovenseConfig.host) }
@@ -923,6 +924,9 @@ internal fun SettingsScreen(
                         if (nextQuery != searchQuery) {
                             searchQuery = nextQuery
                             manualExpandedOverrides = emptyMap()
+                            settingsScrollScope.launch {
+                                settingsListState.scrollToItem(0)
+                            }
                         }
                     },
                     onClearSearch = {
@@ -1856,6 +1860,22 @@ internal fun SettingsScreen(
                                     if (showRlvaAudit) {
                                         RlvaAuditSheet(host = host, onClose = { showRlvaAudit = false })
                                     }
+                                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                    ThemedSectionTitle(stringResource(R.string.lsl_bridge_section_title))
+                                    LslBridgeControlsContent(
+                                        config = lslBridgeConfig,
+                                        status = lslBridgeStatus,
+                                        rlvaCanFly = !rlvaEnabled || (rlvaRestrictions.isEmpty() || host.session.rlva.canFly()),
+                                        showEnableToggle = true,
+                                        onSetEnabled = host::setLslBridgeEnabled,
+                                        onSetFlightAssist = host::setLslBridgeFlightAssist,
+                                        onSetMoveLock = host::setLslBridgeMoveLock,
+                                        onSetMoveLockAutoRelease = host::setLslBridgeMoveLockAutoRelease,
+                                        onReconnect = {
+                                            val _ = host.reconnectLslBridge()
+                                        },
+                                        modifier = Modifier.testTag("settings_lsl_bridge_section"),
+                                    )
                                 }
                             }
 
@@ -1966,7 +1986,7 @@ private fun SettingsDiagnosticsPanel(
                 .testTag("settings_open_developer_settings"),
             variant = ThemedButtonVariant.TONAL,
         ) {
-            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Action.BuildTools, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             val onLabel = stringResource(R.string.world_always_run_state_on)
             val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)

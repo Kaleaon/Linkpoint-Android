@@ -4036,7 +4036,13 @@ class WorkflowConfigTest(unittest.TestCase):
             self._eval_gha_concurrency_group(
                 group_expr,
                 {
-                    "github": {"event_name": "workflow_dispatch", "run_id": 1002, "repository": base_repo},
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "run_id": 1002,
+                        "repository": base_repo,
+                        "ref": "refs/heads/main",
+                        "event": {"repository": {"default_branch": "main"}},
+                    },
                     "inputs": {"pr_number": ""},
                 },
             ),
@@ -4046,11 +4052,50 @@ class WorkflowConfigTest(unittest.TestCase):
             self._eval_gha_concurrency_group(
                 group_expr,
                 {
-                    "github": {"event_name": "workflow_dispatch", "run_id": 1003, "repository": base_repo},
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "run_id": 1003,
+                        "repository": base_repo,
+                        "ref": "refs/heads/main",
+                        "event": {"repository": {"default_branch": "main"}},
+                    },
                     "inputs": {"pr_number": "2394"},
                 },
             ),
             "pr-audit-pr-2394",
+        )
+        # Non-default-branch workflow_dispatch must route to per-run noop groups instead of blocking sweeps or PR groups.
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "run_id": 1011,
+                        "repository": base_repo,
+                        "ref": "refs/heads/feature/untrusted",
+                        "event": {"repository": {"default_branch": "main"}},
+                    },
+                    "inputs": {"pr_number": ""},
+                },
+            ),
+            "pr-audit-noop-1011",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "run_id": 1012,
+                        "repository": base_repo,
+                        "ref": "refs/heads/feature/untrusted",
+                        "event": {"repository": {"default_branch": "main"}},
+                    },
+                    "inputs": {"pr_number": "2394"},
+                },
+            ),
+            "pr-audit-noop-1012",
         )
         self.assertEqual(
             self._eval_gha_concurrency_group(
@@ -4207,13 +4252,17 @@ class WorkflowConfigTest(unittest.TestCase):
             "pr-audit-noop-1010",
         )
 
-        # Checkout fetches full commit history (fetch-depth: 0) for accurate first-parent drift calculation.
+        # Checkout pins to default_branch, disables persisted credentials, and fetches full commit history
+        # (fetch-depth: 0) for accurate first-parent drift calculation.
         audit_steps = workflow["jobs"]["audit-open-prs"]["steps"]
         checkout_steps = [
             step for step in audit_steps if str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(len(checkout_steps), 1, "Expected a single actions/checkout step in pr-audit.yml")
-        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 0)
+        checkout_with = checkout_steps[0].get("with", {})
+        self.assertEqual(checkout_with.get("ref"), "${{ github.event.repository.default_branch }}")
+        self.assertEqual(checkout_with.get("fetch-depth"), 0)
+        self.assertIs(checkout_with.get("persist-credentials"), False)
 
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
@@ -4237,7 +4286,42 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertIn("types: [submitted]", on_text)
         self.assertIn("recover_stalled:", on_text)
 
-        # Job-level guards for workflow_run and pull_request_review.
+        # Job-level guards for workflow_dispatch, workflow_run, and pull_request_review.
+        workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
+        job_if = str(workflow["jobs"]["audit-open-prs"].get("if") or "").strip()
+        self.assertIn(
+            "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+            job_if,
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "ref": "refs/heads/main",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {"repository": {"default_branch": "main"}},
+                    }
+                },
+            ),
+            "True",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                f"${{{{ {job_if} }}}}",
+                {
+                    "github": {
+                        "event_name": "workflow_dispatch",
+                        "ref": "refs/heads/feature/untrusted",
+                        "repository": "Kaleaon/Linkpoint-Android",
+                        "event": {"repository": {"default_branch": "main"}},
+                    }
+                },
+            ),
+            "False",
+        )
+
         jobs_text = "\n".join(self._extract_top_level_block(workflow_text, "jobs"))
         self.assertIn("INPUT_RECOVER_STALLED: ${{ inputs.recover_stalled }}", jobs_text)
         self.assertIn("--recover-stalled", jobs_text)
@@ -5951,6 +6035,51 @@ class DuplicatePrDetectionTest(unittest.TestCase):
         comment_420 = audit.render_triage_comment(decision_420, pr_high)
         self.assertIn("- **Canonical PR**: #415", comment_420)
         self.assertIn("- **Other duplicate sibling(s)**: #410", comment_420)
+
+    def test_viable_duplicate_is_preferred_over_conflicting_or_empty_older_pr(self) -> None:
+        files = ("app/A.kt", "app/B.kt")
+        # Model the old conflicting branch and newer rebased duplicate from Stitch.
+        old = make_pr(number=410, title="Fix rail", changed_files=files, mergeable="CONFLICTING", merge_state_status="DIRTY")
+        replacement = make_pr(number=415, title="Fix rail (Replaces #410)", changed_files=files)
+        dup_map = audit.detect_duplicate_prs([old, replacement])
+        self.assertEqual(dup_map[410].canonical_pr_number, 415)
+        self.assertNotIn(415, dup_map)
+
+        # A known empty old branch must not shadow a non-empty sibling with the same title.
+        empty = make_pr(number=410, title="Fix rail", changed_files=())
+        replacement = make_pr(number=415, title="Fix rail", changed_files=files)
+        self.assertEqual(audit.detect_duplicate_prs([empty, replacement])[410].canonical_pr_number, 415)
+
+        # Single-PR audits use lightweight sibling candidates; the result must
+        # agree with a full sweep when mergeability and file lists agree.
+        candidate = audit.DuplicatePrCandidate(
+            number=410,
+            title=old.title,
+            base_ref_name=old.base_ref_name,
+            is_draft=False,
+            in_merge_queue=False,
+            changed_files=files,
+            files_complete=True,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+        )
+        self.assertEqual(audit.detect_duplicate_prs([candidate, replacement])[410].canonical_pr_number, 415)
+
+        # Selecting a canonical PR does not make failing checks or requests for changes mergeable.
+        blocked = make_pr(
+            number=415,
+            title="Fix rail",
+            changed_files=files,
+            review_decision="CHANGES_REQUESTED",
+            check_contexts=(),
+        )
+        decision = audit.classify_pr(
+            blocked,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            sensitive_policy={},
+        )
+        self.assertFalse(decision.should_direct_merge)
+        self.assertFalse(decision.should_enable_auto_merge)
 
     def test_duplicate_suppresses_branch_updates_dependabot_rebase_and_disables_auto_merge(self) -> None:
         now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)

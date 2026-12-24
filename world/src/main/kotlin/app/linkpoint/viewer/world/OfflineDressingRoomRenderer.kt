@@ -31,6 +31,7 @@ import app.linkpoint.core.scene.BundledAnims
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -561,6 +562,14 @@ object OfflineDressingRoomAssetLoader {
                 }
             }
         }
+        for (legacyMat in snapshot.legacyMaterials.values) {
+            textureResolver.resolve(legacyMat.normMap)?.let { resolved ->
+                val _ = pbrAuxTextureIds.add(resolved)
+            }
+            textureResolver.resolve(legacyMat.specMap)?.let { resolved ->
+                val _ = pbrAuxTextureIds.add(resolved)
+            }
+        }
 
         // Priority order:
         // 1. BoM baked textures (already ordered first inside refs.textureIds by OutfitAppearanceSnapshot.referencedAssets)
@@ -716,6 +725,14 @@ fun collectDressingRoomTextureKeys(
                 val resolved = textureResolver.resolve(rawTexId) ?: continue
                 val _ = keys.add(DressingRoomTextureKey(resolved, dressingRoomTextureColorSpace(slot)))
             }
+        }
+    }
+    for (legacyMat in snapshot.legacyMaterials.values) {
+        textureResolver.resolve(legacyMat.normMap)?.let { resolved ->
+            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR))
+        }
+        textureResolver.resolve(legacyMat.specMap)?.let { resolved ->
+            val _ = keys.add(DressingRoomTextureKey(resolved, TextureColorSpace.LINEAR))
         }
     }
     return keys
@@ -1061,9 +1078,25 @@ data class OfflineAttachmentFaceDecision(
     val effectiveAlpha: Float,
     val resolvedAlpha: ResolvedFaceAlpha,
     val shader: WorldRenderOptimization.FilamentFaceShader,
+    val effectivePbr: ResolvedPbr? = null,
+    val emissiveMask: Boolean = false,
+    val legacyNormalUv: Boolean = false,
 ) {
     val isHidden: Boolean
         get() = shader == WorldRenderOptimization.FilamentFaceShader.HIDDEN
+}
+
+/**
+ * Pure-Kotlin offline legacy Blinn-Phong material lookup matching `WorldRenderer`'s
+ * `FaceAppearance.materialId` resolution against the snapshot's embedded [LegacyMaterial] map.
+ */
+fun resolveOfflineAttachmentLegacyMaterial(
+    faceApp: FaceAppearance,
+    legacyMaterials: Map<UUID, LegacyMaterial>,
+): LegacyMaterial? {
+    val matId = faceApp.materialId
+    if (matId == FaceAppearance.NULL_ID) return null
+    return legacyMaterials[matId]
 }
 
 /**
@@ -1206,6 +1239,7 @@ fun resolveOfflineAttachmentFace(
     decodedTextures: Map<UUID, TextureData>,
     allowLit: Boolean = true,
     bakedSlotTextures: Map<Int, UUID> = emptyMap(),
+    legacyMaterial: LegacyMaterial? = null,
 ): OfflineAttachmentFaceDecision {
     val localBomOverride: ((Int) -> UUID?)? = if (bakedSlotTextures.isEmpty()) {
         null
@@ -1235,6 +1269,8 @@ fun resolveOfflineAttachmentFace(
         textureFullyTransparent = baseTexData?.isFullyTransparent == true,
         pbrAlphaMode = pbr?.alphaMode,
         pbrAlphaCutoff = pbr?.alphaCutoff ?: CLASSIC_ALPHA_MASK_CUTOFF,
+        legacyAlphaMode = legacyMaterial?.diffuseAlphaMode,
+        legacyAlphaCutoff = legacyMaterial?.normalizedAlphaCutoff ?: 0f,
     )
     val shader = WorldRenderOptimization.selectFilamentFaceShader(
         resolvedAlpha = resolvedAlpha,
@@ -1245,15 +1281,25 @@ fun resolveOfflineAttachmentFace(
         allowLit = allowLit,
         isUnlit = pbr?.unlit == true,
     )
+    val rawNormalId = resolveEffectiveNormalTextureId(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
     val normalId = AvatarAppearanceResolver.resolveSecondaryTexture(
-        id = pbr?.textures?.get(TextureSlot.NORMAL),
+        id = rawNormalId,
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
         localBomOverride = localBomOverride,
     )
+    val rawMrId = resolveEffectiveMrOrSpecTextureId(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
     val mrId = AvatarAppearanceResolver.resolveSecondaryTexture(
-        id = pbr?.textures?.get(TextureSlot.METALLIC_ROUGHNESS),
+        id = rawMrId,
         hasOwnerAvatar = true,
         state = appearance,
         avatarObjectTextures = avatarObjectTextures,
@@ -1273,6 +1319,17 @@ fun resolveOfflineAttachmentFace(
         avatarObjectTextures = avatarObjectTextures,
         localBomOverride = localBomOverride,
     )
+    val effectivePbr = pbr ?: legacyMaterial?.toDielectricPbr()
+    val emissiveMask = resolveDiffuseAlphaEmissiveMask(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
+    val legacyNormalUv = normalId != null && resolveLegacyNormalUv(
+        pbr = pbr,
+        legacyMaterial = legacyMaterial,
+        hud = false,
+    )
     return OfflineAttachmentFaceDecision(
         baseTextureId = resolvedBase.textureId,
         normalTextureId = normalId,
@@ -1282,6 +1339,9 @@ fun resolveOfflineAttachmentFace(
         effectiveAlpha = effectiveAlpha,
         resolvedAlpha = resolvedAlpha,
         shader = shader,
+        effectivePbr = effectivePbr,
+        emissiveMask = emissiveMask,
+        legacyNormalUv = legacyNormalUv,
     )
 }
 
@@ -2215,6 +2275,7 @@ class OfflineDressingRoomRenderer(
             gpuFaces.forEachIndexed { faceIdx, gpuFace ->
                 val faceApp = obj.textures?.face(faceIdx) ?: DEFAULT_FACE_APPEARANCE
                 val pbr = resolveAttachmentPbr(obj, faceIdx, loaded)
+                val legacyMat = resolveOfflineAttachmentLegacyMaterial(faceApp, snapshot.legacyMaterials)
                 val decision = resolveOfflineAttachmentFace(
                     faceApp = faceApp,
                     pbr = pbr,
@@ -2223,11 +2284,13 @@ class OfflineDressingRoomRenderer(
                     decodedTextures = decodedTextures,
                     allowLit = litMaterialSupported,
                     bakedSlotTextures = snapshot.bakedSlotTextures,
+                    legacyMaterial = legacyMat,
                 )
                 if (decision.isHidden) {
                     gpuFace.destroy(engine)
                     return@forEachIndexed
                 }
+                val effectivePbr = decision.effectivePbr
                 val baseTex = decision.baseTextureId?.let { uploadedTextures.colorTexture(it) }
                 val normalTex = decision.normalTextureId?.let { uploadedTextures.linearTexture(it) }
                 val mrTex = decision.mrTextureId?.let { uploadedTextures.linearTexture(it) }
@@ -2238,13 +2301,21 @@ class OfflineDressingRoomRenderer(
                 }
                 val emissiveTex = decision.emissiveTextureId?.let { uploadedTextures.colorTexture(it) }
                 val baseKhr = pbr?.textures?.get(TextureSlot.BASE_COLOR)?.let { pbr.transforms[TextureSlot.BASE_COLOR] }
-                val normalKhr = normalTex?.let { pbr?.transforms?.get(TextureSlot.NORMAL) }
-                val mrKhr = mrTex?.let { pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
+                val normalKhr = normalTex?.let { effectivePbr?.transforms?.get(TextureSlot.NORMAL) }
+                val mrKhr = mrTex?.let {
+                    if (pbr != null) {
+                        pbr.transforms[TextureSlot.METALLIC_ROUGHNESS]
+                    } else {
+                        effectivePbr?.legacySpecular?.specTransform
+                    }
+                }
                 val occlusionKhr = occlusionTex?.let { pbr?.transforms?.get(TextureSlot.OCCLUSION) }
                 val emissiveKhr = emissiveTex?.let { pbr?.transforms?.get(TextureSlot.EMISSIVE) }
+                val emissiveMask = decision.emissiveMask
+                val legacyNormalUv = normalTex != null && decision.legacyNormalUv
                 val baseNeedsSrgbDecode = baseTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
                 val emissiveNeedsSrgbDecode = emissiveTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
-                val doubleSided = pbr?.doubleSided ?: false
+                val doubleSided = effectivePbr?.doubleSided ?: false
                 val mi = when (decision.shader) {
                     WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
                         gpuFace.destroy(engine)
@@ -2255,7 +2326,7 @@ class OfflineDressingRoomRenderer(
                         mats.faceLitMasked(
                             app = faceApp,
                             texture = baseTex,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
@@ -2264,6 +2335,8 @@ class OfflineDressingRoomRenderer(
                             emissiveTexture = emissiveTex,
                             emissiveKhr = emissiveKhr,
                             cutoff = decision.resolvedAlpha.alphaCutoff,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
                             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                             occlusionTexture = occlusionTex,
@@ -2274,7 +2347,7 @@ class OfflineDressingRoomRenderer(
                         mats.faceLitBlend(
                             app = faceApp,
                             texture = baseTex,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
@@ -2282,6 +2355,8 @@ class OfflineDressingRoomRenderer(
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,
                             emissiveKhr = emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
                             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                             occlusionTexture = occlusionTex,
@@ -2292,7 +2367,7 @@ class OfflineDressingRoomRenderer(
                         mats.faceLit(
                             app = faceApp,
                             texture = baseTex,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
@@ -2300,6 +2375,8 @@ class OfflineDressingRoomRenderer(
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,
                             emissiveKhr = emissiveKhr,
+                            emissiveMask = emissiveMask,
+                            legacyNormalUv = legacyNormalUv,
                             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
                             occlusionTexture = occlusionTex,
@@ -2314,7 +2391,7 @@ class OfflineDressingRoomRenderer(
                             light = lighting,
                             doubleSided = doubleSided,
                             outputLinear = postProcessingSupported,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             masked = true,
                             cutoff = decision.resolvedAlpha.alphaCutoff,
@@ -2332,7 +2409,7 @@ class OfflineDressingRoomRenderer(
                             light = lighting,
                             doubleSided = doubleSided,
                             outputLinear = postProcessingSupported,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                             emissiveTexture = emissiveTex,
@@ -2348,7 +2425,7 @@ class OfflineDressingRoomRenderer(
                             light = lighting,
                             doubleSided = doubleSided,
                             outputLinear = postProcessingSupported,
-                            pbr = pbr,
+                            pbr = effectivePbr,
                             khr = baseKhr,
                             baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
                             emissiveTexture = emissiveTex,

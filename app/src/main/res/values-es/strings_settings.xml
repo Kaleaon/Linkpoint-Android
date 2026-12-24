@@ -689,6 +689,7 @@
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartidos entre todos los grids</string>
     <string name="settings_cache_shared_storage_title">Almacenamiento compartido de la app</string>
+    <string name="settings_cache_shared_studio_build_sync_label">Manifiestos de sincronización de Build Studio</string>
     <string name="settings_cache_shared_studio_local_textures_label">Texturas locales de Build Studio</string>
     <string name="settings_cache_shared_track_journal_label">Registro de pistas</string>
     <string name="settings_cache_shared_translation_models_label">Paquetes de idiomas de traducción sin conexión (ML Kit)</string>
@@ -2394,6 +2395,7 @@
     <string name="settings_theme_combo_mojave_amber_label">Ámbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
+    <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>
     <string name="settings_theme_combo_terminal_ink_label">Terminal Tinta</string>
     <string name="settings_theme_combo_win95_desktop_label">Windows 95</string>
