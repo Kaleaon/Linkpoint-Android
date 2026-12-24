@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ui.WorldZenToggleButton
 import app.linkpoint.viewer.ui.resolveJoystickContrastColors
 import app.linkpoint.viewer.ui.resolveRadialPieSlices
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -293,6 +296,13 @@ class LiquidGlassDisabledFallbackRobolectricTest {
                                     onClick = { chipClicks++ },
                                     modifier = Modifier.testTag("disabled_glass_hud_chip"),
                                 )
+                                ThemedHudChip(
+                                    label = "Sit",
+                                    active = false,
+                                    enabled = false,
+                                    onClick = { chipClicks++ },
+                                    modifier = Modifier.testTag("disabled_glass_disabled_hud_chip"),
+                                )
                                 val focusRequester = remember { FocusRequester() }
                                 WorldChatBar(
                                     host = app.host,
@@ -314,6 +324,7 @@ class LiquidGlassDisabledFallbackRobolectricTest {
         val _ = composeRule.onNodeWithTag("disabled_glass_tool_panel").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("disabled_glass_hud_surface").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("disabled_glass_hud_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("disabled_glass_disabled_hud_chip").assertIsDisplayed().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("disabled_glass_world_chat_bar").assertIsDisplayed()
         composeRule.waitForIdle()
         assertTrue("ThemedHudChip click must remain interactive with glass disabled", chipClicks == 1)
@@ -641,5 +652,74 @@ class LiquidGlassDisabledFallbackRobolectricTest {
             expectedOpaqueFill.toArgb(),
             flatCenterPixel,
         )
+    }
+
+    @Test
+    fun frostedHudSurfaceAndToolPanelPropagateFrostedBackdropHostAndGateNestedChips() {
+        var glassEnabled by mutableStateOf(true)
+        var layoutPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var rootHostFlag = true
+        var hudSurfaceHostFlag = false
+        var toolPanelHostFlag = false
+        var hudChipClicks = 0
+        var panelChipClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    rootHostFlag = LocalFrostedBackdropHost.current
+                    Column(modifier = Modifier.padding(8.dp)) {
+                        ThemedHudSurface(
+                            modifier = Modifier.testTag("frosted_host_hud_surface"),
+                        ) {
+                            hudSurfaceHostFlag = LocalFrostedBackdropHost.current
+                            ThemedHudChip(
+                                label = "HUD Chip",
+                                active = false,
+                                onClick = { hudChipClicks++ },
+                                modifier = Modifier.testTag("nested_hud_surface_chip"),
+                            )
+                        }
+                        ThemedToolPanel(
+                            title = "Actions",
+                            modifier = Modifier.testTag("frosted_host_tool_panel"),
+                        ) {
+                            toolPanelHostFlag = LocalFrostedBackdropHost.current
+                            ThemedHudChip(
+                                label = "Panel Chip",
+                                active = false,
+                                onClick = { panelChipClicks++ },
+                                modifier = Modifier.testTag("nested_tool_panel_chip"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Root composition must not default to frosted backdrop host", rootHostFlag)
+        assertTrue("Frosted ThemedHudSurface must provide LocalFrostedBackdropHost = true", hudSurfaceHostFlag)
+        assertTrue("Frosted ThemedToolPanel must provide LocalFrostedBackdropHost = true", toolPanelHostFlag)
+        val _ = composeRule.onNodeWithTag("nested_hud_surface_chip").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("nested_tool_panel_chip").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, hudChipClicks)
+        assertEquals(1, panelChipClicks)
+
+        // When glass is disabled, frosted containers must not advertise LocalFrostedBackdropHost = true.
+        composeRule.runOnUiThread { glassEnabled = false }
+        composeRule.waitForIdle()
+        assertFalse("ThemedHudSurface must not provide frosted host when glass is disabled", hudSurfaceHostFlag)
+        assertFalse("ThemedToolPanel must not provide frosted host when glass is disabled", toolPanelHostFlag)
+
+        // Non-frosted packs must never advertise LocalFrostedBackdropHost = true even with glass enabled.
+        composeRule.runOnUiThread {
+            glassEnabled = true
+            layoutPack = LayoutPacks.M3_EXPRESSIVE
+        }
+        composeRule.waitForIdle()
+        assertFalse("Non-frosted ThemedHudSurface must not provide frosted host", hudSurfaceHostFlag)
+        assertFalse("Non-frosted ThemedToolPanel must not provide frosted host", toolPanelHostFlag)
     }
 }
