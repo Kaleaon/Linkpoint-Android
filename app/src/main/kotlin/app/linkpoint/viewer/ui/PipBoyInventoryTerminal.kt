@@ -104,6 +104,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -196,6 +197,14 @@ internal fun PipBoyInventoryCommandBar(
     onToggleFilters: () -> Unit,
     onToggleSort: () -> Unit,
     onNavigateBack: () -> Unit,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onHistoryBack: () -> Unit = {},
+    onHistoryForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     onFilterQueryChange: (String) -> Unit,
     onRecentWindowChange: (RecentTimeWindow) -> Unit,
     onToggleDemosOnly: () -> Unit,
@@ -352,6 +361,20 @@ internal fun PipBoyInventoryCommandBar(
                                 onToggleFilters = onToggleFilters,
                                 bringIntoViewOnFocus = true,
                             )
+                            PipBoyHistoryAndUndoActions(
+                                isLibraryTab = isLibraryTab,
+                                isConnected = isConnected,
+                                mutationBusy = mutationBusy,
+                                canGoBack = canGoBack,
+                                canGoForward = canGoForward,
+                                onHistoryBack = onHistoryBack,
+                                onHistoryForward = onHistoryForward,
+                                canUndo = canUndo,
+                                canRedo = canRedo,
+                                onUndo = onUndo,
+                                onRedo = onRedo,
+                                bringIntoViewOnFocus = true,
+                            )
                         }
                         PipBoyFolderActionsOverflowMenu(
                             isLibraryTab = isLibraryTab,
@@ -397,6 +420,19 @@ internal fun PipBoyInventoryCommandBar(
                         countAnnouncement = countAnnouncement,
                         canNavigateBack = canNavigateBack,
                         modifier = Modifier.weight(1f),
+                    )
+                    PipBoyHistoryAndUndoActions(
+                        isLibraryTab = isLibraryTab,
+                        isConnected = isConnected,
+                        mutationBusy = mutationBusy,
+                        canGoBack = canGoBack,
+                        canGoForward = canGoForward,
+                        onHistoryBack = onHistoryBack,
+                        onHistoryForward = onHistoryForward,
+                        canUndo = canUndo,
+                        canRedo = canRedo,
+                        onUndo = onUndo,
+                        onRedo = onRedo,
                     )
                     PipBoyCommandActionButtons(
                         findLabel = findLabel,
@@ -713,6 +749,60 @@ private fun PipBoyCommandActionButtons(
             .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
             .testTag("inventory_pipboy_filter_toggle"),
     )
+}
+
+@Composable
+private fun PipBoyHistoryAndUndoActions(
+    isLibraryTab: Boolean,
+    isConnected: Boolean,
+    mutationBusy: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onHistoryBack: () -> Unit,
+    onHistoryForward: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    bringIntoViewOnFocus: Boolean = false,
+) {
+    ThemedIconButton(
+        onClick = onHistoryBack,
+        enabled = !mutationBusy && canGoBack,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_nav_back"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Nav.ChevronLeft,
+            contentDescription = stringResource(R.string.inventory_nav_back_cd),
+        )
+    }
+    ThemedIconButton(
+        onClick = onHistoryForward,
+        enabled = !mutationBusy && canGoForward,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus)
+            .testTag("inventory_nav_forward"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.Nav.ChevronRight,
+            contentDescription = stringResource(R.string.inventory_nav_forward_cd),
+        )
+    }
+    if (!isLibraryTab) {
+        ThemedUndoRedoHeaderActions(
+            canUndo = !mutationBusy && isConnected && canUndo,
+            canRedo = !mutationBusy && isConnected && canRedo,
+            onUndo = onUndo,
+            onRedo = onRedo,
+            undoTestTag = "inventory_undo_button",
+            redoTestTag = "inventory_redo_button",
+            modifier = Modifier.linkpointBringIntoViewOnFocus(enabled = bringIntoViewOnFocus),
+        )
+    }
 }
 
 @Composable
@@ -1869,6 +1959,14 @@ internal fun PipBoyInventoryTerminalBody(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    canGoBack: Boolean = false,
+    canGoForward: Boolean = false,
+    onNavigateBack: () -> Unit = {},
+    onNavigateForward: () -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     nowEpochSec: Long,
@@ -1996,8 +2094,11 @@ internal fun PipBoyInventoryTerminalBody(
                     onLibraryPathChange(libraryPath + folder.id)
                 }
             } else if (filterState.tab != InventoryTab.ALL) {
-                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                onPathChange(inv.navigationPathTo(folder.id))
+                val targetPath = inv.navigationPathTo(folder.id)
+                host.inventoryNavigation.navigateToLocation(
+                    InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
+                )
+                onPathChange(targetPath)
                 clearSearchAndFilters()
             } else if (visible.isGlobalSearch) {
                 onPathChange(inv.navigationPathTo(folder.id))
@@ -2072,6 +2173,15 @@ internal fun PipBoyInventoryTerminalBody(
                             totalCount = totalCount,
                             indexedCount = indexedCount,
                             isLoaded = isLoaded,
+                            isConnected = isConnected,
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onNavigateBack = onNavigateBack,
+                            onNavigateForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
                             triggerManualRefresh = triggerManualRefresh,
                         )
                     } else {
@@ -2135,6 +2245,14 @@ internal fun PipBoyInventoryTerminalBody(
                                     onPathChange(path.dropLast(1))
                                 }
                             },
+                            canGoBack = canGoBack,
+                            canGoForward = canGoForward,
+                            onHistoryBack = onNavigateBack,
+                            onHistoryForward = onNavigateForward,
+                            canUndo = canUndo,
+                            canRedo = canRedo,
+                            onUndo = onUndo,
+                            onRedo = onRedo,
                             onFilterQueryChange = {
                                 clearActiveSelection()
                                 onFilterQueryChange(it)
@@ -2387,7 +2505,7 @@ internal fun PipBoyInventoryTerminalBody(
                         activeSubId = activeSubView,
                         inboxCount = pipBoyInboxCount,
                         onSelect = { selectedSubId ->
-                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                            host.inventoryNavigation.selectTab(selectedSubId)
                         },
                     )
                 }

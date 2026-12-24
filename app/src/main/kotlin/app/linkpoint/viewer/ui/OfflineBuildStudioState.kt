@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrameBasis
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
@@ -78,6 +79,7 @@ internal enum class OfflineSceneEditKind(
     SHAPE_PRESET(R.string.world_build_edit_kind_shape),
     PRIM_PARAMS(R.string.offline_build_edit_kind_prim_params),
     TEXTURE(R.string.world_build_edit_kind_texture),
+    LEGACY_MATERIAL(R.string.world_build_edit_kind_legacy_material),
     ALIGN(R.string.world_build_align_edit_kind),
     LINK(R.string.world_build_edit_kind_transform),
     OBJECT_FLAGS(R.string.world_build_edit_kind_object_flags),
@@ -109,6 +111,8 @@ internal data class OfflineSceneHistoryEntry(
     val label: String? = null,
     val beforeOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
     val afterOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
+    val beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+    val afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
     val beforeInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
     val afterInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
     val beforeTaskInventory: Map<Long, List<TaskInventoryItem>> = emptyMap(),
@@ -120,6 +124,8 @@ internal data class OfflineSceneHistoryEntry(
                 afterObjects.keys +
                 beforeOverrides.keys +
                 afterOverrides.keys +
+                beforeLegacyMaterials.keys +
+                afterLegacyMaterials.keys +
                 beforeInspectInfo.keys +
                 afterInspectInfo.keys +
                 beforeTaskInventory.keys +
@@ -156,6 +162,7 @@ internal class OfflineSceneHistory(
         val unchanged =
             entry.beforeObjects == entry.afterObjects &&
                 entry.beforeOverrides == entry.afterOverrides &&
+                entry.beforeLegacyMaterials == entry.afterLegacyMaterials &&
                 entry.beforeInspectInfo == entry.afterInspectInfo &&
                 entry.beforeTaskInventory == entry.afterTaskInventory
         if (unchanged) {
@@ -338,12 +345,21 @@ internal class OfflineBuildStudioState(
         return out
     }
 
+    internal fun snapshotLegacyMaterials(localIds: Collection<Long>): Map<Long, Map<Int, LegacyMaterial>> {
+        val out = LinkedHashMap<Long, Map<Int, LegacyMaterial>>(localIds.size)
+        for (id in localIds) {
+            out[id] = scene.localLegacyMaterialsFor(id)?.toMap().orEmpty()
+        }
+        return out
+    }
+
     internal fun commitMutation(
         kind: OfflineSceneEditKind,
         affectedLocalIds: Collection<Long>,
         label: String? = null,
         beforeObjectsOverride: Map<Long, SimObject>? = null,
         beforeOverridesOverride: Map<Long, Map<Int, MaterialOverride>>? = null,
+        beforeLegacyMaterialsOverride: Map<Long, Map<Int, LegacyMaterial>>? = null,
         mutate: () -> Unit,
     ): Boolean {
         val idList = LinkedHashSet<Long>(affectedLocalIds).toList()
@@ -351,6 +367,7 @@ internal class OfflineBuildStudioState(
             scene.get(id)?.let { id to it }
         }.toMap()
         val beforeOverrides = beforeOverridesOverride ?: snapshotOverrides(idList)
+        val beforeLegacyMaterials = beforeLegacyMaterialsOverride ?: snapshotLegacyMaterials(idList)
         val beforeInspect = idList.associateWith { inspectInfoMap[it] }
         val beforeContents = idList.associateWith { taskInventoryMap[it].orEmpty() }
         val beforeSelected = selectedLocalIds
@@ -370,12 +387,14 @@ internal class OfflineBuildStudioState(
             val _ = taskInventoryMap.remove(id)
         }
         val afterOverrides = snapshotOverrides(allIds)
+        val afterLegacyMaterials = snapshotLegacyMaterials(allIds)
         val afterInspect = allIds.associateWith { inspectInfoMap[it] }
         val afterContents = allIds.associateWith { taskInventoryMap[it].orEmpty() }
 
         val changed =
             beforeObjects != afterObjects ||
                 beforeOverrides != afterOverrides ||
+                beforeLegacyMaterials != afterLegacyMaterials ||
                 beforeInspect != afterInspect ||
                 beforeContents != afterContents
         if (!changed) return false
@@ -400,12 +419,23 @@ internal class OfflineBuildStudioState(
             label = label,
             beforeOverrides = beforeOverrides,
             afterOverrides = afterOverrides,
+            beforeLegacyMaterials = beforeLegacyMaterials,
+            afterLegacyMaterials = afterLegacyMaterials,
             beforeInspectInfo = beforeInspect,
             afterInspectInfo = afterInspect,
             beforeTaskInventory = beforeContents,
             afterTaskInventory = afterContents,
         )
-        when (classifySceneChange(beforeObjects, afterObjects, beforeOverrides, afterOverrides)) {
+        when (
+            classifySceneChange(
+                beforeObjects,
+                afterObjects,
+                beforeOverrides,
+                afterOverrides,
+                beforeLegacyMaterials,
+                afterLegacyMaterials,
+            )
+        ) {
             SceneChangeKind.GEOMETRY -> sceneGeometryVersion++
             SceneChangeKind.TRANSFORM -> sceneTransformVersion++
             SceneChangeKind.NONE -> Unit
@@ -428,12 +458,18 @@ internal class OfflineBuildStudioState(
         afterObjects: Map<Long, SimObject>,
         beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
         afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
+        beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+        afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
     ): SceneChangeKind {
         if (beforeObjects.keys != afterObjects.keys) {
             return SceneChangeKind.GEOMETRY
         }
         val overrideIds = beforeOverrides.keys + afterOverrides.keys
         if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
+            return SceneChangeKind.GEOMETRY
+        }
+        val legacyMaterialIds = beforeLegacyMaterials.keys + afterLegacyMaterials.keys
+        if (legacyMaterialIds.any { id -> beforeLegacyMaterials[id].orEmpty() != afterLegacyMaterials[id].orEmpty() }) {
             return SceneChangeKind.GEOMETRY
         }
         var transformChanged = false
@@ -740,6 +776,7 @@ internal class OfflineBuildStudioState(
             }
         } while (addedChild)
         val beforeOverridesAll = snapshotOverrides(beforeSnapshot.keys)
+        val beforeLegacyMaterialsAll = snapshotLegacyMaterials(beforeSnapshot.keys)
         var removed = 0
         for (id in toDeleteSet) {
             if (scene.removeObjectLocal(id)) {
@@ -751,12 +788,14 @@ internal class OfflineBuildStudioState(
             val remainingIds = remaining.mapTo(HashSet(remaining.size)) { it.localId }
             val removedObjects = LinkedHashMap<Long, SimObject>()
             val removedOverrides = LinkedHashMap<Long, Map<Int, MaterialOverride>>()
+            val removedLegacyMaterials = LinkedHashMap<Long, Map<Int, LegacyMaterial>>()
             val removedInspectInfo = LinkedHashMap<Long, ObjectInspectInfo?>()
             val removedTaskInventory = LinkedHashMap<Long, List<TaskInventoryItem>>()
             for ((id, obj) in beforeSnapshot) {
                 if (id !in remainingIds) {
                     removedObjects[id] = obj
                     removedOverrides[id] = beforeOverridesAll[id].orEmpty()
+                    removedLegacyMaterials[id] = beforeLegacyMaterialsAll[id].orEmpty()
                     removedInspectInfo[id] = inspectInfoMap.remove(id)
                     removedTaskInventory[id] = taskInventoryMap.remove(id).orEmpty()
                     val _ = committedSnapshots.remove(id)
@@ -779,6 +818,8 @@ internal class OfflineBuildStudioState(
                 afterSelectedFaceIndex = selectedFaceIndex,
                 beforeOverrides = removedOverrides,
                 afterOverrides = emptyMap(),
+                beforeLegacyMaterials = removedLegacyMaterials,
+                afterLegacyMaterials = emptyMap(),
                 beforeInspectInfo = removedInspectInfo,
                 afterInspectInfo = removedObjects.keys.associateWith { null },
                 beforeTaskInventory = removedTaskInventory,
@@ -1232,6 +1273,8 @@ internal class OfflineBuildStudioState(
             previousObjects = entry.afterObjects,
             targetOverrides = entry.beforeOverrides,
             previousOverrides = entry.afterOverrides,
+            targetLegacyMaterials = entry.beforeLegacyMaterials,
+            previousLegacyMaterials = entry.afterLegacyMaterials,
             targetInspectInfo = entry.beforeInspectInfo,
             targetTaskInventory = entry.beforeTaskInventory,
             targetSelectedLocalIds = entry.beforeSelectedLocalIds,
@@ -1248,6 +1291,8 @@ internal class OfflineBuildStudioState(
             previousObjects = entry.beforeObjects,
             targetOverrides = entry.afterOverrides,
             previousOverrides = entry.beforeOverrides,
+            targetLegacyMaterials = entry.afterLegacyMaterials,
+            previousLegacyMaterials = entry.beforeLegacyMaterials,
             targetInspectInfo = entry.afterInspectInfo,
             targetTaskInventory = entry.afterTaskInventory,
             targetSelectedLocalIds = entry.afterSelectedLocalIds,
@@ -1298,6 +1343,8 @@ internal class OfflineBuildStudioState(
         label: String? = null,
         beforeOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
         afterOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
+        beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
+        afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
         beforeInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
         afterInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
         beforeTaskInventory: Map<Long, List<TaskInventoryItem>> = emptyMap(),
@@ -1318,6 +1365,8 @@ internal class OfflineBuildStudioState(
                 label = label,
                 beforeOverrides = beforeOverrides,
                 afterOverrides = afterOverrides,
+                beforeLegacyMaterials = beforeLegacyMaterials,
+                afterLegacyMaterials = afterLegacyMaterials,
                 beforeInspectInfo = beforeInspectInfo,
                 afterInspectInfo = afterInspectInfo,
                 beforeTaskInventory = beforeTaskInventory,
@@ -1332,6 +1381,8 @@ internal class OfflineBuildStudioState(
         previousObjects: Map<Long, SimObject>,
         targetOverrides: Map<Long, Map<Int, MaterialOverride>>,
         previousOverrides: Map<Long, Map<Int, MaterialOverride>>,
+        targetLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>>,
+        previousLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>>,
         targetInspectInfo: Map<Long, ObjectInspectInfo?>,
         targetTaskInventory: Map<Long, List<TaskInventoryItem>>,
         targetSelectedLocalIds: List<Long>,
@@ -1361,6 +1412,15 @@ internal class OfflineBuildStudioState(
             val allFaces = prevFaces.keys + targetFaces.keys
             for (face in allFaces) {
                 scene.setLocalFaceOverride(id, face, targetFaces[face])
+            }
+        }
+        val legacyMaterialIds = targetLegacyMaterials.keys + previousLegacyMaterials.keys
+        for (id in legacyMaterialIds) {
+            val prevFaces = previousLegacyMaterials[id].orEmpty()
+            val targetFaces = targetLegacyMaterials[id].orEmpty()
+            val allFaces = prevFaces.keys + targetFaces.keys
+            for (face in allFaces) {
+                scene.setLocalLegacyMaterial(id, face, targetFaces[face])
             }
         }
         for ((id, info) in targetInspectInfo) {
