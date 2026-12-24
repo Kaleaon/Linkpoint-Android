@@ -574,6 +574,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
             AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to 6L * mib,
             AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to 8L * mib,
             AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to 10L * mib,
+            AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to 5L * mib,
         )
         val totalShared = stagingContributors.values.sum()
         val testOverview = CacheOverview(
@@ -630,6 +631,7 @@ class CacheStorageBreakdownComposeRobolectricTest {
                 AssetCacheManager.CONTRIBUTOR_INBOUND_SHARES to app.getString(R.string.settings_cache_shared_inbound_shares_label),
                 AssetCacheManager.CONTRIBUTOR_BULK_UPLOAD_SPOOL to app.getString(R.string.settings_cache_shared_bulk_upload_spool_label),
                 AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP to app.getString(R.string.settings_cache_shared_video_clip_temp_label),
+                AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE to app.getString(R.string.settings_cache_shared_collada_export_stage_label),
             )
             for ((contributorId, bytes) in stagingContributors) {
                 val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")

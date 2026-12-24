@@ -1183,6 +1183,10 @@ class ControlAudioCuesComposeTest {
                             onOpenAppearance = { appearanceClicks++ },
                             onLogout = {},
                             host = null,
+                            // 720dp is a wide-rail posture with uncollapsed headers
+                            // (WindowPostureTest); force the collapsed layout this
+                            // test exercises so the overflow button exists.
+                            forceCollapseSecondary = true,
                         )
                     }
                 }
