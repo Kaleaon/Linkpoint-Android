@@ -757,7 +757,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.65f), width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
