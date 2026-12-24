@@ -10024,6 +10024,14 @@ class WorldRenderer(
         primLitBlendReady = materials.isPrimLitBlendReady,
     )
 
+    private fun isLitRefractionAllowed(): Boolean = WorldRenderOptimization.isLitRefractionAllowed(
+        postProcessingSupported = postProcessingSupported,
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        primLitRefractReady = materials.primLitRefract != null,
+    )
+
     private fun isTwoPassBlendAllowed(litBlendAllowed: Boolean = isLitBlendAllowed()): Boolean = WorldRenderOptimization.isTwoPassBlendAllowed(
         batterySaverActive = effectiveBatterySaver,
         budgetTier = currentBudget.tier,
@@ -10326,6 +10334,7 @@ class WorldRenderer(
             legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
         )
         val allowLitBlend = isLitBlendAllowed()
+        val allowLitRefraction = isLitRefractionAllowed()
         val shader = WorldRenderOptimization.selectFilamentFaceShader(
             resolvedAlpha = resolvedAlpha,
             fullbright = app.fullbright,
@@ -10334,6 +10343,8 @@ class WorldRenderer(
             allowLitBlend = allowLitBlend,
             allowLit = litMaterialSupported,
             isUnlit = resolved?.unlit == true,
+            transmissionFactor = resolved?.transmissionFactor ?: 0f,
+            allowLitRefraction = allowLitRefraction,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -10504,6 +10515,26 @@ class WorldRenderer(
                     allowTwoPassBlend = allowTwoPassBlend,
                 )
             }
+
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+                materials.faceLitRefract(
+                    app, tex?.texture, effectivePbr, khr,
+                    effectiveNormalTexture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
+                    specularTexture = effectiveSpecularTexture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    specularChannelMask = effectiveSpecularChannelMask,
+                ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                 materials.face(
@@ -12146,6 +12177,8 @@ class WorldRenderer(
                     (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_MIRROR) !=
                         Materials.shouldUsePlanarMirror(deviceTier, materials.primMirror != null)
                     )
+            val refractTierChanged = !hud && (pbr?.transmissionFactor ?: 0f) > 0f &&
+                (d.appliedShaderPath[i] == RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT) != isLitRefractionAllowed()
             val currentCoreLitGeneration = materials.coreLitMaterialGeneration
             val coreLitMaterialChanged = WorldRenderOptimization.shouldRebindForCoreLitMaterialGenerationChange(
                 appliedCoreLitGeneration = d.appliedCoreLitGeneration[i],
@@ -12154,6 +12187,7 @@ class WorldRenderer(
             )
             if (!gateStateChanged &&
                 !mirrorTierChanged &&
+                !refractTierChanged &&
                 !coreLitMaterialChanged &&
                 d.applied[i] == effectiveId && d.appliedHidden[i] == ((staticHidden || hudInvisible || isRiggedDisplayGated) && !wantStaticHighlight) &&
                 d.appliedHighlightTransparent[i] == earlyGuard.wantEarlyHighlight && d.appliedIsBom[i] == isBom &&
@@ -17111,6 +17145,7 @@ internal fun resolveBaseColorSpaceForFace(
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
         WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK,
         WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
