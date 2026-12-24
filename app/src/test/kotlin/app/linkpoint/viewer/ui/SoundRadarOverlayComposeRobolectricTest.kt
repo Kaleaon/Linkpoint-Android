@@ -367,4 +367,73 @@ class SoundRadarOverlayComposeRobolectricTest {
         assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, cyberpunkBounds.width)
         assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, cyberpunkBounds.height)
     }
+
+    @Test
+    fun radarOverlayRendersArtDecoSteppedReticlePreservingPassthroughClearancesAndFootprint() {
+        var layout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var viewportClicks = 0
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "voice:deco",
+                    kind = SoundRadarBlipKind.VOICE,
+                    azimuthRad = 0f,
+                    elevationRad = (PI / 3.0).toFloat(),
+                    distanceMeters = 6f,
+                    intensity = 0.85f,
+                    label = "Gatsby",
+                ),
+                SoundRadarBlip(
+                    id = "object:deco",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    azimuthRad = (PI / 4.0).toFloat(),
+                    elevationRad = -(PI / 3.0).toFloat(),
+                    distanceMeters = 10f,
+                    intensity = 0.55f,
+                    label = "Gramophone",
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("deco"), layout = layout) {
+                Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("art_deco_underlying_viewport")
+                            .clickable { viewportClicks++ },
+                    )
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 80.dp,
+                        hudBottomClearance = 120.dp,
+                        extraHudPadH = 12.dp,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(SOUND_RADAR_OVERLAY_TEST_TAG).assertIsDisplayed()
+        val artDecoBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Art Deco ring stays below top HUD clearance", artDecoBounds.top >= 80.dp)
+        assertTrue("Art Deco ring stays above bottom HUD clearance", artDecoBounds.bottom <= 680.dp)
+        assertTrue("Art Deco ring width is positive", artDecoBounds.width >= 112.dp)
+        assertEquals("Art Deco ring stays square", artDecoBounds.width, artDecoBounds.height)
+
+        val _ = composeRule.onNodeWithTag("art_deco_underlying_viewport").performClick()
+        assertEquals("Art Deco radar overlay must remain touch-passthrough", 1, viewportClicks)
+
+        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        val defaultBounds = composeRule.onNodeWithTag(SOUND_RADAR_CANVAS_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("Outer radar footprint width must match across packs", defaultBounds.width, artDecoBounds.width)
+        assertEquals("Outer radar footprint height must match across packs", defaultBounds.height, artDecoBounds.height)
+    }
 }
