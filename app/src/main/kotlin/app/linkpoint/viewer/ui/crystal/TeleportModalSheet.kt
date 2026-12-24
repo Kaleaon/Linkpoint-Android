@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.*
@@ -48,6 +47,7 @@ import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -423,7 +423,7 @@ fun TeleportModalSheetContent(
                             .testTag("teleport_banner_history_toggle"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.History,
+                            imageVector = LinkpointIcons.Nav.History,
                             contentDescription = if (historyExpanded) {
                                 stringResource(R.string.world_teleport_history_hide_cd)
                             } else {

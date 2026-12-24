@@ -16,8 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -1728,7 +1726,7 @@ fun InventoryUnpackStatusBanner(
                 )
 
                 is UnpackProgressState.Error -> Icon(
-                    imageVector = Icons.Filled.Inventory2,
+                    imageVector = LinkpointIcons.Inventory.Object,
                     contentDescription = null,
                     tint = content,
                 )

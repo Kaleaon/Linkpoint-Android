@@ -575,6 +575,7 @@ private fun OutfitsHeroHeaderSection(
     val wornAttachments =
         remember(
             outfitsSnapshot.cofItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,
@@ -1140,6 +1141,7 @@ private fun OutfitsWornSubView(
     val wornAttachments =
         remember(
             wornItems,
+            outfitsSnapshot.linkTargetRevision,
             wornWearableItemIds,
             wornAttachmentIds,
             selfSceneObjects,

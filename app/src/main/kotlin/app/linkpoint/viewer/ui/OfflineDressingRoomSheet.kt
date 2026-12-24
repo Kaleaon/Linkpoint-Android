@@ -26,8 +26,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -727,7 +725,7 @@ private fun DressingRoomViewport(
                             .testTag("offline_dressing_room_reset_camera"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = stringResource(R.string.offline_dressing_room_reset_camera_cd),
                         )
                     }
@@ -876,7 +874,7 @@ private fun DressingRoomActionBar(
                 .testTag("offline_dressing_room_queue_action"),
         ) {
             Icon(
-                imageVector = if (isQueuedForNextLogin) Icons.Filled.Check else Icons.Filled.ViewInAr,
+                imageVector = if (isQueuedForNextLogin) LinkpointIcons.Status.Confirm else Icons.Filled.ViewInAr,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )

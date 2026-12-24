@@ -731,7 +731,7 @@ fun AppearanceBottomSheet(
                                                 host.setLargeTypeEnabled(it)
                                             },
                                             modifier = Modifier
-                                                .padding(horizontal = 8.dp)
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
                                                 .testTag("appearance_large_type_switch"),
                                         )
                                     }
@@ -755,7 +755,7 @@ fun AppearanceBottomSheet(
                                                 host.setDesktopFloatersEnabled(it)
                                             },
                                             modifier = Modifier
-                                                .padding(horizontal = 8.dp)
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
                                                 .testTag("appearance_desktop_floaters_switch"),
                                         )
                                     }
@@ -1224,7 +1224,7 @@ internal fun LiveDesignPreviewCardForTest(
 
 /** Live visual card showing the currently selected Layout Pack × Palette and optional CRT overlay. */
 @Composable
-private fun LiveDesignPreviewCard(
+internal fun LiveDesignPreviewCard(
     activeLayout: LayoutPack,
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,

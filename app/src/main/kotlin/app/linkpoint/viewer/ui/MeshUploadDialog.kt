@@ -2007,7 +2007,10 @@ private fun UploadGridCapabilityPill(
             .testTag("upload_grid_capability_pill"),
     ) { colors ->
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
+                vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2147,7 +2150,7 @@ private fun AssetUploadFilePickerControls(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.itemSpacing))
                 Text(
                     text = if (fileName.isBlank()) {
                         stringResource(R.string.upload_choose_file, kind.shortLabelLocalized())
@@ -2254,7 +2257,10 @@ private fun LocalTexturePromotionBanner(localName: String) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -2297,7 +2303,10 @@ private fun UploadStudioSharedSourceBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(
+                    horizontal = LocalLinkpointLook.current.densityTokens.cardPadding,
+                    vertical = LocalLinkpointLook.current.densityTokens.menuItemVerticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

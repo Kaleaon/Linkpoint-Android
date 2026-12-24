@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -202,12 +203,13 @@ internal fun PreTeleportReadinessSheetContent(
 
         // Device tier warning copy
         Text(
-            text = stringResource(
+            text = pluralStringResource(
                 if (isCrowded) {
-                    R.string.teleport_readiness_warning_crowded
+                    R.plurals.teleport_readiness_warning_crowded
                 } else {
-                    R.string.teleport_readiness_warning_busy
+                    R.plurals.teleport_readiness_warning_busy
                 },
+                prompt.agentCount,
                 prompt.agentCount,
             ),
             style = MaterialTheme.typography.bodyMedium,
