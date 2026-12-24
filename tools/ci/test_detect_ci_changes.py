@@ -843,6 +843,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
 
+    def test_world_test_fixtures_memory_soak_telemetry_triggers_app_and_instrumentation_without_app_build(self) -> None:
+        flags = detector.classify_changed_files([
+            "world/src/testFixtures/kotlin/app/linkpoint/viewer/MemorySoakTelemetry.kt",
+        ])
+        self.assertTrue(flags["app"], flags)
+        self.assertTrue(flags["app_instrumentation"], flags)
+        self.assertFalse(flags["app_build"], flags)
+
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
             with self.subTest(path=path):
