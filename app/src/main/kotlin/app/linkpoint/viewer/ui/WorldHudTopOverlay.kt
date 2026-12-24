@@ -496,7 +496,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ) {
                 chipsContent()
             }
-        } else if (singleRowTopEssentials || maxWidth < 360.dp || maxHeight < 520.dp || density.fontScale > 1.3f) {
+        } else if (singleRowTopEssentials || maxWidth < 360.dp || maxHeight < 520.dp || currentEffectiveFontScale() > 1.3f) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),

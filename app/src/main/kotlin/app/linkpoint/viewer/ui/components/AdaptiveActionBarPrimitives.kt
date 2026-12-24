@@ -642,7 +642,7 @@ private fun AdaptiveCardButton(
         }
         Text(
             text = action.label,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

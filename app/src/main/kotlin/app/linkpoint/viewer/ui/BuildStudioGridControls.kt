@@ -34,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -149,10 +150,8 @@ internal fun BuildStudioGridFrameBar(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+            val gridControlSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+            val snapToggle: @Composable (Modifier) -> Unit = { toggleModifier ->
                 ThemedChip(
                     selected = settings.snapEnabled,
                     enabled = enabled,
@@ -174,18 +173,17 @@ internal fun BuildStudioGridFrameBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = toggleModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_grid_snap_toggle"),
                 )
-
+            }
+            val gridOptionsButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 ThemedButton(
                     onClick = onOpenGridOptions,
                     enabled = enabled,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = buttonModifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_grid_options_button"),
                 ) {
@@ -196,10 +194,28 @@ internal fun BuildStudioGridFrameBar(
                     )
                     Text(
                         text = stringResource(R.string.world_build_studio_grid_options),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 6.dp),
                     )
+                }
+            }
+
+            if (currentEffectiveFontScale() >= 1.75f) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(gridControlSpacing),
+                ) {
+                    snapToggle(Modifier.fillMaxWidth())
+                    gridOptionsButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gridControlSpacing),
+                ) {
+                    snapToggle(Modifier.weight(1f))
+                    gridOptionsButton(Modifier.weight(1f))
                 }
             }
 

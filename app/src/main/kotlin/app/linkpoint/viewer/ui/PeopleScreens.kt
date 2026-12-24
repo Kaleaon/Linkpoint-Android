@@ -2827,7 +2827,7 @@ private fun RadarPlotPanel(
                                         .weight(1f)
                                         .testTag("radar_ring_legend"),
                                     shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                    containerColor = cs.hudOverlaySurface(look),
                                     borderColor = cs.outlineVariant,
                                 ) {
                                     FlowRow(
@@ -2860,7 +2860,7 @@ private fun RadarPlotPanel(
                                     .fillMaxWidth()
                                     .testTag("radar_ring_legend"),
                                 shape = MaterialTheme.shapes.small,
-                                containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                                containerColor = cs.hudOverlaySurface(look),
                                 borderColor = cs.outlineVariant,
                             ) {
                                 FlowRow(
@@ -2889,7 +2889,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.hudOverlaySurface(look),
                             borderColor = cs.outlineVariant,
                         ) {
                             Text(
@@ -3011,7 +3011,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_nearest_readout"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.hudOverlaySurface(look),
                             borderColor = cs.outlineVariant,
                         ) {
                             Text(
@@ -3029,7 +3029,7 @@ private fun RadarPlotPanel(
                                 .fillMaxWidth()
                                 .testTag("radar_ring_legend"),
                             shape = MaterialTheme.shapes.small,
-                            containerColor = cs.surfaceContainer.copy(alpha = 0.85f),
+                            containerColor = cs.hudOverlaySurface(look),
                             borderColor = cs.outlineVariant,
                         ) {
                             FlowRow(

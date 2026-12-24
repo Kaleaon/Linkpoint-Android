@@ -1,21 +1,40 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -31,6 +50,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +61,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
@@ -543,5 +565,270 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
         val entry = app.host.assetBlacklist.value.permanentEntries.first { it.id == hairId }
         assertEquals(AssetBlacklistType.OBJECT, entry.type)
         val _ = composeRule.onNodeWithTag("inspect_attachment_derender_temp_801").assertIsNotEnabled()
+    }
+
+    private fun dispatchImeInsets(view: View, imeBottomPx: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+            .build()
+        val _ = ViewCompat.dispatchApplyWindowInsets(view, insets)
+    }
+
+    private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
+        val horizontalOverlap = a.left < b.right && b.left < a.right
+        val verticalOverlap = a.top < b.bottom && b.top < a.bottom
+        return horizontalOverlap && verticalOverlap
+    }
+
+    private fun assertActionButtonsWithinViewportWithoutOverlap(
+        localId: Long,
+        viewportWidth: Dp,
+        contextLabel: String,
+    ) {
+        val tags = listOf(
+            "inspect_attachment_creator_profile_$localId",
+            "inspect_attachment_owner_profile_$localId",
+            "inspect_attachment_derender_temp_$localId",
+            "inspect_attachment_blacklist_$localId",
+        )
+        val boundsByTag = linkedMapOf<String, DpRect>()
+        for (tag in tags) {
+            val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+                .performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $tag left >= 0.dp ($contextLabel), actual=${bounds.left} ($bounds)",
+                bounds.left >= -1.dp,
+            )
+            assertTrue(
+                "Expected $tag right <= $viewportWidth ($contextLabel), actual=${bounds.right} ($bounds)",
+                bounds.right <= viewportWidth + 1.dp,
+            )
+            boundsByTag[tag] = bounds
+        }
+        val entries = boundsByTag.entries.toList()
+        for (i in entries.indices) {
+            for (j in i + 1 until entries.size) {
+                val (tagA, rectA) = entries[i]
+                val (tagB, rectB) = entries[j]
+                assertFalse(
+                    "Expected $tagA ($rectA) and $tagB ($rectB) not to overlap ($contextLabel)",
+                    rectsOverlap(rectA, rectB),
+                )
+            }
+        }
+    }
+
+    private fun sampleAttachments(count: Int): List<InspectedAttachmentItem> {
+        val creatorId = UUID.fromString("50000000-0000-4000-8000-000000000005")
+        val ownerId = UUID.fromString("60000000-0000-4000-8000-000000000006")
+        return (1..count).map { index ->
+            val localId = 900L + index
+            InspectedAttachmentItem(
+                localId = localId,
+                fullId = UUID.fromString("70000000-0000-4000-8000-${index.toString().padStart(12, '0')}"),
+                attachmentPoint = 2,
+                attachmentPointLabel = "Skull",
+                score = 45_000 - (index * 2_000),
+                triangleEstimate = 38_000 - (index * 1_500),
+                isMesh = true,
+                displayName = "Attachment Item $index Mesh",
+                description = if (index == 1) "Rigged bento mesh with custom materials" else "",
+                creatorId = creatorId,
+                ownerId = ownerId,
+                creatorName = "Velvet Atelier",
+                ownerName = "Elena Vance",
+                propertiesLoaded = true,
+                isDerendered = false,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun portrait320dpWrapsExpandedCardActionsWithinViewportWithoutOverlapAndScrollsList() {
+        val items = sampleAttachments(count = 6)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InspectAvatarAttachmentsSheetContent(
+                    avatarDisplayName = "Elena Vance",
+                    totalArc = 148_400,
+                    totalAttachmentCount = items.size,
+                    severity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isConnected = false,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    sortMode = sortMode,
+                    onSelectSortMode = { sortMode = it },
+                    items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                    hasAnyAttachments = true,
+                    expandedLocalId = expandedLocalId,
+                    onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                    onOpenProfile = { _, _ -> },
+                    onDerenderTemp = {},
+                    onRequestBlacklist = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertActionButtonsWithinViewportWithoutOverlap(
+            localId = 901L,
+            viewportWidth = 320.dp,
+            contextLabel = "320dp portrait",
+        )
+
+        // Scrolling down reaches the bottom attachment card.
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape360dpKeepsAttachmentListScrollableWithAndWithoutImeInsetsAndPreservesSearchQuery() {
+        val items = sampleAttachments(count = 6)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+        lateinit var sheetView: View
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Inspect Attachments",
+                    sheetState = sheetState,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    scrollableBody = false,
+                    playTransitionSound = false,
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    modifier = Modifier.testTag("inspect_avatar_attachments_sheet"),
+                ) {
+                    sheetView = LocalView.current
+                    InspectAvatarAttachmentsSheetContent(
+                        avatarDisplayName = "Elena Vance",
+                        totalArc = 148_400,
+                        totalAttachmentCount = items.size,
+                        severity = AvatarComplexitySeverity.OVER_LIMIT,
+                        isConnected = false,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        sortMode = sortMode,
+                        onSelectSortMode = { sortMode = it },
+                        items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                        hasAnyAttachments = true,
+                        expandedLocalId = expandedLocalId,
+                        onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                        onOpenProfile = { _, _ -> },
+                        onDerenderTemp = {},
+                        onRequestBlacklist = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Without IME: list is visible with positive height and scrolls to the last attachment.
+        val listBeforeIme = composeRule.onNodeWithTag("inspect_attachments_list").assertIsDisplayed()
+        assertTrue(
+            "Expected inspect_attachments_list height >= 80.dp in 360dp landscape, actual=${listBeforeIme.getUnclippedBoundsInRoot().height}",
+            listBeforeIme.getUnclippedBoundsInRoot().height >= 80.dp,
+        )
+        val _ = listBeforeIme.performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+
+        // Scroll back to search, enter a query, scroll search offscreen, and verify hoisted query persists.
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachments_search"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspect_attachments_search").performTextInput("Attachment")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_list")
+            .performScrollToNode(hasTestTag("inspect_attachments_search"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachments_search")
+            .assertTextContains("Attachment", substring = true)
+
+        // With simulated IME insets: list remains visible and scrollable to attachment rows.
+        val imeInsetPx = (140f * sheetView.resources.displayMetrics.density).toInt()
+        composeRule.runOnUiThread {
+            dispatchImeInsets(sheetView, imeBottomPx = imeInsetPx)
+        }
+        composeRule.waitForIdle()
+
+        val listWithIme = composeRule.onNodeWithTag("inspect_attachments_list").assertIsDisplayed()
+        assertTrue(
+            "Expected inspect_attachments_list height > 48.dp with IME open in 360dp landscape, actual=${listWithIme.getUnclippedBoundsInRoot().height}",
+            listWithIme.getUnclippedBoundsInRoot().height > 48.dp,
+        )
+        val _ = listWithIme.performScrollToNode(hasTestTag("inspect_attachment_card_906"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inspect_attachment_card_906").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun expandedCardActionsStayWithin360dpViewportWithoutOverlapUpTo2xFontScale() {
+        val items = sampleAttachments(count = 3)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var searchQuery by mutableStateOf("")
+        var sortMode by mutableStateOf(InspectAttachmentSortMode.COMPLEXITY)
+        var expandedLocalId by mutableStateOf<Long?>(901L)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InspectAvatarAttachmentsSheetContent(
+                        avatarDisplayName = "Elena Vance",
+                        totalArc = 148_400,
+                        totalAttachmentCount = items.size,
+                        severity = AvatarComplexitySeverity.OVER_LIMIT,
+                        isConnected = false,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        sortMode = sortMode,
+                        onSelectSortMode = { sortMode = it },
+                        items = filterAndSortInspectedAttachments(items, searchQuery, sortMode),
+                        hasAnyAttachments = true,
+                        expandedLocalId = expandedLocalId,
+                        onToggleExpand = { id -> expandedLocalId = if (expandedLocalId == id) null else id },
+                        onOpenProfile = { _, _ -> },
+                        onDerenderTemp = {},
+                        onRequestBlacklist = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+            assertActionButtonsWithinViewportWithoutOverlap(
+                localId = 901L,
+                viewportWidth = 360.dp,
+                contextLabel = "360dp fontScale=$scale",
+            )
+        }
     }
 }
