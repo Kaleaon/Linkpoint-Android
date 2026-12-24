@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedLinearProgressStyle
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
@@ -4500,7 +4503,9 @@ class LookTokenAndControlContractTest {
                         assertEquals(RectangleShape, chrome.actionButtonShape)
                         assertTrue(chrome.actionButtonUseBevel)
                     } else {
-                        val expectedLetterSpacingEm = if (pack.headerLetterSpacing <= 0f) {
+                        val expectedLetterSpacingEm = if (
+                            chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
+                        ) {
                             0.0f
                         } else {
                             (pack.headerLetterSpacing / 10f).coerceAtMost(0.14f)
@@ -4748,6 +4753,7 @@ class LookTokenAndControlContractTest {
         assertEquals(3.dp, pressDa.cameraHud.panelRadius)
         assertEquals(2.dp, pressDa.cameraHud.buttonRadius)
         assertFalse("PRESS desktopAdaptation must disable sweep elbow bar", pressDa.sweep.showElbowBar)
+        assertEquals("PRESS headerLetterSpacing must stay intact for display labels", 0.4f, pressPack.headerLetterSpacing, 0.0001f)
         assertTrue("LayoutPacks.ALL must expose overridden PRESS", pressPack in LayoutPacks.ALL)
 
         for (palette in Palettes.ALL) {
@@ -4789,15 +4795,32 @@ class LookTokenAndControlContractTest {
                         assertEquals("$tag panelRadius", 3.dp, chrome.panelRadius)
                         assertEquals("$tag controlRadius", 2.dp, chrome.controlRadius)
                         assertEquals("$tag borderWidth", 1.dp, chrome.borderWidth)
+                        assertEquals("$tag titleBarHeight", 26.dp, chrome.titleBarHeight)
+                        assertEquals("$tag editorial titleLetterSpacingEm", 0f, chrome.titleLetterSpacingEm, 0.0001f)
                         val expectedShape = RoundedCornerShape(if (isShaded) 2.25.dp else 3.dp)
                         assertEquals("$tag quiet rounded shape", expectedShape, chrome.shape)
                         assertEquals("$tag actionButtonShape", RoundedCornerShape(2.dp), chrome.actionButtonShape)
 
+                        val opaqueTitleBarBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
                         assertMinContrast(
                             "$tag titleBarForeground on titleBarBackground",
                             chrome.titleBarForeground,
-                            chrome.titleBarBackground,
+                            opaqueTitleBarBg,
                             ColorContrast.WCAG_AA_TEXT,
+                        )
+                        assertEquals("$tag primary editorial rule must be opaque", 1f, chrome.headerAccentRuleColor.alpha, 0.0001f)
+                        assertMinContrast(
+                            "$tag primary editorial rule on titleBarBackground",
+                            chrome.headerAccentRuleColor,
+                            opaqueTitleBarBg,
+                            ColorContrast.WCAG_AA_CHROME,
+                        )
+                        assertEquals("$tag secondary editorial rule must be opaque", 1f, chrome.headerSecondaryRuleColor.alpha, 0.0001f)
+                        assertMinContrast(
+                            "$tag secondary editorial rule on titleBarBackground",
+                            chrome.headerSecondaryRuleColor,
+                            opaqueTitleBarBg,
+                            ColorContrast.WCAG_AA_CHROME,
                         )
                         val borderColor = (chrome.border?.brush as? SolidColor)?.value
                         assertNotNull("$tag border must be present", borderColor)
@@ -5296,31 +5319,49 @@ class LookTokenAndControlContractTest {
     @Test
     fun flatWireframeOverlayElevationCentralizedAcrossAll21LayoutPacks() {
         val palette = Palettes.ALL.first()
-        val expectedFlatOverlayKeys = setOf(
+        val expectedFlatWireframeKeys = setOf(
             LayoutPacks.TERMINAL.key,
             LayoutPacks.BRUTALIST.key,
             LayoutPacks.METRO.key,
         )
         val expectedWireframeHudKeys = setOf(LayoutPacks.TERMINAL.key, LayoutPacks.BRUTALIST.key)
+        val expectedFlatOverlayKeys = setOf(
+            LayoutPacks.TERMINAL.key,
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.METRO.key,
+            LayoutPacks.SWISS.key,
+            LayoutPacks.RULE_RAIL.key,
+        )
 
         for (pack in LayoutPacks.ALL) {
             val scheme = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack, scheme)
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
-            val expectedFlat = pack.key in expectedFlatOverlayKeys
+            val expectedFlatWireframe = pack.key in expectedFlatWireframeKeys
             val expectedWireframeHud = pack.key in expectedWireframeHudKeys
+            val expectedFlatOverlay = pack.key in expectedFlatOverlayKeys
 
-            assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlat, LookResolver.isFlatWireframeOverlay(pack))
+            assertEquals("${pack.key} isFlatWireframeOverlay", expectedFlatWireframe, LookResolver.isFlatWireframeOverlay(pack))
             assertEquals("${pack.key} usesWireframeHudChrome", expectedWireframeHud, LookResolver.usesWireframeHudChrome(pack))
+            assertEquals("${pack.key} isFlatOverlayChrome", expectedFlatOverlay, LookResolver.isFlatOverlayChrome(pack))
             assertEquals(
                 "${pack.key} hudChipActiveCueThicknessFor must match resolved hudChipActiveBorderWidth",
                 look.hudChipActiveBorderWidth,
                 LookResolver.hudChipActiveCueThicknessFor(pack.navChrome),
             )
-            assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlat, look.flatOverlayChrome)
+            if (pack == LayoutPacks.SWISS || pack == LayoutPacks.RULE_RAIL) {
+                assertEquals("${pack.key} active HUD chip border width must remain 2.dp", 2.dp, look.hudChipActiveBorderWidth)
+            }
+            assertEquals("${pack.key} resolved.flatOverlayChrome", expectedFlatOverlay, look.flatOverlayChrome)
+            val expectedOverlayShadowPolicy = if (expectedFlatOverlay) ShadowPolicy.NONE else pack.shadowPolicy
+            assertEquals(
+                "${pack.key} overlayShadowPolicyFor",
+                expectedOverlayShadowPolicy,
+                LookResolver.overlayShadowPolicyFor(pack),
+            )
             assertEquals(
                 "${pack.key} resolved.overlayShadowPolicy",
-                if (expectedFlat) ShadowPolicy.NONE else pack.shadowPolicy,
+                expectedOverlayShadowPolicy,
                 look.overlayShadowPolicy,
             )
 
@@ -5330,10 +5371,13 @@ class LookTokenAndControlContractTest {
             val activeFloater = look.resolveFloaterChrome(isActive = true, isShaded = false)
             val inactiveFloater = look.resolveFloaterChrome(isActive = false, isShaded = false)
 
-            if (expectedFlat) {
+            if (expectedFlatOverlay) {
                 assertEquals("${pack.key} dropdown tonal must be 0.dp", 0.dp, dropdown.tonalElevation)
                 assertEquals("${pack.key} dropdown shadow must be 0.dp", 0.dp, dropdown.shadowElevation)
+                assertNotNull("${pack.key} dropdown must retain border", dropdown.border)
+                assertEquals("${pack.key} dropdown border width must be 1.dp", 1.dp, dropdown.border?.width)
                 assertEquals("${pack.key} snackbar elevation must be 0.dp", 0.dp, snackbar.elevation)
+                assertNotNull("${pack.key} snackbar must retain border", snackbar.border)
                 assertEquals("${pack.key} camera HUD shadow must be 0.dp", 0.dp, hudShadow)
                 assertEquals("${pack.key} active floater elevation must be 0.dp", 0.dp, activeFloater.elevation)
                 assertEquals("${pack.key} inactive floater elevation must be 0.dp", 0.dp, inactiveFloater.elevation)
@@ -5356,6 +5400,56 @@ class LookTokenAndControlContractTest {
                 assertTrue("${pack.key} inactive floater must preserve enabled shadow", inactiveFloater.shadow.enabled)
             }
         }
+    }
+
+    @Test
+    fun linearProgressStyleUsesButtCapsAndSuppressesStopIndicatorForRectangleTracks() {
+        val palette = Palettes.ALL.first()
+        var rectangleCount = 0
+        var roundedCount = 0
+
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
+            val style = resolveThemedLinearProgressStyle(look.progressTrackShape)
+
+            if (look.progressTrackShape == RectangleShape) {
+                rectangleCount++
+                assertEquals("${pack.key} sharp progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
+                assertEquals("${pack.key} sharp progress track must use 0.dp gap", 0.dp, style.gapSize)
+                assertTrue("${pack.key} sharp progress track must suppress stop indicator", style.suppressStopIndicator)
+            } else {
+                if (look.progressTrackShape is RoundedCornerShape) {
+                    roundedCount++
+                }
+                assertEquals(
+                    "${pack.key} non-rectangle progress track must keep Material 3 stroke cap",
+                    ProgressIndicatorDefaults.LinearStrokeCap,
+                    style.strokeCap,
+                )
+                assertNull(
+                    "${pack.key} non-rectangle progress track must keep Material 3 default gap size",
+                    style.gapSize,
+                )
+                assertFalse(
+                    "${pack.key} non-rectangle progress track must preserve Material 3 stop indicator",
+                    style.suppressStopIndicator,
+                )
+            }
+        }
+
+        assertTrue("Expected at least one RectangleShape progress track pack", rectangleCount > 0)
+        assertTrue("Expected at least one RoundedCornerShape progress track pack", roundedCount > 0)
+
+        val swissScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, swissScheme)
+        val swissLook = LookResolver.resolve(LayoutPacks.SWISS, swissScheme, swissExtra, palette.effects, palette.desktopAdaptation)
+        assertEquals(RectangleShape, swissLook.progressTrackShape)
+        val swissStyle = resolveThemedLinearProgressStyle(swissLook.progressTrackShape)
+        assertEquals(StrokeCap.Butt, swissStyle.strokeCap)
+        assertEquals(0.dp, swissStyle.gapSize)
+        assertTrue(swissStyle.suppressStopIndicator)
     }
 
     @Test
