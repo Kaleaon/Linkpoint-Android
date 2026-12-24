@@ -235,6 +235,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">이 오브젝트는 모든 L$ 결제 옵션을 비활성화했습니다.</string>
     <string name="commerce_linden_payment_error_rejected_locally">결제가 로컬에서 거부되었습니다.</string>
     <string name="commerce_linden_payment_error_self_transfer">자신에게 L$를 보낼 수 없습니다.</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">사용 가능한 잔액: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">린든 달러 금액을 입력하세요</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">탭하여 L$ 키패드 열기</string>
+    <string name="commerce_linden_payment_keypad_title">사용자 지정 L$ 금액</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">L$ 금액 키패드 열기</string>
     <string name="commerce_linden_payment_modal_asset">- 연혁</string>
     <string name="commerce_linden_payment_modal_asset_type">자산 유형</string>
     <string name="commerce_linden_payment_modal_asset_types">에셋 유형</string>
@@ -526,6 +531,15 @@
     <string name="transactions_all_outflow">전체 지출</string>
     <string name="transactions_approx_usd_format">약 $%1$s USD (추정)</string>
     <string name="transactions_budget_over_pill">한도 초과 +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">키패드로 원하는 L$ 금액 입력</string>
+    <string name="transactions_buy_linden_custom_option">사용자 지정 L$ 금액</string>
+    <string name="transactions_buy_linden_handoff_note">결제는 브라우저의 Second Life 공식 LindeX 페이지에서 진행됩니다.</string>
+    <string name="transactions_buy_linden_keypad_subtitle">LindeX 결제용 사용자 지정 L$ 금액 입력</string>
+    <string name="transactions_buy_linden_open_lindex">LindeX 열기</string>
+    <string name="transactions_buy_linden_package_caption">빠른 LindeX 패키지</string>
+    <string name="transactions_buy_linden_subtitle">웹 결제를 열기 전에 LindeX 패키지를 선택하거나 사용자 지정 L$ 금액을 입력하세요.</string>
+    <string name="transactions_buy_linden_title">린든 달러 구매</string>
+    <string name="transactions_buy_lindex_launched">%1$s LindeX 결제 여는 중</string>
     <string name="transactions_clear_history">기록 지우기</string>
     <string name="transactions_clear_history_confirm">지우기</string>
     <string name="transactions_clear_history_done">로컬 L$ 원장을 지웠습니다.</string>
