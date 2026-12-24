@@ -94,6 +94,10 @@ class NonWorldSplitSelectionState {
     var selectedRadarAvatarId: UUID? by mutableStateOf(null)
         private set
 
+    /** True while the currently selected split-pane detail target is hydrating metadata. */
+    var isDetailHydrating: Boolean by mutableStateOf(false)
+        private set
+
     fun selectChatThread(thread: ChatDetailSelection) {
         selectedChatThread = thread
     }
@@ -158,6 +162,10 @@ class NonWorldSplitSelectionState {
         selectedRadarAvatarId = avatarId
     }
 
+    fun updateDetailHydrating(hydrating: Boolean) {
+        isDetailHydrating = hydrating
+    }
+
     /** Clears all destination selections (used on account switch or disconnect). */
     fun clearAll() {
         selectedChatThread = ChatDetailSelection.Local
@@ -170,6 +178,7 @@ class NonWorldSplitSelectionState {
         selectedTransactionId = null
         selectedMuteEntry = null
         selectedRadarAvatarId = null
+        isDetailHydrating = false
     }
 
     /** Clears any selected inventory item or outfit folder that no longer exists in [inventory]. */
