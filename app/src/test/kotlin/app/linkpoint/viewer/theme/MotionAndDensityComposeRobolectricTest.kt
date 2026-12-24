@@ -835,6 +835,43 @@ class MotionAndDensityComposeRobolectricTest {
     }
 
     @Test
+    fun responsiveLazyColumnUsesZeroCardStackSpacingForPressAndRuleRail() {
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var observedListSpacing = 0.dp
+        var observedCardStackSpacing = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                val look = LocalLinkpointLook.current
+                observedListSpacing = look.listSpacing
+                observedCardStackSpacing = look.cardStackSpacing
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                    listModifier = Modifier.testTag("press_rlc"),
+                ) {
+                    item { Box(Modifier.fillMaxWidth().height(20.dp).testTag("press_rlc_item_0")) }
+                    item { Box(Modifier.fillMaxWidth().height(20.dp).testTag("press_rlc_item_1")) }
+                }
+            }
+        }
+
+        fun assertZeroGap(packLabel: String) {
+            composeRule.waitForIdle()
+            val item0 = composeRule.onNodeWithTag("press_rlc_item_0").getUnclippedBoundsInRoot()
+            val item1 = composeRule.onNodeWithTag("press_rlc_item_1").getUnclippedBoundsInRoot()
+            val gap = (item1.top - item0.bottom).value
+            assertEquals("$packLabel ResponsiveLazyColumn inter-item gap must be 0dp", 0f, gap, 0.5f)
+            assertEquals("$packLabel cardStackSpacing must be 0dp", 0.dp, observedCardStackSpacing)
+            assertEquals("$packLabel listSpacing must remain 6dp", 6.dp, observedListSpacing)
+        }
+
+        assertZeroGap("Press")
+
+        activePack = LayoutPacks.RULE_RAIL
+        assertZeroGap("RuleRail")
+    }
+
+    @Test
     fun densityColumnAndRowScaleAcrossCompactStandardAndComfortableAndHonorOverrides() {
         var activePack by mutableStateOf(
             LayoutPacks.DEFAULT.copy(key = "density_prim_compact", densityProfile = DensityProfile.COMPACT),

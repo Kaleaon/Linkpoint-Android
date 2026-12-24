@@ -4381,6 +4381,7 @@ private fun ColumnScope.RadarObjectListSection(
             }
         } else {
             val toggleObjModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = objectListState,
                 modifier = Modifier.weight(1f),
@@ -4393,11 +4394,18 @@ private fun ColumnScope.RadarObjectListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (displayedObjects.isEmpty()) {
@@ -4862,6 +4870,7 @@ private fun ColumnScope.RadarAvatarListSection(
             }
         } else {
             val toggleAvatarModLabel = stringResource(R.string.radar_toggle_moderation_action)
+            val look = LocalLinkpointLook.current
             ResponsiveLazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
@@ -4874,11 +4883,18 @@ private fun ColumnScope.RadarAvatarListSection(
                 ).withAddedBottom(
                     LocalShellOverlayInsets.current.calculateBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 if (headerContent != null) {
                     item(key = "radar_filter_header") {
-                        headerContent()
+                        Box(
+                            modifier = if (look.cardStackSpacing == 0.dp) {
+                                Modifier.padding(bottom = look.listSpacing)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            headerContent()
+                        }
                     }
                 }
                 if (hasActiveAvatarFilter && displayedNearby.isEmpty()) {
