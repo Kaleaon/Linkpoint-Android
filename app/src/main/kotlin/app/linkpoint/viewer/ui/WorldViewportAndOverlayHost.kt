@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -491,8 +492,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     Hud2dClusterId.MOVEMENT_PAD
                 }
+                val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                )
                 val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-                    customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
+                    customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
                 )
                 val minimapClearance = computeMinimapAndBannerClearance(
                     viewportWidthDp = maxWidth,
@@ -828,8 +833,12 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     } else {
         Hud2dClusterId.MOVEMENT_PAD
     }
+    val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = maxWidth.value,
+        viewportHeightDp = maxHeight.value,
+    )
     val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-        customPosition = hudOverlayLayout.clusterPositions[bottomEndClusterId],
+        customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
     )
     val bottomEndClusterVisible = bottomEndClusterAtBottomEnd && if (camFlyOnTrailingEdge) {
         hudVisibility.showActionCluster || hud2dEditLayoutMode
@@ -905,7 +914,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         miniMapState.visible &&
         !anyBottomSheetExpanded &&
         !dockedTrailingDrawerActive &&
-        !hudOverlayLayout.clusterPositions.containsKey(Hud2dClusterId.MINIMAP)
+        !hudOverlayLayout.clusterPositionsFor(active2dOrientation).containsKey(Hud2dClusterId.MINIMAP)
     ) {
         computeDefaultMinimapBounds(
             viewportWidthDp = maxWidth,
