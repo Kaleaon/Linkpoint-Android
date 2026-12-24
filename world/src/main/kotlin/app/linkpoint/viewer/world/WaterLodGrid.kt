@@ -5,7 +5,7 @@ package app.linkpoint.viewer.world
  *
  * Vertices lie in local XY coordinates centered at `(0, 0)` with `z = 0`. `materialVertex`
  * (`materials/include/water_vertex_waves.glsl`) snaps the grid origin to quantized
- * `getWorldCameraPosition().xy`, clamps to region water bounds (`128 - 1536` to `128 + 1536`),
+ * `getWorldCameraPosition().xy`, maps its outer rings monotonically to fixed region water bounds (`128 - 1536` to `128 + 1536`),
  * and displaces `worldPosition.z` around `uWaterHeight`.
  *
  * Ring layout (24,801 vertices, 48,512 triangles, 1 draw call, valid `USHORT` indices):

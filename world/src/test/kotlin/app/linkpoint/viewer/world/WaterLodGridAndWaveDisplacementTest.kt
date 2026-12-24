@@ -154,6 +154,67 @@ class WaterLodGridAndWaveDisplacementTest {
     }
 
     @Test
+    fun cameraFollowPreservesFixedPerimeterAndPositiveAreaAtRegionEdges() {
+        val mesh = WaterLodGrid.build()
+        val radius = WaterLodGrid.MAX_RADIUS_METERS.toDouble()
+        val step = WaterLodGrid.SNAP_STEP_METERS.toDouble()
+        val inner = 256.0
+        val min = 128.0 - radius
+        val max = 128.0 + radius
+        val expectedArea = (max - min) * (max - min)
+
+        // CPU reference for the shared shader's per-axis piecewise-linear map.
+        // The shader-source contract below pins the identical branch equations.
+        fun snap(camera: Double): Double = (kotlin.math.floor(camera / step + 0.5) * step)
+            .coerceIn(min + inner + step, max - inner - step)
+
+        fun mapAxis(local: Double, origin: Double): Double = when {
+            local < -inner -> min + (origin - inner - min) * ((local + radius) / (radius - inner))
+            local > inner -> origin + inner + (max - origin - inner) * ((local - inner) / (radius - inner))
+            else -> local + origin
+        }
+
+        val cameraCenters = listOf(
+            0.0 to 256.0,
+            256.0 to 0.0,
+            128.0 to 128.0,
+            4.0 to 252.0,
+            min to min,
+            max to max,
+            -4096.0 to 4096.0,
+            4096.0 to -4096.0,
+        )
+        val localCoordinates = mesh.positions.asSequence().chunked(3).map { it[0].toDouble() }.distinct().sorted().toList()
+        for ((cameraX, cameraY) in cameraCenters) {
+            val ox = snap(cameraX)
+            val oy = snap(cameraY)
+            for (origin in listOf(ox, oy)) {
+                val mapped = localCoordinates.map { mapAxis(it, origin) }
+                assertEquals("negative perimeter at camera $cameraX,$cameraY", min, mapped.first(), 1e-6)
+                assertEquals("positive perimeter at camera $cameraX,$cameraY", max, mapped.last(), 1e-6)
+                assertTrue("axis mapping must be strictly increasing", mapped.zipWithNext().all { (a, b) -> a < b })
+                assertEquals("inner lattice origin", origin, mapAxis(0.0, origin), 0.0)
+                assertEquals("inner lattice negative edge", origin - inner, mapAxis(-inner, origin), 0.0)
+                assertEquals("inner lattice positive edge", origin + inner, mapAxis(inner, origin), 0.0)
+            }
+
+            // Every triangle shares the same monotone coordinate mapping, including seam midpoints.
+            val xs = DoubleArray(mesh.vertexCount) { i -> mapAxis(mesh.positions[i * 3].toDouble(), ox) }
+            val ys = DoubleArray(mesh.vertexCount) { i -> mapAxis(mesh.positions[i * 3 + 1].toDouble(), oy) }
+            var area = 0.0
+            for (i in mesh.indices.indices step 3) {
+                val a = mesh.indices[i].toInt() and 0xFFFF
+                val b = mesh.indices[i + 1].toInt() and 0xFFFF
+                val c = mesh.indices[i + 2].toInt() and 0xFFFF
+                val twiceArea = (xs[b] - xs[a]) * (ys[c] - ys[a]) - (ys[b] - ys[a]) * (xs[c] - xs[a])
+                assertTrue("camera $cameraX,$cameraY triangle ${i / 3} collapsed or inverted", twiceArea > 0.0)
+                area += twiceArea * 0.5
+            }
+            assertEquals("camera $cameraX,$cameraY must cover exactly the old water square", expectedArea, area, 1e-3)
+        }
+    }
+
+    @Test
     fun boundingBoxEnclosesPeakWaveDisplacement() {
         val sumWaveAmplitude = 0.5f + 0.5f + 0.3f + 0.4f
         val peakHighEndDisplacement = sumWaveAmplitude * WaterMaterialDriver.HIGH_END_WAVE_DISPLACEMENT_SCALE
@@ -225,7 +286,11 @@ class WaterLodGridAndWaveDisplacementTest {
             assertNotNull("$name must define vertex block", vertexCode)
             assertTrue("$name vertex stage must call computeWaterVertexWorldPosition", vertexCode!!.contains("computeWaterVertexWorldPosition(getPosition().xy)"))
             assertTrue("$name vertex stage must snap using getWorldCameraPosition().xy", vertexCode.contains("getWorldCameraPosition().xy"))
-            assertTrue("$name vertex stage must clamp to region water bounds", vertexCode.contains("clamp(localPos + snappedOrigin, vec2(WATER_BOUNDS_MIN), vec2(WATER_BOUNDS_MAX))"))
+            assertTrue("$name must preserve translated inner lattice", vertexCode.contains("return localCoord + origin;"))
+            assertTrue("$name must anchor negative outer rings", vertexCode.contains("mix(WATER_BOUNDS_MIN, origin - WATER_ATTEN_END, t)"))
+            assertTrue("$name must anchor positive outer rings", vertexCode.contains("mix(origin + WATER_ATTEN_END, WATER_BOUNDS_MAX, t)"))
+            assertTrue("$name must preserve positive exterior span", vertexCode.contains("float outerMargin = WATER_ATTEN_END + WATER_GRID_SNAP_STEP;"))
+            assertTrue("$name must map both axes identically", vertexCode.contains("vec2(mapWaterGridAxis(localPos.x, snappedOrigin.x), mapWaterGridAxis(localPos.y, snappedOrigin.y))"))
             assertTrue("$name vertex stage must gate displacement by uWaveDisplacementScale", vertexCode.contains("materialParams.uWaveDisplacementScale"))
             assertTrue("$name vertex stage must attenuate displacement across outer rings", vertexCode.contains("1.0 - smoothstep(WATER_ATTEN_START, WATER_ATTEN_END, distFromCam)"))
             assertFalse("$name vertex stage must use zero texture fetches", texFetchRegex.containsMatchIn(vertexCode))
