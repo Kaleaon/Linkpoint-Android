@@ -1123,7 +1123,11 @@ internal class WorldScreenState(
     }
     val previewCameraRailAction: (CameraRail) -> Unit = { rail ->
         performHaptic(HapticEffect.CHIP_TAP)
-        val started = renderer.cameraRig.startCameraRail(rail = rail, recordingActive = false)
+        val started = renderer.cameraRig.startCameraRail(
+            rail = rail,
+            recordingActive = false,
+            restorePoseOnEnd = true,
+        )
         if (!started) {
             performHaptic(HapticEffect.REJECT)
         }

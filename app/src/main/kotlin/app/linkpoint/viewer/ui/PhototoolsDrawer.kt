@@ -68,6 +68,7 @@ import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
+import app.linkpoint.core.scene.CameraRailAnchorPose
 import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailEasing
 import app.linkpoint.core.scene.CameraRailPlaybackState
@@ -2060,7 +2061,11 @@ private fun PhototoolsCameraTabContent(
             onSaveRail = { rail -> host.addCameraRail(rail) },
             onDeleteRail = { id -> host.removeCameraRail(id) },
             onPreviewRail = { rail ->
-                val _ = cameraRig.startCameraRail(rail, recordingActive = false)
+                val _ = cameraRig.startCameraRail(
+                    rail = rail,
+                    recordingActive = false,
+                    restorePoseOnEnd = true,
+                )
                 onPreviewCameraRail(rail)
             },
             onRecordRail = onRecordCameraRail,
@@ -2420,6 +2425,7 @@ private fun PhototoolsCameraRailSection(
 ) {
     val cs = MaterialTheme.colorScheme
     var selectedPreset by remember { mutableStateOf<CameraRailPreset?>(null) }
+    var draftAnchorPose by remember(cameraRig) { mutableStateOf<CameraRailAnchorPose?>(null) }
     var selectedDirection by remember { mutableStateOf(CameraRailDirection.CLOCKWISE) }
     var selectedIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var durationSeconds by remember { mutableFloatStateOf(CameraRail.DEFAULT_DURATION_SECONDS) }
@@ -2476,9 +2482,11 @@ private fun PhototoolsCameraRailSection(
                     onClick = {
                         if (isSelected) {
                             selectedPreset = null
+                            draftAnchorPose = null
                         } else {
                             selectedPreset = preset
                             selectedIds = emptyList()
+                            draftAnchorPose = cameraRig?.captureRailAnchorPose()
                         }
                     },
                     label = { Text(stringResource(preset.labelRes())) },
@@ -2513,6 +2521,7 @@ private fun PhototoolsCameraRailSection(
                         enabled = isSelected || selectedKeyframes.size < CameraRail.MAX_KEYFRAMES,
                         onClick = {
                             selectedPreset = null
+                            draftAnchorPose = null
                             selectedIds = if (isSelected) {
                                 selectedIds.filterNot { it == bookmark.id }
                             } else {
@@ -2554,28 +2563,35 @@ private fun PhototoolsCameraRailSection(
             durationSeconds.roundToInt(),
         )
         val presetLabelText = activePreset?.let { stringResource(it.labelRes()) }
+        val directionLabelText = stringResource(selectedDirection.labelRes())
         fun buildDraftRail(recordOnPlay: Boolean): CameraRail {
             val preset = selectedPreset
             if (preset != null) {
-                val presetName = "${presetLabelText ?: preset.label} (${durationSeconds.roundToInt()}s)"
-                return cameraRig?.buildProceduralRail(
-                    preset = preset,
-                    direction = selectedDirection,
-                    durationSeconds = durationSeconds,
-                    easing = selectedEasing,
-                    recordOnPlay = recordOnPlay,
-                    name = presetName,
-                ) ?: preset.buildRail(
-                    direction = selectedDirection,
-                    durationSeconds = durationSeconds,
-                    easing = selectedEasing,
-                    recordOnPlay = recordOnPlay,
-                    name = presetName,
-                )
+                val basePresetName = "${presetLabelText ?: preset.label} $directionLabelText (${durationSeconds.roundToInt()}s)"
+                val presetName = disambiguateCameraRailName(basePresetName, savedRails)
+                val anchor = draftAnchorPose ?: cameraRig?.captureRailAnchorPose()?.also { draftAnchorPose = it }
+                return if (anchor != null) {
+                    preset.buildRailFromAnchor(
+                        anchor = anchor,
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                } else {
+                    preset.buildRail(
+                        direction = selectedDirection,
+                        durationSeconds = durationSeconds,
+                        easing = selectedEasing,
+                        recordOnPlay = recordOnPlay,
+                        name = presetName,
+                    )
+                }
             }
             return CameraRail(
                 id = UUID.randomUUID().toString(),
-                name = draftRailName,
+                name = disambiguateCameraRailName(draftRailName, savedRails),
                 keyframes = selectedKeyframes,
                 durationSeconds = durationSeconds,
                 easing = selectedEasing,
@@ -2646,6 +2662,7 @@ private fun PhototoolsCameraRailSection(
                 enabled = selectedPreset != null || selectedIds.isNotEmpty(),
                 onClick = {
                     selectedPreset = null
+                    draftAnchorPose = null
                     selectedIds = emptyList()
                 },
                 modifier = Modifier
@@ -2680,6 +2697,25 @@ private fun PhototoolsCameraRailSection(
                 }
             }
         }
+    }
+}
+
+internal fun disambiguateCameraRailName(
+    baseName: String,
+    existingRails: List<CameraRail>,
+): String {
+    val trimmedBase = baseName.trim()
+    val existingLower = existingRails.mapTo(HashSet()) { it.name.trim().lowercase() }
+    if (trimmedBase.lowercase() !in existingLower) {
+        return trimmedBase
+    }
+    var suffix = 2
+    while (true) {
+        val candidate = "$trimmedBase #$suffix"
+        if (candidate.lowercase() !in existingLower) {
+            return candidate
+        }
+        suffix++
     }
 }
 

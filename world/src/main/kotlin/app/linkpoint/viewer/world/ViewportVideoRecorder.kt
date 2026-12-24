@@ -58,6 +58,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.atan
 import kotlin.math.tan
 
 /** Aspect-ratio family for Phototools viewport video presets. */
@@ -1249,6 +1250,37 @@ internal fun rotateProjectionMatrix90Ccw(projection: DoubleArray): DoubleArray {
 }
 
 /**
+ * Compute the vertical FOV (in degrees) for the video swap-chain camera so recorded frames match
+ * the center-crop framing shown by `computeCompositionOverlayCropRect` / `SnapshotCapture.computeCenterCropRect`.
+ *
+ * - When `videoAspect > displayAspect` (e.g. 16:9 or 1:1 video on a portrait viewport), the overlay
+ *   crops top and bottom while keeping the full display width; reducing the vertical FOV to
+ *   `2 * atan(tan(fov / 2) * (displayAspect / videoAspect))` preserves the display horizontal FOV
+ *   and prevents regions hidden under the top/bottom mask scrim from entering the recording.
+ * - When `videoAspect <= displayAspect`, the overlay crops left and right while keeping the full
+ *   display height, which already matches `Camera.Fov.VERTICAL` with [displayFovDegrees].
+ */
+internal fun computeCenterCropVideoVerticalFovDegrees(
+    displayFovDegrees: Double,
+    displayAspect: Double,
+    videoAspect: Double,
+): Double {
+    if (!displayFovDegrees.isFinite() ||
+        !displayAspect.isFinite() ||
+        !videoAspect.isFinite() ||
+        displayAspect <= 0.0 ||
+        videoAspect <= 0.0 ||
+        videoAspect <= displayAspect
+    ) {
+        return displayFovDegrees
+    }
+    val safeFov = displayFovDegrees.coerceIn(1.0, 179.0)
+    val halfFovRad = Math.toRadians(safeFov) * 0.5
+    val adjustedFovRad = 2.0 * atan(tan(halfFovRad) * (displayAspect / videoAspect))
+    return Math.toDegrees(adjustedFovRad)
+}
+
+/**
  * Pure-JVM frame-rendering helper used by [VideoSwapChainHandle.renderFrame] so rotated projection
  * setup and `finally`-block display viewport/camera restoration are directly unit-testable.
  */
@@ -1277,6 +1309,11 @@ internal inline fun renderVideoSwapChainFrame(
     val displayVideoWidth = if (isRotated90) encodedHeight else encodedWidth
     val displayVideoHeight = if (isRotated90) encodedWidth else encodedHeight
     val videoAspect = displayVideoWidth.toDouble() / displayVideoHeight.coerceAtLeast(1).toDouble()
+    val videoFovDegrees = computeCenterCropVideoVerticalFovDegrees(
+        displayFovDegrees = fovDegrees.toDouble(),
+        displayAspect = displayAspect,
+        videoAspect = videoAspect,
+    )
     var rendered = false
     var preparedVideoAspect = false
     try {
@@ -1295,7 +1332,7 @@ internal inline fun renderVideoSwapChainFrame(
             }
         } else if (isRotated90) {
             val uprightProj = buildPerspectiveProjectionMatrix(
-                fovDegrees = fovDegrees.toDouble(),
+                fovDegrees = videoFovDegrees,
                 aspect = videoAspect,
                 near = near.toDouble(),
                 far = far.toDouble(),
@@ -1303,7 +1340,7 @@ internal inline fun renderVideoSwapChainFrame(
             setCustomProjection(rotateProjectionMatrix90Ccw(uprightProj), near.toDouble(), far.toDouble())
         } else {
             setVerticalProjection(
-                fovDegrees.toDouble(),
+                videoFovDegrees,
                 videoAspect,
                 near.toDouble(),
                 far.toDouble(),

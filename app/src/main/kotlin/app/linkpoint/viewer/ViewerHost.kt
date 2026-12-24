@@ -15393,7 +15393,7 @@ class ViewerHost(
     fun addCameraRail(rail: CameraRail) {
         if (!rail.isValid) return
         val updated = cameraRails.updateAndGet { list ->
-            val filtered = list.filterNot { it.id == rail.id || it.name.equals(rail.name, ignoreCase = true) }
+            val filtered = list.filterNot { it.id == rail.id }
             (filtered + rail).takeLast(CameraRail.MAX_SAVED_RAILS)
         }
         prefs.saveCameraRails(updated)
