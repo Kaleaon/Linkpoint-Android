@@ -1968,11 +1968,6 @@ fun WorldChatBar(
                 Modifier.fillMaxWidth()
             }
 
-            NavChrome.WINAMP_CLASSIC ->
-                Modifier
-                    .fillMaxWidth()
-                    .bevel3DFrame(raised = true, thickness = 1.5.dp)
-
             NavChrome.TOP_PIVOT ->
                 Modifier
                     .fillMaxWidth()
@@ -2563,7 +2558,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(LocalLinkpointLook.current.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,

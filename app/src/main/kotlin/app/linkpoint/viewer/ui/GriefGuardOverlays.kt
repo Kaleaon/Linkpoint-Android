@@ -11,12 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +34,7 @@ import app.linkpoint.core.scene.GriefGuardState
 import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -156,7 +152,7 @@ internal fun GriefGuardHudBanner(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = if (showPanicMode) Icons.Filled.Security else Icons.Filled.Shield,
+                    imageVector = if (showPanicMode) Icons.Filled.Security else LinkpointIcons.System.PermissionsShield,
                     contentDescription = null,
                     tint = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
                     modifier = Modifier.size(18.dp),
@@ -260,7 +256,7 @@ internal fun GriefGuardHudBanner(
                             .testTag("world_grief_guard_dismiss_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.world_grief_guard_action_dismiss),
                         )
                     }
@@ -414,7 +410,7 @@ private fun GriefGuardIncidentCard(
                         .testTag("grief_guard_restore_${incident.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Restore,
+                        imageVector = LinkpointIcons.Action.ResetUndo,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -432,7 +428,7 @@ private fun GriefGuardIncidentCard(
                         .testTag("grief_guard_blacklist_${incident.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Block,
+                        imageVector = LinkpointIcons.Action.BlockBan,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -449,7 +445,7 @@ private fun GriefGuardIncidentCard(
                         .testTag("grief_guard_report_${incident.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Flag,
+                        imageVector = LinkpointIcons.Status.ReportAbuse,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )

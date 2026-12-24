@@ -18,8 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.OpenWith
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -423,7 +421,8 @@ fun MapScreen(host: ViewerHost) {
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
     val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
-    val tierDefaults = remember(host.deviceTier) { DeviceTierDefaults.forTier(host.deviceTier) }
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+    val tierDefaults = remember(deviceTier) { DeviceTierDefaults.forTier(deviceTier) }
     val tileBitmapCache = remember(activeGridCacheKey, tierDefaults.worldMapTileBitmapCacheEntries) {
         MapTileBitmapLruCache<ImageBitmap>(maxEntries = tierDefaults.worldMapTileBitmapCacheEntries)
     }
@@ -1794,7 +1793,7 @@ private fun WorldMapCanvasPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.Person,
+                                imageVector = LinkpointIcons.Avatar.ResidentRound,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -2004,7 +2003,7 @@ private fun WorldMapCanvasPanel(
                                 .testTag("map_pan_pad_toggle"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.OpenWith,
+                                imageVector = LinkpointIcons.Action.MoveObject,
                                 contentDescription = stringResource(R.string.enum_movement_control_style_dpad),
                                 tint = if (showPanPad) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),

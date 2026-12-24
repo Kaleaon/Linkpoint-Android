@@ -325,6 +325,7 @@ class NotificationAndReceiverIpcOffloadRobolectricTest {
             )
             val bubbleId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerA))!!.notificationId
             val shadeId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerB))!!.notificationId
+            runBlocking { manager.awaitPendingIpc() }
             activeBubbles.set(setOf(bubbleId))
             summaryThreads.clear()
             cancelThreads.clear()
