@@ -505,7 +505,7 @@ internal fun CockpitDropZoneOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(accentColor.copy(alpha = if (accepted) 0.10f else 0.08f))
-            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = 2.dp, shape = look.panelShape)
+            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = look.emphasisBorderWidth(), shape = look.panelShape)
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
