@@ -1220,11 +1220,13 @@ fun Modifier.cyberpunkTacticalFrame(
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
     showTopEdgeTicks: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier = cyberpunkCornerTicks(
     color = borderColor,
     cutSize = cutSize,
     armLength = armLength,
     strokeWidth = strokeWidth,
+    cornerRadii = cornerRadii,
 ).drawWithCache {
     onDrawWithContent {
         drawContent()
@@ -1284,6 +1286,7 @@ internal fun Modifier.cyberpunkTacticalFrameForSurface(
     armLength: Dp = 10.dp,
     strokeWidth: Dp = 2.dp,
     showTopEdgeTicks: Boolean = true,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val tacticalColors = cyberpunkTacticalColors(
         colorScheme = colorScheme,
@@ -1297,6 +1300,7 @@ internal fun Modifier.cyberpunkTacticalFrameForSurface(
         armLength = armLength,
         strokeWidth = strokeWidth,
         showTopEdgeTicks = showTopEdgeTicks,
+        cornerRadii = cornerRadii,
     )
 }
 
@@ -1977,6 +1981,27 @@ internal fun resolveStargateChromeCornerRadii(
     return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
 }
 
+internal fun resolveCyberpunkChromeCornerRadii(
+    cornerRadii: SurfaceCornerRadii?,
+    cornerRadius: Dp?,
+    bottomCornerRadius: Dp?,
+    fallbackCutSize: Dp = 8.dp,
+): SurfaceCornerRadii {
+    if (cornerRadii != null) return cornerRadii
+    val top = cornerRadius ?: fallbackCutSize
+    val bottom = bottomCornerRadius ?: cornerRadius ?: fallbackCutSize
+    return SurfaceCornerRadii.topBottom(top = top, bottom = bottom)
+}
+
+internal fun resolveHudSurfaceTopStripColor(
+    accentColor: Color,
+    surfaceBackground: Color,
+): Color = ColorContrast.ensureMinContrast(
+    fg = accentColor,
+    bg = surfaceBackground.copy(alpha = 1f),
+    minRatio = ColorContrast.WCAG_AA_CHROME,
+)
+
 internal fun Modifier.themedChromeSurfaceDecoration(
     pack: LayoutPack,
     accentColor: Color,
@@ -2075,7 +2100,21 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             )
         }
 
-        SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> treatmentModifier.cyberpunkCornerTicks(color = accentColor)
+        SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
+            val tactical = cyberpunkTacticalColors(
+                colorScheme = colorScheme,
+                accentColor = accentColor,
+                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            )
+            treatmentModifier.cyberpunkCornerTicks(
+                color = tactical.tick,
+                cornerRadii = resolveCyberpunkChromeCornerRadii(
+                    cornerRadii = cornerRadii,
+                    cornerRadius = cornerRadius,
+                    bottomCornerRadius = bottomCornerRadius,
+                ),
+            )
+        }
 
         SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
             val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
@@ -2473,8 +2512,17 @@ fun ThemedHudSurface(
         allowSurfaceTreatment = false,
     ) {
         if (showTopStrip && style.topStripHeight > 0.dp) {
+            val topStripBg = if (effectiveContainerColor.alpha > 0f) {
+                effectiveContainerColor
+            } else {
+                containerColorOverride ?: style.containerColor
+            }
+            val clampedTopStripColor = resolveHudSurfaceTopStripColor(
+                accentColor = accentColor,
+                surfaceBackground = topStripBg,
+            )
             Column {
-                Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
+                Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(clampedTopStripColor))
                 content()
             }
         } else {

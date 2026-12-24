@@ -4661,7 +4661,7 @@ internal fun LoginCardShell(
                         accentColor = cs.primary,
                         containerColor = look.cardSurface,
                         colorScheme = cs,
-                        cutSize = layout.cornerLarge,
+                        cutSize = resolveLoginCardShellChamferSize(layout),
                     )
                 }
 
