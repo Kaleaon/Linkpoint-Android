@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TriggerSource
@@ -41,6 +40,7 @@ import app.linkpoint.viewer.lens.VisualLensStatusNotice
 import app.linkpoint.viewer.lens.VisualLensTranslationErrorReason
 import app.linkpoint.viewer.lens.VisualLensTranslationState
 import app.linkpoint.viewer.lens.ZxingVisualLensQrEngine
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
@@ -485,7 +485,7 @@ fun VisualLensHost(
                 modifier = modifier
                     .fillMaxSize()
                     .viewportOverlayBottomSafeAreaPadding()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 VisualLensSheet(

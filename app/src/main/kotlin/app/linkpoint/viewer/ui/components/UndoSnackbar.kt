@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
@@ -486,15 +487,15 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(LocalLinkpointDensity.current.cardPadding)
                     .testTag("linkpoint_snackbar_surface"),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 16.dp,
-                            end = if (hasTrailingControls) 8.dp else 16.dp,
+                            start = LocalLinkpointDensity.current.sectionSpacing,
+                            end = if (hasTrailingControls) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.sectionSpacing,
                             top = 4.dp,
                             bottom = 4.dp,
                         ),
@@ -507,7 +508,7 @@ fun LinkpointSnackbarHost(
                         color = style.contentColor,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     )
                     if (actionLabel != null) {
                         ThemedButton(
