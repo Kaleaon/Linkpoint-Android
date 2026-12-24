@@ -301,10 +301,15 @@ class AgentWearablesAndCofSyncTest {
         }
     }
 
-    private fun installDefaultShapeResponder(sim: FakeSim, shapeAsset: UUID) {
+    private fun installDefaultShapeResponder(
+        sim: FakeSim,
+        vararg shapeAssets: UUID,
+        onShapeRequest: (UUID) -> Unit = {},
+    ) {
         val shapePayload = app.linkpoint.core.scene.LLWearable.createDefault(WearableType.SHAPE, "Base Shape").serializeBytes()
         sim.onTransferRequest = { fakeSim, transferId, assetId, assetType ->
-            if (assetId == shapeAsset && assetType == 13) {
+            if (assetId in shapeAssets && assetType == 13) {
+                onShapeRequest(assetId)
                 fakeSim.inject(Messages.transferInfo(transferId, size = shapePayload.size, status = Messages.TRANSFER_STATUS_OK))
                 fakeSim.inject(Messages.transferPacket(transferId, packet = 0, status = Messages.TRANSFER_STATUS_DONE, data = shapePayload))
             } else {
@@ -417,7 +422,14 @@ class AgentWearablesAndCofSyncTest {
     @Test
     fun wearOutfitFolderEquipsWearablesAndAttachmentsSyncsCofAndPreservesUnreplacedBodyParts() = runBlocking {
         FakeSim().use { sim ->
-            installDefaultShapeResponder(sim, shapeAssetId)
+            // A replacement shape requires its own wearable asset; startup may or may not
+            // have populated persisted params before the outfit mutation.
+            val replacementShapeRequest = CompletableDeferred<Int>()
+            installDefaultShapeResponder(sim, shapeAssetId, newShapeAssetId) { requested ->
+                if (requested == newShapeAssetId) {
+                    val _ = replacementShapeRequest.complete(sim.receivedPackets.size)
+                }
+            }
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(
@@ -537,7 +549,10 @@ class AgentWearablesAndCofSyncTest {
                 )
 
                 val _ = sim.awaitPacket(Msg.LinkInventoryItem)
-                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
+                val afterShapeRequest = kotlinx.coroutines.withTimeout(10_000L) { replacementShapeRequest.await() }
+                val _ = sim.awaitState(what = "AgentSetAppearance after replacement shape fetch") {
+                    sim.receivedPackets.drop(afterShapeRequest).firstOrNull { it.first == Msg.AgentSetAppearance }
+                }
                 assertEquals(
                     "Only the 3D object attachment should use RezMultipleAttachmentsFromInv",
                     1,
