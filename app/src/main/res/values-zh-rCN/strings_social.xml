@@ -432,6 +432,13 @@
     <string name="outfits_worn_attachment_touched">已触摸 %1$s。</string>
     <string name="outfits_worn_layer">%1$s · 图层 %2$d</string>
     <string name="outfits_worn_required_body_part">%1$s · 必需身体部位</string>
+    <string name="parcel_action_eject_and_ban">驱逐并封禁</string>
+    <string name="parcel_action_eject_only">仅驱逐</string>
+    <string name="parcel_action_unfreeze">解冻</string>
+    <string name="parcel_eject_confirm_message">将此居民移出您的地块，或驱逐并将其加入地块封禁列表。</string>
+    <string name="parcel_eject_confirm_title">驱逐 %1$s？</string>
+    <string name="parcel_freeze_confirm_message">将此居民冻结在您的地块原地，或解冻以恢复其移动。</string>
+    <string name="parcel_freeze_confirm_title">冻结 %1$s？</string>
     <string name="radar_action_derender">临时隐藏</string>
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>

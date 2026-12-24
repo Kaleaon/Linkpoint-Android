@@ -3981,6 +3981,42 @@ object Messages {
         return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
     }
 
+    /**
+     * EjectUser (Low 167, NotTrusted, Unencoded, `message_template.msg` L3851-L3867).
+     * `Flags = 0` ejects the resident from the parcel; `Flags = 1` ejects and bans them from the parcel.
+     */
+    fun ejectUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        banFromParcel: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.EjectUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (banFromParcel) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
+    /**
+     * FreezeUser (Low 168, NotTrusted, Unencoded, `message_template.msg` L3869-L3884).
+     * `Flags = 0` freezes the resident on the parcel; `Flags = 1` unfreezes them.
+     */
+    fun freezeUser(
+        agentId: UUID,
+        sessionId: UUID,
+        targetId: UUID,
+        unfreeze: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.FreezeUser,
+        agentData(agentId, sessionId)
+            .uuid(targetId)
+            .u32(if (unfreeze) 1L else 0L)
+            .toByteArray(),
+        true,
+    )
+
     // ---- Groups (Active Tag, Profile, Notices, Leave) ----
 
     fun activateGroup(agentId: UUID, sessionId: UUID, groupId: UUID): Outgoing = Outgoing(

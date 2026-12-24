@@ -5,6 +5,9 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.OverridePayload
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -211,5 +214,118 @@ class OutfitsProjectionAndSelfAttachmentRevisionTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `SceneStore applyMediaTo applyOverride and setLocalFaceOverride bump selfAttachmentRevision only for self and descendants`() {
+        val selfId = UUID.fromString("00000000-0000-4000-8000-000000000831")
+        val otherAvatarId = UUID.fromString("00000000-0000-4000-8000-000000000832")
+        val bodyAttachId = UUID.fromString("00000000-0000-4000-8000-000000000833")
+        val hudRootId = UUID.fromString("00000000-0000-4000-8000-000000000834")
+        val hudChildId = UUID.fromString("00000000-0000-4000-8000-000000000835")
+        val worldPrimId = UUID.fromString("00000000-0000-4000-8000-000000000836")
+        val otherAttachId = UUID.fromString("00000000-0000-4000-8000-000000000837")
+        val scene = SceneStore(selfIdProvider = { selfId })
+
+        scene.putObject(SimObject(localId = 10L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 11L,
+                fullId = bodyAttachId,
+                parentId = 10L,
+                attachmentPoint = 1, // Chest
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 12L,
+                fullId = hudRootId,
+                parentId = 10L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 13L,
+                fullId = hudChildId,
+                parentId = 12L,
+            ),
+        )
+        scene.putObject(SimObject(localId = 20L, fullId = otherAvatarId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 21L,
+                fullId = otherAttachId,
+                parentId = 20L,
+                attachmentPoint = 1,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(SimObject(localId = 30L, fullId = worldPrimId, position = Vec3(5f, 5f, 25f)))
+
+        val mediaEntries = listOf(MediaEntry(homeUrl = "https://example.invalid/hud", currentUrl = "https://example.invalid/hud"))
+        val override = MaterialOverride(textures = listOf(UUID.randomUUID()))
+
+        // Pre-arrival override on an unknown localId must cache safely without throwing or bumping selfAttachmentRevision.
+        val revBeforeUnknown = scene.selfAttachmentRevision.value
+        val structBeforeUnknown = scene.structuralRevision.value
+        scene.applyOverride(OverridePayload(localId = 999, faces = listOf(0 to override)))
+        scene.setLocalFaceOverride(localId = 998L, faceIndex = 0, override = override)
+        assertEquals(revBeforeUnknown, scene.selfAttachmentRevision.value)
+        assertEquals(structBeforeUnknown + 2L, scene.structuralRevision.value)
+        assertEquals(override, scene.overridesFor(999L)?.get(0))
+        assertEquals(override, scene.overridesFor(998L)?.get(0))
+
+        // Unrelated region prim and other avatar's attachment must NOT increment selfAttachmentRevision.
+        val revBeforeUnrelated = scene.selfAttachmentRevision.value
+        val structBeforeUnrelated = scene.structuralRevision.value
+        scene.applyObjectMedia(worldPrimId, mediaEntries, "x-mv:0000000001/$worldPrimId")
+        scene.applyObjectMedia(otherAttachId, mediaEntries, "x-mv:0000000001/$otherAttachId")
+        scene.applyOverride(OverridePayload(localId = 30, faces = listOf(0 to override)))
+        scene.applyOverride(OverridePayload(localId = 21, faces = listOf(0 to override)))
+        scene.setLocalFaceOverride(localId = 30L, faceIndex = 0, override = null)
+        scene.setLocalFaceOverride(localId = 21L, faceIndex = 0, override = null)
+        assertEquals(revBeforeUnrelated, scene.selfAttachmentRevision.value)
+        assertEquals(structBeforeUnrelated + 6L, scene.structuralRevision.value)
+
+        // Local avatar, body attachment, HUD root, and HUD child MUST increment selfAttachmentRevision.
+        var expectedSelfRev = revBeforeUnrelated
+        scene.applyObjectMedia(selfId, mediaEntries, "x-mv:0000000001/$selfId")
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.applyObjectMedia(hudRootId, mediaEntries, "x-mv:0000000001/$hudRootId")
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.applyObjectMedia(hudChildId, mediaEntries, "x-mv:0000000001/$hudChildId")
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.applyOverride(OverridePayload(localId = 10, faces = listOf(0 to override)))
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.applyOverride(OverridePayload(localId = 11, faces = listOf(0 to override)))
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.applyOverride(OverridePayload(localId = 13, faces = listOf(0 to override)))
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.setLocalFaceOverride(localId = 11L, faceIndex = 0, override = override)
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.setLocalFaceOverride(localId = 12L, faceIndex = 0, override = override)
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
+
+        scene.setLocalFaceOverride(localId = 13L, faceIndex = 0, override = null)
+        expectedSelfRev++
+        assertEquals(expectedSelfRev, scene.selfAttachmentRevision.value)
     }
 }

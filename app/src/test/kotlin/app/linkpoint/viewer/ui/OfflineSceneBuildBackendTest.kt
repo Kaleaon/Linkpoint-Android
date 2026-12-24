@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -68,6 +69,41 @@ class OfflineSceneBuildBackendTest {
 
         assertNotNull(state.redo())
         assertEquals(updatedParams, state.scene.get(prim.localId)!!.params)
+    }
+
+    @Test
+    fun sculptEditMutatesLocalSceneSupportsUndoRedoAndProtectsMeshObjects() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        assertNull(prim.sculpt)
+
+        val sculptAssetId = UUID.randomUUID()
+        val sculpt = SculptInfo(assetId = sculptAssetId, type = 2 or 0x80 or 0x40)
+        assertTrue(backend.updateObjectSculpt(prim.localId, sculpt))
+        assertEquals(sculpt, state.scene.get(prim.localId)!!.sculpt)
+
+        assertNotNull(state.undo())
+        assertNull(state.scene.get(prim.localId)!!.sculpt)
+
+        assertNotNull(state.redo())
+        assertEquals(sculpt, state.scene.get(prim.localId)!!.sculpt)
+
+        // Clearing sculpt resets it to null.
+        assertTrue(backend.updateObjectSculpt(prim.localId, null))
+        assertNull(state.scene.get(prim.localId)!!.sculpt)
+
+        // Mesh payloads and mesh targets are rejected.
+        assertFalse(backend.updateObjectSculpt(prim.localId, SculptInfo(UUID.randomUUID(), 5)))
+        val meshPrim = SimObject(
+            localId = 9999L,
+            fullId = UUID.randomUUID(),
+            sculpt = SculptInfo(UUID.randomUUID(), 5),
+        )
+        state.scene.putObject(meshPrim)
+        assertFalse(backend.updateObjectShape(9999L, prim.params.copy(profileHollow = 0.5f)))
+        assertFalse(backend.updateObjectSculpt(9999L, sculpt))
     }
 
     @Test

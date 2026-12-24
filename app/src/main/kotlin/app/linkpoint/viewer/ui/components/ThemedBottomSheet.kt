@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -65,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -532,11 +534,17 @@ fun ThemedDockedSheetSurface(
         suppressTonalElevation = tokens.panelStyle.suppressTonalElevation,
     )
 
+    val isFrostedHost = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = false,
+        glassEnabled = glassEnabled,
+    ) == ChromeSurfaceDecorationKind.FROSTED
+
     Surface(
         modifier = baseSurfaceModifier,
         shape = sheetShape,
         color = tokens.surfaceColor,
-        contentColor = tokens.contentColor,
+        contentColor = if (isFrostedHost) resolvedLook.liquidGlassForeground else tokens.contentColor,
         border = tokens.border,
         tonalElevation = elevation.tonal,
         shadowElevation = elevation.shadow,
@@ -583,7 +591,16 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            content()
+            if (isFrostedHost) {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides true,
+                    LocalContentColor provides resolvedLook.liquidGlassForeground,
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
         }
     }
 }
