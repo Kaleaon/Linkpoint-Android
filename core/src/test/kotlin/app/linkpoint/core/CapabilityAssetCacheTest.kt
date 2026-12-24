@@ -214,6 +214,24 @@ class CapabilityAssetCacheTest {
             "https://sim.example/cap/GetMesh2?region=main&mesh_id=$idWithQuery",
             capabilityAssetUrl("https://sim.example/cap/GetMesh2?region=main", "mesh_id", idWithQuery),
         )
+        // A stale same-name parameter already in the capability URL is
+        // replaced, not duplicated; other params and fragments survive.
+        assertEquals(
+            "https://sim.example/cap/GetMesh2?region=main&mesh_id=$idPlain",
+            capabilityAssetUrl(
+                "https://sim.example/cap/GetMesh2?mesh_id=$idWithQuery&region=main",
+                "mesh_id",
+                idPlain,
+            ),
+        )
+        assertEquals(
+            "https://sim.example/cap/ViewerAsset?material_id=$idPlain#frag",
+            capabilityAssetUrl(
+                "https://sim.example/cap/ViewerAsset?material_id=$idWithQuery#frag",
+                "material_id",
+                idPlain,
+            ),
+        )
 
         var activeCap = "https://sim.example/cap/ViewerAsset"
         val http = RecordingHttp { HttpResponse(200, byteArrayOf(42)) }
