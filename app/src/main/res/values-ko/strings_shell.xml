@@ -451,6 +451,7 @@
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
     <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
+    <string name="offline_build_collada_insufficient_storage_error">COLLADA를 내보낼 저장 공간이 부족합니다(최소 %1$s 필요, 현재 %2$s 사용 가능). 기기 저장 공간을 확보하거나 앱 캐시를 정리한 후 다시 시도하세요.</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>

@@ -400,6 +400,7 @@ import app.linkpoint.viewer.ui.InventoryUndoCoordinator
 import app.linkpoint.viewer.ui.LinkManagerLaunchRequest
 import app.linkpoint.viewer.ui.LinkManagerTab
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesTab
 import app.linkpoint.viewer.ui.PlacesUiLogic
@@ -1084,6 +1085,21 @@ class ViewerHost(
         eagerScan = false,
         externalStorageContributors = listOf(
             ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE,
+                purgePriority = -7,
+                bytesUsedProvider = {
+                    OfflineColladaExportHelper.stagedBytesUsed(app.cacheDir)
+                },
+                reclaimer = { bytesToFree ->
+                    OfflineColladaExportHelper.reclaimStaleBytes(
+                        cacheDir = app.cacheDir,
+                        bytesToFree = bytesToFree,
+                        keepFilePath = activeColladaStagedExportPath,
+                    )
+                },
+                clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            ),
+            ExternalStorageContributor(
                 id = AssetCacheManager.CONTRIBUTOR_VIDEO_CLIP_TEMP,
                 purgePriority = -6,
                 bytesUsedProvider = {
@@ -1717,6 +1733,10 @@ class ViewerHost(
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
     internal var activeBulkUploadSpoolDirPath: String? = null
+
+    /** Active staged COLLADA export file protected from background stale-file sweeps. */
+    @Volatile
+    internal var activeColladaStagedExportPath: String? = null
 
     private val terrainTilePipeline = TerrainTileBitmapPipeline(
         regionFlow = session.region,
@@ -5560,6 +5580,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }
@@ -9329,6 +9353,10 @@ class ViewerHost(
                             keepDirPath = activeBulkUploadSpoolDirPath,
                         )
                         val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+                        val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                            cacheDir = app.cacheDir,
+                            keepFilePath = activeColladaStagedExportPath,
+                        )
                         recentTeleportLocations.value = emptyList()
                         lastSyncedMaturityRating.value = ""
                         cachedFavoritesRevision.value += 1L
@@ -15884,6 +15912,10 @@ class ViewerHost(
                 keepDirPath = activeBulkUploadSpoolDirPath,
             )
             val _ = ViewportVideoRecorder.cleanupOrphanClips(cacheDir = app.cacheDir)
+            val _ = OfflineColladaExportHelper.cleanupStaleFiles(
+                cacheDir = app.cacheDir,
+                keepFilePath = activeColladaStagedExportPath,
+            )
             val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
             val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
         }

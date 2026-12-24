@@ -511,6 +511,7 @@
     <string name="offline_build_collada_format_single_dae">ملف ‎.dae واحد</string>
     <string name="offline_build_collada_format_title">التنسيق</string>
     <string name="offline_build_collada_inspecting_faces">جارٍ فحص حدود وجوه العناصر…</string>
+    <string name="offline_build_collada_insufficient_storage_error">لا توجد مساحة تخزين حرة كافية لتصدير COLLADA (يلزم توفر %1$s على الأقل، والمتاح %2$s). حرّر مساحة على الجهاز أو امسح ذاكرة التخزين المؤقت للتطبيق ثم أعد المحاولة.</string>
     <string name="offline_build_collada_policy_fail">فشل (&gt;8 وجوه)</string>
     <string name="offline_build_collada_policy_remap">إعادة تعيين الفائض</string>
     <string name="offline_build_collada_policy_split">تقسيم الشبكات</string>

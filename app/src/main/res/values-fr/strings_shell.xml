@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Fichier .dae unique</string>
     <string name="offline_build_collada_format_title">Format</string>
     <string name="offline_build_collada_inspecting_faces">Vérification des limites de faces des prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Espace de stockage libre insuffisant pour exporter en COLLADA (au moins %1$s requis, %2$s disponibles). Libérez de l\'espace ou videz le cache de l\'application, puis réessayez.</string>
     <string name="offline_build_collada_policy_fail">Échouer (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Réaffecter le surplus</string>
     <string name="offline_build_collada_policy_split">Diviser les maillages</string>

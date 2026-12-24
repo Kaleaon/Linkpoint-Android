@@ -475,6 +475,7 @@
     <string name="offline_build_collada_format_single_dae">Arquivo .dae único</string>
     <string name="offline_build_collada_format_title">Formato</string>
     <string name="offline_build_collada_inspecting_faces">Verificando limites de faces dos prims…</string>
+    <string name="offline_build_collada_insufficient_storage_error">Não há espaço livre suficiente para exportar COLLADA (é necessário pelo menos %1$s livres, %2$s disponíveis). Libere espaço no dispositivo ou limpe o cache do app e tente novamente.</string>
     <string name="offline_build_collada_policy_fail">Falhar (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remapear excesso</string>
     <string name="offline_build_collada_policy_split">Dividir malhas</string>
