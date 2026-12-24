@@ -79,6 +79,7 @@ import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -535,7 +536,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = 0.92f)),
+                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
@@ -620,7 +621,7 @@ private fun SplitBadgePill(
     ThemedSurface(
         modifier = modifier,
         shape = look.badgeShape,
-        containerColor = cs.surfaceContainerLowest.copy(alpha = look.hudOverlaySurfaceAlpha),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
         borderColor = cs.hudOverlayBorderColor(look),
     ) {
@@ -769,12 +770,13 @@ internal fun RecycleBitmapOnDispose(bitmap: Bitmap?) {
 @Composable
 internal fun rememberFramedSnapshotBeforeBitmap(
     beforeBitmap: Bitmap?,
+    enabled: Boolean = true,
     vararg keys: Any?,
     buildFramed: suspend (Bitmap) -> Bitmap?,
 ): Bitmap? {
     var framedBeforeBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(beforeBitmap, *keys) {
-        framedBeforeBitmap = if (beforeBitmap != null && !beforeBitmap.isRecycled) {
+    LaunchedEffect(beforeBitmap, enabled, *keys) {
+        framedBeforeBitmap = if (enabled && beforeBitmap != null && !beforeBitmap.isRecycled) {
             buildFramed(beforeBitmap)
         } else {
             null
@@ -788,7 +790,7 @@ internal fun rememberFramedSnapshotBeforeBitmap(
             }
         }
     }
-    return framedBeforeBitmap
+    return if (enabled) framedBeforeBitmap else null
 }
 
 @Composable

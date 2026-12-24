@@ -178,7 +178,7 @@ class OkHttpViewerHttpCapTest {
         val releaseResponse = java.util.concurrent.CountDownLatch(1)
         try {
             server.createContext("/eq") { ex ->
-                ex.requestBody.use { val _ = it.readBytes() }
+                val _ = ex.requestBody.use { it.readBytes() }
                 serverReceived.countDown()
                 val _ = releaseResponse.await(5, java.util.concurrent.TimeUnit.SECONDS)
                 val body = "ok".toByteArray()
