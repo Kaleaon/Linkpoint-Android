@@ -32,10 +32,12 @@ internal object AvatarSilhouetteLifecycle {
         appliedJellyDoll: Boolean,
         hasLoadingSilhouetteMaterial: Boolean,
         pbrFp: IntArray,
+        forceRebind: Boolean = false,
         crossinline bindAllJellyDollFaces: () -> Unit,
         crossinline destroySilhouetteResources: () -> Unit,
     ): Boolean {
-        val needsRebind = !appliedJellyDoll ||
+        val needsRebind = forceRebind ||
+            !appliedJellyDoll ||
             hasLoadingSilhouetteMaterial ||
             pbrFp.any { it == LOADING_SILHOUETTE_PBR_FP }
         if (needsRebind) {

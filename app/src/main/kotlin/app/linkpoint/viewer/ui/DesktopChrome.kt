@@ -325,15 +325,16 @@ internal fun DesktopWorkspaceShell(
 /**
  * Resolves the bar border for [DesktopMenuBar] and [DesktopTaskbar].
  * Omits the flat border under sharp retro [SurfaceTreatment.BEVEL] packs (`WIN95_CLASSIC`,
- * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed; otherwise prefers the
- * contrast-verified [ResolvedLook.panelBorder] and falls back to [ResolvedLook.borderStroke]
- * when a layout pack defines no panel border.
+ * `WINAMP_CLASSIC`) so the 0dp 3D bevel frame remains unobstructed, and under borderless
+ * [CardStyle.TONAL] packs (`M3_EXPRESSIVE`) whose [ResolvedLook.panelBorder] is `null`;
+ * otherwise prefers the contrast-verified [ResolvedLook.panelBorder] and falls back to
+ * [ResolvedLook.borderStroke] when a non-tonal layout pack defines no panel border.
  */
 internal fun resolveDesktopBarBorder(
     look: ResolvedLook,
     fallbackColor: Color,
     isSharpBevel: Boolean = LookResolver.isSharpBevel(LayoutPacks.byKey(look.layoutKey)),
-): BorderStroke? = if (isSharpBevel) {
+): BorderStroke? = if (isSharpBevel || (look.look.card == CardStyle.TONAL && look.panelBorder == null)) {
     null
 } else {
     look.panelBorder ?: look.borderStroke(fallbackColor)
@@ -425,6 +426,9 @@ internal fun DesktopMenuBar(
     } else {
         null
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val baseBarColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -434,6 +438,9 @@ internal fun DesktopMenuBar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barColors = if (aquaMenuColors != null) {
         baseBarColors.copy(
@@ -1017,6 +1024,9 @@ internal fun DesktopTaskbar(
         isGlossTreatment || isAquaPorcelain || useFrostedGlass -> cs.surfaceContainerHigh
         else -> cs.surfaceContainer
     }
+    val overlayColor = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (state.look.paletteOverlayEnabled) state.look.paletteOverlayBlendMode else null
     val barColors = resolveDesktopBarForegroundColors(
         surfaceTreatment = state.look.surfaceTreatment,
         barContainerColor = barContainerColor,
@@ -1026,6 +1036,9 @@ internal fun DesktopTaskbar(
         glassEnabled = glassEnabled,
         frostedAlpha = ColorContrast.LIQUID_GLASS_DOCK_ALPHA,
         frostedRefractionStrength = ColorContrast.LIQUID_GLASS_DOCK_REFRACTION,
+        paletteOverlayColor = overlayColor,
+        paletteOverlayOpacity = overlayOpacity,
+        paletteOverlayBlendMode = overlayBlendMode,
     )
     val barBorder = if (isGloss || useFrostedGlass) {
         null
@@ -1594,12 +1607,22 @@ internal fun executeDesktopMenuAction(
             onPinWorldDestination = {},
         )
     },
+    onOpenMoreModal: ((String?) -> Unit)? = null,
 ) {
     val isConnected = session.state.value == ConnectionState.CONNECTED
-    when (action) {
-        DesktopMenuAction.UploadAsset -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "ASSET_UPLOAD")
+    fun openMoreSubscreen(moreScreen: String) {
+        if (isDesktopFloatersMode && onOpenMoreModal != null) {
+            onOpenMoreModal(moreScreen)
+        } else {
+            val _ = host.requestAppNavigation(
+                tab = "MORE",
+                moreScreen = moreScreen,
+                preserveReturnDestination = true,
+            )
         }
+    }
+    when (action) {
+        DesktopMenuAction.UploadAsset -> openMoreSubscreen("ASSET_UPLOAD")
 
         DesktopMenuAction.TakeSnapshot -> {
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "PHOTOTOOLS")
@@ -1609,7 +1632,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("settings")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "SETTINGS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "SETTINGS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1617,9 +1644,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "COMMAND_PALETTE")
         }
 
-        DesktopMenuAction.OpenAbout -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "HELP_GRID_STATUS")
-        }
+        DesktopMenuAction.OpenAbout -> openMoreSubscreen("HELP_GRID_STATUS")
 
         DesktopMenuAction.OpenAppearance -> onOpenAppearance()
 
@@ -1653,9 +1678,7 @@ internal fun executeDesktopMenuAction(
             val _ = host.requestAppNavigation(tab = "WORLD", worldTool = "AO")
         }
 
-        DesktopMenuAction.OpenGestures -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "GESTURES")
-        }
+        DesktopMenuAction.OpenGestures -> openMoreSubscreen("GESTURES")
 
         is DesktopMenuAction.ToggleFloater -> onToggleFloater(action.floaterId)
 
@@ -1712,18 +1735,28 @@ internal fun executeDesktopMenuAction(
         }
 
         DesktopMenuAction.OpenAreaSearch -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "AREA_SEARCH")
+            if (isDesktopFloatersMode) {
+                onOpenFloater("objects")
+            } else {
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "AREA_SEARCH",
+                    preserveReturnDestination = true,
+                )
+            }
         }
 
-        DesktopMenuAction.ShowKeyboardShortcuts -> {
-            val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CONTROLS")
-        }
+        DesktopMenuAction.ShowKeyboardShortcuts -> openMoreSubscreen("CONTROLS")
 
         DesktopMenuAction.OpenDiagnostics -> {
             if (isDesktopFloatersMode) {
                 onOpenFloater("diagnostics")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "DIAGNOSTICS")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "DIAGNOSTICS",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
@@ -1735,7 +1768,11 @@ internal fun executeDesktopMenuAction(
             if (isDesktopFloatersMode) {
                 onOpenFloater("cache")
             } else {
-                val _ = host.requestAppNavigation(tab = "MORE", moreScreen = "CACHE")
+                val _ = host.requestAppNavigation(
+                    tab = "MORE",
+                    moreScreen = "CACHE",
+                    preserveReturnDestination = true,
+                )
             }
         }
 
