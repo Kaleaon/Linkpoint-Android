@@ -35,6 +35,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -831,6 +832,8 @@ internal fun resolveBuildStudioFaceDecision(
     pbrAlphaMode: AlphaMode? = null,
     pbrAlphaCutoff: Float = BUILD_STUDIO_ALPHA_MASK_CUTOFF,
     pbrBaseColorAlpha: Float = 1f,
+    transmissionFactor: Float = 0f,
+    allowLitRefraction: Boolean = false,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
     val resolvedAlpha = AlphaResolver.resolve(
@@ -850,6 +853,8 @@ internal fun resolveBuildStudioFaceDecision(
         hud = false,
         allowLitBlend = true,
         allowLit = allowLit,
+        transmissionFactor = transmissionFactor,
+        allowLitRefraction = allowLitRefraction,
     )
     return BuildStudioFaceDecision(
         effectiveAlpha = effectiveAlpha,
@@ -1476,6 +1481,7 @@ class OfflineBuildStudioRenderer(
             this.scene = this@OfflineBuildStudioRenderer.scene
             this.camera = this@OfflineBuildStudioRenderer.camera
             isPostProcessingEnabled = postProcessingSupported
+            isScreenSpaceRefractionEnabled = postProcessingSupported
             if (postProcessingSupported) {
                 colorGrading = ColorGrading.Builder()
                     .toneMapper(ToneMapper.ACES())
@@ -2123,6 +2129,10 @@ class OfflineBuildStudioRenderer(
                     pbrAlphaMode = pbr?.alphaMode,
                     pbrAlphaCutoff = pbr?.alphaCutoff ?: BUILD_STUDIO_ALPHA_MASK_CUTOFF,
                     pbrBaseColorAlpha = pbr?.baseColor?.getOrElse(3) { 1f } ?: 1f,
+                    transmissionFactor = pbr?.transmissionFactor ?: 0f,
+                    allowLitRefraction = postProcessingSupported &&
+                        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+                        mats.primLitRefract != null,
                 )
                 if (decision.isHidden) return@forEachIndexed
 
@@ -2264,6 +2274,24 @@ class OfflineBuildStudioRenderer(
 
         WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
             mats.faceLitBlend(
+                app = faceApp,
+                texture = baseTex,
+                pbr = pbr,
+                khr = khr,
+                normalTexture = normalTex,
+                normalKhr = normalKhr,
+                mrTexture = mrTex,
+                mrKhr = mrKhr,
+                emissiveTexture = emissiveTex,
+                emissiveKhr = emissiveKhr,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+                emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
+                occlusionTexture = occlusionTex,
+                occlusionKhr = occlusionKhr,
+            )
+
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT ->
+            mats.faceLitRefract(
                 app = faceApp,
                 texture = baseTex,
                 pbr = pbr,

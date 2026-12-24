@@ -2425,7 +2425,15 @@ internal fun resolveThemedSurfaceStyle(
     val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
-        border ?: borderColor?.let { look.borderStroke(it) }
+        border?.let { stroke ->
+            val solidColor = (stroke.brush as? SolidColor)?.value
+            if (solidColor != null) {
+                val clampedColor = look.resolveInteractiveBorderColor(solidColor)
+                if (clampedColor != solidColor) BorderStroke(stroke.width, clampedColor) else stroke
+            } else {
+                stroke
+            }
+        } ?: borderColor?.let { look.borderStroke(it) }
     }
     val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
@@ -2659,12 +2667,16 @@ internal fun resolveThemedCardContentPadding(
             defaultPadding
         }
 
-        CardStyle.QUIET -> PaddingValues(
-            start = 0.dp,
-            top = 4.dp,
-            end = 0.dp,
-            bottom = defaultPadding.calculateBottomPadding(),
-        )
+        CardStyle.QUIET -> if (containerColor == Color.Transparent || containerColor.alpha == 0f) {
+            PaddingValues(
+                start = 0.dp,
+                top = 4.dp,
+                end = 0.dp,
+                bottom = defaultPadding.calculateBottomPadding(),
+            )
+        } else {
+            defaultPadding
+        }
 
         else -> defaultPadding
     }
@@ -3017,9 +3029,11 @@ internal fun resolveThemedBorderSpec(
     width: Dp? = null,
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    enforceContrast: Boolean = true,
 ): ThemedBorderSpec = ThemedBorderSpec(
     width = width ?: look.controlBorderWidth,
-    color = color ?: look.controlBorder,
+    color = color?.let { look.resolveInteractiveBorderColor(it, enforceContrast = enforceContrast) }
+        ?: look.controlBorder,
     shape = shape ?: resolveThemedBorderShape(look, role),
 )
 
@@ -3027,6 +3041,8 @@ internal fun resolveThemedBorderSpec(
  * Draws a look-driven border reading [LocalLinkpointLook.current] border width
  * ([ResolvedLook.controlBorderWidth]), border color ([ResolvedLook.controlBorder]),
  * and semantic shape ([ThemedSurfaceRole]) unless explicitly overridden.
+ * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
+ * `false` (for WCAG-exempt disabled states).
  */
 @Composable
 fun Modifier.themedBorder(
@@ -3034,6 +3050,7 @@ fun Modifier.themedBorder(
     width: Dp? = null,
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    enforceContrast: Boolean = true,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -3041,6 +3058,7 @@ fun Modifier.themedBorder(
         width = width,
         shape = shape,
         role = role,
+        enforceContrast = enforceContrast,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -3053,16 +3071,31 @@ fun Modifier.themedBorder(
  * Draws a look-driven border using an explicit [BorderStroke] (for example from
  * [ResolvedLook.borderStroke] or [ResolvedLook.cardBorder]) and semantic shape
  * ([ThemedSurfaceRole]) unless [shape] is explicitly provided.
+ * Translucent active border colors are clamped to at least `3.0:1` unless [enforceContrast] is
+ * `false` (for WCAG-exempt disabled states).
  */
 @Composable
 fun Modifier.themedBorder(
     border: BorderStroke,
     shape: Shape? = null,
     role: ThemedSurfaceRole = ThemedSurfaceRole.CARD,
+    enforceContrast: Boolean = true,
 ): Modifier {
-    val resolvedShape = shape ?: resolveThemedBorderShape(LocalLinkpointLook.current, role)
-    return if (border.width > 0.dp) {
-        this.border(border = border, shape = resolvedShape)
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
+    val resolvedBorder = if (enforceContrast) {
+        val solidColor = (border.brush as? SolidColor)?.value
+        if (solidColor != null) {
+            val clampedColor = look.resolveInteractiveBorderColor(solidColor)
+            if (clampedColor != solidColor) BorderStroke(border.width, clampedColor) else border
+        } else {
+            border
+        }
+    } else {
+        border
+    }
+    return if (resolvedBorder.width > 0.dp) {
+        this.border(border = resolvedBorder, shape = resolvedShape)
     } else {
         this
     }
@@ -3446,7 +3479,6 @@ fun ThemedIconButton(
                 Modifier.retroBevelChrome(
                     look = look,
                     polarity = bevelPolarity,
-                    doubleBevel = true,
                 )
             } else if (containerStyle.borderColor != null) {
                 Modifier.border(
@@ -3675,7 +3707,6 @@ fun ThemedFilledTonalIconButton(
         .retroBevelChrome(
             look = look,
             polarity = bevelPolarity,
-            doubleBevel = true,
         )
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
