@@ -756,6 +756,167 @@ class LocalGridServerTest {
     }
 
     @Test
+    fun crouchTransitionsOnElevatedPrimDoNotEjectAvatar() {
+        val colliders = LocalGridServer.SCENE_COLLIDERS
+        val platform = colliders.first { it.localId == 3L }
+        val crouchedOnPlatform = LocalSimPhysics.AvatarPhysicsState(
+            x = platform.x,
+            y = platform.y,
+            z = platform.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            grounded = true,
+            crouching = true,
+            supportHeight = platform.maxZ,
+        )
+
+        // Releasing crouch on an elevated prim must keep avatar centered on the prim without horizontal ejection.
+        val stood = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(0L),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse("Releasing crouch on prim should stand up", stood.crouching)
+        assertTrue("Avatar should remain grounded on prim after standing up", stood.grounded)
+        assertEquals("Standing up on prim must not eject X", platform.x, stood.x, 1e-4f)
+        assertEquals("Standing up on prim must not eject Y", platform.y, stood.y, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stood.z, 1e-4f)
+        assertEquals(platform.maxZ, stood.supportHeight, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Standing avatar on prim must not intersect colliders",
+            LocalSimPhysics.intersectsAnyCollider(stood.x, stood.y, stood.z, stood.halfHeight, colliders),
+        )
+
+        // Jumping directly from crouch on an elevated prim must not eject avatar horizontally.
+        val jumped = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_POS),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse("Jumping from crouch should exit crouch", jumped.crouching)
+        org.junit.Assert.assertFalse("Jumping from crouch should leave ground", jumped.grounded)
+        assertEquals("Jumping from crouch on prim must not eject X", platform.x, jumped.x, 1e-4f)
+        assertEquals("Jumping from crouch on prim must not eject Y", platform.y, jumped.y, 1e-4f)
+        assertEquals(LocalSimPhysics.JUMP_VELOCITY, jumped.vz, 1e-4f)
+
+        // Starting flight directly from crouch on an elevated prim must not eject avatar horizontally.
+        val flying = LocalSimPhysics.step(
+            crouchedOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.FLY),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue("FLY from crouch should start flying", flying.flying)
+        org.junit.Assert.assertFalse("FLY from crouch should exit crouch", flying.crouching)
+        org.junit.Assert.assertFalse("FLY from crouch should leave ground", flying.grounded)
+        assertEquals("Starting flight from crouch on prim must not eject X", platform.x, flying.x, 1e-4f)
+        assertEquals("Starting flight from crouch on prim must not eject Y", platform.y, flying.y, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, flying.z, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Flying avatar rising from crouch on prim must not intersect colliders",
+            LocalSimPhysics.intersectsAnyCollider(flying.x, flying.y, flying.z, flying.halfHeight, colliders),
+        )
+    }
+
+    @Test
+    fun startingCrouchNextToLowObstacleBlocksClippingAndStandingBlocksOverhang() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        // Low 0.35m curb/obstacle on flat terrain: spans X in [129, 131], Y in [127, 129], Z in [terrain, terrain + 0.35].
+        val lowObstacle = LocalSimPhysics.PrimCollider(
+            localId = 101L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 0.175f,
+            sx = 2f,
+            sy = 2f,
+            sz = 0.35f,
+        )
+        val lowColliders = listOf(lowObstacle)
+
+        // Standing avatar walking East (+X) into the low obstacle while starting crouch must be blocked on X.
+        val standingWestOfCurb = LocalSimPhysics.AvatarPhysicsState(
+            x = lowObstacle.minX - LocalSimPhysics.AVATAR_RADIUS - 0.02f,
+            y = lowObstacle.y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = false,
+            supportHeight = terrain,
+        )
+        val crouchedIntoX = LocalSimPhysics.step(
+            standingWestOfCurb,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.AT_POS),
+            lowColliders,
+            terrain,
+        )
+        assertTrue("Avatar should enter crouch", crouchedIntoX.crouching)
+        assertEquals(lowObstacle.minX - LocalSimPhysics.AVATAR_RADIUS, crouchedIntoX.x, 1e-4f)
+        assertEquals(0f, crouchedIntoX.vx, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Starting crouch must not clip into low obstacle along X",
+            LocalSimPhysics.intersectsAnyCollider(crouchedIntoX.x, crouchedIntoX.y, crouchedIntoX.z, crouchedIntoX.halfHeight, lowColliders),
+        )
+
+        // Standing avatar strafing North (+Y) into the low obstacle while starting crouch must be blocked on Y.
+        val standingSouthOfCurb = LocalSimPhysics.AvatarPhysicsState(
+            x = lowObstacle.x,
+            y = lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS - 0.02f,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = false,
+            supportHeight = terrain,
+        )
+        val crouchedIntoY = LocalSimPhysics.step(
+            standingSouthOfCurb,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.LEFT_POS),
+            lowColliders,
+            terrain,
+        )
+        assertTrue("Avatar should enter crouch", crouchedIntoY.crouching)
+        assertEquals(lowObstacle.minY - LocalSimPhysics.AVATAR_RADIUS, crouchedIntoY.y, 1e-4f)
+        assertEquals(0f, crouchedIntoY.vy, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Starting crouch must not clip into low obstacle along Y",
+            LocalSimPhysics.intersectsAnyCollider(crouchedIntoY.x, crouchedIntoY.y, crouchedIntoY.z, crouchedIntoY.halfHeight, lowColliders),
+        )
+
+        // Standing up while walking East (+X) into a 1.5m-high overhang must block head clipping.
+        val overhang = LocalSimPhysics.PrimCollider(
+            localId = 102L,
+            x = 130f,
+            y = 128f,
+            z = terrain + 2.0f,
+            sx = 2f,
+            sy = 2f,
+            sz = 1.0f,
+        )
+        val overhangColliders = listOf(overhang)
+        val crouchedBeforeOverhang = LocalSimPhysics.AvatarPhysicsState(
+            x = overhang.minX - LocalSimPhysics.AVATAR_RADIUS - 0.02f,
+            y = overhang.y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+            supportHeight = terrain,
+        )
+        val stoodIntoOverhang = LocalSimPhysics.step(
+            crouchedBeforeOverhang,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS),
+            overhangColliders,
+            terrain,
+        )
+        org.junit.Assert.assertFalse("Avatar outside overhang should stand up", stoodIntoOverhang.crouching)
+        assertEquals(overhang.minX - LocalSimPhysics.AVATAR_RADIUS, stoodIntoOverhang.x, 1e-4f)
+        assertEquals(0f, stoodIntoOverhang.vx, 1e-4f)
+        org.junit.Assert.assertFalse(
+            "Standing up while walking into overhang must not clip head into overhang",
+            LocalSimPhysics.intersectsAnyCollider(stoodIntoOverhang.x, stoodIntoOverhang.y, stoodIntoOverhang.z, stoodIntoOverhang.halfHeight, overhangColliders),
+        )
+    }
+
+    @Test
     fun sitOnPrimSitOnGroundAndStandUpUpdatePoseAndLockLocomotion() {
         val colliders = LocalGridServer.SCENE_COLLIDERS
         val start = LocalSimPhysics.AvatarPhysicsState(x = LocalGridServer.SPAWN_X, y = LocalGridServer.SPAWN_Y, z = LocalGridServer.SPAWN_Z)
