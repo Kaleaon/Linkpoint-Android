@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -57,6 +58,7 @@ fun <T> LinkpointAsyncStateContainer(
     modifier: Modifier = Modifier,
     loadingLabel: String? = null,
     loadingLayout: LinkpointLoadingLayout = LinkpointLoadingLayout.Block,
+    loadingContent: (@Composable (String?) -> Unit)? = null,
     idleContent: (@Composable () -> Unit)? = null,
     emptyMessage: String? = null,
     emptyAction: (@Composable () -> Unit)? = null,
@@ -79,19 +81,27 @@ fun <T> LinkpointAsyncStateContainer(
         }
 
         is AsyncLoadState.Loading -> {
-            LinkpointLoadingState(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (testTagPrefix != null) {
-                            Modifier.testTag("${testTagPrefix}_loading")
-                        } else {
-                            Modifier
-                        },
-                    ),
-                layout = loadingLayout,
-                label = state.label ?: loadingLabel,
-            )
+            val resolvedLoadingLabel = state.label ?: loadingLabel
+            val loadingModifier = modifier
+                .fillMaxWidth()
+                .then(
+                    if (testTagPrefix != null) {
+                        Modifier.testTag("${testTagPrefix}_loading")
+                    } else {
+                        Modifier
+                    },
+                )
+            if (loadingContent != null) {
+                Box(modifier = loadingModifier) {
+                    loadingContent(resolvedLoadingLabel)
+                }
+            } else {
+                LinkpointLoadingState(
+                    modifier = loadingModifier,
+                    layout = loadingLayout,
+                    label = resolvedLoadingLabel,
+                )
+            }
         }
 
         is AsyncLoadState.Loaded -> {

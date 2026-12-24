@@ -309,7 +309,16 @@ class GlesPbrColorSpaceTest {
             )
             val fogMixIdx = es3Fs.indexOf("outCol = mix(lit, fogTint")
             val toneMapIdx = es3Fs.indexOf("linearToSrgb(acesFilm(outCol))")
+            val tailPremulIdx = es3Fs.indexOf("if (uPremulAlpha > 0.5 && (uPbrParams.z <= 0.5 || uToneMapEnabled > 0.5)) outCol *= base.a;")
             assertTrue("${id.name} ES3 must mix linear fog before direct tone-map + sRGB encode", fogMixIdx in 1 until toneMapIdx)
+            assertTrue(
+                "${id.name} ES3 must gate linear PBR premultiplication off when direct tone mapping is enabled",
+                es3Fs.contains("float pbrPremulScale = (uPremulAlpha > 0.5 && uToneMapEnabled <= 0.5) ? base.a : 1.0;"),
+            )
+            assertTrue(
+                "${id.name} ES3 must apply direct tone mapping + sRGB encode before post-sRGB PBR premultiplication",
+                toneMapIdx in 1 until tailPremulIdx,
+            )
 
             val es2Fs = GlesShaderCatalog.shaderPair(id, useEs3 = false).fragmentSource
             assertFalse("${id.name} ES2 must remain display-sRGB without linearToSrgb", es2Fs.contains("linearToSrgb("))

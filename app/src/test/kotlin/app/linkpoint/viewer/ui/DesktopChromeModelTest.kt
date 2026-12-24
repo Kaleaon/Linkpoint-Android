@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
 import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1124,6 +1126,11 @@ class DesktopChromeModelTest {
                             assertNull("$barName/${pack.key} sharp bevel must omit flat border", policy.surfaceBorder)
                         }
 
+                        look.look.card == CardStyle.TONAL && look.panelBorder == null -> {
+                            assertFalse("$barName/${pack.key} borderless tonal must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} borderless tonal must omit bar border", policy.surfaceBorder)
+                        }
+
                         else -> {
                             assertFalse("$barName/${pack.key} must not use shader backdrop", policy.useShaderBackdrop)
                             assertNotNull("$barName/${pack.key} must retain bar border", policy.surfaceBorder)
@@ -1179,13 +1186,15 @@ class DesktopChromeModelTest {
                 }
 
                 // 4, 5, 6. Expanded trigger, DesktopInlineChatInput, DesktopTaskbarWindowPill, DesktopTaskbarToggleButton
+                val activeTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = true)
+                val inactiveTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = false)
                 val controlCases = listOf(
                     "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
                     "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
-                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
-                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
-                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = true))),
-                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to look.borderStroke(cs.outlineVariant, width = resolveDesktopTaskbarControlBorderWidth(look, isActive = false))),
+                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
+                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
                 )
                 for ((controlName, pair) in controlCases) {
                     val (container, border) = pair
@@ -1525,6 +1534,32 @@ class DesktopChromeModelTest {
                     isShiftPressed = shift,
                     isAltPressed = false,
                 ),
+            )
+        }
+    }
+
+    @Test
+    fun metroTaskbarControlsKeepControlBorderWidthAndRectangleFocusIndicatorAcrossPalettes() {
+        val metro = LayoutPacks.METRO
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, metro)
+            val lp = buildLinkpointExtraColors(palette, metro, cs)
+            val look = LookResolver.resolve(metro, cs, lp, palette.effects, palette.desktopAdaptation)
+
+            assertEquals(
+                "METRO/${palette.key} active taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = true),
+            )
+            assertEquals(
+                "METRO/${palette.key} inactive taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = false),
+            )
+            assertEquals(
+                "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
+                RectangleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
             )
         }
     }

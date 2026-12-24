@@ -247,6 +247,11 @@
     <string name="commerce_linden_payment_error_object_not_payable">Для этого объекта отключены все способы оплаты L$.</string>
     <string name="commerce_linden_payment_error_rejected_locally">Платёж отклонён локально.</string>
     <string name="commerce_linden_payment_error_self_transfer">Нельзя переводить L$ самому себе.</string>
+    <string name="commerce_linden_payment_keypad_balance_subtitle">Доступный баланс: %1$s</string>
+    <string name="commerce_linden_payment_keypad_subtitle">Введите сумму в Linden Dollars</string>
+    <string name="commerce_linden_payment_keypad_tap_hint">Нажмите, чтобы открыть клавиатуру L$</string>
+    <string name="commerce_linden_payment_keypad_title">Произвольная сумма L$</string>
+    <string name="commerce_linden_payment_keypad_trigger_cd">Открыть клавиатуру суммы L$</string>
     <string name="commerce_linden_payment_modal_asset">Ресурс</string>
     <string name="commerce_linden_payment_modal_asset_type">Тип ресурса</string>
     <string name="commerce_linden_payment_modal_asset_types">Типы ресурсов</string>
@@ -568,6 +573,15 @@
     <string name="transactions_all_outflow">Общий расход</string>
     <string name="transactions_approx_usd_format">≈ $%1$s USD (прибл.)</string>
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
+    <string name="transactions_buy_linden_custom_caption">Открыть клавиатуру для ввода любой суммы L$</string>
+    <string name="transactions_buy_linden_custom_option">Произвольная сумма L$</string>
+    <string name="transactions_buy_linden_handoff_note">Оплата откроется в браузере на официальной странице LindeX Second Life.</string>
+    <string name="transactions_buy_linden_keypad_subtitle">Введите произвольную сумму L$ для оплаты на LindeX</string>
+    <string name="transactions_buy_linden_open_lindex">Открыть LindeX</string>
+    <string name="transactions_buy_linden_package_caption">Быстрый пакет LindeX</string>
+    <string name="transactions_buy_linden_subtitle">Выберите пакет LindeX или введите свою сумму L$ перед переходом к веб-оплате.</string>
+    <string name="transactions_buy_linden_title">Купить Linden Dollars</string>
+    <string name="transactions_buy_lindex_launched">Открытие оплаты LindeX на %1$s</string>
     <string name="transactions_clear_history">Очистить историю</string>
     <string name="transactions_clear_history_confirm">Очистить</string>
     <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
@@ -724,6 +738,12 @@
         <item quantity="few">Загружено \"%1$s\", обновлено прима: %2$d, с UUID текстуры сервера.</item>
         <item quantity="many">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
         <item quantity="other">Загружено \"%1$s\", обновлено примов: %2$d, с UUID текстуры сервера.</item>
+    </plurals>
+    <plurals name="upload_local_texture_promotion_shortfall_status">
+        <item quantity="one">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="few">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="many">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
+        <item quantity="other">Загружено \"%1$s\", но UUID текстуры сервера отправлен только %2$d из %3$d связанных примов — остальные не обновлены в гриде.</item>
     </plurals>
     <string name="upload_mic_countdown">-%1$.1fs</string>
     <string name="upload_mic_dialog_title">Записать звуковой клип</string>

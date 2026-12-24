@@ -2595,6 +2595,31 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopBarBorder(lcarsLook, lcarsCs.outlineVariant),
         )
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, m3Cs)
+        val m3Look = LookResolver.resolve(
+            LayoutPacks.M3_EXPRESSIVE,
+            m3Cs,
+            m3Extra,
+            palette.effects,
+            palette.desktopAdaptation,
+        )
+        assertNull("M3_EXPRESSIVE CardStyle.TONAL has null panelBorder", m3Look.panelBorder)
+        assertNull(
+            "M3_EXPRESSIVE desktop bar border must be null instead of falling back to borderStroke",
+            resolveDesktopBarBorder(m3Look, m3Cs.outlineVariant),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE active taskbar control border width must be 0dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(m3Look, isActive = true),
+        )
+        assertEquals(
+            "M3_EXPRESSIVE inactive taskbar control border width must be 0dp",
+            0.dp,
+            resolveDesktopTaskbarControlBorderWidth(m3Look, isActive = false),
+        )
+
         val floaters = listOf(
             DesktopFloaterEntry(id = "inventory", titleRes = R.string.tab_inventory, isOpen = true, isFocused = true),
             DesktopFloaterEntry(id = "chat", titleRes = R.string.tab_chat, isOpen = true, isMinimized = true),
@@ -3047,6 +3072,100 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
     }
 
+    @Test
+    fun stargateDesktopChrome_rendersMenuBarDropdownsTaskbarAndStatusStrip() {
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        var capturedLook: app.linkpoint.viewer.theme.ResolvedLook? = null
+        val toggledFloaters = mutableListOf<String>()
+        val clickedPills = mutableListOf<String>()
+        val clickedDockButtons = mutableListOf<DesktopDockButtonId>()
+        var camHudActive by mutableStateOf(true)
+        var appearanceClicks = 0
+        var balanceClicks = 0
+
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons(activeIds = setOf(DesktopDockButtonId.FLY))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalette,
+                layout = LayoutPacks.STARGATE,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.STARGATE_COMMAND,
+                        state = makeDesktopState(
+                            isWide = true,
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { appearanceClicks++ },
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                dockButtons = dockButtons,
+                                onToggleFloater = { toggledFloaters += it },
+                                onFloaterPillClick = { clickedPills += it },
+                                onToggleCamHud = { camHudActive = !camHudActive },
+                                onDockButtonClick = { clickedDockButtons += it },
+                            ),
+                        ),
+                    ) {
+                        Text("Stargate Desktop Workspace Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resolvedLook = requireNotNull(capturedLook)
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(resolvedLook))
+
+        // Menu bar, buttons, and status strip render
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Status strip clicks remain wired
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, appearanceClicks)
+
+        // Dropdown menu opens and toggles floater items
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_view").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_view_floater_inventory").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), toggledFloaters)
+
+        // Taskbar focus indicator, pills, CAM HUD toggle, and dock buttons render and respond to clicks
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("inventory"), clickedPills)
+        assertFalse(camHudActive)
+        assertEquals(listOf(DesktopDockButtonId.FLY), clickedDockButtons)
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun hoistedDesktopShortcuts_fireFromMenuBarDropdownAndTaskbarAndSuppressDuringInlineChat() {
@@ -3427,6 +3546,50 @@ class DesktopChromeComposeRobolectricTest {
         host.reportWorldTool("NONE")
         host.reportBuildUndoRedoAvailability(canUndo = false, canRedo = false)
         host.pendingDesktopBuildCommand.value = null
+    }
+
+    @Test
+    fun executeDesktopMenuAction_nonFloatersMoreActionsPreserveReturnDestination() {
+        val host = testHost()
+        val session = host.session
+
+        val nonFloatersMoreActions = listOf(
+            DesktopMenuAction.UploadAsset to "ASSET_UPLOAD",
+            DesktopMenuAction.OpenAbout to "HELP_GRID_STATUS",
+            DesktopMenuAction.OpenGestures to "GESTURES",
+            DesktopMenuAction.OpenAreaSearch to "AREA_SEARCH",
+            DesktopMenuAction.ShowKeyboardShortcuts to "CONTROLS",
+            DesktopMenuAction.OpenPreferences to "SETTINGS",
+            DesktopMenuAction.OpenDiagnostics to "DIAGNOSTICS",
+            DesktopMenuAction.OpenCache to "CACHE",
+        )
+        for ((action, expectedMoreScreen) in nonFloatersMoreActions) {
+            host.pendingTabNavigation.value = null
+            host.pendingTabReturnPreserve.value = null
+            host.pendingMoreNavigation.value = null
+            executeDesktopMenuAction(
+                action = action,
+                host = host,
+                session = session,
+                onOpenAppearance = {},
+                onSelectDestination = {},
+                onToggleFloater = {},
+                isDesktopFloatersMode = false,
+            )
+            val tabReq = host.pendingTabNavigation.value
+            assertNotNull("Expected tab navigation for $action", tabReq)
+            assertEquals("MORE", tabReq?.second)
+            assertEquals(expectedMoreScreen, host.pendingMoreNavigation.value?.second)
+            assertEquals(
+                "Non-floaters $action must preserve returnDestination",
+                tabReq?.first,
+                host.pendingTabReturnPreserve.value,
+            )
+        }
+
+        host.pendingTabNavigation.value = null
+        host.pendingTabReturnPreserve.value = null
+        host.pendingMoreNavigation.value = null
     }
 
     @Test
@@ -3870,6 +4033,16 @@ class DesktopChromeComposeRobolectricTest {
         val polishedLook = resolveLook(LayoutPacks.POLISHED)
         val skeuoLook = resolveLook(LayoutPacks.SKEUOMORPH)
         val aeroLook = resolveLook(LayoutPacks.FRUTIGER_AERO)
+        val stargatePalette = Palettes.byKey("stargate_sg1")
+        val stargateCs = buildLinkpointColorScheme(stargatePalette, LayoutPacks.STARGATE)
+        val stargateExtra = buildLinkpointExtraColors(stargatePalette, LayoutPacks.STARGATE, stargateCs)
+        val stargateLook = LookResolver.resolve(
+            LayoutPacks.STARGATE,
+            stargateCs,
+            stargateExtra,
+            stargatePalette.effects,
+            stargatePalette.desktopAdaptation,
+        )
 
         // Taskbar focus indicator shape: RectangleShape for sharp bevel (WIN95, WINAMP) & sharp box (BRUTALIST), CircleShape for rounded packs
         assertEquals(RectangleShape, resolveDesktopTaskbarFocusIndicatorShape(win95Look))
@@ -3878,12 +4051,17 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(polishedLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(skeuoLook))
         assertEquals(CircleShape, resolveDesktopTaskbarFocusIndicatorShape(aeroLook))
+        assertEquals(CutCornerShape(2.dp), resolveDesktopTaskbarFocusIndicatorShape(stargateLook))
 
-        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded packs
+        // Dropdown menu item shape: RectangleShape for sharp bevel packs, RoundedCornerShape for rounded & chamfer packs
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(win95Look))
         assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(winampLook))
         assertTrue(resolveDesktopDropdownMenuItemShape(polishedLook) is androidx.compose.foundation.shape.RoundedCornerShape)
         assertTrue(resolveDesktopDropdownMenuItemShape(skeuoLook) is androidx.compose.foundation.shape.RoundedCornerShape)
+        assertEquals(
+            androidx.compose.foundation.shape.RoundedCornerShape(stargateLook.desktopAdaptation.menuBar.dropdownRadius),
+            resolveDesktopDropdownMenuItemShape(stargateLook),
+        )
 
         // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
         var desktopModeEnabled by mutableStateOf(true)

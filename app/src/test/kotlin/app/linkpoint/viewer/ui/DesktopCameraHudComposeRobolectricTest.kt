@@ -172,6 +172,7 @@ class DesktopCameraHudComposeRobolectricTest {
             LayoutPacks.CYBERPUNK,
             LayoutPacks.POLISHED,
             LayoutPacks.MAC_AQUA,
+            LayoutPacks.STARGATE,
         )
         var currentPack by mutableStateOf(packs.first())
         var closeCount = 0
@@ -200,9 +201,13 @@ class DesktopCameraHudComposeRobolectricTest {
             assertEquals("Close button must remain clickable for ${pack.key}", index + 1, closeCount)
 
             if (pack == LayoutPacks.MAC_AQUA) {
-                val _ = composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                val _ = composeRule.onNodeWithTag("desktop_camera_hud_close_orb", useUnmergedTree = true)
                     .assertIsDisplayed()
+                composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
+                    .assertDoesNotExist()
             } else {
+                composeRule.onNodeWithTag("desktop_camera_hud_close_orb", useUnmergedTree = true)
+                    .assertDoesNotExist()
                 composeRule.onNodeWithTag("mac_aqua_traffic_lights", useUnmergedTree = true)
                     .assertDoesNotExist()
             }
@@ -329,10 +334,14 @@ class DesktopCameraHudComposeRobolectricTest {
             scrim = win95Cs.scrim,
         )
 
-        // Contract: ShadowPolicy.BEVEL omits flat BorderStroke; non-bevel packs retain it.
+        // Contract: ShadowPolicy.BEVEL and borderless CardStyle.TONAL omit flat BorderStroke; other non-bevel packs retain it.
         assertNull(
             "WIN95 ShadowPolicy.BEVEL must omit flat BorderStroke on DesktopCameraHud",
             resolveDesktopCameraHudBorder(LayoutPacks.WIN95.cameraHud, LayoutPacks.WIN95, win95Cs.outlineVariant),
+        )
+        assertNull(
+            "M3_EXPRESSIVE borderless CardStyle.TONAL must omit flat BorderStroke on DesktopCameraHud",
+            resolveDesktopCameraHudBorder(LayoutPacks.M3_EXPRESSIVE.cameraHud, LayoutPacks.M3_EXPRESSIVE, win95Cs.outlineVariant),
         )
         for (pack in listOf(LayoutPacks.POLISHED, LayoutPacks.SWISS, LayoutPacks.CYBERPUNK)) {
             assertNotNull(
@@ -539,6 +548,21 @@ class DesktopCameraHudComposeRobolectricTest {
         assertTrue(
             "Chamfer layout must preserve CutCornerShape for Camera HUD buttons",
             stargateShape is CutCornerShape,
+        )
+        // LookResolver.resolveDesktopCameraHudChrome currently resolves panelShape via
+        // resolveDesktopCornerShape (RoundedCornerShape(6.dp)) rather than CutCornerShape.
+        val stargateHudChrome = LookResolver.resolveDesktopCameraHudChrome(
+            desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,
+        )
+        assertEquals(
+            "Stargate Camera HUD panelRadius must resolve to 6.dp",
+            6.dp,
+            stargateHudChrome.panelRadius,
+        )
+        assertEquals(
+            "Stargate Camera HUD panelShape must resolve via resolveDesktopCornerShape(6.dp)",
+            RoundedCornerShape(6.dp),
+            stargateHudChrome.panelShape,
         )
 
         val palettesToRender = listOf(

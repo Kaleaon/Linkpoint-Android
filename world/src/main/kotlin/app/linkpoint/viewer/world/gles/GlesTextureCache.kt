@@ -84,6 +84,14 @@ internal data class GlesPreparedUploadPlan(
     val maxLevelToSet: Int?,
 )
 
+/** Uncompressed RGBA8 level-0 slice peeked from the shared texture pool for ES 3.0 terrain resampling. */
+internal class GlesPooledRgba8Level0(
+    val rgba: ByteArray,
+    val width: Int,
+    val height: Int,
+    val isTopDown: Boolean,
+)
+
 /** Result of clamping a decoded RGBA8 texture to the active `GL_MAX_TEXTURE_SIZE` ceiling. */
 data class GlesClampedUpload(
     val rgba: ByteArray,
@@ -425,6 +433,50 @@ class GlesTextureCache(
 
     internal fun peekUncompressedPoolTexture(id: UUID): TextureData? = sharedPool?.peekTexture(id)?.data?.takeIf { !it.pixelFormat.isCompressed }
 
+    /**
+     * Peek a lossless `RGBA8` level-0 pixel buffer for [id] from [sharedPool], falling back to
+     * [SharedTextureEntry.currentFilamentPrepared] when `SharedTextureStreamer` stripped raw
+     * `data.levels` after off-thread preparation. Lossy `RGB565` prepared buffers are rejected.
+     */
+    internal fun peekPooledRgba8Level0(id: UUID): GlesPooledRgba8Level0? {
+        val entry = sharedPool?.peekTexture(id) ?: return null
+        val data = entry.data
+        if (data.pixelFormat != TexturePixelFormat.RGBA8 || data.width <= 0 || data.height <= 0) return null
+        val expectedBytes = data.width.toLong() * data.height.toLong() * 4L
+        val rawLevel0 = data.levels.firstOrNull()
+        if (rawLevel0 != null && rawLevel0.size.toLong() == expectedBytes) {
+            return GlesPooledRgba8Level0(
+                rgba = rawLevel0,
+                width = data.width,
+                height = data.height,
+                isTopDown = data.isTopDown,
+            )
+        }
+        val preparedLevel0 = extractLosslessPreparedRgbaLevel0(data, entry.currentFilamentPrepared()) ?: return null
+        return GlesPooledRgba8Level0(
+            rgba = preparedLevel0,
+            width = data.width,
+            height = data.height,
+            isTopDown = true,
+        )
+    }
+
+    internal fun isUploadCompatible(
+        data: TextureData,
+        entry: SharedTextureEntry?,
+        colorSpace: TextureColorSpace,
+        allowCompactRgb565: Boolean,
+    ): Boolean = backend.isUploadCompatible(data, entry, colorSpace, allowCompactRgb565)
+
+    private fun effectivePreparedColorSpace(
+        data: TextureData,
+        colorSpace: TextureColorSpace,
+    ): TextureColorSpace = if (!isEs3 && colorSpace == TextureColorSpace.LINEAR && data.usage == TextureUsage.SRGB_COLOR) {
+        TextureColorSpace.SRGB
+    } else {
+        colorSpace
+    }
+
     internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
 
     internal fun isTopDownGlId(glId: Int): Boolean = glId != 0 && glId in topDownGlIds
@@ -470,14 +522,24 @@ class GlesTextureCache(
             }
             val prepared = entry?.currentFilamentPrepared()
             val useRgb565 = shouldUseCompactRgb565(data, allowCompactRgb565, prepared)
-            return planPreparedUncompressedUpload(
+            val effectiveColorSpace = effectivePreparedColorSpace(data, colorSpace)
+            if (planPreparedUncompressedUpload(
+                    data = data,
+                    prepared = prepared,
+                    useRgb565 = useRgb565,
+                    maxTextureSize = maxTextureSize,
+                    isEs3 = isEs3,
+                    allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+                    colorSpace = effectiveColorSpace,
+                ) != null
+            ) {
+                return true
+            }
+            return canFallbackToLosslessPreparedRgbaLevel0(
                 data = data,
                 prepared = prepared,
                 useRgb565 = useRgb565,
-                maxTextureSize = maxTextureSize,
-                isEs3 = isEs3,
-                allowGpuMipmapGeneration = allowGpuMipmapGeneration,
-            ) != null
+            )
         }
 
         override fun isValid(texture: GlesTexture): Boolean = texture.glId != 0
@@ -523,7 +585,17 @@ class GlesTextureCache(
         }
 
         override fun maxMediaDimension(): Int = effectiveMediaMaxDimension
-        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb)
+
+        override fun supportsSrgbMedia(): Boolean = isEs3
+
+        override fun createMediaTexture(width: Int, height: Int, backgroundColorArgb: Int): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb, TextureColorSpace.LINEAR)
+
+        override fun createMediaTexture(
+            width: Int,
+            height: Int,
+            backgroundColorArgb: Int,
+            colorSpace: TextureColorSpace,
+        ): GlesTexture = createGlMediaTexture(width, height, backgroundColorArgb, colorSpace)
 
         override fun estimateMediaBytes(texture: GlesTexture, requestedWidth: Int, requestedHeight: Int): Long = texture.width.toLong() * texture.height.toLong() * 4L
 
@@ -886,10 +958,13 @@ class GlesTextureCache(
         width: Int,
         height: Int,
         backgroundColorArgb: Int,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
     ): GlesTexture {
         val cap = effectiveMediaMaxDimension
         val safeW = width.coerceIn(1, cap)
         val safeH = height.coerceIn(1, cap)
+        val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val internalFormat = if (useHardwareSrgb) GLES30.GL_SRGB8_ALPHA8 else GLES20.GL_RGBA
         val override = createMediaTextureIdOverride
         val texId = if (override != null) {
             override(safeW, safeH, backgroundColorArgb)
@@ -905,7 +980,7 @@ class GlesTextureCache(
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
                         glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                        glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                        glOps.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, internalFormat, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
                     }
                 }
                 if (uploadError != GLES20.GL_NO_ERROR) {
@@ -919,7 +994,7 @@ class GlesTextureCache(
             }
         }
         if (texId == 0) return GlesTexture(0, true, safeW, safeH)
-        val created = GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true)
+        val created = GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH, isTopDown = true, isSrgb = useHardwareSrgb)
         trackUploadedTextureMetadata(created)
         return created
     }
@@ -949,6 +1024,7 @@ class GlesTextureCache(
 
         val prepared = entry?.currentFilamentPrepared()
         val preparedUseRgb565 = shouldUseCompactRgb565(d, allowCompactRgb565, prepared)
+        val effectiveColorSpace = effectivePreparedColorSpace(d, colorSpace)
         val preparedPlan = planPreparedUncompressedUpload(
             data = d,
             prepared = prepared,
@@ -956,6 +1032,7 @@ class GlesTextureCache(
             maxTextureSize = maxTextureSize,
             isEs3 = isEs3,
             allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+            colorSpace = effectiveColorSpace,
         )
         if (prepared != null && preparedPlan != null) {
             return uploadPreparedUncompressedTexture(
@@ -963,8 +1040,19 @@ class GlesTextureCache(
                 d = d,
                 prepared = prepared,
                 plan = preparedPlan,
-                colorSpace = colorSpace,
+                colorSpace = effectiveColorSpace,
             )
+        }
+        if (d.levels.isEmpty() && canFallbackToLosslessPreparedRgbaLevel0(d, prepared, preparedUseRgb565)) {
+            val fallbackRgba = extractLosslessPreparedRgbaLevel0(d, prepared)
+            if (fallbackRgba != null) {
+                return uploadFallbackRgb565FromTopDownRgba(
+                    id = id,
+                    d = d,
+                    topDownRgbaLevel0 = fallbackRgba,
+                    colorSpace = effectiveColorSpace,
+                )
+            }
         }
 
         if (d.levels.isEmpty()) {
@@ -1127,6 +1215,134 @@ class GlesTextureCache(
             targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
             isTopDown = true,
             isSrgb = useHardwareSrgb,
+            isAnisotropicEligible = anisotropicEligible,
+        )
+    }
+
+    /**
+     * Fallback upload when `preferCompactOpaqueRgb565` toggled from `false` to `true` on a
+     * stripped pool entry that still holds lossless top-down `RGBA8` level-0 pixels. Packs to
+     * `RGB565` (building a CPU sRGB mip chain when an sRGB slot requires mipmaps) without
+     * triggering a JPEG2000 re-decode.
+     */
+    private fun uploadFallbackRgb565FromTopDownRgba(
+        id: UUID,
+        d: TextureData,
+        topDownRgbaLevel0: ByteArray,
+        colorSpace: TextureColorSpace,
+    ): GlesTexture {
+        val clamped = clampTextureForUpload(
+            TextureData(
+                width = d.width,
+                height = d.height,
+                hasAlpha = d.hasAlpha,
+                levels = listOf(topDownRgbaLevel0),
+                isFullyTransparent = d.isFullyTransparent,
+                isPreviewMip = d.isPreviewMip,
+                targetMaxDimension = d.targetMaxDimension,
+                pixelFormat = d.pixelFormat,
+                usage = d.usage,
+                isTopDown = true,
+            ),
+            maxTextureSize,
+        )
+        val uploadW = clamped.width
+        val uploadH = clamped.height
+        val base = clamped.rgba
+        val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
+        val expectedFull = fullMipLevelCount(uploadW, uploadH)
+        val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+        val canMipmap = (isEs3 || pot) && expectedFull > 1
+        val useCpuSrgbMipChain = colorSpace == TextureColorSpace.SRGB && canMipmap
+        val levelsToUpload: List<ByteArray>
+        val generateGpuMipmaps: Boolean
+        val useMipmapFilter: Boolean
+        if (useCpuSrgbMipChain) {
+            levelsToUpload = TextureOps.buildSrgbMipChain(
+                rgba = base,
+                w = uploadW,
+                h = uploadH,
+                flipSourceVertically = false,
+                packRgb565 = true,
+            )
+            if (levelsToUpload.isEmpty()) {
+                return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+            }
+            generateGpuMipmaps = false
+            useMipmapFilter = levelsToUpload.size > 1
+        } else {
+            val packed = TextureOps.packRgb565NativeOrder(base, uploadW * uploadH)
+            if (packed.size != uploadW * uploadH * 2) {
+                return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+            }
+            levelsToUpload = listOf(packed)
+            generateGpuMipmaps = allowGpuMipmapGeneration && canMipmap
+            useMipmapFilter = generateGpuMipmaps
+        }
+
+        val texId = glOps.glGenTexture()
+        if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+        val anisotropicEligible = useMipmapFilter && wrapMode == GLES20.GL_REPEAT
+
+        val uploadError = runCheckedTextureUpload(texId, restoreUnpackAlignment = true) {
+            glOps.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 2)
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrapMode)
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrapMode)
+            glOps.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            var mipW = uploadW
+            var mipH = uploadH
+            for (dstLevel in levelsToUpload.indices) {
+                val levelBytes = levelsToUpload[dstLevel]
+                uploadPool.withScratch(levelBytes.size) { buf ->
+                    val _ = buf.put(levelBytes).flip()
+                    glOps.glTexImage2D(
+                        GLES20.GL_TEXTURE_2D,
+                        dstLevel,
+                        GLES20.GL_RGB,
+                        mipW,
+                        mipH,
+                        0,
+                        GLES20.GL_RGB,
+                        GLES20.GL_UNSIGNED_SHORT_5_6_5,
+                        buf,
+                    )
+                }
+                mipW = (mipW / 2).coerceAtLeast(1)
+                mipH = (mipH / 2).coerceAtLeast(1)
+            }
+            if (generateGpuMipmaps) {
+                glOps.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            }
+            glOps.glTexParameteri(
+                GLES20.GL_TEXTURE_2D,
+                GLES20.GL_TEXTURE_MIN_FILTER,
+                if (useMipmapFilter) GLES20.GL_LINEAR_MIPMAP_LINEAR else GLES20.GL_LINEAR,
+            )
+            if (anisotropicEligible && supportsAnisotropy) {
+                glOps.glTexParameterf(
+                    GLES20.GL_TEXTURE_2D,
+                    GlesAnisotropyPolicy.GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    currentAnisotropy,
+                )
+            }
+        }
+        if (uploadError != GLES20.GL_NO_ERROR) {
+            deleteGlTexture(texId)
+            return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
+        }
+        if (!d.isPreviewMip) {
+            sharedPool?.consumeAfterGpuUpload(id)
+        }
+        return GlesTexture(
+            glId = texId,
+            hasAlpha = d.hasAlpha,
+            width = uploadW,
+            height = uploadH,
+            isFullyTransparent = d.isFullyTransparent,
+            isPreviewMip = d.isPreviewMip,
+            targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
+            isTopDown = true,
+            isSrgb = false,
             isAnisotropicEligible = anisotropicEligible,
         )
     }
@@ -1389,12 +1605,46 @@ class GlesTextureCache(
             format == profile.alphaFormat
 
         /**
+         * Extract a lossless top-down `RGBA8` level-0 buffer from [prepared], or `null` if
+         * [prepared] is absent, compacted to lossy `RGB565`, or has mismatched dimensions.
+         */
+        internal fun extractLosslessPreparedRgbaLevel0(
+            data: TextureData,
+            prepared: PreparedFilamentTexture?,
+        ): ByteArray? {
+            if (prepared == null || data.width <= 0 || data.height <= 0) return null
+            if (prepared.isCompactedRgb565 || prepared.format != PreparedFilamentPixelFormat.RGBA8) return null
+            val level0 = prepared.levels.firstOrNull() ?: return null
+            val expectedBytes = data.width.toLong() * data.height.toLong() * 4L
+            return if (level0.size.toLong() == expectedBytes) level0 else null
+        }
+
+        /**
+         * Whether a stripped pool entry holding lossless top-down `RGBA8` prepared level-0 pixels
+         * can satisfy an `RGB565` upload via level-0 conversion instead of re-decoding.
+         */
+        internal fun canFallbackToLosslessPreparedRgbaLevel0(
+            data: TextureData,
+            prepared: PreparedFilamentTexture?,
+            useRgb565: Boolean,
+        ): Boolean = useRgb565 &&
+            prepared != null &&
+            !prepared.isCompactedRgb565 &&
+            extractLosslessPreparedRgbaLevel0(data, prepared) != null
+
+        /**
          * Plan direct upload of an off-thread prepared top-down uncompressed texture (`RGBA8` or
          * `RGB565`), either as a pre-built multi-level sRGB mip chain (no `glGenerateMipmap`) or as
          * a single prepared level-0 buffer (with optional `glGenerateMipmap`).
          *
-         * Returns `null` when [prepared] is absent, mismatched with [useRgb565], oversized without
-         * a fitting mip level, or has malformed level byte counts so callers fall back safely.
+         * Enforces Filament color-space parity: never uploads a CPU-built sRGB mip chain into a
+         * [TextureColorSpace.LINEAR] slot, and requires `prepared.hasFullMipChain &&
+         * prepared.isSrgbMipped` when a [TextureColorSpace.SRGB] upload cannot use hardware
+         * `GL_SRGB8_ALPHA8` and needs mipmaps.
+         *
+         * Returns `null` when [prepared] is absent, mismatched with [useRgb565] or [colorSpace],
+         * oversized without a fitting mip level, or has malformed level byte counts so callers fall
+         * back safely.
          */
         internal fun planPreparedUncompressedUpload(
             data: TextureData,
@@ -1403,6 +1653,7 @@ class GlesTextureCache(
             maxTextureSize: Int,
             isEs3: Boolean,
             allowGpuMipmapGeneration: Boolean = true,
+            colorSpace: TextureColorSpace = TextureColorSpace.SRGB,
         ): GlesPreparedUploadPlan? {
             if (prepared == null) return null
             if (data.width <= 0 || data.height <= 0 || prepared.levels.isEmpty()) return null
@@ -1428,6 +1679,21 @@ class GlesTextureCache(
             val expectedFull = fullMipLevelCount(uploadW, uploadH)
             val wrapMode = if (isEs3 || pot) GL_REPEAT_ENUM else GL_CLAMP_TO_EDGE_ENUM
             val usePrebuiltMipChain = prepared.hasFullMipChain && availableLevels > 1
+
+            // Filament color-space parity: never upload a CPU-built sRGB mip chain into a linear
+            // slot, and require a CPU-built sRGB mip chain when an sRGB upload cannot use hardware
+            // GL_SRGB8_ALPHA8 (ES 2.0 or RGB565) and needs mipmaps.
+            if (colorSpace == TextureColorSpace.LINEAR && usePrebuiltMipChain && prepared.isSrgbMipped) {
+                return null
+            }
+            val useHardwareSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && !useRgb565
+            val needsCpuSrgbMipChain = colorSpace == TextureColorSpace.SRGB &&
+                !useHardwareSrgb &&
+                (isEs3 || pot) &&
+                expectedFull > 1
+            if (needsCpuSrgbMipChain && !(usePrebuiltMipChain && prepared.isSrgbMipped)) {
+                return null
+            }
             val levelsToUpload: Int
             val useMipmapFilter: Boolean
             val generateGpuMipmaps: Boolean
