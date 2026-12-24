@@ -18,11 +18,10 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -189,7 +188,7 @@ class ProtocolAndLlsdFixesTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val eq = EventQueue(
                 http = http,
@@ -240,6 +239,7 @@ class ProtocolAndLlsdFixesTest {
         val agentId: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val receivedMessageIds = CopyOnWriteArrayList<Int>()
+        val closeCircuitReceived = CompletableDeferred<Unit>()
 
         @Volatile private var running = true
 
@@ -284,6 +284,10 @@ class ProtocolAndLlsdFixesTest {
                             true,
                         ),
                     )
+
+                    Msg.CloseCircuit -> {
+                        val _ = closeCircuitReceived.complete(Unit)
+                    }
                 }
             }
         }.apply {
@@ -332,7 +336,7 @@ class ProtocolAndLlsdFixesTest {
     fun viewerSessionSendsCloseCircuitOnLogoutAndRegionHandoff() = runBlocking {
         CloseCircuitRecordingSim().use { sim1 ->
             CloseCircuitRecordingSim().use { sim2 ->
-                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
                 try {
                     val session = createTestViewerSession(
                         UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
@@ -348,14 +352,14 @@ class ProtocolAndLlsdFixesTest {
                         startCapabilities = false,
                     )
                     withTimeout(2_000L) {
-                        while (Msg.CloseCircuit !in sim1.receivedMessageIds) delay(15)
+                        sim1.closeCircuitReceived.await()
                     }
                     assertTrue("Departed simulator must receive CloseCircuit", Msg.CloseCircuit in sim1.receivedMessageIds)
 
                     // Logout must send CloseCircuit to active simulator sim2.
                     session.logout()
                     withTimeout(2_000L) {
-                        while (Msg.CloseCircuit !in sim2.receivedMessageIds) delay(15)
+                        sim2.closeCircuitReceived.await()
                     }
                     assertTrue("Active simulator must receive CloseCircuit on logout", Msg.CloseCircuit in sim2.receivedMessageIds)
                 } finally {
