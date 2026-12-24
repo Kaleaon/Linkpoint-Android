@@ -2406,7 +2406,7 @@ internal fun WorldMapFloatingSearchBar(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = look.panelShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.95f),
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
@@ -2486,7 +2486,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.97f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
@@ -2529,7 +2529,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
@@ -2557,7 +2557,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
             ) {
@@ -2577,7 +2577,7 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainer.copy(alpha = 0.96f),
+                containerColor = cs.hudOverlaySurface(look),
                 borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
             ) {
@@ -2651,11 +2651,12 @@ internal fun WorldMapAdaptiveZoomStack(
         }
     }
 
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier.testTag("map_zoom_stack"),
         role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.panelShape,
-        containerColor = cs.surfaceContainer.copy(alpha = 0.94f),
+        shape = look.panelShape,
+        containerColor = cs.hudOverlaySurface(look),
         borderColor = cs.outlineVariant,
     ) {
         when (layout) {
