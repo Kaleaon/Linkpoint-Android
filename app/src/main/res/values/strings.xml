@@ -1352,6 +1352,18 @@
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_redo_applied">Redid %1$s</string>
+    <plurals name="inventory_redo_applied_partial_failed">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_failed_and_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_redo_applied_partial_missing">
+        <item quantity="one">Redid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Redid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
     <string name="inventory_secondary_pane_label">Other Pane</string>
@@ -1439,6 +1451,18 @@
     <string name="inventory_undo_action_rename">rename</string>
     <string name="inventory_undo_action_trash">move to Trash</string>
     <string name="inventory_undo_applied">Undid %1$s</string>
+    <plurals name="inventory_undo_applied_partial_failed">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_failed_and_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d failed, %4$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d failed, %4$d missing).</item>
+    </plurals>
+    <plurals name="inventory_undo_applied_partial_missing">
+        <item quantity="one">Undid %1$s for %2$d item (%3$d missing).</item>
+        <item quantity="other">Undid %1$s for %2$d items (%3$d missing).</item>
+    </plurals>
     <string name="inventory_undo_moved">Moved %1$s</string>
     <string name="inventory_undo_renamed">Renamed to %1$s</string>
     <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
