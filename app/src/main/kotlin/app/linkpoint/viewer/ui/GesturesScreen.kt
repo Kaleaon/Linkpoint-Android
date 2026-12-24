@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -947,7 +946,7 @@ private fun InventoryGestureRow(
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Icon(
-                        Icons.Filled.PowerSettingsNew,
+                        LinkpointIcons.System.PowerDisconnect,
                         contentDescription = stringResource(
                             if (isActive) {
                                 R.string.world_gestures_deactivate_cd

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -882,10 +883,11 @@ private fun PbrTextureSlotRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val stateTokens = rememberThemedControlStateTokens()
                 Text(
                     text = slotName,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                    color = if (enabled) cs.onSurfaceVariant else stateTokens.listRowDisabledTitleColor,
                 )
                 ThemedButton(
                     enabled = enabled,
@@ -957,10 +959,11 @@ private fun PbrTextureSlotRow(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("${testTagPrefix}_clear"),
                 ) {
+                    val stateTokens = rememberThemedControlStateTokens()
                     Icon(
                         imageVector = Icons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.world_build_studio_pbr_clear),
-                        tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }

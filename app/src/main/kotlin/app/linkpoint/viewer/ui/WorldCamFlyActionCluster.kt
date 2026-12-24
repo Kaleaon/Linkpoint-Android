@@ -149,7 +149,9 @@ internal fun BoxScope.WorldCamFlyActionCluster(
             .onSizeChanged { onSizeChanged(it.width, it.height) }
             .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(actionSpacing),
+        verticalArrangement = Arrangement.spacedBy(
+            minOf(actionSpacing, LocalLinkpointLook.current.densityTokens.sectionSpacing),
+        ),
     ) {
         if (displayedHud != null && rlvaCanShowHud) {
             AnimatedVisibility(

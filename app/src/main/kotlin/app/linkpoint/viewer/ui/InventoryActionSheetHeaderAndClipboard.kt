@@ -5,9 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -447,7 +445,7 @@ internal fun InventoryClipboardActionSection(
             SafeListItem(
                 headlineContent = { Text(stringResource(R.string.inventory_action_paste_as_link)) },
                 supportingContent = { Text(linkSummary) },
-                leadingContent = { Icon(Icons.Filled.Link, contentDescription = null) },
+                leadingContent = { Icon(LinkpointIcons.Action.LinkSlurl, contentDescription = null) },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .themedEnabledState(pasteEnabled)

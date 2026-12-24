@@ -35,8 +35,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.PoseStandStance
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.subtleContainerTint
 
 @StringRes
 private fun PoseStandStance.labelRes(): Int = when (this) {
@@ -72,6 +74,7 @@ fun PoseStandControlCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val poseStand by host.poseStandState.collectAsStateWithLifecycle()
     val aoRuntime by host.aoRuntime.collectAsStateWithLifecycle()
 
@@ -85,7 +88,7 @@ fun PoseStandControlCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -99,7 +102,7 @@ fun PoseStandControlCard(
                     ThemedClickableSurface(
                         onClick = host::togglePoseStand,
                         shape = look.chipShape,
-                        color = if (poseStand.active) cs.primaryContainer.copy(alpha = 0.15f) else cs.surfaceContainer,
+                        color = if (poseStand.active) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (poseStand.active) cs.primary else cs.onSurface,
                         borderColor = if (poseStand.active) cs.primary else cs.outlineVariant,
                         modifier = Modifier
@@ -176,7 +179,7 @@ fun PoseStandControlCard(
                     ThemedClickableSurface(
                         onClick = { host.selectPoseStandStance(stance) },
                         shape = look.chipShape,
-                        color = if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else cs.surfaceContainer,
+                        color = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f) else cs.surfaceContainer,
                         contentColor = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
                         borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                         modifier = Modifier

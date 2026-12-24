@@ -711,6 +711,7 @@ internal fun DesktopInlineChatInput(
         bevelRaised = false,
     ) {
         Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(

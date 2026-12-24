@@ -1472,7 +1472,7 @@ internal fun FrutigerAeroShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (active) aeroColors.activeTabForeground else aeroColors.inactiveTabForeground,
                                     textAlign = TextAlign.Center,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -111,7 +110,7 @@ internal fun ChatCatchUpDigestCard(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                    imageVector = LinkpointIcons.System.EffectsSparkle,
                     contentDescription = null,
                     tint = cs.primary,
                     modifier = Modifier.size(16.dp),
@@ -937,7 +936,7 @@ internal fun ChatAiOptOutMenuItem(
         },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.AutoAwesome,
+                imageVector = LinkpointIcons.System.EffectsSparkle,
                 contentDescription = null,
             )
         },

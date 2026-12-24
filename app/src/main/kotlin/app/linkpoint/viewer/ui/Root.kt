@@ -846,6 +846,37 @@ internal fun Main(
     }
     RootPendingNavigationEffects(host = host, onNavigate = { destination = it })
 
+    var desktopMoreModalOpen by rememberSaveable { mutableStateOf(false) }
+    val currentDesktopFloatersMode by rememberUpdatedState(desktopFloatersModeActive)
+    val isDesktopFloatersMode: () -> Boolean = { currentDesktopFloatersMode }
+
+    val dismissDesktopMoreModal: () -> Unit = {
+        desktopMoreModalOpen = false
+        host.pendingMoreNavigation.value?.let { host.consumeMoreNavigation(it.first) }
+        host.reportMoreSubscreen(null)
+    }
+
+    val openDesktopMoreModal: (String?) -> Unit = { moreScreen ->
+        destination = NavDestination.WORLD
+        desktopMoreModalOpen = true
+        if (moreScreen.isNullOrBlank()) {
+            val _ = host.requestAppNavigation(clearMoreScreen = true)
+        } else {
+            val _ = host.requestAppNavigation(moreScreen = moreScreen)
+        }
+    }
+
+    val openDesktopFloater: (String) -> Unit = { floaterId ->
+        if (desktopMoreModalOpen) {
+            dismissDesktopMoreModal()
+        }
+        openDesktopFloaterInWorkspace(
+            floaterId = floaterId,
+            host = host,
+            onPinWorldDestination = { destination = NavDestination.WORLD },
+        )
+    }
+
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
@@ -865,24 +896,46 @@ internal fun Main(
                         onToggleZen = toggleZen,
                         onFocusChat = focusChat,
                         onOpenGraphicsSettings = {
-                            openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                            if (currentDesktopFloatersMode) {
+                                openDesktopFloater("settings")
+                            } else {
+                                openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                            }
                         },
                         onOpenHudLayoutSettings = {
-                            openSettingsFromWorld(
-                                host = host,
-                                targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
-                                onSetReturnDestination = { returnDestination = it },
-                                onNavigate = { destination = it },
-                            )
+                            if (currentDesktopFloatersMode) {
+                                host.openSettingsTargetKey.value = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY
+                                openDesktopFloater("settings")
+                            } else {
+                                openSettingsFromWorld(
+                                    host = host,
+                                    targetKey = SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY,
+                                    onSetReturnDestination = { returnDestination = it },
+                                    onNavigate = { destination = it },
+                                )
+                            }
                         },
                         onOpenMoreDestination = { moreScreen ->
-                            returnDestination = NavDestination.WORLD
-                            host.requestAppNavigation(moreScreen = moreScreen)
-                            destination = NavDestination.MORE
+                            if (currentDesktopFloatersMode) {
+                                val floaterId = resolveDesktopFloaterPanelIdForMoreScreen(moreScreen)
+                                if (floaterId != null) {
+                                    openDesktopFloater(floaterId)
+                                } else {
+                                    openDesktopMoreModal(moreScreen)
+                                }
+                            } else {
+                                returnDestination = NavDestination.WORLD
+                                host.requestAppNavigation(moreScreen = moreScreen)
+                                destination = NavDestination.MORE
+                            }
                         },
                         onOpenWorldMap = {
-                            returnDestination = NavDestination.WORLD
-                            destination = NavDestination.MAP
+                            if (currentDesktopFloatersMode) {
+                                openDesktopFloater("map")
+                            } else {
+                                returnDestination = NavDestination.WORLD
+                                destination = NavDestination.MAP
+                            }
                         },
                         isSplitCockpitDocked = isSplitCockpitDocked,
                         isDesktopFloatersActive = isDesktopFloatersActive,
@@ -912,15 +965,17 @@ internal fun Main(
             windowClass = windowClass,
             desktopFloatersEnabled = desktopFloatersEnabled,
         )
-        val floaterPanelId = tapped.toDesktopFloaterPanelId()
-        if (destination == NavDestination.WORLD &&
-            !zenMode &&
-            activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
-            floaterPanelId != null
-        ) {
-            currentPerformUiAudio(UiInteractionSound.TAB_SWITCH)
-            currentPerformHaptic(HapticEffect.SELECTION_TICK)
-            host.floatLayoutPanel(floaterPanelId)
+        if (!zenMode && activeSplitMode == SplitCockpitMode.DESKTOP_FLOATERS) {
+            handleDesktopFloatersDestinationSelection(
+                tapped = tapped,
+                isMoreModalOpen = desktopMoreModalOpen,
+                performUiAudio = currentPerformUiAudio,
+                performHaptic = currentPerformHaptic,
+                onPinWorldDestination = { destination = NavDestination.WORLD },
+                onOpenFloater = openDesktopFloater,
+                onOpenMoreHubModal = { openDesktopMoreModal(null) },
+                onDismissMoreModal = dismissDesktopMoreModal,
+            )
         } else {
             val splitCockpitOpen = destination == NavDestination.WORLD && !zenMode && splitCockpitAvailable && splitCockpitEnabled
             val resolved = selectShellDestinationWithAudio(
@@ -949,7 +1004,8 @@ internal fun Main(
         showBalanceDialog ||
         inventoryShareTarget != null ||
         abuseReportTarget != null ||
-        teleportSession != null
+        teleportSession != null ||
+        (desktopMoreModalOpen && desktopFloatersModeActive)
     val hasOpenModalState = rememberUpdatedState(hasOpenModal)
 
     val isPersistentRadarMapPaneVisible: (NavDestination, LinkpointWindowClass) -> Boolean =
@@ -1013,20 +1069,6 @@ internal fun Main(
             cyclePersistentSidePane(destination, reverse)
         }
     }
-    val isDesktopFloatersMode: () -> Boolean = {
-        resolveSplitCockpitMode(
-            windowClass = windowClass,
-            desktopFloatersEnabled = desktopFloatersEnabled,
-        ) == SplitCockpitMode.DESKTOP_FLOATERS
-    }
-
-    val openDesktopFloater: (String) -> Unit = { floaterId ->
-        openDesktopFloaterInWorkspace(
-            floaterId = floaterId,
-            host = host,
-            onPinWorldDestination = { destination = NavDestination.WORLD },
-        )
-    }
 
     val toggleDesktopFloater: (String) -> Unit = { floaterId ->
         toggleDesktopFloaterInWorkspace(
@@ -1059,6 +1101,7 @@ internal fun Main(
             onCycleWindowOrPane = cycleWindowOrPane,
             isDesktopFloatersMode = isDesktopFloatersMode(),
             onOpenFloater = openDesktopFloater,
+            onOpenMoreModal = openDesktopMoreModal,
         )
     }
 
@@ -1184,12 +1227,33 @@ internal fun Main(
                                 backgroundWorldTeardownActive = backgroundWorldTeardownActive,
                             )
                             if (useDesktopFloaters) {
+                                val desktopMoreModalTitle = if (desktopMoreModalOpen) {
+                                    val activeScreen = shellActiveMoreState.value?.let { name ->
+                                        MoreScreen.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                                    }
+                                    stringResource(activeScreen?.labelRes ?: NavDestination.MORE.labelRes)
+                                } else {
+                                    null
+                                }
                                 DesktopFloatersHost(
                                     host = host,
                                     mountWorldViewport = mountWorldViewport,
                                     toggleZen = toggleZen,
                                     worldViewport = worldViewport,
                                     showMinimisedTray = false,
+                                    activeModalTitle = desktopMoreModalTitle,
+                                    onDismissModal = if (desktopMoreModalOpen) dismissDesktopMoreModal else null,
+                                    modalContent = if (desktopMoreModalOpen) {
+                                        {
+                                            MoreScreen(
+                                                host = host,
+                                                returnDestination = NavDestination.WORLD,
+                                                onReturnToDestination = { dismissDesktopMoreModal() },
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 )
                             } else if (useSplitCockpit) {
                                 RootSplitCockpitContent(
@@ -1761,6 +1825,40 @@ private fun RootPendingNavigationEffects(
     LaunchedEffect(pendingOpenLinkManager) {
         if (pendingOpenLinkManager != null) {
             onNavigate(NavDestination.INVENTORY)
+        }
+    }
+}
+
+internal fun handleDesktopFloatersDestinationSelection(
+    tapped: NavDestination,
+    isMoreModalOpen: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    performHaptic: (HapticEffect) -> Unit,
+    onPinWorldDestination: () -> Unit,
+    onOpenFloater: (String) -> Unit,
+    onOpenMoreHubModal: () -> Unit,
+    onDismissMoreModal: () -> Unit,
+) {
+    performUiAudio(UiInteractionSound.TAB_SWITCH)
+    performHaptic(HapticEffect.SELECTION_TICK)
+    onPinWorldDestination()
+    val floaterPanelId = tapped.toDesktopFloaterPanelId()
+    when {
+        tapped == NavDestination.MORE -> {
+            if (isMoreModalOpen) {
+                onDismissMoreModal()
+            } else {
+                onOpenMoreHubModal()
+            }
+        }
+
+        floaterPanelId != null -> {
+            onDismissMoreModal()
+            onOpenFloater(floaterPanelId)
+        }
+
+        else -> {
+            onDismissMoreModal()
         }
     }
 }

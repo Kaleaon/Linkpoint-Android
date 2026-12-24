@@ -104,7 +104,7 @@ internal fun WorldFrozenBanner(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(

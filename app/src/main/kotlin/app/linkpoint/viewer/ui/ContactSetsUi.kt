@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -340,7 +339,7 @@ internal fun ContactSetBatchActionBar(
                 ) {
                     ThemedHudChip(
                         label = stringResource(R.string.social_contact_sets_conference),
-                        icon = Icons.Filled.Groups,
+                        icon = LinkpointIcons.Avatar.NearbyGroup,
                         active = true,
                         enabled = isConnected && onlineRecipients.size >= 2,
                         onClick = onStartConference,
@@ -1626,7 +1625,7 @@ internal fun TeleportRallyStatusCard(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_rally_action_conference),
-                    icon = Icons.Filled.Groups,
+                    icon = LinkpointIcons.Avatar.NearbyGroup,
                     enabled = canConference,
                     onClick = onStartConference,
                     modifier = Modifier.testTag("teleport_rally_conference_btn"),
@@ -1765,7 +1764,7 @@ internal fun TeleportRallyDetailContent(
             )
             ThemedHudChip(
                 label = stringResource(R.string.social_rally_action_conference),
-                icon = Icons.Filled.Groups,
+                icon = LinkpointIcons.Avatar.NearbyGroup,
                 enabled = canConference,
                 onClick = onStartConference,
                 modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
@@ -1938,7 +1937,7 @@ internal fun ConferenceSelectionActionBar(
                 modifier = Modifier.testTag(buttonTestTag),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Groups,
+                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

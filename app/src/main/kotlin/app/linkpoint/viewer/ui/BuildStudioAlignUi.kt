@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
 data class BuildBatchPositionTransition(
@@ -455,20 +456,21 @@ private fun AlignEdgeActionButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val stateTokens = rememberThemedControlStateTokens()
     val containerColor = when {
-        !enabled -> cs.surfaceContainerHigh.copy(alpha = 0.45f)
+        !enabled -> stateTokens.chipDisabledContainerColor
         highlighted -> cs.primaryContainer
         else -> cs.surfaceContainerHigh
     }
     val contentColor = when {
-        !enabled -> cs.onSurfaceVariant.copy(alpha = 0.45f)
+        !enabled -> stateTokens.chipDisabledContentColor
         highlighted -> cs.onPrimaryContainer
         else -> cs.onSurfaceVariant
     }
-    val border = if (highlighted && enabled) {
-        null
-    } else {
-        look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f), width = 1.dp)
+    val border = when {
+        !enabled -> look.borderStroke(color = stateTokens.chipDisabledBorderColor, width = 1.dp)
+        highlighted -> null
+        else -> look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.35f), width = 1.dp)
     }
     ThemedClickableSurface(
         onClick = onClick,

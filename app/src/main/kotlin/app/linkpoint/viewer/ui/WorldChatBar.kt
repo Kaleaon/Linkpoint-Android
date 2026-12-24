@@ -2559,7 +2559,7 @@ private fun WorldChatTrailingActions(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(LocalLinkpointLook.current.buttonShape)
                         .combinedClickable(
                             role = Role.Button,
                             onClick = onDictateClick,

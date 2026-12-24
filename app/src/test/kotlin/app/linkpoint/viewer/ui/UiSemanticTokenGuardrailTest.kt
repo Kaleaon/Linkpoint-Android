@@ -96,12 +96,10 @@ class UiSemanticTokenGuardrailTest {
         "BomLayerCards.kt" to 1,
         "BuildStudioAlignUi.kt" to 1,
         "ChatRichContent.kt" to 1,
-        "ChatTranscriptRowStyle.kt" to 1,
         "GestureEditorDialog.kt" to 2,
         "GesturesScreen.kt" to 1,
         "LookCompareOverlay.kt" to 1,
         "MapScreen.kt" to 1,
-        "PeopleScreens.kt" to 2,
         "PhototoolsDrawer.kt" to 2,
         "PresenceAndLogsUi.kt" to 1,
         "Root.kt" to 2,
@@ -114,7 +112,6 @@ class UiSemanticTokenGuardrailTest {
         "WorldMovementPadOverlay.kt" to 1,
         "WorldPhototoolsOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
-        "components/PipBoyHudPrimitives.kt" to 1,
         "components/TeleportHistoryDropdown.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 1,
     )
@@ -141,6 +138,7 @@ class UiSemanticTokenGuardrailTest {
     private val iconTintAssignmentLineRegex = Regex("""\btint\s*=""")
     private val selfTintedSemanticFillHelperExemptFiles = setOf(
         "components/AccessibleControls.kt",
+        "components/ThemedInlineStatusBanner.kt",
     )
 
     /**
@@ -510,14 +508,14 @@ class UiSemanticTokenGuardrailTest {
      */
     private val circularBoxAllowlist = mapOf(
         // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 2,
+        "VirtualTouchJoystick.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
         "ClassicAppShells.kt" to 2,
         "FloaterWindowFrame.kt" to 2,
         "components/LiquidGlassShaders.kt" to 1,
-        "components/SkinNativeControls.kt" to 18,
+        "components/SkinNativeControls.kt" to 16,
     )
 
     /**

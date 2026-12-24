@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1075,7 +1074,7 @@ internal fun PeopleSearchResultRow(
                     PeopleSearchRelationship.OFFERED -> {
                         ThemedStatusBadge(
                             label = offeredBadgeLabel,
-                            icon = Icons.Filled.Schedule,
+                            icon = LinkpointIcons.Status.PresenceAway,
                             tone = StatusBadgeTone.NEUTRAL,
                             stateDescriptionText = offeredBadgeLabel,
                             modifier = Modifier.testTag("grid_search_people_relationship_${person.agentId}"),

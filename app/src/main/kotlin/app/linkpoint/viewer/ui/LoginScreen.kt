@@ -10,9 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1609,7 +1607,7 @@ private fun ColumnScope.LoginStatusBanners(
             ) {
                 Icon(
                     imageVector = when {
-                        pendingInboundUpload != null -> Icons.Filled.Image
+                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
                         pendingInboundTextShare != null -> Icons.AutoMirrored.Filled.Chat
                         else -> LinkpointIcons.World.Compass
                     },
@@ -2275,7 +2273,7 @@ private fun ColumnScope.LoginStartLocationSection(
         StartSelectionKind.LAST -> LinkpointIcons.Nav.History
         StartSelectionKind.HOME -> LinkpointIcons.Nav.Home
         StartSelectionKind.FAVORITE -> LinkpointIcons.Action.Favorite
-        StartSelectionKind.RECENT -> Icons.Filled.Schedule
+        StartSelectionKind.RECENT -> LinkpointIcons.Status.PresenceAway
         StartSelectionKind.CUSTOM -> LinkpointIcons.World.Compass
     }
     val startLeadingTint = when (startSelectionKind) {
@@ -2450,7 +2448,7 @@ private fun ColumnScope.LoginStartLocationSection(
                         selected = isSelected,
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Schedule,
+                                imageVector = LinkpointIcons.Status.PresenceAway,
                                 contentDescription = null,
                                 tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
                             )

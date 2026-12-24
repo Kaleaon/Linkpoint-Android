@@ -17,23 +17,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.TravelExplore
@@ -518,6 +511,7 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val worldActionRoot =
         if (!hit.isAvatar && attachRoot == null) {
             session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
@@ -759,7 +753,7 @@ fun WorldActionSheet(
                     add {
                         ThemedHudChip(
                             label = stringResource(R.string.world_world_action_beacon),
-                            icon = Icons.Filled.Explore,
+                            icon = LinkpointIcons.World.Compass,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
                                 statusMsg = context.getString(R.string.world_action_status_beacon_set)
@@ -806,7 +800,7 @@ fun WorldActionSheet(
                 if (targetId != null && targetId != session.selfId) {
                     WorldActionAccordionSection(
                         title = stringResource(R.string.world_action_section_moderation),
-                        icon = Icons.Filled.Shield,
+                        icon = LinkpointIcons.System.PermissionsShield,
                         count = 4,
                         expanded = showModeration,
                         onToggle = { showModeration = !showModeration },
@@ -973,7 +967,7 @@ fun WorldActionSheet(
                             )
                         }
                     }
-                    if (targetId != null) {
+                    if (targetId != null && canSitTarget) {
                         add {
                             ThemedHudChip(
                                 label = sitLabel,
@@ -1061,7 +1055,7 @@ fun WorldActionSheet(
                     add {
                         ThemedHudChip(
                             label = stringResource(R.string.world_world_action_beacon),
-                            icon = Icons.Filled.Explore,
+                            icon = LinkpointIcons.World.Compass,
                             onClick = {
                                 host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
                                 statusMsg = context.getString(R.string.world_action_status_beacon_set)
@@ -1091,7 +1085,7 @@ fun WorldActionSheet(
                         modifier = Modifier.testTag("world_action_sit_rlva_notice"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Block,
+                            imageVector = LinkpointIcons.Action.BlockBan,
                             contentDescription = null,
                             tint = cs.tertiary,
                             modifier = Modifier.size(16.dp),
@@ -1197,7 +1191,7 @@ fun WorldActionSheet(
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.world_build_studio_tab_contents),
-                            icon = Icons.Filled.Code,
+                            icon = LinkpointIcons.Action.CodeScript,
                             onClick = { onOpenBuildStudio(hit, BuildStudioTab.CONTENTS) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_contents"),
                         )
@@ -1251,7 +1245,7 @@ fun WorldActionSheet(
                         } else if (canAttach) {
                             ThemedHudChip(
                                 label = stringResource(R.string.notecard_attach_picker_attach),
-                                icon = Icons.Filled.Checkroom,
+                                icon = LinkpointIcons.Avatar.Outfit,
                                 onClick = {
                                     var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
@@ -1293,7 +1287,7 @@ fun WorldActionSheet(
                         if (showWorldInventoryActions) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_action_take_chip),
-                                icon = Icons.Filled.Inventory2,
+                                icon = LinkpointIcons.Inventory.Object,
                                 onClick = {
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                             session.takeObject(worldActionRoot.localId)
@@ -1347,7 +1341,7 @@ fun WorldActionSheet(
                         if (showWorldInventoryActions) {
                             ThemedHudChip(
                                 label = stringResource(R.string.world_confirm_return_action),
-                                icon = Icons.AutoMirrored.Filled.Undo,
+                                icon = LinkpointIcons.Action.Undo,
                                 accent = cs.error,
                                 onClick = {
                                     showDetails = false
@@ -2028,6 +2022,7 @@ fun ObjectDetailsDialog(
     val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
+    val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val dialogMediaFace = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
     val dialogMediaImpl =
         if (targetId != null && dialogMediaFace != null) {
@@ -2225,7 +2220,7 @@ fun ObjectDetailsDialog(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
                 }
-                if (targetId != null) {
+                if (targetId != null && canSitTarget) {
                     ThemedButton(
                         enabled = !sitBlockedByRlva,
                         onClick = {
@@ -2411,7 +2406,7 @@ private fun WorldActionAvatarComplexitySection(
         } ?: stringResource(R.string.world_action_section_render_override)
     WorldActionAccordionSection(
         title = arcLabel,
-        icon = LinkpointIcons.System.Sliders,
+        icon = LinkpointIcons.System.SlidersHorizontal,
         count = 3,
         expanded = showRenderOverride,
         onToggle = onToggleRenderOverride,

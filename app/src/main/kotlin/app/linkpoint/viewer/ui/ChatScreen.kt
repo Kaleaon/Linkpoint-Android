@@ -8,8 +8,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -923,6 +921,9 @@ private fun LocalChat(
     onSearchOlderLogs: (query: String) -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
     val chatLogsEnabled by host.chatLogsEnabled.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
@@ -1066,6 +1067,11 @@ private fun LocalChat(
             },
             onViewLandmarkOnMap = host::openLocationOnMap,
             onSaveLandmark = host::saveLandmarkDestination,
+            isConnected = isConnected,
+            savedLandmarks = savedLandmarks,
+            mapBlocks = mapBlocks,
+            mapServerUrl = mapServerUrl,
+            mapTileLoader = host.mapTileLoader,
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
             resolveAgentName = { if (hideNearbyNames) null else host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
@@ -1221,7 +1227,7 @@ private fun LocalChatComposerSection(
                     stringResource(range.shortLabelRes),
                     stringResource(range.next().shortLabelRes),
                 ),
-                icon = Icons.Filled.Campaign,
+                icon = LinkpointIcons.Comms.GroupNotice,
                 onClick = { range = range.next() },
                 testTag = "chat_shout_switch",
             ),
@@ -1278,7 +1284,7 @@ private fun LocalChatComposerSection(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Campaign,
+                            imageVector = LinkpointIcons.Comms.GroupNotice,
                             contentDescription = null,
                             tint = pillFg,
                             modifier = Modifier.size(18.dp),
@@ -1689,7 +1695,7 @@ private fun Messages(
                             val conf = sortedConferences[entryIndex]
                             ThemedHudChip(
                                 label = conf.title,
-                                icon = Icons.Filled.Groups,
+                                icon = LinkpointIcons.Avatar.NearbyGroup,
                                 selected = conf.sessionId == activeConfId,
                                 role = Role.Tab,
                                 onClick = { chatNavigationState.openConference(conf.sessionId) },
@@ -1738,7 +1744,7 @@ private fun Messages(
                                 val conf = sortedConferences[entryIndex]
                                 OverflowMenuAction(
                                     label = conf.title,
-                                    icon = Icons.Filled.Groups,
+                                    icon = LinkpointIcons.Avatar.NearbyGroup,
                                     testTag = "conference_thread_overflow_${conf.sessionId}",
                                     onClick = { chatNavigationState.openConference(conf.sessionId) },
                                 )
@@ -1958,7 +1964,7 @@ private fun Messages(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
                                     Icon(
-                                        imageVector = Icons.Filled.Groups,
+                                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
@@ -2254,6 +2260,9 @@ private fun Messages(
                     testTag = "im_share_feedback_banner",
                 )
                 val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
                 val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
                 val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
                 val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
@@ -2387,6 +2396,11 @@ private fun Messages(
                     },
                     onViewLandmarkOnMap = host::openLocationOnMap,
                     onSaveLandmark = host::saveLandmarkDestination,
+                    isConnected = isConnected,
+                    savedLandmarks = savedLandmarks,
+                    mapBlocks = mapBlocks,
+                    mapServerUrl = mapServerUrl,
+                    mapTileLoader = host.mapTileLoader,
                     resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
                     onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
                     resolveAgentName = { host.session.knownName(it) },
