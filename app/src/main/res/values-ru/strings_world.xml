@@ -3057,6 +3057,9 @@
     <string name="world_map_jump_go">Перейти</string>
     <string name="world_map_jump_grid_x">Грид X (0–65535)</string>
     <string name="world_map_jump_grid_y">Грид Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Перейти к координатам &lt;%1$d, %2$d, %3$d&gt;</string>
+    <string name="world_map_jump_to_coordinates_current_region">Текущий регион · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Выбранный регион · %1$s</string>
     <string name="world_map_landmark_create_failed">Не удалось создать закладку</string>
     <string name="world_map_landmark_created_inventory">Закладка создана в инвентаре</string>
     <string name="world_map_landmark_saved_pinned">Закладка сохранена и закреплена в Избранном</string>

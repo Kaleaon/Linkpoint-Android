@@ -2849,6 +2849,9 @@
     <string name="world_map_jump_go">Springen</string>
     <string name="world_map_jump_grid_x">Grid-X (0–65535)</string>
     <string name="world_map_jump_grid_y">Grid-Y (0–65535)</string>
+    <string name="world_map_jump_to_coordinates">Zu Koordinaten &lt;%1$d, %2$d, %3$d&gt; springen</string>
+    <string name="world_map_jump_to_coordinates_current_region">Aktuelle Region · %1$s</string>
+    <string name="world_map_jump_to_coordinates_selected_region">Ausgewählte Region · %1$s</string>
     <string name="world_map_landmark_create_failed">Landmarke konnte nicht erstellt werden</string>
     <string name="world_map_landmark_created_inventory">Landmarke im Inventar erstellt</string>
     <string name="world_map_landmark_saved_pinned">Landmarke gespeichert und bei Favoriten angeheftet</string>
