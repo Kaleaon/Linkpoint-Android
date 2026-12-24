@@ -74,6 +74,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
@@ -1457,7 +1458,11 @@ internal fun BoxScope.Hud2dClusterSlotBox(
     onDragGuideChange: (Hud2dActiveDragGuide?) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val customPosition = layoutSettings.clusterPositions[clusterId]
+    val orientation = Hud2dLayoutOrientation.fromViewport(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+    )
+    val customPosition = layoutSettings.clusterPositionFor(clusterId, orientation)
     val useGridPositioning = editMode || (!suspendCustomPositions && customPosition != null)
     val density = LocalDensity.current
     val latestOnContentSizeMeasured by rememberUpdatedState(onContentSizeMeasured)
@@ -1773,16 +1778,17 @@ internal fun resetHud2dClusterPositionsWithUndo(
     ctx: Context,
     scope: CoroutineScope,
     snackbarHost: SnackbarHostState?,
+    orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
 ) {
-    val previousPositions = host.hudOverlayLayoutSettings.value.clusterPositions.toMap()
+    val previousPositions = host.hudOverlayLayoutSettings.value.clusterPositionsFor(orientation).toMap()
     if (previousPositions.isEmpty()) return
-    host.resetHud2dClusterPositions()
+    host.resetHud2dClusterPositions(orientation)
     if (snackbarHost == null) return
     val msg = ctx.getString(R.string.hud_layout_edit_2d_reset_undo)
     val undoLabel = ctx.getString(R.string.shell_undo_action)
     scope.launch {
         val _ = showUndoSnackbar(snackbarHost, msg, undoLabel) {
-            host.updateHudOverlayLayoutSettings { it.copy(clusterPositions = previousPositions) }
+            host.updateHudOverlayLayoutSettings { it.withClusterPositions(previousPositions, orientation) }
         }
     }
 }

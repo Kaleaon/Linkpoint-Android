@@ -843,6 +843,14 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertFalse(flags["core"], flags)
                 self.assertFalse(flags["mockgrid"], flags)
 
+    def test_world_test_fixtures_memory_soak_telemetry_triggers_app_and_instrumentation_without_app_build(self) -> None:
+        flags = detector.classify_changed_files([
+            "world/src/testFixtures/kotlin/app/linkpoint/viewer/MemorySoakTelemetry.kt",
+        ])
+        self.assertTrue(flags["app"], flags)
+        self.assertTrue(flags["app_instrumentation"], flags)
+        self.assertFalse(flags["app_build"], flags)
+
     def test_core_build_gradle_triggers_app_build_and_instrumentation(self) -> None:
         for path in ("core/build.gradle.kts", "core/build.gradle"):
             with self.subTest(path=path):
@@ -2753,6 +2761,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("needs_fallback_detect", wf_text)
 
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        # A skipped required job may count as successful. Every open, non-draft PR
+        # label event must still run the gate; workload benchmark labels are gated separately.
+        self.assertEqual(
+            workflow["jobs"]["opensim-live-gate"]["if"],
+            "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed')",
+        )
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
             step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
@@ -3172,7 +3186,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertIn("cancel-in-progress: false", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
-        self.assertIn("- CI", audit_text)
+        self.assertNotIn("workflow_run:", audit_text)
+        self.assertNotIn("- CI", audit_text)
         self.assertNotIn("- Sensitive Path Gate", audit_text)
         self.assertNotIn("- OpenSim Live Tests", audit_text)
 

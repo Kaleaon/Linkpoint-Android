@@ -291,6 +291,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
+import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
@@ -10292,6 +10293,7 @@ class ViewerHost(
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     fun teleportToLocation(regionName: String, x: Float = 128f, y: Float = 128f, z: Float = 25f) {
+        if (session.state.value != ConnectionState.CONNECTED) return
         val target = regionName.trim()
         if (target.isEmpty()) return
         scope.launch {
@@ -16141,16 +16143,22 @@ class ViewerHost(
     fun setHud2dClusterPosition(
         clusterId: Hud2dClusterId,
         position: Hud2dClusterPosition,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
     ) {
-        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position) }
+        updateHudOverlayLayoutSettings { it.withClusterPosition(clusterId, position, orientation) }
     }
 
-    fun clearHud2dClusterPosition(clusterId: Hud2dClusterId) {
-        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId) }
+    fun clearHud2dClusterPosition(
+        clusterId: Hud2dClusterId,
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withoutClusterPosition(clusterId, orientation) }
     }
 
-    fun resetHud2dClusterPositions() {
-        updateHudOverlayLayoutSettings { it.withClearedClusterPositions() }
+    fun resetHud2dClusterPositions(
+        orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.PORTRAIT,
+    ) {
+        updateHudOverlayLayoutSettings { it.withClearedClusterPositions(orientation) }
     }
 
     fun requestHud2dEditLayoutMode() {

@@ -46,6 +46,7 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
+    "compose_stability.conf",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle.properties",
@@ -151,6 +152,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             raw_icons_allowlist_path = root / "tools/ci/raw_material_icons_allowlist.txt"
             raw_icons_allowlist_path.write_text(
                 "# Stub raw Material icons allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            compose_stability_path = root / "compose_stability.conf"
+            compose_stability_path.write_text(
+                "// Stub compose_stability.conf for fixture tests.\n",
                 encoding="utf-8",
             )
 
@@ -2429,6 +2436,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_unused_kotlin_imports error:", result.stderr)
         self.assertIn("SyntheticUnusedImport.kt:2:", result.stderr)
 
+    def test_fails_when_compose_stability_conf_drifts(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
+        # 1. Add an unlisted immutable :core model referenced by an :app @Composable
+        new_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticStableModel.kt"
+        new_model.parent.mkdir(parents=True, exist_ok=True)
+        new_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticStableModel(val label: String)\n",
+            encoding="utf-8",
+        )
+        new_ui = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticStableUi.kt"
+        new_ui.write_text(
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.runtime.Composable\n"
+            "import app.linkpoint.core.scene.SyntheticStableModel\n"
+            "@Composable\n"
+            "fun SyntheticStableUi(model: SyntheticStableModel) { val _ = model }\n",
+            encoding="utf-8",
+        )
+        # 2. Add a stale entry and a mutable allowlisted model
+        mutable_model = fixture / "core/src/main/kotlin/app/linkpoint/core/scene/SyntheticMutableModel.kt"
+        mutable_model.write_text(
+            "package app.linkpoint.core.scene\n"
+            "data class SyntheticMutableModel(var counter: Int)\n",
+            encoding="utf-8",
+        )
+        conf_path = fixture / "compose_stability.conf"
+        conf_path.write_text(
+            conf_path.read_text(encoding="utf-8")
+            + "app.linkpoint.core.scene.SyntheticDeletedModel\n"
+            + "app.linkpoint.core.scene.SyntheticMutableModel\n",
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("check_compose_stability_conf error:", result.stderr)
+        self.assertIn("SyntheticStableModel", result.stderr)
+        self.assertIn("SyntheticDeletedModel", result.stderr)
+        self.assertIn("SyntheticMutableModel", result.stderr)
+
     def test_fails_when_ruleset_drift_workflow_is_missing(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         (fixture / ".github/workflows/ruleset-drift-check.yml").unlink()
@@ -3982,6 +4030,89 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.returncode,
             0,
             msg=f"Expected # and ! comments in gradle.properties to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_and_proguard_in_build_logic_and_ignores_comments(self) -> None:
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+        positive_cases = (
+            ("isMinifyEnabled = true", "isMinifyEnabled = true"),
+            ('consumerProguardFiles("consumer-rules.txt")', "proguardFiles"),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                target = "            android.defaultConfig {\n"
+                self.assertIn(target, content)
+                plugin_path.write_text(
+                    content.replace(target, f"{target}                {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        plugin_path = fixture / plugin_rel
+        content = plugin_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n// Policy reminder: never set isMinifyEnabled = true\n"
+            "/* Outer comment\n"
+            "   /* Nested Kotlin block comment */\n"
+            '   consumerProguardFiles("consumer-rules.txt")\n'
+            "*/\n"
+        )
+        plugin_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in build-logic sources to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_references_in_composite_actions_and_ignores_comments(self) -> None:
+        action_rel = ".github/actions/setup-gradle-config-cache/action.yml"
+        positive_cases = (
+            (
+                "    - name: Upload mapping\n      shell: bash\n      run: cp app/build/outputs/mapping/release/mapping.txt dist/\n",
+                "mapping.txt",
+            ),
+            (
+                "    - name: Deobfuscate\n      shell: bash\n      run: retrace stacktrace.txt\n",
+                "retrace",
+            ),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / action_rel
+                content = action_path.read_text(encoding="utf-8")
+                action_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{action_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / action_rel
+        content = action_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n    # Policy reminder: never invoke retrace or publish mapping.txt\n"
+        )
+        action_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in composite actions to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
         self.assertIn("no-R8 policy verified", result.stdout)
 
