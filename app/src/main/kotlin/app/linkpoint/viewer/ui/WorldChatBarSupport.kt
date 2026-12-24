@@ -232,8 +232,8 @@ internal fun resolveNearbyChatToastBorder(
             listOf(surfaceBackground.copy(alpha = 1f))
         } else {
             listOf(
-                ColorContrast.compositeOver(surfaceBackground, Color.Black),
-                ColorContrast.compositeOver(surfaceBackground, Color.White),
+                ColorContrast.compositeOver(surfaceBackground, ColorContrast.BLACK),
+                ColorContrast.compositeOver(surfaceBackground, ColorContrast.WHITE),
             )
         }
         val clampedColor = ColorContrast.ensureMinContrastAgainstAll(
