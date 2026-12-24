@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
 import app.linkpoint.viewer.theme.LayoutPack
@@ -151,13 +152,14 @@ internal fun resolveDesktopCameraHudShadowElevation(tokens: DesktopAdaptationCam
 
 /**
  * Resolves the outer [BorderStroke] for [DesktopCameraHud]. Omits the flat border under
- * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed.
+ * [ShadowPolicy.BEVEL] so the 2dp [bevel3DFrame] remains unobstructed, and under borderless
+ * [CardStyle.TONAL] layouts (`M3_EXPRESSIVE`) whose [LayoutPack.borderWidth] is `<= 0.dp`.
  */
 internal fun resolveDesktopCameraHudBorder(
     tokens: DesktopCameraHudTokens,
     layout: LayoutPack,
     outlineColor: Color,
-): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL) {
+): BorderStroke? = if (tokens.shadow == ShadowPolicy.BEVEL || (layout.look.card == CardStyle.TONAL && layout.borderWidth <= 0.dp)) {
     null
 } else {
     LookResolver.borderStroke(color = outlineColor, width = layout.borderWidth.coerceAtLeast(1.dp))

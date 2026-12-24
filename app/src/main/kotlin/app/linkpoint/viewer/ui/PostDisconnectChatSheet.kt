@@ -226,6 +226,7 @@ internal fun PostDisconnectChatSheet(
         onClose = onDismiss,
         closeTestTag = "post_disconnect_chat_close",
         closeContentDescription = stringResource(R.string.login_disconnect_chat_sheet_close_cd),
+        scrollableBody = false,
         modifier = modifier.testTag("post_disconnect_chat_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

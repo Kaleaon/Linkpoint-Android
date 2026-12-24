@@ -15,7 +15,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,9 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -130,8 +127,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -149,15 +144,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
-import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.subtleContainerTint
-import app.linkpoint.viewer.ui.LocalKeypadMode
-import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
-import app.linkpoint.viewer.ui.ModalSoftKeyBar
-import app.linkpoint.viewer.ui.RegisterSoftKeys
-import app.linkpoint.viewer.ui.SoftKeyAction
-import app.linkpoint.viewer.ui.rememberImeVisible
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -901,8 +889,8 @@ object AccessibleControlsDefaults {
         val rawBorder = if (muted) outlineVariant else primary
 
         val safeIcon = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawIcon,
                 backgrounds = listOf(effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -916,8 +904,8 @@ object AccessibleControlsDefaults {
             )
         }
         val safeBorder = if (tonalFloating) {
-            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black)
-            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White)
+            val darkBackdropBg = compositeOverSrgb(rawContainer, Color.Black) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
+            val lightBackdropBg = compositeOverSrgb(rawContainer, Color.White) // guardrail-allow-hardcoded-color: WCAG worst-case backdrop
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = rawBorder,
                 backgrounds = listOf(surface, effectiveBg, darkBackdropBg, lightBackdropBg),
@@ -2439,15 +2427,28 @@ fun ThemedOverflowActionMenu(
             onDismissRequest = { expanded = false },
             modifier = if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
         ) {
+            val stateTokens = rememberThemedControlStateTokens()
             for (action in actions) {
                 val fg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurface
                 }
                 val iconFg = when {
-                    !action.enabled -> cs.onSurface.copy(alpha = 0.38f)
+                    !action.enabled -> if (action.destructive) {
+                        stateTokens.destructiveDisabledContentColor
+                    } else {
+                        stateTokens.dropdownDisabledContentColor
+                    }
+
                     action.destructive -> cs.error
+
                     else -> cs.onSurfaceVariant
                 }
                 ThemedDropdownMenuItem(
@@ -2586,114 +2587,6 @@ fun ThemedSelectionActionBar(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
- * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
- * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
- * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [trailingAction]
- * (for inline refresh buttons) and [bottomAction] (for full-width retry or override buttons) slots.
- */
-@Composable
-fun ThemedInlineStatusBanner(
-    message: String,
-    modifier: Modifier = Modifier,
-    tone: StatusBadgeTone = StatusBadgeTone.ERROR,
-    icon: ImageVector? = Icons.Filled.ErrorOutline,
-    textStyle: TextStyle = MaterialTheme.typography.bodySmall,
-    liveRegionMode: LiveRegionMode = if (tone == StatusBadgeTone.ERROR) {
-        LiveRegionMode.Assertive
-    } else {
-        LiveRegionMode.Polite
-    },
-    trailingAction: (@Composable () -> Unit)? = null,
-    bottomAction: (@Composable () -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val look = LocalLinkpointLook.current
-    val (containerColor, borderColor, contentColor) = when (tone) {
-        StatusBadgeTone.ERROR -> Triple(
-            cs.subtleContainerTint(ContainerTone.ERROR),
-            cs.error.copy(alpha = 0.6f),
-            cs.error,
-        )
-
-        StatusBadgeTone.WARNING -> Triple(
-            cs.surfaceContainerLow,
-            lp.warn.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.POSITIVE -> Triple(
-            cs.surfaceContainerLow,
-            lp.ok.copy(alpha = 0.7f),
-            cs.onSurface,
-        )
-
-        StatusBadgeTone.PRIMARY -> Triple(
-            cs.subtleContainerTint(ContainerTone.PRIMARY),
-            cs.primary.copy(alpha = 0.5f),
-            cs.primary,
-        )
-
-        StatusBadgeTone.NEUTRAL -> Triple(
-            cs.surfaceContainerLow,
-            cs.outlineVariant.copy(alpha = 0.7f),
-            cs.onSurfaceVariant,
-        )
-    }
-    val iconTint = when (tone) {
-        StatusBadgeTone.WARNING -> lp.warn
-        StatusBadgeTone.POSITIVE -> lp.ok
-        else -> contentColor
-    }
-    val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
-    val liveRegionModifier = when (liveRegionMode) {
-        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(mergeDescendants = true)
-        else -> Modifier.linkpointPoliteStatus(mergeDescendants = true)
-    }
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.tileShape,
-        containerColor = containerColor,
-        borderColor = borderColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(liveRegionModifier),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = verticalPad),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(
-                    text = message,
-                    style = textStyle,
-                    color = contentColor,
-                    modifier = Modifier.weight(1f),
-                )
-                trailingAction?.invoke()
-            }
-            bottomAction?.invoke()
         }
     }
 }
@@ -3242,6 +3135,7 @@ fun ThemedLabeledSlider(
 
         if (onResetToBaseline != null) {
             val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
                 actionLabel = stringResource(R.string.settings_outfits_appearance_reset_slider_action),
@@ -3251,7 +3145,7 @@ fun ThemedLabeledSlider(
                     onResetToBaseline()
                 },
                 enabled = enabled,
-                tint = if (enabled) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.38f),
+                tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
                     .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
                     .background(cs.surfaceContainerHigh, resetButtonShape)
@@ -3284,6 +3178,7 @@ private fun SteppedSkinSlider(
     onUserAdjustStart: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val stateTokens = rememberThemedControlStateTokens()
     val handleSliderValueChange: (Float) -> Unit = { next ->
         onUserAdjustStart?.invoke()
         if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
@@ -3336,7 +3231,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Decrease,
                         contentDescription = decCd,
-                        tint = if (canDecrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canDecrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3380,7 +3275,7 @@ private fun SteppedSkinSlider(
                     Icon(
                         imageVector = LinkpointIcons.Action.Add,
                         contentDescription = incCd,
-                        tint = if (canIncrease) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                        tint = if (canIncrease) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3763,6 +3658,7 @@ fun ThemedEntityActionButton(
     colors: ButtonColors? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     fallbackEntity: String = "",
+    playInteractionSound: Boolean = true,
 ) {
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
@@ -3806,6 +3702,7 @@ fun ThemedEntityActionButton(
         enabled = enabled,
         colors = colors,
         contentPadding = contentPadding,
+        playInteractionSound = playInteractionSound,
         content = buttonContent,
     )
 }

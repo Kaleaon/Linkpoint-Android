@@ -29,8 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
@@ -1743,7 +1741,7 @@ private fun NotificationCard(
                 NotificationKind.EXPERIENCE_PERMISSION -> Icons.Filled.Security
                 NotificationKind.WEB_LINK -> LinkpointIcons.Action.LinkSlurl
                 NotificationKind.OFFER -> offerNotificationIcon(liveOffer, item.offerSubtype)
-                NotificationKind.SCRIPT_DIALOG -> Icons.Filled.Menu
+                NotificationKind.SCRIPT_DIALOG -> LinkpointIcons.Nav.Menu
                 NotificationKind.SIMULATOR_ALERT -> LinkpointIcons.Status.Warning
                 NotificationKind.MISSED_VOICE_CALL -> Icons.AutoMirrored.Filled.PhoneMissed
                 NotificationKind.GROUP_NOTICE -> LinkpointIcons.Comms.GroupNotice
@@ -2519,7 +2517,7 @@ internal fun offerNotificationIcon(
                         offerSubtype == NotificationOfferSubtype.CONFERENCE_INVITATION
                     )
             ) ->
-        Icons.Filled.Groups
+        LinkpointIcons.Avatar.NearbyGroup
 
     else -> Icons.Filled.FlightTakeoff
 }
