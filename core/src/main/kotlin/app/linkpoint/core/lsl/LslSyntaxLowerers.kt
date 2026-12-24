@@ -209,6 +209,7 @@ internal object LslSwitchLowerer {
                                     message = "Unterminated switch(...) expression",
                                     line = lineNumberAt(source, i),
                                     col = 1,
+                                    code = LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_EXPRESSION,
                                 ),
                             )
                             out.append(word)
@@ -224,6 +225,8 @@ internal object LslSwitchLowerer {
                                     message = "Expected '{' after switch($switchExpr)",
                                     line = lineNumberAt(source, i),
                                     col = 1,
+                                    code = LslPreprocessorDiagnosticCode.SWITCH_EXPECTED_OPEN_BRACE,
+                                    args = listOf(switchExpr),
                                 ),
                             )
                             out.append(word)
@@ -238,6 +241,7 @@ internal object LslSwitchLowerer {
                                     message = "Unterminated switch block (missing '}')",
                                     line = lineNumberAt(source, i),
                                     col = 1,
+                                    code = LslPreprocessorDiagnosticCode.SWITCH_UNTERMINATED_BLOCK,
                                 ),
                             )
                             out.append(word)
@@ -313,6 +317,8 @@ internal object LslSwitchLowerer {
                             message = "Duplicate default: label in switch($switchExpr)",
                             line = sourceLine,
                             col = 1,
+                            code = LslPreprocessorDiagnosticCode.SWITCH_DUPLICATE_DEFAULT,
+                            args = listOf(switchExpr),
                         ),
                     )
                 }

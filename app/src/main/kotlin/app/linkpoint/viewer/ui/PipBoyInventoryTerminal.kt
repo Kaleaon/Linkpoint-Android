@@ -79,13 +79,19 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
+import app.linkpoint.viewer.ui.components.PipBoyBracketedLabel
+import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -103,6 +109,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -568,7 +575,7 @@ internal fun PipBoyInventoryCommandBar(
                             }
                         }
                     },
-                    leadingIcon = { Icon(LinkpointIcons.System.Sliders, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(LinkpointIcons.System.SlidersHorizontal, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     shape = look.badgeShape,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -886,13 +893,22 @@ private fun PipBoyCommandButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val bg = if (active) cs.primary else Color.Transparent
     val fg = if (active) cs.onPrimary else cs.primary
-    val border = LocalLinkpointLook.current.borderStroke(color = if (active) cs.primary else cs.primary.copy(alpha = 0.55f), width = look.panelBorder?.width ?: 1.dp)
+    val border = look.borderStroke(
+        color = if (active) cs.primary else contrastTokens.inactiveBorder,
+        width = look.panelBorder?.width ?: 1.dp,
+    )
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = PIP_BOY_MIN_TOUCH_TARGET, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
             .audioClickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -906,8 +922,8 @@ private fun PipBoyCommandButton(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "[$label]",
+        PipBoyBracketedLabel(
+            label = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
@@ -948,6 +964,12 @@ internal fun PipBoyInventoryInspectorPane(
     val look = LocalLinkpointLook.current
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val ctx = LocalContext.current
+    val lp = LocalLinkpoint.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val canMutateOutfit = InventoryActionLogic.canMutateOutfit(isConnected, isOutfitSwapBusy) && !mutationBusy
 
     fun routeOutcome(
@@ -1173,7 +1195,7 @@ internal fun PipBoyInventoryInspectorPane(
                     )
                 }
 
-                ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.45f))
+                ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
 
                 val mandatoryBodyPartNotice = if (target is InventoryTarget.Item) {
                     val effType = inv.effectiveAssetType(target.item)
@@ -1489,7 +1511,16 @@ private fun PipBoyInspectorActionButton(
     val look = LocalLinkpointLook.current
     val bg = if (primary) cs.primary else Color.Transparent
     val fg = if (primary) cs.onPrimary else cs.primary
-    Box(
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = look.buttonShape,
+        containerColor = bg,
+        contentColor = fg,
+        border = look.borderStroke(
+            color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f),
+            width = look.panelBorder?.width ?: 1.dp,
+        ),
+        applySurfaceTreatment = false,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .linkpointBringIntoViewOnFocus()
@@ -1507,24 +1538,36 @@ private fun PipBoyInspectorActionButton(
                 onClick = onClick,
             )
             .padding(vertical = 4.dp)
-            .background(bg)
-            .themedBorder(border = LocalLinkpointLook.current.borderStroke(color = cs.primary.copy(alpha = if (enabled) 0.85f else 0.35f), width = look.panelBorder?.width ?: 1.dp), shape = RectangleShape)
-            .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .alpha(if (enabled) 1f else 0.45f),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
     }
 }
+
+/**
+ * Returns true when [PipBoyInventoryTerminalBody] should dock [PipBoyInventoryThumbTabs] in the
+ * bottom thumb zone above `shell_pipboy_bottom_dock`. Returns false whenever the shell renders a
+ * start rail ([useStartRail]) or the screen is hosted inside a split-cockpit pane ([inSplitPane]),
+ * so sub-view tabs dock cleanly at the top edge alongside the rest of the Pip-Boy UI.
+ */
+internal fun shouldDockInventoryThumbTabsAtBottom(
+    useStartRail: Boolean,
+    inSplitPane: Boolean = false,
+): Boolean = !useStartRail && !inSplitPane
 
 @Composable
 internal fun PipBoyInventoryThumbTabs(
@@ -1533,10 +1576,17 @@ internal fun PipBoyInventoryThumbTabs(
     inboxCount: Int,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    dockedAtTop: Boolean = false,
 ) {
     if (entries.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val scrollState = rememberScrollState()
 
@@ -1546,7 +1596,9 @@ internal fun PipBoyInventoryThumbTabs(
             .background(cs.surface)
             .testTag("inventory_pipboy_thumb_tabs"),
     ) {
-        ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+        if (!dockedAtTop) {
+            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1574,9 +1626,12 @@ internal fun PipBoyInventoryThumbTabs(
                     shape = look.navIndicatorShape,
                     containerColor = if (selected) cs.primary else Color.Transparent,
                     contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                    border = LocalLinkpointLook.current.borderStroke(color = if (selected) cs.primary else cs.primary.copy(alpha = 0.45f), width = ruleWidth),
+                    border = look.borderStroke(
+                        color = if (selected) cs.primary else contrastTokens.inactiveBorder,
+                        width = ruleWidth,
+                    ),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 56.dp, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
                         .linkpointBringIntoViewOnFocus()
                         .audioSelectable(
                             selected = selected,
@@ -1592,16 +1647,28 @@ internal fun PipBoyInventoryThumbTabs(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        Text(
-                            text = if (selected) "> $label" else label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = 0.8.sp,
-                            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            softWrap = false,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selected) {
+                                PipBoyTerminalPromptPrefix(
+                                    glyph = "> ",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = cs.onPrimary,
+                                    testTagValue = "inventory_tab_${entry.id}_pipboy_prompt",
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.8.sp,
+                                color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                            )
+                        }
                         if (badgeCount > 0) {
                             LinkpointBadge(
                                 count = badgeCount,
@@ -1612,6 +1679,9 @@ internal fun PipBoyInventoryThumbTabs(
                     }
                 }
             }
+        }
+        if (dockedAtTop) {
+            ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.8f))
         }
     }
 }
@@ -1627,6 +1697,10 @@ internal class InventoryUiState(
     private val setNotecardEditorMode: (NotecardEditMode?) -> Unit,
     private val getLinkManagerRequest: () -> LinkManagerLaunchRequest?,
     private val setLinkManagerRequest: (LinkManagerLaunchRequest?) -> Unit,
+    initialSortSystemFoldersToTop: Boolean = true,
+    private val onPersistSortSystemFoldersToTop: (Boolean) -> Unit = {},
+    initialAlwaysSortFoldersByName: Boolean = true,
+    private val onPersistAlwaysSortFoldersByName: (Boolean) -> Unit = {},
 ) {
     private var layoutModeState by mutableStateOf(initialLayoutMode)
     var layoutMode: InventoryLayoutMode
@@ -1649,6 +1723,26 @@ internal class InventoryUiState(
             if (recentsStripCollapsedState != value) {
                 recentsStripCollapsedState = value
                 onPersistRecentsStripCollapsed(value)
+            }
+        }
+
+    private var sortSystemFoldersToTopState by mutableStateOf(initialSortSystemFoldersToTop)
+    var sortSystemFoldersToTop: Boolean
+        get() = sortSystemFoldersToTopState
+        set(value) {
+            if (sortSystemFoldersToTopState != value) {
+                sortSystemFoldersToTopState = value
+                onPersistSortSystemFoldersToTop(value)
+            }
+        }
+
+    private var alwaysSortFoldersByNameState by mutableStateOf(initialAlwaysSortFoldersByName)
+    var alwaysSortFoldersByName: Boolean
+        get() = alwaysSortFoldersByNameState
+        set(value) {
+            if (alwaysSortFoldersByNameState != value) {
+                alwaysSortFoldersByNameState = value
+                onPersistAlwaysSortFoldersByName(value)
             }
         }
 
@@ -1915,6 +2009,10 @@ internal fun PipBoyInventoryTerminalBody(
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val splitSelection = LocalNonWorldSplitSelection.current
         val isSplitHostActive = splitSelection?.isSplitDetailPaneActive == true
+        val dockInventoryThumbTabsAtBottom = shouldDockInventoryThumbTabsAtBottom(
+            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+            inSplitPane = LocalInSplitCockpitPane.current,
+        )
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -1927,6 +2025,17 @@ internal fun PipBoyInventoryTerminalBody(
                 }
             }
             Column(Modifier.fillMaxSize()) {
+                if (!dockInventoryThumbTabsAtBottom) {
+                    PipBoyInventoryThumbTabs(
+                        entries = pipBoySubEntries,
+                        activeSubId = activeSubView,
+                        inboxCount = pipBoyInboxCount,
+                        onSelect = { selectedSubId ->
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                        },
+                        dockedAtTop = true,
+                    )
+                }
                 if (filterState.tab == InventoryTab.MARKETPLACE) {
                     Box(
                         modifier = Modifier
@@ -2271,14 +2380,16 @@ internal fun PipBoyInventoryTerminalBody(
                         }
                     }
                 }
-                PipBoyInventoryThumbTabs(
-                    entries = pipBoySubEntries,
-                    activeSubId = activeSubView,
-                    inboxCount = pipBoyInboxCount,
-                    onSelect = { selectedSubId ->
-                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
-                    },
-                )
+                if (dockInventoryThumbTabsAtBottom && !imeOpen) {
+                    PipBoyInventoryThumbTabs(
+                        entries = pipBoySubEntries,
+                        activeSubId = activeSubView,
+                        inboxCount = pipBoyInboxCount,
+                        onSelect = { selectedSubId ->
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, selectedSubId)
+                        },
+                    )
+                }
             }
         }
     }
@@ -2535,7 +2646,7 @@ internal fun InventoryUtilityChipRow(
                 },
                 leadingIcon = {
                     Icon(
-                        imageVector = LinkpointIcons.System.Sliders,
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
@@ -2613,12 +2724,12 @@ internal fun PipBoyFolderRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
-                Text(
-                    text = if (isPipBoyInverted) ">" else " ",
+                PipBoyTerminalPromptPrefix(
+                    glyph = if (isPipBoyInverted) ">" else " ",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = fgColor,
-                    modifier = if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_cursor") else Modifier,
+                    testTagValue = if (isPipBoyInverted) "inventory_pipboy_cursor" else null,
                 )
                 if (isMultiSelectMode) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
@@ -2648,7 +2759,7 @@ internal fun PipBoyFolderRow(
         containerColor = if (isPipBoyInverted) cs.primary else Color.Transparent,
         contentColor = fgColor,
         verticalPadding = 4.dp,
-        minHeight = 44.dp,
+        minHeight = PIP_BOY_MIN_TOUCH_TARGET,
         modifier = modifier,
     )
 }
@@ -2669,6 +2780,12 @@ internal fun PipBoyItemRow(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+        colorScheme = cs,
+        isLight = lp.isLight,
+        trackOutline = lp.trackOutline,
+    )
     val fgColor = if (isPipBoyInverted) cs.onPrimary else cs.onSurface
     val secondaryColor = when {
         isPipBoyInverted -> cs.onPrimary
@@ -2698,12 +2815,12 @@ internal fun PipBoyItemRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
-                Text(
-                    text = if (isPipBoyInverted) ">" else " ",
+                PipBoyTerminalPromptPrefix(
+                    glyph = if (isPipBoyInverted) ">" else " ",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = fgColor,
-                    modifier = if (isPipBoyInverted) Modifier.testTag("inventory_pipboy_cursor") else Modifier,
+                    testTagValue = if (isPipBoyInverted) "inventory_pipboy_cursor" else null,
                 )
                 if (isMultiSelectMode) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
@@ -2730,8 +2847,8 @@ internal fun PipBoyItemRow(
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.primaryContainer.copy(alpha = 0.15f),
-                            borderColor = if (isPipBoyInverted) cs.onPrimary else cs.primaryContainer.copy(alpha = 0.4f),
+                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
+                            borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(
@@ -2756,7 +2873,7 @@ internal fun PipBoyItemRow(
         containerColor = if (isPipBoyInverted) cs.primary else Color.Transparent,
         contentColor = fgColor,
         verticalPadding = 4.dp,
-        minHeight = 44.dp,
+        minHeight = PIP_BOY_MIN_TOUCH_TARGET,
         modifier = modifier,
     )
 }

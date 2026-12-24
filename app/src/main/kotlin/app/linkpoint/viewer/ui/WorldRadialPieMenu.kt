@@ -81,6 +81,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -97,21 +98,23 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.linkpointFocusable
-import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
+import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
@@ -327,6 +330,7 @@ internal fun resolveRadialPieSlices(
     isMuted: Boolean,
     touchBlockedByRlva: Boolean,
     sitBlockedByRlva: Boolean,
+    isAttachment: Boolean = false,
     touchLabel: String = "TOUCH",
     payLabel: String = "PAY",
     profileLabel: String = "PROFILE",
@@ -354,9 +358,9 @@ internal fun resolveRadialPieSlices(
     val muteState = if (muteEnabled) null else unavailableState
     val takeEnabled = !isAvatar && canPerformWorldInventoryActions
     val takeState = if (takeEnabled) null else unavailableState
-    val sitEnabled = !isAvatar && hasTargetId && !sitBlockedByRlva
+    val sitEnabled = !isAvatar && !isAttachment && hasTargetId && !sitBlockedByRlva
     val sitState = when {
-        isAvatar || !hasTargetId -> unavailableState
+        isAvatar || isAttachment || !hasTargetId -> unavailableState
         sitBlockedByRlva -> sitRlvaBlockedState
         else -> null
     }
@@ -407,6 +411,7 @@ fun WorldRadialPieMenu(
     onOpenProfile: (UUID, String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onInspectAttachments: ((UUID, Long, String) -> Unit)? = null,
 ) {
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -449,6 +454,12 @@ fun WorldRadialPieMenu(
     val rawOwnerId = props?.ownerId ?: obj.ownerId
     val resolvedOwnerId = rawOwnerId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val liveObj = if (!hit.isAvatar && targetId != null) {
+        session.scene.findByFullId(targetId) ?: obj
+    } else {
+        obj
+    }
+    val isAttachment = !hit.isAvatar && (session.scene.isAttached(obj) || session.scene.isAttached(liveObj))
     val worldActionRoot = if (!hit.isAvatar && attachRoot == null) {
         session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
     } else {
@@ -498,6 +509,7 @@ fun WorldRadialPieMenu(
         isMuted = isMuted,
         touchBlockedByRlva = touchBlockedByRlva,
         sitBlockedByRlva = sitBlockedByRlva,
+        isAttachment = isAttachment,
         touchLabel = stringResource(R.string.world_radial_pie_slice_touch),
         payLabel = stringResource(R.string.world_radial_pie_slice_pay),
         profileLabel = stringResource(R.string.world_radial_pie_slice_profile),
@@ -592,7 +604,11 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.INSPECT -> {
-                    onOpenMoreActions()
+                    if (hit.isAvatar && targetId != null && !isSelfAvatar && onInspectAttachments != null) {
+                        onInspectAttachments(targetId, obj.localId, displayName)
+                    } else {
+                        onOpenMoreActions()
+                    }
                 }
 
                 RadialPieAction.TRACK -> {
@@ -610,7 +626,7 @@ fun WorldRadialPieMenu(
                 }
 
                 RadialPieAction.SIT -> {
-                    if (!hit.isAvatar && targetId != null && !sitBlockedByRlva) {
+                    if (!hit.isAvatar && !isAttachment && targetId != null && !sitBlockedByRlva) {
                         val _ = runConnectedSessionAction(session) {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
                             val _ = session.sitOn(targetId, sitOffset)
@@ -828,12 +844,14 @@ internal fun WorldRadialPieMenuContent(
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-        val sliceColors = remember(cs, lp, look, glassEnabled) {
+        val stateTokens = rememberThemedControlStateTokens()
+        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
+                stateTokens = stateTokens,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -862,15 +880,10 @@ internal fun WorldRadialPieMenuContent(
                         .align(Alignment.Center)
                         .size(geometry.outerRadiusDp * 2f)
                         .clip(CircleShape)
-                        .liquidGlassSurface(
-                            tint = cs.surfaceContainerHigh.copy(alpha = 0.74f),
-                            accent = cs.primary,
-                            highlight = lp.specularHighlight,
+                        .themedLiquidGlass(
                             cornerRadius = geometry.outerRadiusDp,
-                            isLight = lp.isLight,
-                            refractionStrength = 0.85f,
-                            glassEnabled = true,
-                            borderColor = inactiveSliceStroke,
+                            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
                         )
                         .testTag("world_radial_ring_frosted_backdrop"),
                 )
@@ -1096,6 +1109,7 @@ internal fun WorldRadialPieMenuContent(
             ThemedClickableSurface(
                 onClick = handleDismiss,
                 playInteractionSound = false,
+                applySurfaceTreatment = !useFrostedGlass,
                 role = ThemedSurfaceRole.CARD,
                 shape = look.buttonShape,
                 color = cs.hudOverlaySurface(look),
@@ -1113,6 +1127,7 @@ internal fun WorldRadialPieMenuContent(
                     }
                     .testTag("world_radial_cancel_hub"),
             ) {
+                val hubColors = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1123,7 +1138,7 @@ internal fun WorldRadialPieMenuContent(
                     Icon(
                         imageVector = LinkpointIcons.World.TargetCrosshair,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = hubColors.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1131,7 +1146,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = cs.onSurface,
+                        color = hubColors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
@@ -1142,7 +1157,7 @@ internal fun WorldRadialPieMenuContent(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = hubColors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -1208,6 +1223,7 @@ internal fun WorldRadialPieMenuContent(
                 }
                 .testTag("world_radial_more_actions"),
         ) {
+            val pillColors = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1217,14 +1233,14 @@ internal fun WorldRadialPieMenuContent(
                     text = moreActionsLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = pillColors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
                     imageVector = Icons.Filled.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = pillColors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1235,12 +1251,13 @@ internal fun WorldRadialPieMenuContent(
 /**
  * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
  * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
- * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active.
+ * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active,
+ * and under [CardStyle.TONAL] packs so tonal elevation separates surfaces without strokes.
  */
 internal fun resolveRadialPieButtonBorder(
     look: ResolvedLook,
     fallbackColor: Color,
-): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome()) {
+): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
     null
 } else {
     look.borderStroke(color = fallbackColor, width = 1.dp)
@@ -1261,17 +1278,30 @@ internal data class RadialPieSliceColors(
     val disabledText: Color,
 )
 
+internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
+internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
+
 /**
  * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
  * Under [SurfaceTreatment.GLOSS], enforces opaque fills when [glassEnabled] is `false`, derives
  * WCAG-verified outer rims via [resolveFrutigerAeroOuterRimColor], and calibrates active/inactive
  * slice labels via [ColorContrast.bestOnGlossedColor].
+ * Under [SurfaceTreatment.FROSTED], routes inactive slice dividers and labels through the
+ * [ResolvedLook.liquidGlassRimBorder] and [ResolvedLook.liquidGlassForeground] tokens calibrated
+ * against the radial backdrop's [ColorContrast.liquidGlassCompositeEnvelope] when [glassEnabled]
+ * is `true`, and falls back to opaque fills with standard chrome strokes and `onSurface` ink when
+ * [glassEnabled] is `false`.
  */
 internal fun resolveRadialPieSliceColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+        look = look,
+        colorScheme = colorScheme,
+        trackFill = extra.trackFill,
+    ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
@@ -1279,7 +1309,7 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
         val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
         val disabledFill = resolveFrutigerAeroGlossBase(
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+            stateTokens.hudDisabledContainerColor,
             glassEnabled,
         )
         return RadialPieSliceColors(
@@ -1302,11 +1332,39 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = ColorContrast.WCAG_AA_TEXT,
             ),
             disabledFill = disabledFill,
-            disabledStroke = colorScheme.outlineVariant.copy(alpha = if (glassEnabled) 0.28f else 0.45f),
-            disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+            disabledStroke = stateTokens.hudDisabledBorderColor,
+            disabledText = stateTokens.hudDisabledContentColor,
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
+    val useFrostedGlass = isFrostedSurface && glassEnabled
+    val frostedEnvelope = if (useFrostedGlass) {
+        val baseTint = if (look.paletteOverlayEnabled) {
+            ColorContrast.applyLiquidGlassOverlayTint(
+                tint = colorScheme.surfaceContainerHigh,
+                overlayColor = look.paletteOverlayColor,
+                overlayOpacity = look.paletteOverlayOpacity,
+                overlayBlendMode = look.paletteOverlayBlendMode,
+            )
+        } else {
+            colorScheme.surfaceContainerHigh
+        }
+        val backdropTint = ColorContrast.resolveLiquidGlassTint(
+            baseTint = baseTint,
+            alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+        )
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = backdropTint,
+            highlight = extra.specularHighlight,
+            isLight = extra.isLight,
+            refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+        )
+    } else {
+        emptyList()
+    }
     return RadialPieSliceColors(
         activeFill = colorScheme.primaryContainer,
         activeStroke = colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
@@ -1316,14 +1374,30 @@ internal fun resolveRadialPieSliceColors(
         } else {
             colorScheme.hudOverlaySurface(look)
         },
-        inactiveStroke = colorScheme.onSurface.copy(alpha = 0.16f),
-        inactiveText = colorScheme.onSurface,
-        disabledFill = if (isFrostedSurface && !glassEnabled) {
-            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+        inactiveStroke = if (useFrostedGlass) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = look.liquidGlassRimBorder,
+                backgrounds = frostedEnvelope,
+                minRatio = ColorContrast.WCAG_AA_CHROME,
+            )
         } else {
-            colorScheme.surfaceContainerLowest.copy(alpha = 0.55f)
+            colorScheme.onSurface.copy(alpha = 0.16f)
         },
-        disabledStroke = colorScheme.outlineVariant.copy(alpha = 0.20f),
-        disabledText = colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+        inactiveText = if (useFrostedGlass) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = look.liquidGlassForeground,
+                backgrounds = frostedEnvelope,
+                minRatio = ColorContrast.WCAG_AA_TEXT,
+            )
+        } else {
+            colorScheme.onSurface
+        },
+        disabledFill = if (isFrostedSurface && !glassEnabled) {
+            stateTokens.hudDisabledContainerColor.copy(alpha = 1f)
+        } else {
+            stateTokens.hudDisabledContainerColor
+        },
+        disabledStroke = stateTokens.hudDisabledBorderColor,
+        disabledText = stateTokens.hudDisabledContentColor,
     )
 }

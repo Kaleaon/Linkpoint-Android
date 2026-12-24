@@ -52,7 +52,6 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -388,14 +388,9 @@ internal fun NotecardReaderBottomSheet(
                                     )
                                 }
 
-                                val attachmentSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(attachmentSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                                 ) {
                                     embeddedItems.forEachIndexed { index, item ->
                                         val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
@@ -584,10 +579,10 @@ internal fun NotecardReaderBottomSheet(
             }
 
             ThemedHorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = onDismiss,

@@ -3,9 +3,11 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
@@ -256,6 +258,14 @@ class WorldRadialPieMenuTest {
             )
         }
 
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        assertNull(
+            "${LayoutPacks.M3_EXPRESSIVE.key} must suppress explicit border under CardStyle.TONAL",
+            resolveRadialPieButtonBorder(look = m3Look, fallbackColor = fallbackColor),
+        )
+
         for (nonRetroPack in listOf(LayoutPacks.POLISHED, LayoutPacks.METRO, LayoutPacks.CYBERPUNK, LayoutPacks.SKEUOMORPH)) {
             val cs = buildLinkpointColorScheme(palette, nonRetroPack)
             val extra = buildLinkpointExtraColors(palette, nonRetroPack)
@@ -266,5 +276,133 @@ class WorldRadialPieMenuTest {
                 resolveRadialPieButtonBorder(look = look, fallbackColor = fallbackColor),
             )
         }
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsMeetsWcagContrastAcrossAllPalettesAndFrostedPacks() {
+        val frostedPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.FROSTED
+        }
+        assertTrue("Expected all 4 frosted layout packs", frostedPacks.size >= 4)
+        val failures = mutableListOf<String>()
+
+        for (pack in frostedPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+                assertEquals(SurfaceTreatment.FROSTED, look.surfaceTreatment)
+
+                val frostedColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = true,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} frosted inactiveStroke must be opaque calibrated token",
+                    1f,
+                    frostedColors.inactiveStroke.alpha,
+                    0.0001f,
+                )
+                assertEquals(
+                    "${pack.key}/${palette.key} frosted inactiveText must be opaque calibrated token",
+                    1f,
+                    frostedColors.inactiveText.alpha,
+                    0.0001f,
+                )
+
+                val baseTint = if (look.paletteOverlayEnabled) {
+                    ColorContrast.applyLiquidGlassOverlayTint(
+                        tint = cs.surfaceContainerHigh,
+                        overlayColor = look.paletteOverlayColor,
+                        overlayOpacity = look.paletteOverlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                    )
+                } else {
+                    cs.surfaceContainerHigh
+                }
+                val backdropTint = ColorContrast.resolveLiquidGlassTint(
+                    baseTint = baseTint,
+                    alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                val envelope = ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = backdropTint,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                )
+                for ((idx, bg) in envelope.withIndex()) {
+                    val rimRatio = ColorContrast.contrastRatio(frostedColors.inactiveStroke, bg)
+                    if (rimRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] rim=${"%.2f".format(rimRatio)}:1 < 3.0:1"
+                    }
+                    val textRatio = ColorContrast.contrastRatio(frostedColors.inactiveText, bg)
+                    if (textRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
+                        failures += "${pack.key}/${palette.key} env[$idx] text=${"%.2f".format(textRatio)}:1 < 4.5:1"
+                    }
+                }
+
+                // Glass disabled on frosted packs falls back to opaque fill and standard non-glass tokens
+                val fallbackColors = resolveRadialPieSliceColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    look = look,
+                    glassEnabled = false,
+                )
+                assertEquals(1f, fallbackColors.inactiveFill.alpha, 0.0001f)
+                assertEquals(cs.onSurface.copy(alpha = 0.16f), fallbackColors.inactiveStroke)
+                assertEquals(cs.onSurface, fallbackColors.inactiveText)
+            }
+        }
+
+        assertTrue(
+            "Frosted radial pie contrast failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        // Non-frosted non-gloss packs keep standard inactive stroke and text tokens
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.METRO)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.METRO)
+        val look = LookResolver.resolve(LayoutPacks.METRO, cs, extra)
+        assertTrue(look.surfaceTreatment != SurfaceTreatment.FROSTED)
+        assertTrue(look.surfaceTreatment != SurfaceTreatment.GLOSS)
+        val metroColors = resolveRadialPieSliceColors(
+            colorScheme = cs,
+            extra = extra,
+            look = look,
+            glassEnabled = true,
+        )
+        assertEquals(cs.onSurface.copy(alpha = 0.16f), metroColors.inactiveStroke)
+        assertEquals(cs.onSurface, metroColors.inactiveText)
+    }
+
+    @Test
+    fun resolveRadialPieSlicesDisablesSitWithUnavailableStateForWornAttachments() {
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = false,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = true,
+            isAttachment = true,
+        )
+
+        assertEquals(8, slices.size)
+        assertEquals(RadialPieAction.entries, slices.map { it.action })
+        val byAction = slices.associateBy { it.action }
+        assertTrue("TOUCH must remain enabled on worn attachments", byAction.getValue(RadialPieAction.TOUCH).enabled)
+        assertFalse("SIT must be disabled on worn attachments", byAction.getValue(RadialPieAction.SIT).enabled)
+        assertEquals(
+            "Unavailable",
+            byAction.getValue(RadialPieAction.SIT).stateDescription,
+        )
     }
 }

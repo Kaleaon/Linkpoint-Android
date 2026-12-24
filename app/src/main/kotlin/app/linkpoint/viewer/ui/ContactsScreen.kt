@@ -824,7 +824,7 @@ private fun AddContactDialog(
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1006,7 +1006,10 @@ private fun ContactEditor(
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
         ) { Text(stringResource(R.string.shell_more_add_link)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+        ThemedFlowActionRow(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = density.listSpacing,
+        ) {
             ThemedButton(
                 onClick = {
                     onSave(c.copy(note = note, links = links, updatedAt = System.currentTimeMillis()))

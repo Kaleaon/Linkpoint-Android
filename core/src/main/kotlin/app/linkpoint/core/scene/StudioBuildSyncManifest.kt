@@ -1,6 +1,9 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.Serializable
@@ -8,6 +11,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -100,8 +104,38 @@ interface StudioBuildSyncManifestStore {
  */
 class FileStudioBuildSyncManifestStore(
     private val rootDir: File,
+    maxTotalBytes: Long = DeviceTierDefaults.STANDARD_STUDIO_BUILD_SYNC_MANIFEST_MAX_BYTES,
+    private val minFreeSpaceBytes: Long = DEFAULT_MIN_FREE_SPACE_BYTES,
+    private val freeSpaceProvider: (File) -> Long = ::defaultFreeSpaceBytes,
 ) : StudioBuildSyncManifestStore {
     private val lock = Any()
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long
+        get() = effectiveMaxTotalBytes
+
+    fun updateLimits(maxTotalBytes: Long): PurgeResult {
+        val nextCap = maxTotalBytes.coerceAtLeast(0L)
+        effectiveMaxTotalBytes = nextCap
+        if (nextCap <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            val overflow = totalManagedFilesBytesLocked() - nextCap
+            if (overflow > 0L) {
+                reclaimBytesLocked(bytesToFree = overflow, protectedTarget = null)
+            } else {
+                PurgeResult()
+            }
+        }
+    }
+
+    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimBytesLocked(bytesToFree = bytesToFree, protectedTarget = null)
+        }
+    }
 
     override fun load(accountScope: String, projectId: String, regionId: String): StudioBuildSyncManifest? {
         val trimmedAccount = accountScope.trim()
@@ -134,21 +168,59 @@ class FileStudioBuildSyncManifestStore(
         require(trimmedAccount.isNotEmpty()) { "accountScope must not be blank" }
         require(trimmedProject.isNotEmpty()) { "projectId must not be blank" }
         require(trimmedRegion.isNotEmpty()) { "regionId must not be blank" }
+        val payload = manifestJson.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+        val payloadBytes = payload.size.toLong()
         synchronized(lock) {
+            val budget = effectiveMaxTotalBytes
+            if (budget > 0L && payloadBytes > budget) {
+                throw IOException(
+                    "Studio build sync manifest ($payloadBytes bytes) exceeds tier storage quota ($budget bytes)",
+                )
+            }
             val canonical = GridCacheKey.parseCanonicalAccountScope(trimmedAccount)
             val target = manifestFileLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical)
+            val existingTargetBytes = if (target.isFile) target.length().coerceAtLeast(0L) else 0L
+            val additionalBytes = (payloadBytes - existingTargetBytes).coerceAtLeast(0L)
+            if (minFreeSpaceBytes > 0L) {
+                val availableBytes = freeSpaceProvider(rootDir).coerceAtLeast(0L)
+                if (availableBytes < minFreeSpaceBytes + additionalBytes) {
+                    throw IOException(
+                        "Insufficient free disk space to save studio build sync manifest " +
+                            "(available=$availableBytes, required=${minFreeSpaceBytes + additionalBytes})",
+                    )
+                }
+            }
+            if (budget > 0L) {
+                val projectedTotal = (totalManagedFilesBytesLocked() - existingTargetBytes).coerceAtLeast(0L) + payloadBytes
+                if (projectedTotal > budget) {
+                    val _ = reclaimBytesLocked(bytesToFree = projectedTotal - budget, protectedTarget = target)
+                }
+                val afterReclaimProjected =
+                    (totalManagedFilesBytesLocked() - existingTargetBytes).coerceAtLeast(0L) + payloadBytes
+                if (afterReclaimProjected > budget) {
+                    throw IOException(
+                        "Studio build sync manifest storage quota exceeded " +
+                            "(projected=$afterReclaimProjected, limit=$budget)",
+                    )
+                }
+            }
             val parent = target.parentFile
             if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
                 throw IllegalStateException("Unable to create sync manifest directory '${parent.absolutePath}'")
             }
             val temp = File(parent, "${target.name}.tmp")
-            val payload = manifestJson.encodeToString(manifest).toByteArray(Charsets.UTF_8)
-            FileOutputStream(temp).use { fos ->
-                fos.write(payload)
-                fos.flush()
-                fos.fd.sync()
+            try {
+                FileOutputStream(temp).use { fos ->
+                    fos.write(payload)
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                moveReplacing(temp, target)
+            } catch (e: Exception) {
+                val _ = runCatching { temp.delete() }
+                pruneEmptyParents(parent)
+                throw e
             }
-            moveReplacing(temp, target)
             for (legacyTarget in legacyManifestCandidatesLocked(trimmedAccount, trimmedProject, trimmedRegion, canonical, target)) {
                 if (legacyTarget.isFile && decodeMatchingManifest(legacyTarget, trimmedAccount, trimmedProject, trimmedRegion) != null) {
                     val _ = legacyTarget.delete()
@@ -303,17 +375,84 @@ class FileStudioBuildSyncManifestStore(
 
     override fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
         if (!rootDir.isDirectory) return 0L
-        val children = rootDir.listFiles() ?: return 0L
-        var total = 0L
-        for (child in children) {
-            if (!child.isDirectory) continue
-            total += manifestFiles(child).sumOf { it.length().coerceAtLeast(0L) }
-        }
-        total
+        val perGridTotal = perGridBytesOnDisk().values.sum()
+        (totalManagedFilesBytesLocked() - perGridTotal).coerceAtLeast(0L)
     }
 
     override fun totalBytesOnDisk(): Long = synchronized(lock) {
-        perGridBytesOnDisk().values.sum() + sharedLegacyBytesOnDisk()
+        totalManagedFilesBytesLocked()
+    }
+
+    private fun allManagedFilesLocked(): List<File> {
+        if (!rootDir.isDirectory) return emptyList()
+        val result = ArrayList<File>()
+        val stack = ArrayDeque<File>()
+        stack.addLast(rootDir)
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeLast()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                if (child.isDirectory) {
+                    stack.addLast(child)
+                } else if (child.isFile && (child.name.endsWith(".json") || child.name.endsWith(".tmp"))) {
+                    result.add(child)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun totalManagedFilesBytesLocked(): Long = allManagedFilesLocked().sumOf { it.length().coerceAtLeast(0L) }
+
+    private fun reclaimBytesLocked(bytesToFree: Long, protectedTarget: File?): PurgeResult {
+        if (bytesToFree <= 0L || !rootDir.isDirectory) return PurgeResult()
+        val protectedCanonical = protectedTarget?.let { runCatching { it.canonicalFile }.getOrDefault(it) }
+        var freedBytes = 0L
+        var removedCount = 0
+
+        val allFiles = allManagedFilesLocked()
+        val tempFiles = allFiles
+            .filter { it.name.endsWith(".tmp") }
+            .sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.absolutePath })
+        for (tmp in tempFiles) {
+            if (freedBytes >= bytesToFree) break
+            val size = tmp.length().coerceAtLeast(0L)
+            if (tmp.delete()) {
+                freedBytes += size
+                removedCount++
+                pruneEmptyParents(tmp.parentFile)
+            }
+        }
+        if (freedBytes >= bytesToFree) {
+            return PurgeResult(filesRemoved = removedCount, bytesFreed = freedBytes)
+        }
+
+        val manifestCandidates = allFiles
+            .filter { file ->
+                if (!file.name.endsWith(".json")) return@filter false
+                if (protectedCanonical == null) return@filter true
+                val canonical = runCatching { file.canonicalFile }.getOrDefault(file)
+                canonical != protectedCanonical
+            }
+            .map { file ->
+                val updatedAtUtc = decodeManifestOrNull(file)?.updatedAtUtc.orEmpty()
+                Triple(file, file.lastModified(), updatedAtUtc)
+            }
+            .sortedWith(
+                compareBy<Triple<File, Long, String>> { it.second }
+                    .thenBy { it.third }
+                    .thenBy { it.first.absolutePath },
+            )
+        for ((file, _, _) in manifestCandidates) {
+            if (freedBytes >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (file.delete()) {
+                freedBytes += size
+                removedCount++
+                pruneEmptyParents(file.parentFile)
+            }
+        }
+        return PurgeResult(filesRemoved = removedCount, bytesFreed = freedBytes)
     }
 
     private fun decodeManifestOrNull(file: File): StudioBuildSyncManifest? {
@@ -477,12 +616,20 @@ class FileStudioBuildSyncManifestStore(
     }
 
     companion object {
+        const val DEFAULT_MIN_FREE_SPACE_BYTES: Long = 2L * 1024L * 1024L
+
         private val SAFE_KEY_REGEX = Regex("[^A-Za-z0-9._-]")
 
         private val manifestJson = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
             explicitNulls = false
+        }
+
+        private fun defaultFreeSpaceBytes(dir: File): Long {
+            var target: File? = dir
+            while (target != null && !target.exists()) target = target.parentFile
+            return target?.usableSpace?.coerceAtLeast(0L) ?: 0L
         }
 
         fun hashKey(raw: String): String {
@@ -595,11 +742,22 @@ internal fun computeProjectPrimHash(
 /**
  * Deterministic SHA-256 hash of the wire-observable [SimObject] state currently in [SceneStore],
  * used to detect remote live edits (drift) before overwriting an existing prim.
+ *
+ * When [scene] is provided and [obj] is a linked child (`parentId != 0L`), position and rotation
+ * are resolved into canonical region-space via [SceneStore.worldTransform] so the hash remains
+ * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
-internal fun computeLiveObjectHash(obj: SimObject): String {
+internal fun computeLiveObjectHash(obj: SimObject, scene: SceneStore? = null): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
     val sb = StringBuilder(512)
-    sb.append("v1|pos=").append(formatVec3(obj.position))
-    sb.append("|rot=").append(formatQuat(obj.rotation.normalized()))
+    sb.append("v1|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
     sb.append("|scale=").append(formatVec3(obj.scale))
     sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
     sb.append("|click=").append(obj.clickAction)
@@ -756,11 +914,22 @@ private fun appendFace(sb: StringBuilder, f: FaceAppearance, promotedTextures: M
 
 private fun appendMaterialIds(sb: StringBuilder, materialIds: List<UUID>, promotedMaterials: Map<UUID, UUID>) {
     sb.append("|mats=")
-    if (materialIds.isEmpty()) {
+    var effectiveSize = materialIds.size
+    while (effectiveSize > 0) {
+        val id = materialIds[effectiveSize - 1]
+        val resolved = promotedMaterials[id] ?: id
+        if (resolved == Llsd.NIL_UUID) {
+            effectiveSize -= 1
+        } else {
+            break
+        }
+    }
+    if (effectiveSize == 0) {
         sb.append("none")
     } else {
-        for ((idx, id) in materialIds.withIndex()) {
+        for (idx in 0 until effectiveSize) {
             if (idx > 0) sb.append(',')
+            val id = materialIds[idx]
             sb.append(promotedMaterials[id] ?: id)
         }
     }

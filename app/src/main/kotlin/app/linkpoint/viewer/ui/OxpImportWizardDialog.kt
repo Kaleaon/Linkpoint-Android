@@ -143,6 +143,7 @@ internal fun OxpImportWizardDialog(
     }
 
     val connectionState by importSession.state.collectAsStateWithLifecycle()
+    val agentPosition by importSession.agentPosition.collectAsStateWithLifecycle()
     val parcel by importSession.parcel.collectAsStateWithLifecycle()
     val activeGroupId by importSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by importSession.groups.collectAsStateWithLifecycle()
@@ -175,7 +176,15 @@ internal fun OxpImportWizardDialog(
     var progress by remember { mutableStateOf<OxpImportProgress?>(null) }
     var outcome by remember { mutableStateOf<OxpImportOutcome?>(null) }
 
-    val preflight = remember(selectedArchive, connectionState, parcel, activeGroupId, groups, rlvaAllowsRez) {
+    val preflight = remember(
+        selectedArchive,
+        connectionState,
+        parcel,
+        activeGroupId,
+        groups,
+        rlvaAllowsRez,
+        agentPosition,
+    ) {
         selectedArchive?.let { archive ->
             evaluateOxpImportPreflight(
                 connectionState = connectionState,
@@ -185,6 +194,7 @@ internal fun OxpImportWizardDialog(
                 groups = groups,
                 rlvaAllowsRez = rlvaAllowsRez && importSession.rlvaAllowsRez,
                 archive = archive,
+                anchorAvailable = agentPosition != null,
             )
         }
     }
@@ -629,7 +639,7 @@ private fun OxpImportArchiveSummarySection(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.surfaceContainerLowest)
-                        .themedBorder(color = cs.outlineVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.small)
+                        .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.small)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("oxp_import_counts_grid"),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1171,6 +1181,9 @@ private fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): Str
 
     StudioPlanPreflightBlocker.RlvaRezRestricted ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_rlva)
+
+    StudioPlanPreflightBlocker.AnchorUnavailable ->
+        stringResource(R.string.world_build_rez_studio_plan_blocker_no_anchor)
 
     StudioPlanPreflightBlocker.EmptyPlan ->
         stringResource(R.string.world_build_rez_studio_plan_blocker_empty)

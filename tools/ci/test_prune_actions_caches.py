@@ -327,7 +327,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha2-1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #42 app-lint-debug: keep newest (208), prune older (207).
+            # PR #42 app-lint-debug: delete all PR-scoped v3 config caches (207, 208).
             _cache(
                 207,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha1-1",
@@ -340,7 +340,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #99 app-lint-debug: separate PR ref, single entry -> keep (209).
+            # PR #99 app-lint-debug: separate PR ref, single entry -> also delete (209).
             _cache(
                 209,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha3-1",
@@ -351,7 +351,7 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {201, 203, 205, 207})
+        self.assertEqual(deleted_ids, {201, 203, 205, 207, 208, 209})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[201], "superseded-gradle-config-cache-v3:app-test-and-lint")
         self.assertEqual(reasons[203], "superseded-gradle-config-cache-v3:wear-test-and-lint")
@@ -359,7 +359,9 @@ class PruneActionsCachesTest(unittest.TestCase):
             reasons[205],
             "superseded-gradle-config-cache-v3:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
         )
-        self.assertEqual(reasons[207], "superseded-pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[207], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[208], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[209], "pr-gradle-config-cache-v3:app-lint-debug")
 
     def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [
@@ -414,6 +416,81 @@ class PruneActionsCachesTest(unittest.TestCase):
         candidates = select_caches_to_delete(caches)
         self.assertEqual({c.cache_id for c in candidates}, {204, 205})
         self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
+
+    def test_prunes_superseded_ccache_bin_and_android_gmd_caches_and_pr_duplicates(self) -> None:
+        caches = [
+            # ccache-bin-* on main: keep newest (302), prune older (301).
+            _cache(
+                301,
+                "ccache-bin-linux-x86_64-4.13.0-11111111",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                302,
+                "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Exact-key PR duplicate of main ccache-bin -> prune (303).
+            _cache(
+                303,
+                "ccache-bin-linux-x86_64-4.14.4-0bc8e7d2",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # PR testing a new ccache version not yet on main -> preserve (304).
+            _cache(
+                304,
+                "ccache-bin-linux-x86_64-4.15.0-aaaaaaaa",
+                ref="refs/pull/43/merge",
+                created_at="2026-12-22T02:00:00Z",
+            ),
+            # android-gmd-* on main: keep newest (312), prune legacy/older (310, 311).
+            _cache(
+                310,
+                "android-gmd-linux-api34-aosp-atd-x86_64-v3",
+                created_at="2026-12-15T00:00:00Z",
+            ),
+            _cache(
+                311,
+                "android-gmd-v4-Linux-agp-9.5.2-api34-aosp-atd-x86_64-rev1",
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                312,
+                "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            # Exact-key PR duplicate of main android-gmd -> prune (313).
+            _cache(
+                313,
+                "android-gmd-v4-Linux-agp-9.5.3-api34-aosp-atd-x86_64-rev1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # PR testing AGP upgrade GMD key not on main -> preserve (314).
+            _cache(
+                314,
+                "android-gmd-v4-Linux-agp-9.6.0-api34-aosp-atd-x86_64-rev1",
+                ref="refs/pull/44/merge",
+                created_at="2026-12-22T02:00:00Z",
+            ),
+            # Compiler object caches (ccache-v2-*) must NOT match ccache-bin- prefix -> preserve (320).
+            _cache(
+                320,
+                "ccache-v2-Linux-app-build-ndk-28.2.13676358-deadbeef",
+                created_at="2026-12-10T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {301, 303, 310, 311, 313})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[301], "superseded-ccache-bin")
+        self.assertEqual(reasons[303], "pr-duplicate-ccache-bin")
+        self.assertEqual(reasons[310], "superseded-android-gmd")
+        self.assertEqual(reasons[311], "superseded-android-gmd")
+        self.assertEqual(reasons[313], "pr-duplicate-android-gmd")
 
     def test_cli_deletes_candidates_and_tolerates_already_deleted_entries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
