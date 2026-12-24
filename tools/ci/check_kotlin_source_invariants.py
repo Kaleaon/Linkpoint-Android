@@ -8,7 +8,7 @@ under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
-     components/ThemedDialog.kt and components/AccessibleModalOverlayHost.kt.
+     components/ThemedDialog.kt and components/AccessibleControls.kt.
   2. Raw Material IconButton(...) and DropdownMenuItem(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
      components/ThemedControls.kt.
@@ -47,9 +47,9 @@ under app/src/test/kotlin/:
      single-family consistency via LinkpointIcons).
  13. Legacy raw Icons.* references under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the shrinking
-     allowlist in tools/ci/raw_material_icons_allowlist.txt, exceeding an
-     allowlisted file's site budget, or leaving stale zero-count allowlist
-     entries behind.
+     sharded allowlist in tools/ci/raw_material_icons_allowlist/, exceeding an
+     allowlisted file's site budget, or leaving stale zero-count shard files
+     behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
      wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
@@ -94,7 +94,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
@@ -1364,41 +1364,108 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
     return violations
 
 
+def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
+    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
+    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
+    trimmed = repo_rel_path.removeprefix(ui_prefix)
+    if trimmed.endswith(".kt"):
+        trimmed = trimmed[:-3]
+    normalized = trimmed.replace("/", "__").lower()
+    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
+    return f"{sanitized}.txt"
+
+
 def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist.txt into ({repo_rel_path: max_sites}, errors)."""
+    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
     allowlist: dict[str, int] = {}
     errors: list[str] = []
-    rel_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    for line_no, raw_line in enumerate(allowlist_path.read_text(encoding="utf-8").splitlines(), start=1):
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split()
-        if len(parts) != 2:
+    if not allowlist_path.exists():
+        return allowlist, errors
+
+    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
+    if not allowlist_path.is_dir():
+        errors.append(
+            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
+        )
+        return allowlist, errors
+
+    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
+    for shard_path in shard_entries:
+        shard_display = f"{rel_dir_display}/{shard_path.name}"
+        if not shard_path.is_file():
             errors.append(
-                f"{rel_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                f"(expected '<repo-relative-path> <positive-int>')"
+                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
+                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
             )
             continue
-        file_path, budget_str = parts
-        try:
-            budget = int(budget_str)
-        except ValueError:
+        if shard_path.suffix != ".txt":
             errors.append(
-                f"{rel_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                f"(expected a positive integer)"
+                f"{shard_display}: unexpected non-.txt allowlist shard file"
             )
             continue
-        if budget <= 0:
+
+        file_entries: list[tuple[int, str, int]] = []
+        has_parse_error = False
+        for line_no, raw_line in enumerate(
+            shard_path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if len(parts) != 2:
+                errors.append(
+                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
+                    f"(expected '<repo-relative-path> <positive-int>')"
+                )
+                has_parse_error = True
+                continue
+            file_path, budget_str = parts
+            try:
+                budget = int(budget_str)
+            except ValueError:
+                errors.append(
+                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
+                    f"(expected a positive integer)"
+                )
+                has_parse_error = True
+                continue
+            if budget <= 0:
+                errors.append(
+                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
+                    f"(got {budget}); delete {shard_display} instead"
+                )
+                has_parse_error = True
+                continue
+            file_entries.append((line_no, file_path, budget))
+
+        if not file_entries:
+            if not has_parse_error:
+                errors.append(
+                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
+                )
+            continue
+
+        if len(file_entries) > 1:
             errors.append(
-                f"{rel_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                f"(got {budget}); remove zero-count entries instead"
+                f"{shard_display}: allowlist shard must contain exactly 1 entry "
+                f"(found {len(file_entries)}); split entries into separate shard files"
             )
-            continue
-        if file_path in allowlist:
-            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry '{file_path}'")
-            continue
-        allowlist[file_path] = budget
+
+        for line_no, file_path, budget in file_entries:
+            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
+            if shard_path.name != expected_shard:
+                errors.append(
+                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
+                    f"expected '{expected_shard}' for '{file_path}'"
+                )
+            if file_path in allowlist:
+                errors.append(
+                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
+                )
+                continue
+            allowlist[file_path] = budget
+
     return allowlist, errors
 
 
@@ -1501,13 +1568,16 @@ def find_stale_raw_material_icons_allowlist_entries(
 ) -> list[str]:
     """Report allowlisted UI files that now have 0 raw Icons.* calls (or no longer exist)."""
     violations: list[str] = []
-    allowlist_rel = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
     for rel_path, budget in sorted(allowlist.items()):
         observed = observed_counts.get(rel_path, 0)
         if observed == 0:
+            shard_rel = (
+                RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
+                / raw_material_icons_allowlist_shard_name(rel_path)
+            ).as_posix()
             violations.append(
                 f"{rel_path}: stale raw Icons.* allowlist entry (0 references remaining, budget={budget}); "
-                f"remove it from {allowlist_rel}"
+                f"delete {shard_rel}"
             )
     return violations
 
@@ -1577,7 +1647,7 @@ def check_repo(
         effective_raw_icons_allowlist = raw_material_icons_allowlist
     else:
         raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.is_file():
+        if raw_icons_allowlist_path.exists():
             parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
                 raw_icons_allowlist_path
             )

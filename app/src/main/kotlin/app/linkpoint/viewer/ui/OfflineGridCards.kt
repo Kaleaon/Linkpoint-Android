@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -1217,9 +1218,9 @@ private fun OfflineGridAssetUploadFeeDialog(
                     color = if (shortfall > 0) cs.error else cs.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
+                verticalSpacing = density.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onDismiss,
