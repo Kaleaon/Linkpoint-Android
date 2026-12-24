@@ -9373,6 +9373,7 @@ class WorldRenderer(
         }
         val effectsBudget = resolveEffectsBudget()
         val gpuOverloaded = framePacing.isGpuOverloaded
+        val powerLoadPolicy = currentPowerLoadPolicy()
         val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
             0
         } else {
@@ -9389,6 +9390,27 @@ class WorldRenderer(
             shadowDetail = effectiveSpotShadowDetail,
             gpuOverloaded = gpuOverloaded,
             batterySaverEnabled = effectiveBatterySaver,
+            deviceTier = deviceTier,
+        )
+        val maxPointShadows = resolveMaxPointShadowLights(
+            deviceTier = deviceTier,
+            shadowDetail = effectiveShadowDetail,
+            allowSpotShadows = currentBudget.allowSpotShadows,
+            powerPolicy = powerLoadPolicy,
+        )
+        val pointShadowMapSize = resolvePointShadowMapSize(
+            deviceTier = deviceTier,
+            shadowDetail = effectiveShadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerLoadPolicy.thermalThrottling,
+        )
+        val pointContactShadows = resolvePointShadowContactShadows(
+            shadowDetail = effectiveShadowDetail,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = powerLoadPolicy.thermalThrottling,
             deviceTier = deviceTier,
         )
         val sceneVersion = session.scene.lightVersion
@@ -9412,6 +9434,9 @@ class WorldRenderer(
                 hasActiveFades = lightFader.hasActiveFades,
                 allowPendingProjectorRetry = shouldSyncNow,
                 spotShadowMapSize = spotShadowMapSize,
+                maxPointShadows = maxPointShadows,
+                pointShadowMapSize = pointShadowMapSize,
+                thermalThrottling = powerLoadPolicy.thermalThrottling,
             )
         ) {
             for (i in activeBoundProjectors.indices) {
@@ -9543,6 +9568,13 @@ class WorldRenderer(
             if (casts) previousShadowWinners += localId
         }
         val shadowWinners = selectSpotShadowLights(shadowCandidateSpecs, cam, camAt, effectiveSpotShadowDetail, previousWinners = previousShadowWinners)
+        val pointShadowWinners = selectPointShadowLights(
+            specs = shadowCandidateSpecs,
+            camera = cam,
+            cameraAt = camAt,
+            maxPointShadows = maxPointShadows,
+            previousWinners = previousShadowWinners,
+        )
         val visibilityById = lightVisibilityByIdScratch
         visibilityById.clear()
         for (i in 0 until faded.size) {
@@ -9561,31 +9593,39 @@ class WorldRenderer(
             if (spec.localId in boundProjectorIds) continue
             keep += spec.localId
             val visibility = visibilityById.getValue(spec.localId)
-            val castsShadow = spec.localId in shadowWinners
+            val castsShadow = if (spec.isSpot) {
+                spec.localId in shadowWinners
+            } else {
+                spec.localId in pointShadowWinners
+            }
             val existing = lightEntities[spec.localId]
-            val targetSpotMapSize = if (spec.isSpot && castsShadow) spotShadowMapSize else 0
-            val targetSpotContactShadows = spec.isSpot && castsShadow && spotContactShadows
+            val targetShadowMapSize = when {
+                !castsShadow -> 0
+                spec.isSpot -> spotShadowMapSize
+                else -> pointShadowMapSize
+            }
+            val targetContactShadows = castsShadow && if (spec.isSpot) spotContactShadows else pointContactShadows
             if (existing == null) {
                 lightEntities[spec.localId] = createLightEntity(
                     spec,
                     visibility,
                     castsShadow,
-                    spotShadowMapSize,
-                    targetSpotContactShadows,
+                    targetShadowMapSize,
+                    targetContactShadows,
                 )
                 appliedLightSpecs[spec.localId] = spec
                 appliedLightVisibility[spec.localId] = visibility
                 appliedLightShadow[spec.localId] = castsShadow
-                appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
-                appliedLightShadowContactShadows[spec.localId] = targetSpotContactShadows
+                appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
+                appliedLightShadowContactShadows[spec.localId] = targetContactShadows
             } else {
                 val applied = appliedLightSpecs[spec.localId]
                 val specChanged = applied != spec
                 val shadowCasterChanged = appliedLightShadow[spec.localId] != castsShadow
-                val shadowOptionsChanged = spec.isSpot && castsShadow && (
+                val shadowOptionsChanged = castsShadow && (
                     shadowCasterChanged ||
-                        appliedLightShadowMapSize[spec.localId] != targetSpotMapSize ||
-                        appliedLightShadowContactShadows[spec.localId] != targetSpotContactShadows ||
+                        appliedLightShadowMapSize[spec.localId] != targetShadowMapSize ||
+                        appliedLightShadowContactShadows[spec.localId] != targetContactShadows ||
                         applied?.falloff != spec.falloff
                     )
                 if (specChanged || shadowCasterChanged) {
@@ -9596,8 +9636,8 @@ class WorldRenderer(
                             spec,
                             visibility,
                             castsShadow,
-                            spotShadowMapSize,
-                            targetSpotContactShadows,
+                            targetShadowMapSize,
+                            targetContactShadows,
                         )
                     } else {
                         val li = lm.getInstance(existing)
@@ -9612,10 +9652,12 @@ class WorldRenderer(
                                 lm.setSpotLightCone(li, spec.spotInner, spec.spotOuter)
                             }
                             if (shadowOptionsChanged) {
-                                lm.setShadowOptions(
-                                    li,
-                                    buildSpotShadowOptions(spotShadowMapSize, spec.falloff, targetSpotContactShadows),
-                                )
+                                val shadowOptions = if (spec.isSpot) {
+                                    buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                                } else {
+                                    buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                                }
+                                lm.setShadowOptions(li, shadowOptions)
                             }
                             if (shadowCasterChanged) {
                                 lm.setShadowCaster(li, castsShadow)
@@ -9625,23 +9667,25 @@ class WorldRenderer(
                     appliedLightSpecs[spec.localId] = spec
                     appliedLightVisibility[spec.localId] = visibility
                     appliedLightShadow[spec.localId] = castsShadow
-                    appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
-                    appliedLightShadowContactShadows[spec.localId] = targetSpotContactShadows
+                    appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
+                    appliedLightShadowContactShadows[spec.localId] = targetContactShadows
                 } else if (shadowOptionsChanged) {
-                    // Shadow budget, scale, or contact-shadow tier changed: update spotlight ShadowOptions in place.
+                    // Shadow budget, scale, or contact-shadow tier changed: update ShadowOptions in place.
                     val li = lm.getInstance(existing)
                     if (li != 0) {
-                        lm.setShadowOptions(
-                            li,
-                            buildSpotShadowOptions(spotShadowMapSize, spec.falloff, targetSpotContactShadows),
-                        )
+                        val shadowOptions = if (spec.isSpot) {
+                            buildSpotShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                        } else {
+                            buildPointShadowOptions(targetShadowMapSize, spec.falloff, targetContactShadows)
+                        }
+                        lm.setShadowOptions(li, shadowOptions)
                         if (appliedLightVisibility[spec.localId] != visibility) {
                             lm.setIntensityCandela(li, spec.intensityCandela * visibility)
                             appliedLightVisibility[spec.localId] = visibility
                         }
                     }
-                    appliedLightShadowMapSize[spec.localId] = targetSpotMapSize
-                    appliedLightShadowContactShadows[spec.localId] = targetSpotContactShadows
+                    appliedLightShadowMapSize[spec.localId] = targetShadowMapSize
+                    appliedLightShadowContactShadows[spec.localId] = targetContactShadows
                 } else if (appliedLightVisibility[spec.localId] != visibility) {
                     // Fade tick only: the spec is unchanged, only the visibility moved.
                     val li = lm.getInstance(existing)
@@ -9695,6 +9739,9 @@ class WorldRenderer(
             gpuOverloaded = gpuOverloaded,
             hasPendingProjectorTextures = pendingProjectorTextures,
             spotShadowMapSize = spotShadowMapSize,
+            maxPointShadows = maxPointShadows,
+            pointShadowMapSize = pointShadowMapSize,
+            thermalThrottling = powerLoadPolicy.thermalThrottling,
         )
         clearLightSyncScratch()
     }
@@ -9719,8 +9766,8 @@ class WorldRenderer(
         spec: FilamentLightSpec,
         visibility: Float,
         castsShadow: Boolean,
-        spotShadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
-        spotContactShadows: Boolean = false,
+        shadowMapSize: Int = SPOT_SHADOW_MAP_SIZE_DEFAULT,
+        contactShadows: Boolean = false,
     ): Int {
         val entity = EntityManager.get().create()
         val b = if (spec.isSpot) {
@@ -9737,8 +9784,10 @@ class WorldRenderer(
             val d = spec.direction!!
             b.direction(d.x, d.y, d.z).spotLightCone(spec.spotInner, spec.spotOuter)
             if (castsShadow) {
-                b.shadowOptions(buildSpotShadowOptions(spotShadowMapSize, spec.falloff, spotContactShadows))
+                b.shadowOptions(buildSpotShadowOptions(shadowMapSize, spec.falloff, contactShadows))
             }
+        } else if (castsShadow) {
+            b.shadowOptions(buildPointShadowOptions(shadowMapSize, spec.falloff, contactShadows))
         }
         b.build(engine, entity)
         scene.addEntity(entity)
@@ -16716,6 +16765,25 @@ internal fun buildSpotShadowOptions(
     shadowOptions.constantBias = 0.001f
     shadowOptions.normalBias = 1.0f
     shadowOptions.shadowBulbRadius = SPOT_SHADOW_BULB_RADIUS_METERS
+    shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
+    shadowOptions.screenSpaceContactShadows = contactShadows
+    return shadowOptions
+}
+
+internal fun buildPointShadowOptions(
+    mapSize: Int,
+    falloffMeters: Float,
+    contactShadows: Boolean,
+): LightManager.ShadowOptions {
+    val shadowOptions = LightManager.ShadowOptions()
+    shadowOptions.mapSize = if (mapSize >= POINT_SHADOW_MAP_SIZE_MAX) {
+        POINT_SHADOW_MAP_SIZE_MAX
+    } else {
+        POINT_SHADOW_MAP_SIZE_MIN
+    }
+    shadowOptions.constantBias = 0.001f
+    shadowOptions.normalBias = 1.0f
+    shadowOptions.shadowBulbRadius = POINT_SHADOW_BULB_RADIUS_METERS
     shadowOptions.shadowFar = if (falloffMeters.isFinite()) falloffMeters.coerceAtLeast(1f) else 1f
     shadowOptions.screenSpaceContactShadows = contactShadows
     return shadowOptions
