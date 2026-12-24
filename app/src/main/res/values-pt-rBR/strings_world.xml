@@ -3019,11 +3019,15 @@
     <string name="world_lsl_preproc_diag_max_include_depth_exceeded">Profundidade máxima de #include (%1$d) excedida ao incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_include_expansions_exceeded">Máximo total de expansões #include (%1$d) excedido ao incluir \"%2$s\"</string>
     <string name="world_lsl_preproc_diag_max_macro_expansions_exceeded">Máximo de expansões de macro (%1$d) excedido ao expandir %2$s</string>
-    <string name="world_lsl_preproc_diag_output_size_limit_exceeded">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</string>
+    <plurals name="world_lsl_preproc_diag_output_size_limit_exceeded">
+        <item quantity="one">O tamanho do script pré-processado (%1$d byte) excede o limite de envio de %2$d bytes (64 KiB)</item>
+        <item quantity="many">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</item>
+        <item quantity="other">O tamanho do script pré-processado (%1$d bytes) excede o limite de envio de %2$d bytes (64 KiB)</item>
+    </plurals>
     <string name="world_lsl_preproc_diag_switch_duplicate_default">Rótulo default: duplicado em switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_expected_open_brace">Esperado \'{\' após switch(%1$s)</string>
     <string name="world_lsl_preproc_diag_switch_unterminated_block">Bloco switch não encerrado (\'}\' ausente)</string>
-    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expressão switch(...) não encerrada</string>
+    <string name="world_lsl_preproc_diag_switch_unterminated_expression">Expressão switch(…) não encerrada</string>
     <string name="world_lsl_preproc_diag_unexpected_elif">#elif inesperado sem #if correspondente</string>
     <string name="world_lsl_preproc_diag_unexpected_else">#else inesperado sem #if correspondente</string>
     <string name="world_lsl_preproc_diag_unexpected_endif">#endif inesperado sem #if correspondente</string>
