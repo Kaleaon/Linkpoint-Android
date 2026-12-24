@@ -2,17 +2,26 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
@@ -25,11 +34,14 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
 import app.linkpoint.viewer.world.ArCoreAvailabilityStatus
+import app.linkpoint.viewer.world.ArSpatialInspectorReducer
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.ArSpatialMeshLod
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -366,5 +378,231 @@ class ArSpatialInspectorSheetRobolectricTest {
         val _ = closeBtn.performClick()
         composeRule.waitForIdle()
         assertTrue(dismissed)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun viewportDpadCaptureMapsArrowsToOrbitZoomKeysToScaleAndActionKeyToArCenterAnchor() {
+        val rotations = mutableListOf<Pair<Float, Float>>()
+        val scales = mutableListOf<Float>()
+        val anchors = mutableListOf<Pair<Float, Float>>()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+        val arState = ArSpatialInspectorReducer.onArModeReady(ArSpatialInspectorReducer.initial(subject))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorContent(
+                    subject = subject,
+                    state = arState,
+                    renderer = null,
+                    onDismiss = {},
+                    onSelectScalePreset = {},
+                    onPinchScale = { scales += it },
+                    onDragRotate = { dx, dy -> rotations += dx to dy },
+                    onTapAnchor = { x, y -> anchors += x to y },
+                    onSelectLod = {},
+                    onToggleLiveLightMatch = {},
+                    onToggleBoundsOverlay = {},
+                    onReanchor = {},
+                    onReset3dView = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewport = composeRule.onNodeWithTag("ar_spatial_inspector_viewport")
+        val _ = viewport.requestFocus()
+            .assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        val _ = viewport.performKeyInput {
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionUp)
+            pressKey(Key.DirectionDown)
+            pressKey(Key.Plus)
+            pressKey(Key.Minus)
+            pressKey(Key.Two)
+            pressKey(Key.Eight)
+            pressKey(Key.VolumeUp)
+            pressKey(Key.VolumeDown)
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(-24f to 0f, 24f to 0f, 0f to -24f, 0f to 24f),
+            rotations,
+        )
+        assertEquals(listOf(1.1f, 0.9f, 1.1f, 0.9f, 1.1f, 0.9f), scales)
+        assertEquals(1, anchors.size)
+        assertTrue("Expected positive center X coordinate, got ${anchors.single()}", anchors.single().first > 0f)
+        assertTrue("Expected positive center Y coordinate, got ${anchors.single()}", anchors.single().second > 0f)
+
+        val _ = viewport.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun sheetBackAndEscapeExitViewportCaptureBeforeDismissing() {
+        var dismissed = false
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                ArSpatialInspectorSheet(
+                    subject = subject,
+                    onDismiss = { dismissed = true },
+                    availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                    initialPermissionGranted = true,
+                    enableNativeRenderer = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewport = composeRule.onNodeWithTag("ar_spatial_inspector_viewport")
+        val _ = viewport.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+
+        // First Back exits capture mode without dismissing the sheet.
+        val _ = viewport.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertFalse(dismissed)
+
+        // Escape also exits capture mode without dismissing the sheet.
+        val _ = viewport.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, true))
+        val _ = viewport.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        val _ = viewport.assert(SemanticsMatcher.expectValue(DpadCaptureActiveKey, false))
+        assertFalse(dismissed)
+
+        // Once capture mode is exited, Back dismisses the sheet.
+        val _ = viewport.performKeyInput { pressKey(Key.Back) }
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun keypadModeDisplaysModalSoftKeyBarWithReanchorInArModeAndResetViewIn3dFallback() {
+        val softKeyHost = SoftKeyHost()
+        val subject = ArSpatialInspectorSubject.OfflineBuild(
+            title = "Gazebo Arch",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(4.0f, 4.0f, 2.5f),
+            landImpact = 12,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.SUPPORTED_INSTALLED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_left").assertIsDisplayed().assertTextContains("Re-anchor")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertIsDisplayed().assertTextContains("Close")
+    }
+
+    @Test
+    fun keypadMode3dFallbackDisplaysResetViewAndTouchModeHidesModalSoftKeyBar() {
+        val softKeyHost = SoftKeyHost()
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("modal_soft_key_left").assertIsDisplayed().assertTextContains("Reset View")
+        val _ = composeRule.onNodeWithTag("modal_soft_key_right").assertIsDisplayed().assertTextContains("Close")
+    }
+
+    @Test
+    fun touchModeHidesModalSoftKeyBar() {
+        val softKeyHost = SoftKeyHost()
+        val subject = ArSpatialInspectorSubject.WorldObject(
+            title = "Marketplace Stall",
+            prims = emptyList(),
+            boundsSizeMeters = Vec3(3.0f, 2.0f, 2.8f),
+            landImpact = 6,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState.INACTIVE,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    ArSpatialInspectorSheet(
+                        subject = subject,
+                        onDismiss = {},
+                        availabilityProber = { ArCoreAvailabilityStatus.UNSUPPORTED },
+                        initialPermissionGranted = true,
+                        enableNativeRenderer = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
     }
 }
