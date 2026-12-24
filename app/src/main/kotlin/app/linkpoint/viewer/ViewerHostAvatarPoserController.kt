@@ -122,6 +122,8 @@ internal class ViewerHostAvatarPoserController(
         }
     }
 
+    private fun writeSelfPose(updatedPose: AvatarPoseState) = writePoseForTarget(selfKey(), updatedPose)
+
     fun selectTargetAvatar(avatarId: UUID?) {
         commitAvatarPoseEdit()
         val normalized = if (isSelfTarget(avatarId)) null else avatarId
@@ -622,7 +624,7 @@ internal class ViewerHostAvatarPoserController(
             loopOutSec = nextLoopOut,
         ).normalized()
 
-        poseState.value = currentPose
+        writeSelfPose(currentPose)
         timelineStateFlow.value = updatedTimeline
         val after = currentSnapshot()
         if (after != before) {
@@ -660,7 +662,7 @@ internal class ViewerHostAvatarPoserController(
             loopOutSec = if (wasLoopOutAtEnd) newDur else currentTimeline.loopOutSec.coerceIn(0f, newDur),
         ).normalized()
 
-        poseState.value = copyKf.pose
+        writeSelfPose(copyKf.pose)
         timelineStateFlow.value = updatedTimeline
         val after = currentSnapshot()
         if (after != before) {
@@ -720,9 +722,11 @@ internal class ViewerHostAvatarPoserController(
         ).normalized()
         timelineStateFlow.value = updatedTimeline
         if (nextSelected != null) {
-            poseState.value = nextSelected.pose.copy(
-                enabled = true,
-                mirrorSymmetry = poseState.value.mirrorSymmetry,
+            writeSelfPose(
+                nextSelected.pose.copy(
+                    enabled = true,
+                    mirrorSymmetry = poseState.value.mirrorSymmetry,
+                ),
             )
         }
         val after = currentSnapshot()
@@ -742,9 +746,11 @@ internal class ViewerHostAvatarPoserController(
                 isPlaying = false,
             )
         }
-        poseState.value = kf.pose.copy(
-            enabled = true,
-            mirrorSymmetry = poseState.value.mirrorSymmetry,
+        writeSelfPose(
+            kf.pose.copy(
+                enabled = true,
+                mirrorSymmetry = poseState.value.mirrorSymmetry,
+            ),
         )
     }
 
@@ -761,11 +767,13 @@ internal class ViewerHostAvatarPoserController(
             isPlaying = false,
         )
         timelineStateFlow.value = updatedTimeline
-        poseState.value = AvatarPoseTimelineEvaluator.samplePoseAt(
-            timeline = updatedTimeline,
-            timeSec = clamped,
-            mirrorSymmetry = poseState.value.mirrorSymmetry,
-            enabled = true,
+        writeSelfPose(
+            AvatarPoseTimelineEvaluator.samplePoseAt(
+                timeline = updatedTimeline,
+                timeSec = clamped,
+                mirrorSymmetry = poseState.value.mirrorSymmetry,
+                enabled = true,
+            ),
         )
     }
 
@@ -785,11 +793,13 @@ internal class ViewerHostAvatarPoserController(
         )
         timelineStateFlow.value = updated
         if (playing) {
-            poseState.value = AvatarPoseTimelineEvaluator.samplePoseAt(
-                timeline = updated,
-                timeSec = nextPlayhead,
-                mirrorSymmetry = poseState.value.mirrorSymmetry,
-                enabled = true,
+            writeSelfPose(
+                AvatarPoseTimelineEvaluator.samplePoseAt(
+                    timeline = updated,
+                    timeSec = nextPlayhead,
+                    mirrorSymmetry = poseState.value.mirrorSymmetry,
+                    enabled = true,
+                ),
             )
         }
     }
@@ -804,11 +814,13 @@ internal class ViewerHostAvatarPoserController(
             isPlaying = stillPlaying,
         )
         timelineStateFlow.value = updated
-        poseState.value = AvatarPoseTimelineEvaluator.samplePoseAt(
-            timeline = updated,
-            timeSec = nextTime,
-            mirrorSymmetry = poseState.value.mirrorSymmetry,
-            enabled = true,
+        writeSelfPose(
+            AvatarPoseTimelineEvaluator.samplePoseAt(
+                timeline = updated,
+                timeSec = nextTime,
+                mirrorSymmetry = poseState.value.mirrorSymmetry,
+                enabled = true,
+            ),
         )
     }
 
@@ -829,11 +841,13 @@ internal class ViewerHostAvatarPoserController(
         val updated = timelineStateFlow.value.copy(seamlessLoopBlend = enabled).normalized()
         timelineStateFlow.value = updated
         if (updated.hasMultiKeyframeTrack) {
-            poseState.value = AvatarPoseTimelineEvaluator.samplePoseAt(
-                timeline = updated,
-                timeSec = updated.playheadSec,
-                mirrorSymmetry = poseState.value.mirrorSymmetry,
-                enabled = poseState.value.enabled,
+            writeSelfPose(
+                AvatarPoseTimelineEvaluator.samplePoseAt(
+                    timeline = updated,
+                    timeSec = updated.playheadSec,
+                    mirrorSymmetry = poseState.value.mirrorSymmetry,
+                    enabled = poseState.value.enabled,
+                ),
             )
         }
         val after = currentSnapshot()
@@ -906,10 +920,12 @@ internal class ViewerHostAvatarPoserController(
             seamlessLoopBlend = result.seamlessLoopApplied,
         ).normalized()
         timelineStateFlow.value = updatedTimeline
-        poseState.value = firstKf.pose.copy(
-            enabled = true,
-            mirrorSymmetry = poseState.value.mirrorSymmetry,
-            activePresetName = null,
+        writeSelfPose(
+            firstKf.pose.copy(
+                enabled = true,
+                mirrorSymmetry = poseState.value.mirrorSymmetry,
+                activePresetName = null,
+            ),
         )
         val after = currentSnapshot()
         if (after != before) {
@@ -984,7 +1000,7 @@ internal class ViewerHostAvatarPoserController(
                 rotations = result.rotations,
                 activePresetName = null,
             )
-            poseState.value = nextPose
+            writeSelfPose(nextPose)
             syncSelectedKeyframeWithPose(nextPose)
             val after = currentSnapshot()
             if (after != before) {
@@ -1019,7 +1035,7 @@ internal class ViewerHostAvatarPoserController(
                 positions = result.positions,
                 activePresetName = null,
             )
-            poseState.value = nextPose
+            writeSelfPose(nextPose)
             syncSelectedKeyframeWithPose(nextPose)
             val after = currentSnapshot()
             if (after != before) {

@@ -2182,38 +2182,10 @@ class SharedAvatarPoseCoordinator(
         isSelf: Boolean,
         voiceOverride: LiveFacialOverride?,
     ): Pair<Map<String, Quat>, Map<String, Vec3>> {
-        val perAvatarRot = avatarId?.let { avatarPoserOverrides[it] }.orEmpty()
-        val perAvatarPos = avatarId?.let { avatarPoserPositionOverrides[it] }.orEmpty()
-        val poserRot = if (isSelf) {
-            val selfRot = selfPoserOverrides
-            when {
-                perAvatarRot.isEmpty() -> selfRot
-
-                selfRot.isEmpty() -> perAvatarRot
-
-                else -> HashMap<String, Quat>(selfRot.size + perAvatarRot.size).apply {
-                    putAll(selfRot)
-                    putAll(perAvatarRot)
-                }
-            }
-        } else {
-            perAvatarRot
-        }
-        val poserPos = if (isSelf) {
-            val selfPos = selfPoserPositionOverrides
-            when {
-                perAvatarPos.isEmpty() -> selfPos
-
-                selfPos.isEmpty() -> perAvatarPos
-
-                else -> HashMap<String, Vec3>(selfPos.size + perAvatarPos.size).apply {
-                    putAll(selfPos)
-                    putAll(perAvatarPos)
-                }
-            }
-        } else {
-            perAvatarPos
-        }
+        // Self's legacy pose stream is authoritative (timeline, mocap and capture).
+        // A mirrored per-avatar entry must never resurrect an old self bone.
+        val poserRot = if (isSelf) selfPoserOverrides else avatarId?.let { avatarPoserOverrides[it] }.orEmpty()
+        val poserPos = if (isSelf) selfPoserPositionOverrides else avatarId?.let { avatarPoserPositionOverrides[it] }.orEmpty()
         val activeLiveLayer = if (isSelf) {
             val liveFace = selfLiveFaceOverrides
             if (!liveFace.isEmpty) liveFace else (voiceOverride ?: LiveFacialOverride.EMPTY)

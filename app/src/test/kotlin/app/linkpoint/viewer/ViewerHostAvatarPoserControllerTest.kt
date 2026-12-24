@@ -426,6 +426,35 @@ class ViewerHostAvatarPoserControllerTest {
     }
 
     @Test
+    fun selfTimelineScrubUpdatesMirroredPoseWithoutChangingSpatialOffset() {
+        val selfId = UUID.randomUUID()
+        val selfState = MutableStateFlow(AvatarPoseState.INACTIVE)
+        val multiState = MutableStateFlow(MultiAvatarPoseState.EMPTY)
+        val controller = ViewerHostAvatarPoserController(
+            poseState = selfState,
+            customPosePresets = MutableStateFlow(emptyList()),
+            saveCustomPresetsJson = {},
+            multiPoseState = multiState,
+            selfAvatarIdProvider = { selfId },
+        )
+        controller.setAvatarSpatialOffset(AvatarSpatialOffset(deltaX = 1f))
+        controller.setAvatarPoseBone("mHead", BoneRotationDeg(pitchDeg = 10f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        val first = controller.addTimelineKeyframe(0f)
+        val _ = controller.addTimelineKeyframe(2f)
+        controller.resetAvatarPoseBone("mHead")
+        controller.setAvatarPoseBone("mChest", BoneRotationDeg(pitchDeg = 20f, yawDeg = 0f, rollDeg = 0f))
+        controller.commitAvatarPoseEdit()
+        controller.selectTimelineKeyframe(first.id)
+        assertEquals(selfState.value, multiState.value.poseFor(selfId))
+        assertTrue(multiState.value.poseFor(selfId).rotations.containsKey("mHead"))
+        controller.scrubTimeline(2f)
+        assertEquals(selfState.value, multiState.value.poseFor(selfId))
+        assertFalse(multiState.value.poseFor(selfId).rotations.containsKey("mHead"))
+        assertEquals(1f, multiState.value.spatialOffsetFor(selfId).deltaX, 0f)
+    }
+
+    @Test
     fun quickAlignFaceTargetAndMatchHeightComputeLocalOffsets() {
         val selfId = UUID.randomUUID()
         val partnerId = UUID.randomUUID()

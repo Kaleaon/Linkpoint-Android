@@ -155,6 +155,31 @@ class MultiAvatarPoseCoordinatorTest {
     }
 
     @Test
+    fun selfTimelinePoseRemainsAuthoritativeOverStalePerAvatarEntry() {
+        val coordinator = SharedAvatarPoseCoordinator()
+        val reference = SharedAvatarPoseCoordinator()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val obj = avatarObject(42L, selfId)
+        scene.putForTest(obj)
+        val current = BoneRotationDeg(pitchDeg = 15f, yawDeg = 5f, rollDeg = 0f).toQuat()
+        val stale = BoneRotationDeg(pitchDeg = -35f, yawDeg = -10f, rollDeg = 8f).toQuat()
+        coordinator.avatarPoserOverrides = mapOf(selfId to mapOf("mHead" to stale, "mChest" to stale))
+        coordinator.selfPoserOverrides = mapOf("mHead" to current)
+        reference.selfPoserOverrides = mapOf("mHead" to current)
+        coordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L, ownAvatarId = selfId)
+        reference.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_000_000_000L, ownAvatarId = selfId)
+        for (bone in listOf("mHead", "mChest")) {
+            assertEquals(reference.stateFor(obj.localId)!!.pose.jointRotation(bone), coordinator.stateFor(obj.localId)!!.pose.jointRotation(bone))
+        }
+        coordinator.selfPoserOverrides = emptyMap()
+        reference.selfPoserOverrides = emptyMap()
+        coordinator.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_016_000_000L, ownAvatarId = selfId)
+        reference.updatePoses(scene = scene, dt = 0.016f, nowNanos = 1_016_000_000L, ownAvatarId = selfId)
+        assertEquals(reference.stateFor(obj.localId)!!.pose.jointRotation("mHead"), coordinator.stateFor(obj.localId)!!.pose.jointRotation("mHead"))
+    }
+
+    @Test
     fun prunesDepartedAvatarOverridesWhenAvatarLeavesScene() {
         val coordinator = SharedAvatarPoseCoordinator()
         val scene = SceneStore()
