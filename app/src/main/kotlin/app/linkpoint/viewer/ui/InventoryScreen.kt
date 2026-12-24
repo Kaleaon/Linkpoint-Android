@@ -496,6 +496,7 @@ fun InventoryScreen(
             ResponsiveScreenContainer(
                 modifier = Modifier.fillMaxSize(),
                 maxWidth = 840.dp,
+                respectLookMeasure = false,
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(
@@ -1168,6 +1169,25 @@ fun InventoryScreen(
         }
 
         val splitSelection = LocalNonWorldSplitSelection.current
+        val pendingSplitOpenRequest = splitSelection?.pendingInventoryOpenRequest
+        LaunchedEffect(splitSelection, pendingSplitOpenRequest, inv) {
+            val activeSplit = splitSelection ?: return@LaunchedEffect
+            val request = pendingSplitOpenRequest ?: return@LaunchedEffect
+            if (!activeSplit.isSplitDetailPaneActive) return@LaunchedEffect
+            val targetItem = inv.findItem(request.itemId)
+            activeSplit.consumeInventoryOpenRequest(request)
+            if (targetItem != null) {
+                handleInventoryPrimaryItemTap(
+                    host = host,
+                    inv = inv,
+                    uiState = uiState,
+                    item = targetItem,
+                    clearSearchAndFilters = ::clearSearchAndFilters,
+                    onPathChange = ::navigateToPath,
+                    onLibraryPathChange = ::navigateToLibraryPath,
+                )
+            }
+        }
         fun handlePrimaryItemTap(item: InventoryItem) {
             if (splitSelection?.isSplitDetailPaneActive == true) {
                 val decision = InventoryActionLogic.primaryTapDecision(inv, item)
@@ -1182,6 +1202,18 @@ fun InventoryScreen(
                         navigateToLocation(target = targetLocation, recordHistory = true)
                         return
                     }
+                }
+                if (splitSelection.selectedInventoryItemId == item.id) {
+                    handleInventoryPrimaryItemTap(
+                        host = host,
+                        inv = inv,
+                        uiState = uiState,
+                        item = item,
+                        clearSearchAndFilters = ::clearSearchAndFilters,
+                        onPathChange = ::navigateToPath,
+                        onLibraryPathChange = ::navigateToLibraryPath,
+                    )
+                    return
                 }
                 splitSelection.selectInventoryItem(item)
                 return
@@ -1615,6 +1647,7 @@ private fun ClassicInventoryBody(
     ResponsiveScreenContainer(
         modifier = Modifier.fillMaxSize(),
         maxWidth = 840.dp,
+        respectLookMeasure = false,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {

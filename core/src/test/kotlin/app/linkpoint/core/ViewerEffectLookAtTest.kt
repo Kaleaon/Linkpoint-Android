@@ -334,6 +334,11 @@ class ViewerEffectLookAtTest {
                     )
                     assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+                    // connect() starts the AgentUpdate loop asynchronously. Drain its initial
+                    // cycle before measuring camera-driven sends, otherwise the startup heartbeat
+                    // can race the stationary-frame window despite the 60-second idle interval.
+                    session.onBackgroundHeartbeatAndFlush()
+
                     val eye = Vec3(100f, 100f, 30f)
                     val pitchedTarget = Vec3(101f, 100f, 31f)
                     session.setLookAtPrivacyPolicy(policy)
