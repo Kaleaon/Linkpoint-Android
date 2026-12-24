@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -8,6 +9,7 @@ import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MatFileParser
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -1157,12 +1159,15 @@ class LitMaterialTest {
         val depthWritingPostLightingBlending = mapOf(
             "prim_lit.mat" to "transparent",
             "prim_lit_mask.mat" to "transparent",
+            "prim_lit_ext.mat" to "transparent",
+            "prim_lit_ext_mask.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
         val transparentLitPolicies = mapOf(
             "prim_lit_blend.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_blend.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "screenspace"),
         )
 
@@ -1526,5 +1531,156 @@ class LitMaterialTest {
                 LitMaterialKey.ofBlend(face, 1L, other, id, 2L, id, 3L, id, 4L, id),
             )
         }
+    }
+
+    @Test
+    fun allLitShadersDeclareScalarAnisotropyWithinSamplerBudgetAndZeroInLegacySpecular() {
+        val litPrimMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_low.mat",
+            "prim_lit_mask_low.mat",
+            "prim_lit_ext.mat",
+            "prim_lit_ext_mask.mat",
+            "prim_lit_ext_blend.mat",
+        )
+        for (name in litPrimMaterials) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            assertEquals("$name: uAnisotropy must be float", "float", byName["uAnisotropy"]?.type)
+            assertEquals("$name: uAnisotropyDirection must be float3", "float3", byName["uAnisotropyDirection"]?.type)
+
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue("$name: sampler count $samplerCount must stay at or below Filament FL1 limit (9)", samplerCount <= 9)
+
+            val legacyIdx = src.indexOf("if (materialParams.uLegacySpecularMode > 0.5)")
+            val elseIdx = src.indexOf("} else {", legacyIdx)
+            assertTrue("$name: legacy specular branch present", legacyIdx >= 0 && elseIdx > legacyIdx)
+            val legacyBranch = src.substring(legacyIdx, elseIdx)
+            assertTrue("$name: legacy branch must zero material.anisotropy", legacyBranch.contains("material.anisotropy = 0.0;"))
+        }
+    }
+
+    @Test
+    fun extendedPbrVariantsStayWithin9SamplersKeepStereoOnlyFilterAndSetClearcoatNormalBeforePrepareMaterial() {
+        val extMats = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_mask.mat",
+            "prim_lit_ext_blend.mat",
+        )
+        for (name in extMats) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$name must declare exactly 9 samplers", 9, samplerCount)
+            assertEquals("$name must keep variantFilter = [stereo] without ssr or vsm", listOf("stereo"), parsed.variantFilter)
+            assertEquals("$name: uClearcoatMap must be sampler2d", "sampler2d", byName["uClearcoatMap"]?.type)
+            assertEquals("$name: uClearcoatNormalMap must be sampler2d", "sampler2d", byName["uClearcoatNormalMap"]?.type)
+            assertEquals("$name: uSheenMap must be sampler2d", "sampler2d", byName["uSheenMap"]?.type)
+            assertEquals("$name: uAnisotropyMap must be sampler2d", "sampler2d", byName["uAnisotropyMap"]?.type)
+
+            val materialFnStart = src.indexOf("void material(inout MaterialInputs material)")
+            assertTrue("$name: material() entry point must exist", materialFnStart >= 0)
+            val body = src.substring(materialFnStart)
+            val ccNormalIdx = body.indexOf("material.clearCoatNormal =")
+            val prepareIdx = body.indexOf("prepareMaterial(material);")
+            assertTrue("$name: material.clearCoatNormal must be assigned strictly before prepareMaterial(material)", ccNormalIdx in 0 until prepareIdx)
+        }
+    }
+
+    @Test
+    fun litMaterialKeysSeparateAnisotropyAndExtendedPbrTexturesAndTransforms() {
+        val face = app()
+        val id = TextureTransform()
+        val xf = TextureTransform(offsetU = 0.25f, offsetV = 0.5f, scaleU = 2f, scaleV = 2f, rotation = 0.5f)
+        val basePbr = ResolvedPbr.resolve(null, null)
+
+        val baseOpaque = LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id)
+        assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr.copy(anisotropyStrength = 0.5f), id, 2L, id, 3L, id, 4L, id))
+        assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr.copy(anisotropyRotation = 0.7f), id, 2L, id, 3L, id, 4L, id))
+        assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr.copy(clearcoatNormalScale = 0.5f), id, 2L, id, 3L, id, 4L, id))
+        assertNotEquals(baseOpaque, LitMaterialKey.ofOpaque(face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id, useExtendedPbr = true))
+
+        val extBase = LitMaterialKey.ofOpaque(
+            face, 1L, basePbr, id, 2L, id, 3L, id, 4L, id,
+            useExtendedPbr = true,
+            clearcoatNative = 10L, khrClearcoat = id, clearcoatChannelMask = 3f,
+            clearcoatNormalNative = 11L, khrClearcoatNormal = id, clearcoatNormalMapIsRg8 = false,
+            sheenNative = 12L, khrSheen = id, sheenChannelMask = 3f, sheenTextureRequiresShaderSrgbDecode = false,
+            anisotropyNative = 13L, khrAnisotropy = id,
+        )
+        assertNotEquals(extBase, extBase.copy(clearcoatNative = 20L))
+        assertNotEquals(extBase, extBase.copy(khrClearcoat = xf))
+        assertNotEquals(extBase, extBase.copy(clearcoatChannelMask = 1f))
+        assertNotEquals(extBase, extBase.copy(clearcoatNormalNative = 21L))
+        assertNotEquals(extBase, extBase.copy(khrClearcoatNormal = xf))
+        assertNotEquals(extBase, extBase.copy(clearcoatNormalMapIsRg8 = true))
+        assertNotEquals(extBase, extBase.copy(sheenNative = 22L))
+        assertNotEquals(extBase, extBase.copy(khrSheen = xf))
+        assertNotEquals(extBase, extBase.copy(sheenChannelMask = 1f))
+        assertNotEquals(extBase, extBase.copy(sheenTextureRequiresShaderSrgbDecode = true))
+        assertNotEquals(extBase, extBase.copy(anisotropyNative = 23L))
+        assertNotEquals(extBase, extBase.copy(khrAnisotropy = xf))
+
+        // TextureRebindLogic handles uUseSheenMap (sRGB 1f/2f) and uUseClearcoatNormalMap (RG8 1f/2f)
+        assertEquals(0f, TextureRebindLogic.resolveRebindUseFlag(false, true, "uUseSheenMap", false)!!, 1e-6f)
+        assertEquals(1f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseSheenMap", false)!!, 1e-6f)
+        assertEquals(2f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseSheenMap", true)!!, 1e-6f)
+        assertEquals(0f, TextureRebindLogic.resolveRebindUseFlag(false, true, "uUseClearcoatNormalMap", false, false)!!, 1e-6f)
+        assertEquals(1f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseClearcoatNormalMap", false, false)!!, 1e-6f)
+        assertEquals(2f, TextureRebindLogic.resolveRebindUseFlag(true, true, "uUseClearcoatNormalMap", false, true)!!, 1e-6f)
+    }
+
+    @Test
+    fun renderTierPolicyGatesExtendedPbrVariantsAndRouterFallsBackWhenNotReady() {
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val standard = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val high = RenderTierPolicy.forTier(DeviceTier.HIGH_END)
+
+        for (matName in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+        )) {
+            assertFalse("CONSTRAINED must disable $matName", constrained.isMaterialEnabled(matName))
+            assertTrue("STANDARD must enable $matName", standard.isMaterialEnabled(matName))
+            assertTrue("HIGH_END must enable $matName", high.isMaterialEnabled(matName))
+            assertTrue(
+                "Attaching $matName must trigger forceSync",
+                WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(matName),
+            )
+        }
+
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit", hasExtendedTexture = true, extMaterialReady = true),
+        )
+        assertEquals(
+            "prim_lit",
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit", hasExtendedTexture = true, extMaterialReady = false),
+        )
+        assertEquals(
+            "prim_lit",
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit", hasExtendedTexture = false, extMaterialReady = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit_mask", hasExtendedTexture = true, extMaterialReady = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend", hasExtendedTexture = true, extMaterialReady = true),
+        )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.selectLitExtShaderPath("prim_lit_blend_2pass", hasExtendedTexture = true, extMaterialReady = true),
+        )
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
     }
 }

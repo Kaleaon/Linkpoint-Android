@@ -267,6 +267,9 @@ class TierFilteredMaterialLoadingTest {
                 RenderTierPolicy.MATERIAL_PROBE_GGX_PREFILTER,
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
                 RenderTierPolicy.MATERIAL_WATER_LIT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
@@ -408,20 +411,24 @@ class TierFilteredMaterialLoadingTest {
     }
 
     @Test
-    fun `attachOptionalMaterial forceSync routing covers mirror and all three deferred blend shaders`() {
-        for (resyncMaterial in listOf(
+    fun `attachOptionalMaterial forceSync routing covers mirror, extended PBR, and all three deferred blend shaders`() {
+        val expectedResync = setOf(
             RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS,
-        )) {
+        )
+        for (resyncMaterial in expectedResync) {
             assertTrue(
                 "$resyncMaterial must trigger forceSync on attach",
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(resyncMaterial),
             )
         }
         val nonResyncOptional = Materials.OPTIONAL_MATERIAL_NAMES.filterNot {
-            it == RenderTierPolicy.MATERIAL_PRIM_MIRROR
+            it in expectedResync
         }
         for (nonResyncMaterial in nonResyncOptional + listOf("unknown_material")) {
             assertFalse(
@@ -464,6 +471,9 @@ class TierFilteredMaterialLoadingTest {
         assertEquals(
             listOf(
                 RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND,
             ),

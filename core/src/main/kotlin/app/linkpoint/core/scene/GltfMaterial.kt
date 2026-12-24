@@ -80,10 +80,24 @@ enum class SpecularChannelMode(val shaderMask: Float) {
 
 /**
  * Texture slots, in LLGLTFMaterial::TextureInfo order for ordinals 0..3.
- * OCCLUSION is appended at ordinal 4 (Linkpoint extension) and SPECULAR at ordinal 5
- * (mapped explicitly from Second Life 0x4175 wire index 4, `GLTF_TEXTURE_INFO_SPECULAR`).
+ * OCCLUSION is appended at ordinal 4 (Linkpoint extension), SPECULAR at ordinal 5
+ * (mapped explicitly from Second Life 0x4175 wire index 4, `GLTF_TEXTURE_INFO_SPECULAR`),
+ * and extended PBR maps (clearcoat, sheen, anisotropy) follow at ordinals 6..11.
  */
-enum class TextureSlot { BASE_COLOR, NORMAL, METALLIC_ROUGHNESS, EMISSIVE, OCCLUSION, SPECULAR }
+enum class TextureSlot {
+    BASE_COLOR,
+    NORMAL,
+    METALLIC_ROUGHNESS,
+    EMISSIVE,
+    OCCLUSION,
+    SPECULAR,
+    CLEARCOAT,
+    CLEARCOAT_ROUGHNESS,
+    CLEARCOAT_NORMAL,
+    SHEEN_COLOR,
+    SHEEN_ROUGHNESS,
+    ANISOTROPY,
+}
 
 /**
  * Second Life 0x4175 override array index -> [TextureSlot] mapping matching upstream
@@ -178,8 +192,11 @@ data class GltfMaterial(
     val specularColorTextureTransform: TextureTransform = TextureTransform(),
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
+    val clearcoatNormalScale: Float = 1f,
     val sheenColorFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
     val sheenRoughnessFactor: Float = 0f,
+    val anisotropyStrength: Float = 0f,
+    val anisotropyRotation: Float = 0f,
     val unlit: Boolean = false,
 ) {
     /**
@@ -223,6 +240,22 @@ data class GltfMaterial(
                     val mrIdx = textureIndex[TextureSlot.METALLIC_ROUGHNESS]
                     if (mrId != null && mrId == id && mrIdx != null) {
                         textureIndex[TextureSlot.OCCLUSION] = mrIdx
+                        continue
+                    }
+                }
+                if (slot == TextureSlot.CLEARCOAT_ROUGHNESS) {
+                    val ccId = textures[TextureSlot.CLEARCOAT]
+                    val ccIdx = textureIndex[TextureSlot.CLEARCOAT]
+                    if (ccId != null && ccId == id && ccIdx != null) {
+                        textureIndex[TextureSlot.CLEARCOAT_ROUGHNESS] = ccIdx
+                        continue
+                    }
+                }
+                if (slot == TextureSlot.SHEEN_ROUGHNESS) {
+                    val shId = textures[TextureSlot.SHEEN_COLOR]
+                    val shIdx = textureIndex[TextureSlot.SHEEN_COLOR]
+                    if (shId != null && shId == id && shIdx != null) {
+                        textureIndex[TextureSlot.SHEEN_ROUGHNESS] = shIdx
                         continue
                     }
                 }
@@ -288,13 +321,23 @@ data class GltfMaterial(
             specTexIdx != null || specColorTexIdx != null
         val outClearcoatFactor = clearcoatFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val outClearcoatRoughnessFactor = clearcoatRoughnessFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-        val hasClearcoatExt = outClearcoatFactor != 0f || outClearcoatRoughnessFactor != 0f
+        val outClearcoatNormalScale = clearcoatNormalScale.takeIf { it.isFinite() } ?: 1f
+        val hasClearcoatExt = outClearcoatFactor != 0f || outClearcoatRoughnessFactor != 0f ||
+            TextureSlot.CLEARCOAT in textureIndex ||
+            TextureSlot.CLEARCOAT_ROUGHNESS in textureIndex ||
+            TextureSlot.CLEARCOAT_NORMAL in textureIndex
         val outSheenColorR = sheenColorFactor.getOrElse(0) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val outSheenColorG = sheenColorFactor.getOrElse(1) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val outSheenColorB = sheenColorFactor.getOrElse(2) { 0f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val outSheenRoughnessFactor = sheenRoughnessFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val hasNonDefaultSheenColor = outSheenColorR != 0f || outSheenColorG != 0f || outSheenColorB != 0f
-        val hasSheenExt = hasNonDefaultSheenColor || outSheenRoughnessFactor != 0f
+        val hasSheenExt = hasNonDefaultSheenColor || outSheenRoughnessFactor != 0f ||
+            TextureSlot.SHEEN_COLOR in textureIndex ||
+            TextureSlot.SHEEN_ROUGHNESS in textureIndex
+        val outAnisotropyStrength = anisotropyStrength.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        val outAnisotropyRotation = anisotropyRotation.takeIf { it.isFinite() } ?: 0f
+        val hasAnisotropyExt = outAnisotropyStrength != 0f || outAnisotropyRotation != 0f ||
+            TextureSlot.ANISOTROPY in textureIndex
         val hasUnlitExt = unlit
         return buildJsonObject {
             putJsonObject("asset") {
@@ -327,7 +370,7 @@ data class GltfMaterial(
                     if (alphaMode != AlphaMode.OPAQUE) put("alphaMode", JsonPrimitive(alphaMode.name))
                     if (alphaCutoff != 0.5f) put("alphaCutoff", JsonPrimitive(alphaCutoff))
                     if (doubleSided) put("doubleSided", JsonPrimitive(true))
-                    if (hasEmissiveStrength || hasIor || hasSpecularExt || hasClearcoatExt || hasSheenExt || hasUnlitExt) {
+                    if (hasEmissiveStrength || hasIor || hasSpecularExt || hasClearcoatExt || hasSheenExt || hasAnisotropyExt || hasUnlitExt) {
                         putJsonObject("extensions") {
                             if (hasEmissiveStrength) {
                                 putJsonObject("KHR_materials_emissive_strength") {
@@ -364,8 +407,15 @@ data class GltfMaterial(
                                     if (outClearcoatFactor != 0f) {
                                         put("clearcoatFactor", JsonPrimitive(outClearcoatFactor))
                                     }
+                                    textureInfo(TextureSlot.CLEARCOAT, "clearcoatTexture")
                                     if (outClearcoatRoughnessFactor != 0f) {
                                         put("clearcoatRoughnessFactor", JsonPrimitive(outClearcoatRoughnessFactor))
+                                    }
+                                    textureInfo(TextureSlot.CLEARCOAT_ROUGHNESS, "clearcoatRoughnessTexture")
+                                    textureInfo(TextureSlot.CLEARCOAT_NORMAL, "clearcoatNormalTexture") {
+                                        if (outClearcoatNormalScale != 1f) {
+                                            put("scale", JsonPrimitive(outClearcoatNormalScale))
+                                        }
                                     }
                                 }
                             }
@@ -378,9 +428,22 @@ data class GltfMaterial(
                                             add(JsonPrimitive(outSheenColorB))
                                         }
                                     }
+                                    textureInfo(TextureSlot.SHEEN_COLOR, "sheenColorTexture")
                                     if (outSheenRoughnessFactor != 0f) {
                                         put("sheenRoughnessFactor", JsonPrimitive(outSheenRoughnessFactor))
                                     }
+                                    textureInfo(TextureSlot.SHEEN_ROUGHNESS, "sheenRoughnessTexture")
+                                }
+                            }
+                            if (hasAnisotropyExt) {
+                                putJsonObject("KHR_materials_anisotropy") {
+                                    if (outAnisotropyStrength != 0f) {
+                                        put("anisotropyStrength", JsonPrimitive(outAnisotropyStrength))
+                                    }
+                                    if (outAnisotropyRotation != 0f) {
+                                        put("anisotropyRotation", JsonPrimitive(outAnisotropyRotation))
+                                    }
+                                    textureInfo(TextureSlot.ANISOTROPY, "anisotropyTexture")
                                 }
                             }
                             if (hasUnlitExt) {
@@ -467,6 +530,7 @@ data class GltfMaterial(
             val specularExt = matExtensions?.get("KHR_materials_specular") as? JsonObject
             val clearcoatExt = matExtensions?.get("KHR_materials_clearcoat") as? JsonObject
             val sheenExt = matExtensions?.get("KHR_materials_sheen") as? JsonObject
+            val anisotropyExt = matExtensions?.get("KHR_materials_anisotropy") as? JsonObject
             val unlit = matExtensions?.get("KHR_materials_unlit") is JsonObject
             val (baseTex, baseXform) = textureSlot(TextureSlot.BASE_COLOR, pbr["baseColorTexture"] as? JsonObject)
             val (mrTex, mrXform) = textureSlot(TextureSlot.METALLIC_ROUGHNESS, pbr["metallicRoughnessTexture"] as? JsonObject)
@@ -475,6 +539,19 @@ data class GltfMaterial(
             val (occlusionTex, occlusionXform) = textureSlot(TextureSlot.OCCLUSION, occlusionInfo)
             val (specTex, specXform) = textureSlot(TextureSlot.SPECULAR, specularExt?.get("specularTexture") as? JsonObject)
             val (specColorTex, specColorXform) = textureSlot(TextureSlot.SPECULAR, specularExt?.get("specularColorTexture") as? JsonObject)
+            val clearcoatNormalInfo = clearcoatExt?.get("clearcoatNormalTexture") as? JsonObject
+            val (clearcoatTex, clearcoatXform) = textureSlot(TextureSlot.CLEARCOAT, clearcoatExt?.get("clearcoatTexture") as? JsonObject)
+            val (clearcoatRoughnessTex, clearcoatRoughnessXform) = textureSlot(
+                TextureSlot.CLEARCOAT_ROUGHNESS,
+                clearcoatExt?.get("clearcoatRoughnessTexture") as? JsonObject,
+            )
+            val (clearcoatNormalTex, clearcoatNormalXform) = textureSlot(TextureSlot.CLEARCOAT_NORMAL, clearcoatNormalInfo)
+            val (sheenColorTex, sheenColorXform) = textureSlot(TextureSlot.SHEEN_COLOR, sheenExt?.get("sheenColorTexture") as? JsonObject)
+            val (sheenRoughnessTex, sheenRoughnessXform) = textureSlot(
+                TextureSlot.SHEEN_ROUGHNESS,
+                sheenExt?.get("sheenRoughnessTexture") as? JsonObject,
+            )
+            val (anisotropyTex, anisotropyXform) = textureSlot(TextureSlot.ANISOTROPY, anisotropyExt?.get("anisotropyTexture") as? JsonObject)
             val primarySpecTex = specColorTex ?: specTex
             val primarySpecXform = if (specColorTex != null) specColorXform else specXform
 
@@ -526,6 +603,10 @@ data class GltfMaterial(
                 ?.takeIf { it.isFinite() }
                 ?.coerceIn(0f, 1f)
                 ?: 0f
+            val clearcoatNormalScale = (clearcoatNormalInfo?.get("scale") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?: 1f
             val rawSheenColor = (sheenExt?.get("sheenColorFactor") as? JsonArray)?.floatArray(3)
             val sheenColorFactor = if (rawSheenColor != null && rawSheenColor.all { it.isFinite() }) {
                 floatArrayOf(
@@ -540,6 +621,15 @@ data class GltfMaterial(
                 ?.floatOrNull
                 ?.takeIf { it.isFinite() }
                 ?.coerceIn(0f, 1f)
+                ?: 0f
+            val anisotropyStrength = (anisotropyExt?.get("anisotropyStrength") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val anisotropyRotation = (anisotropyExt?.get("anisotropyRotation") as? JsonPrimitive)
+                ?.floatOrNull
+                ?.takeIf { it.isFinite() }
                 ?: 0f
 
             return GltfMaterial(
@@ -561,6 +651,12 @@ data class GltfMaterial(
                     TextureSlot.EMISSIVE to emissiveTex,
                     TextureSlot.OCCLUSION to occlusionTex,
                     TextureSlot.SPECULAR to primarySpecTex,
+                    TextureSlot.CLEARCOAT to clearcoatTex,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to clearcoatRoughnessTex,
+                    TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalTex,
+                    TextureSlot.SHEEN_COLOR to sheenColorTex,
+                    TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessTex,
+                    TextureSlot.ANISOTROPY to anisotropyTex,
                 ),
                 transforms = mapOf(
                     TextureSlot.BASE_COLOR to baseXform,
@@ -569,6 +665,12 @@ data class GltfMaterial(
                     TextureSlot.EMISSIVE to emissiveXform,
                     TextureSlot.OCCLUSION to occlusionXform,
                     TextureSlot.SPECULAR to primarySpecXform,
+                    TextureSlot.CLEARCOAT to clearcoatXform,
+                    TextureSlot.CLEARCOAT_ROUGHNESS to clearcoatRoughnessXform,
+                    TextureSlot.CLEARCOAT_NORMAL to clearcoatNormalXform,
+                    TextureSlot.SHEEN_COLOR to sheenColorXform,
+                    TextureSlot.SHEEN_ROUGHNESS to sheenRoughnessXform,
+                    TextureSlot.ANISOTROPY to anisotropyXform,
                 ),
                 normalScale = normalScale,
                 occlusionStrength = occlusionStrength,
@@ -582,8 +684,11 @@ data class GltfMaterial(
                 specularColorTextureTransform = specColorXform,
                 clearcoatFactor = clearcoatFactor,
                 clearcoatRoughnessFactor = clearcoatRoughnessFactor,
+                clearcoatNormalScale = clearcoatNormalScale,
                 sheenColorFactor = sheenColorFactor,
                 sheenRoughnessFactor = sheenRoughnessFactor,
+                anisotropyStrength = anisotropyStrength,
+                anisotropyRotation = anisotropyRotation,
                 unlit = unlit,
             )
         }
@@ -821,10 +926,21 @@ data class ResolvedPbr(
     ),
     val clearcoatFactor: Float = 0f,
     val clearcoatRoughnessFactor: Float = 0f,
+    val clearcoatNormalScale: Float = 1f,
     val sheenColorFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
     val sheenRoughnessFactor: Float = 0f,
+    val anisotropyStrength: Float = 0f,
+    val anisotropyRotation: Float = 0f,
     val unlit: Boolean = false,
 ) {
+    /** True when any extended PBR texture slot (clearcoat, sheen, or anisotropy) is present. */
+    val hasExtendedPbrTextures: Boolean
+        get() = TextureSlot.CLEARCOAT in textures ||
+            TextureSlot.CLEARCOAT_ROUGHNESS in textures ||
+            TextureSlot.CLEARCOAT_NORMAL in textures ||
+            TextureSlot.SHEEN_COLOR in textures ||
+            TextureSlot.SHEEN_ROUGHNESS in textures ||
+            TextureSlot.ANISOTROPY in textures
     companion object {
         private val WIRE_SPECULAR_OVERRIDE_INDEX: Int = WIRE_OVERRIDE_TEXTURE_SLOTS.indexOf(TextureSlot.SPECULAR)
 
@@ -944,6 +1060,9 @@ data class ResolvedPbr(
                 .takeIf { it.isFinite() }
                 ?.coerceIn(0f, 1f)
                 ?: 0f
+            val resolvedClearcoatNormalScale = (base?.clearcoatNormalScale ?: 1f)
+                .takeIf { it.isFinite() }
+                ?: 1f
             val rawSheenColor = base?.sheenColorFactor
             val resolvedSheenColorFactor = if (rawSheenColor != null) {
                 FloatArray(3) { idx ->
@@ -958,6 +1077,13 @@ data class ResolvedPbr(
             val resolvedSheenRoughnessFactor = (base?.sheenRoughnessFactor ?: 0f)
                 .takeIf { it.isFinite() }
                 ?.coerceIn(0f, 1f)
+                ?: 0f
+            val resolvedAnisotropyStrength = (base?.anisotropyStrength ?: 0f)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0f, 1f)
+                ?: 0f
+            val resolvedAnisotropyRotation = (base?.anisotropyRotation ?: 0f)
+                .takeIf { it.isFinite() }
                 ?: 0f
             val resolvedUnlit = base?.unlit ?: false
             return ResolvedPbr(
@@ -983,8 +1109,11 @@ data class ResolvedPbr(
                 specularChannelMode = specularChannelMode,
                 clearcoatFactor = resolvedClearcoatFactor,
                 clearcoatRoughnessFactor = resolvedClearcoatRoughnessFactor,
+                clearcoatNormalScale = resolvedClearcoatNormalScale,
                 sheenColorFactor = resolvedSheenColorFactor,
                 sheenRoughnessFactor = resolvedSheenRoughnessFactor,
+                anisotropyStrength = resolvedAnisotropyStrength,
+                anisotropyRotation = resolvedAnisotropyRotation,
                 unlit = resolvedUnlit,
             )
         }
@@ -1021,8 +1150,11 @@ data class ResolvedPbr(
         h = 31 * h + specularChannelMode.hashCode()
         h = 31 * h + clearcoatFactor.hashCode()
         h = 31 * h + clearcoatRoughnessFactor.hashCode()
+        h = 31 * h + clearcoatNormalScale.hashCode()
         h = 31 * h + sheenColorFactor.contentHashCode()
         h = 31 * h + sheenRoughnessFactor.hashCode()
+        h = 31 * h + anisotropyStrength.hashCode()
+        h = 31 * h + anisotropyRotation.hashCode()
         h = 31 * h + unlit.hashCode()
         return h
     }
