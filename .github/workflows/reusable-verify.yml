@@ -645,7 +645,7 @@ jobs:
       - name: Set up Android SDK 37
         uses: ./.github/actions/setup-android-sdk
         with:
-          include-ndk: true
+          include-ndk: false
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0

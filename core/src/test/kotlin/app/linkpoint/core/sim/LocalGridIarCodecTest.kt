@@ -10,8 +10,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.util.Locale
 import java.util.UUID
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 class LocalGridIarCodecTest {
@@ -177,6 +179,54 @@ class LocalGridIarCodecTest {
     }
 
     @Test
+    fun `inspectIar rejects tar symlinks and hardlinks even outside recognized paths`() {
+        for ((path, typeFlag) in listOf("inventory/item.xml" to '1', "assets/link" to '2', "other/link" to '2')) {
+            val crafted = gzipSingleTarEntry(path, ByteArray(0), typeFlag = typeFlag)
+            assertThrows(IarMalformedPathException::class.java) {
+                val _ = LocalGridIarCodec.inspectIar(ByteArrayInputStream(crafted))
+            }
+        }
+    }
+
+    @Test
+    fun `inspectIar rejects truncated tar headers payloads and padding`() {
+        val data = "<InventoryItem/>".toByteArray(Charsets.UTF_8)
+        for (path in listOf("inventory/item.xml", "other/item.xml")) {
+            val complete = gzipSingleTarEntry(path, data)
+            val tar = GZIPInputStream(ByteArrayInputStream(complete)).use { it.readBytes() }
+            for (length in listOf(17, 512 + data.size - 1, 512 + data.size, 1023)) {
+                val gz = ByteArrayOutputStream()
+                GZIPOutputStream(gz).use { it.write(tar, 0, length) }
+                assertThrows(EOFException::class.java) {
+                    val _ = LocalGridIarCodec.inspectIar(ByteArrayInputStream(gz.toByteArray()))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `inspectIar enforces entry size limits even for ignored paths`() {
+        val crafted = gzipSingleTarEntry("other/ignored.txt", ByteArray(1025))
+        val ex = assertThrows(IarLimitExceededException::class.java) {
+            val _ = LocalGridIarCodec.inspectIar(ByteArrayInputStream(crafted), limits = IarReadLimits(maxEntryBytes = 1024L))
+        }
+        assertEquals(IarLimitType.MAX_ENTRY_BYTES, ex.limitType)
+    }
+
+    @Test
+    fun `inspectIar treats inventory directory itself as root without creating a phantom folder`() {
+        for (root in listOf("inventory", "inventory/", "INVENTORY", "INVENTORY/")) {
+            val crafted = gzipSingleTarEntry(root, ByteArray(0), typeFlag = '5')
+            val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(crafted))
+            assertTrue(parsed.folders.isEmpty())
+        }
+        val crafted = gzipSingleTarEntry("INVENTORY/Shirts/item.xml", "<InventoryItem/>".toByteArray(Charsets.UTF_8))
+        val parsed = LocalGridIarCodec.inspectIar(ByteArrayInputStream(crafted))
+        assertEquals(listOf("Shirts"), parsed.folders.map { it.name })
+        assertEquals(parsed.folders.single().id, parsed.items.single().parentFolderId)
+    }
+
+    @Test
     fun `LocalGridServer importParsedIar imports selected folders and stores referenced assets`() {
         val keepFolderId = UUID.randomUUID()
         val skipFolderId = UUID.randomUUID()
@@ -223,7 +273,7 @@ class LocalGridIarCodecTest {
         }
     }
 
-    private fun gzipSingleTarEntry(name: String, data: ByteArray): ByteArray {
+    private fun gzipSingleTarEntry(name: String, data: ByteArray, typeFlag: Char = '0'): ByteArray {
         val tar = ByteArrayOutputStream()
         val h = ByteArray(512)
         fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(h, off)
@@ -233,7 +283,7 @@ class LocalGridIarCodecTest {
         put(116, "0000000\u0000")
         put(124, String.format(Locale.ROOT, "%011o\u0000", data.size))
         put(136, String.format(Locale.ROOT, "%011o\u0000", 1_700_000_000L))
-        put(156, "0")
+        put(156, typeFlag.toString())
         put(257, "ustar\u000000")
         for (i in 148 until 156) h[i] = ' '.code.toByte()
         put(148, String.format(Locale.ROOT, "%06o\u0000 ", h.sumOf { it.toInt() and 0xFF }))

@@ -29,9 +29,11 @@ import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -46,6 +48,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 
 private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
@@ -421,6 +430,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 1000L },
+            ioDispatcher = Dispatchers.Unconfined,
         )
 
         val peerId = UUID.randomUUID()
@@ -495,6 +505,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 1000L },
+            ioDispatcher = Dispatchers.Unconfined,
         )
 
         val resolvedPeerId = UUID.randomUUID()
@@ -573,6 +584,7 @@ class ChatDirectReplyTest {
             poster = poster,
             clock = { 1_000L },
             keywordMatcherProvider = { matcher },
+            ioDispatcher = Dispatchers.Unconfined,
         )
 
         val peerId = UUID.randomUUID()
@@ -828,6 +840,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { nowMs },
+            ioDispatcher = Dispatchers.Unconfined,
             sessionStateFlow = sessionState,
         )
         manager.start()
@@ -936,6 +949,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { nowMs },
+            ioDispatcher = Dispatchers.Unconfined,
         )
         manager.start()
 
@@ -1007,6 +1021,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 5_000L },
+            ioDispatcher = Dispatchers.Unconfined,
         )
         manager.start()
 
@@ -1055,6 +1070,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 1_000L },
+            ioDispatcher = Dispatchers.Unconfined,
             sessionStateFlow = sessionState,
         )
         manager.start()
@@ -1099,6 +1115,7 @@ class ChatDirectReplyTest {
             notifyWorldAlerts = MutableStateFlow(true),
             poster = poster,
             clock = { 5_000L },
+            ioDispatcher = Dispatchers.Unconfined,
         )
         val queue = app.linkpoint.core.OutboundChatQueue(maxItems = 2, clock = { 5_000L })
 
@@ -1712,5 +1729,113 @@ class ChatDirectReplyReconnectBehaviorTest {
             BackgroundNotificationChannel.VIP_FRIEND_IM,
             AndroidBackgroundNotificationPoster.resolveDirectReplyChannel(parsedFromChannelId),
         )
+    }
+
+    @Test
+    fun failTrackedDirectRepliesAfterSerializesCancelBeforeDisconnectAlertUnderGatedIo() {
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "test-direct-reply-gated-io")
+        }
+        val ioDispatcher = ioExecutor.asCoroutineDispatcher()
+        val gate = AtomicReference(CountDownLatch(0))
+        val gatedDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                ioDispatcher.dispatch(context) {
+                    val _ = gate.get().await(5, TimeUnit.SECONDS)
+                    block.run()
+                }
+            }
+        }
+        val events = CopyOnWriteArrayList<String>()
+        val activeCards = ConcurrentHashMap<Int, String>()
+        val poster = object : BackgroundNotificationPoster {
+            override fun ensureChannelsRegistered() = Unit
+
+            override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
+                val _ = events.add("postConversation:${snapshot.notificationId}")
+                val _ = activeCards.put(snapshot.notificationId, "conversation:${snapshot.latestLine}")
+            }
+
+            override fun postSummary(snapshot: UnreadSummarySnapshot) {
+                val _ = events.add("postSummary:${snapshot.totalUnreadCount}")
+            }
+
+            override fun cancel(notificationId: Int) {
+                val _ = events.add("cancel:$notificationId")
+                val _ = activeCards.remove(notificationId)
+            }
+
+            override fun postDirectReplyQueued(
+                request: DirectReplyRequest,
+                senderName: String,
+                timestampMs: Long,
+                snapshot: UnreadConversationSnapshot?,
+            ) {
+                val _ = events.add("postQueued:${request.notificationId}")
+                val _ = activeCards.put(request.notificationId, "queued:${request.replyText}")
+            }
+
+            override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
+                val _ = events.add("postDisconnected:${request.notificationId}")
+                val _ = activeCards.put(request.notificationId, "disconnected:${request.replyText}")
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(UrlConnectionHttp(), scope)
+            val manager = BackgroundNotificationManager(
+                session = session,
+                scope = scope,
+                appInForeground = MutableStateFlow(false),
+                notifyPrivateIm = MutableStateFlow(true),
+                notifyGroupChat = MutableStateFlow(true),
+                notifyLocalChat = MutableStateFlow(false),
+                notifyWorldAlerts = MutableStateFlow(true),
+                poster = poster,
+                clock = { 10_000L },
+                ioDispatcher = gatedDispatcher,
+            )
+
+            val peerId = UUID.randomUUID()
+            manager.onIncomingChatEntry(
+                ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Are you still connected?", 1, peerId, false, 9_000L),
+            )
+            val allocatedId = manager.store.snapshotFor(BackgroundNotificationManager.privateImKey(peerId))!!.notificationId
+            val reply = DirectReplyRequest(
+                target = DirectReplyTarget.PrivateIm(peerId, peerId, "Alice"),
+                replyText = "Reconnecting now",
+                notificationId = allocatedId,
+                channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+                groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            )
+            manager.onDirectReplyQueued(reply, senderName = "You", timestampMs = 10_000L, clientId = "gated-drain-1")
+            runBlocking { manager.awaitPendingIpc() }
+            events.clear()
+
+            val releaseGate = CountDownLatch(1)
+            gate.set(releaseGate)
+
+            manager.failTrackedDirectRepliesAfter(listOf("gated-drain-1")) {
+                manager.cancelAllBackgroundNotifications()
+            }
+            assertEquals(0, manager.trackedQueuedReplyCount())
+            assertTrue("Expected queued IPC to remain pending while IO is gated", events.isEmpty())
+
+            releaseGate.countDown()
+            runBlocking { manager.awaitPendingIpc() }
+
+            val cancelIdx = events.indexOfFirst { it == "cancel:$allocatedId" }
+            val disconnectIdx = events.indexOfFirst { it == "postDisconnected:$allocatedId" }
+            assertTrue("Expected cancel:$allocatedId in $events", cancelIdx >= 0)
+            assertTrue("Expected postDisconnected:$allocatedId in $events", disconnectIdx >= 0)
+            assertTrue("Expected cancel before postDisconnected in $events", cancelIdx < disconnectIdx)
+            assertEquals("disconnected:Reconnecting now", activeCards[allocatedId])
+        } finally {
+            gate.get().countDown()
+            scope.cancel()
+            ioDispatcher.close()
+            ioExecutor.shutdownNow()
+        }
     }
 }

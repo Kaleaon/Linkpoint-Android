@@ -1041,6 +1041,7 @@ class ChatDirectReplyReceiver constructor(
                 }
             } else if (replyRequest != null) {
                 val _ = dispatcher.dispatch(replyRequest)
+                host?.backgroundNotifications?.awaitPendingIpc()
             }
         }
     }
