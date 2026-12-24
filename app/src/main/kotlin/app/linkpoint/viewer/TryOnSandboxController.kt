@@ -7,6 +7,7 @@ import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.TryOnRevertFailureReason
 import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.TryOnUnresolvedItem
 import app.linkpoint.core.TryOnWearableDiffEntry
 import app.linkpoint.core.TryOnWearableDiffKind
 import app.linkpoint.core.model.OutfitActionResult
@@ -41,9 +42,10 @@ internal interface TryOnSandboxGateway {
     suspend fun revertToSnapshot(snapshot: TryOnOutfitSnapshot): TryOnRevertResult
     suspend fun restoreWearableSlotOrder(snapshot: TryOnOutfitSnapshot, slot: WearableType): OutfitActionResult
     fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult
-    fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
+    suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = OutfitActionResult.Success()
+    suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult
     fun takeOffWearable(itemId: UUID): OutfitActionResult
-    fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
+    suspend fun restoreWearable(itemId: UUID, slot: WearableType): OutfitActionResult
 }
 
 /**
@@ -188,11 +190,11 @@ internal class TryOnSandboxController(
                     )
                 }
 
-                result.blockedSlots.isNotEmpty() -> {
+                result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
                     _session.value = current.copy(
                         isReverting = false,
                         diff = gateway.computeDiff(current.baseline),
-                        lastNotice = formatBlockedRevertNotice(result.blockedSlots),
+                        lastNotice = formatPartialRevertNotice(result.blockedSlots, result.unresolvedItems),
                         lastNoticeIsError = true,
                     )
                 }
@@ -227,17 +229,26 @@ internal class TryOnSandboxController(
             TryOnAttachmentDiffKind.DISPLACED -> {
                 val addedId = entry.addedItemId
                 val displacedId = entry.displacedItemId
-                val detachRes = if (addedId != null) {
-                    gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                val validateRes = if (displacedId != null) {
+                    gateway.validateRestoreAttachment(displacedId, entry.pointId)
                 } else {
                     OutfitActionResult.Success()
                 }
-                if (!detachRes.isSuccess) {
-                    detachRes
-                } else if (displacedId != null) {
-                    gateway.restoreAttachment(displacedId, entry.pointId)
+                if (!validateRes.isSuccess) {
+                    validateRes
                 } else {
-                    detachRes
+                    val detachRes = if (addedId != null) {
+                        gateway.detachAttachment(addedId, entry.pointLabel.lowercase())
+                    } else {
+                        OutfitActionResult.Success()
+                    }
+                    if (!detachRes.isSuccess) {
+                        detachRes
+                    } else if (displacedId != null) {
+                        gateway.restoreAttachment(displacedId, entry.pointId)
+                    } else {
+                        detachRes
+                    }
                 }
             }
 
@@ -306,6 +317,27 @@ internal class TryOnSandboxController(
             ?: UiText.StringResource(R.string.outfits_action_failed)
     }
 
+    private fun formatPartialRevertNotice(
+        blockedSlots: List<TryOnBlockedSlot>,
+        unresolvedItems: List<TryOnUnresolvedItem>,
+    ): UiText {
+        val blockedNotice = blockedSlots.takeIf { it.isNotEmpty() }?.let(::formatBlockedRevertNotice)
+        val unresolvedNotice = unresolvedItems.takeIf { it.isNotEmpty() }?.let(::formatUnresolvedRevertNotice)
+        return when {
+            blockedNotice != null && unresolvedNotice != null -> UiText.StringResource(
+                R.string.try_on_notice_partial_revert_pair,
+                blockedNotice,
+                unresolvedNotice,
+            )
+
+            blockedNotice != null -> blockedNotice
+
+            unresolvedNotice != null -> unresolvedNotice
+
+            else -> UiText.StringResource(R.string.outfits_action_failed)
+        }
+    }
+
     private fun formatBlockedRevertNotice(blockedSlots: List<TryOnBlockedSlot>): UiText {
         val slotLabels: List<UiText> = blockedSlots.map { slot ->
             val wearableType = slot.wearableType
@@ -320,5 +352,15 @@ internal class TryOnSandboxController(
             UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
         }
         return UiText.StringResource(R.string.try_on_notice_rlva_blocked_revert, joinedSlots)
+    }
+
+    private fun formatUnresolvedRevertNotice(unresolvedItems: List<TryOnUnresolvedItem>): UiText {
+        val itemLabels: List<UiText> = unresolvedItems
+            .map { UiText.DynamicString(it.label) }
+            .distinct()
+        val joinedItems = itemLabels.reduce { acc, item ->
+            UiText.StringResource(R.string.try_on_notice_slot_list_pair, acc, item)
+        }
+        return UiText.StringResource(R.string.try_on_notice_unresolved_revert, joinedItems)
     }
 }
