@@ -2402,10 +2402,12 @@
     <string name="try_on_diff_wearable_reordered">%1$s movido de capa %2$d → %3$d</string>
     <string name="try_on_diff_wearable_replaced">%1$s reemplazó a %2$s</string>
     <string name="try_on_diff_wearables_section_title">Prendas y capas alfa</string>
+    <string name="try_on_notice_partial_revert_pair">%1$s. %2$s</string>
     <string name="try_on_notice_revert_cof_sync_failed">No se pudo actualizar la carpeta Atuendo actual al revertir los cambios de prueba.</string>
     <string name="try_on_notice_revert_not_connected">No estás conectado a Second Life. Conéctate primero para revertir los cambios de prueba.</string>
     <string name="try_on_notice_rlva_blocked_revert">RLVa bloqueó la reversión para: %1$s</string>
     <string name="try_on_notice_slot_list_pair">%1$s, %2$s</string>
+    <string name="try_on_notice_unresolved_revert">No se pudieron restaurar los elementos originales faltantes: %1$s</string>
     <plurals name="try_on_slots_changed">
         <item quantity="one">%1$d ranura cambiada</item>
         <item quantity="many">%1$d ranuras cambiadas</item>

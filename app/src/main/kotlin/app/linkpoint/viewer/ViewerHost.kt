@@ -3547,11 +3547,13 @@ class ViewerHost(
 
             override fun detachAttachment(itemId: UUID, pointName: String): OutfitActionResult = session.detachInventoryItemResult(itemId, pointName)
 
-            override fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
+            override suspend fun validateRestoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.validateTryOnAttachmentRestoreResult(itemId, pointId)
+
+            override suspend fun restoreAttachment(itemId: UUID, pointId: Int): OutfitActionResult = session.restoreTryOnAttachmentItemResult(itemId, pointId)
 
             override fun takeOffWearable(itemId: UUID): OutfitActionResult = session.takeOffWearableItemResult(itemId)
 
-            override fun restoreWearable(
+            override suspend fun restoreWearable(
                 itemId: UUID,
                 slot: app.linkpoint.core.model.WearableType,
             ): OutfitActionResult = session.restoreTryOnWearableItemResult(itemId, slot)
