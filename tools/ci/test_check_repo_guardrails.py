@@ -4033,6 +4033,89 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         )
         self.assertIn("no-R8 policy verified", result.stdout)
 
+    def test_no_r8_guardrail_rejects_r8_and_proguard_in_build_logic_and_ignores_comments(self) -> None:
+        plugin_rel = "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt"
+        positive_cases = (
+            ("isMinifyEnabled = true", "isMinifyEnabled = true"),
+            ('consumerProguardFiles("consumer-rules.txt")', "proguardFiles"),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(snippet=snippet):
+                fixture = self._create_repo_fixture()
+                plugin_path = fixture / plugin_rel
+                content = plugin_path.read_text(encoding="utf-8")
+                target = "            android.defaultConfig {\n"
+                self.assertIn(target, content)
+                plugin_path.write_text(
+                    content.replace(target, f"{target}                {snippet}\n", 1),
+                    encoding="utf-8",
+                )
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{plugin_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture()
+        plugin_path = fixture / plugin_rel
+        content = plugin_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n// Policy reminder: never set isMinifyEnabled = true\n"
+            "/* Outer comment\n"
+            "   /* Nested Kotlin block comment */\n"
+            '   consumerProguardFiles("consumer-rules.txt")\n'
+            "*/\n"
+        )
+        plugin_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in build-logic sources to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
+    def test_no_r8_guardrail_rejects_r8_references_in_composite_actions_and_ignores_comments(self) -> None:
+        action_rel = ".github/actions/setup-gradle-config-cache/action.yml"
+        positive_cases = (
+            (
+                "    - name: Upload mapping\n      shell: bash\n      run: cp app/build/outputs/mapping/release/mapping.txt dist/\n",
+                "mapping.txt",
+            ),
+            (
+                "    - name: Deobfuscate\n      shell: bash\n      run: retrace stacktrace.txt\n",
+                "retrace",
+            ),
+        )
+        for snippet, expected_fragment in positive_cases:
+            with self.subTest(fragment=expected_fragment):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                action_path = fixture / action_rel
+                content = action_path.read_text(encoding="utf-8")
+                action_path.write_text(content + "\n" + snippet, encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{action_rel}:", result.stderr)
+                self.assertIn(expected_fragment, result.stderr)
+                self.assertIn("R8 minification and ProGuard rules are prohibited", result.stderr)
+
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        action_path = fixture / action_rel
+        content = action_path.read_text(encoding="utf-8")
+        comment_probe = (
+            "\n    # Policy reminder: never invoke retrace or publish mapping.txt\n"
+        )
+        action_path.write_text(content + comment_probe, encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected comments in composite actions to be ignored.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+        self.assertIn("no-R8 policy verified", result.stdout)
+
     def test_fails_when_install_libgdiplus_script_is_not_executable(self) -> None:
         fixture = self._create_repo_fixture()
         script_path = fixture / "tools/opensim/install_libgdiplus.sh"
