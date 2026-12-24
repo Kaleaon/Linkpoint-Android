@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -86,6 +85,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -452,7 +452,7 @@ fun HudOverlayLayoutControls(
                     Text(
                         text = stringResource(R.string.hud_layout_padding_custom_badge),
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     )
                 }
             }
@@ -742,7 +742,7 @@ private fun HudOverlayLayoutPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(104.dp)
-                .padding(8.dp),
+                .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
         ) {
             val frameCornerPx = previewStyle.frameCornerDp.toPx()
             val safeAreaCornerPx = previewStyle.safeAreaCornerDp.toPx()
@@ -1339,7 +1339,7 @@ internal fun Hud2dLayoutEditBanner(
             .testTag("world_hud_2d_edit_bar"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -1391,7 +1391,7 @@ internal fun Hud2dLayoutEditBanner(
                         containerColor = cs.primaryContainer,
                         contentColor = cs.onPrimaryContainer,
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("world_hud_2d_edit_done"),
@@ -1425,7 +1425,7 @@ internal fun Hud2dClusterPlaceholder(
             text = stringResource(R.string.hud_layout_cluster_hidden_placeholder, label),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         )
     }
 }
@@ -1741,7 +1741,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 Row(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {

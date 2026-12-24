@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -395,7 +396,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         modifier = Modifier
                             .weight(0.95f)
                             .fillMaxHeight()
-                            .padding(10.dp),
+                            .padding(LocalLinkpointDensity.current.listSpacing),
                     ) {
                         RecentPersonDetailPanel(
                             host = host,
@@ -451,7 +452,7 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
                         onOpenProfile = { id, name -> host.openProfile(id, name) },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }
@@ -476,7 +477,7 @@ private fun RecentPeopleControlsHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         val searchPlaceholder = stringResource(R.string.social_recent_search_placeholder)
@@ -1012,7 +1013,7 @@ internal fun PeopleSearchResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("grid_search_people_row_${person.agentId}"),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
