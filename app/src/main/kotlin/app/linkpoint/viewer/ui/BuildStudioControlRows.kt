@@ -162,7 +162,6 @@ internal fun ResponsiveAxisTripleRow(
         val currentThirdError by rememberUpdatedState(thirdError)
         val currentThirdTag by rememberUpdatedState(thirdTag)
         val currentEnabled by rememberUpdatedState(enabled)
-        val currentHost by rememberUpdatedState(host)
 
         val firstAxisField = remember {
             movableContentOf<Modifier> { fieldModifier ->
@@ -177,7 +176,6 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentFirstTag != null) Modifier.testTag(currentFirstTag!!) else Modifier),
                 )
             }
@@ -195,7 +193,6 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentSecondTag != null) Modifier.testTag(currentSecondTag!!) else Modifier),
                 )
             }
@@ -213,7 +210,6 @@ internal fun ResponsiveAxisTripleRow(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = fieldModifier
                         .preserveBuildStudioFocus()
-                        .then(if (currentHost != null) Modifier.worldTextInputFocus(currentHost!!.worldInput) else Modifier)
                         .then(if (currentThirdTag != null) Modifier.testTag(currentThirdTag!!) else Modifier),
                 )
             }
@@ -236,7 +232,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        firstAxisField(fieldModifier)
+                        firstAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeRowChrome(
                         value = secondValue,
@@ -249,7 +249,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        secondAxisField(fieldModifier)
+                        secondAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeRowChrome(
                         value = thirdValue,
@@ -262,7 +266,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) { fieldModifier ->
-                        thirdAxisField(fieldModifier)
+                        thirdAxisField(
+                            fieldModifier.then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                 }
             } else {
@@ -281,7 +289,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.X, dir, activeStep.step) } },
                     ) {
-                        firstAxisField(Modifier.fillMaxWidth())
+                        firstAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeStackedChrome(
                         value = secondValue,
@@ -294,7 +306,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Y, dir, activeStep.step) } },
                     ) {
-                        secondAxisField(Modifier.fillMaxWidth())
+                        secondAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                     AxisNudgeStackedChrome(
                         value = thirdValue,
@@ -307,7 +323,11 @@ internal fun ResponsiveAxisTripleRow(
                         enabled = enabled,
                         onNudgeDirection = onCustomNudge?.let { handler -> { dir -> handler(TransformAxis.Z, dir, activeStep.step) } },
                     ) {
-                        thirdAxisField(Modifier.fillMaxWidth())
+                        thirdAxisField(
+                            Modifier.fillMaxWidth().then(
+                                if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier,
+                            ),
+                        )
                     }
                 }
             }
@@ -511,10 +531,10 @@ internal fun ShapeSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
     defaultValue: Float = 0f,
     host: ViewerHost? = null,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
     onValueChange: (Float) -> Unit,
 ) {
     ThemedLabeledSlider(
