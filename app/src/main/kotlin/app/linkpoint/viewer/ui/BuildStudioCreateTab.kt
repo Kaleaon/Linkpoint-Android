@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
@@ -189,7 +188,7 @@ internal fun BuildStudioCreateTab(
             )
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_delink),
-                icon = Icons.Filled.LinkOff,
+                icon = LinkpointIcons.Action.Unlink,
                 enabled = isConnected,
                 onClick = {
                     if (backend.delinkObjects(listOf(selectedObject.localId), onError = { onStatus(it, true) })) {
