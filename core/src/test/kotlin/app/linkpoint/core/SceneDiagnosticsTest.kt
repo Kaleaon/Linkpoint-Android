@@ -2201,4 +2201,67 @@ class SceneDiagnosticsTest {
         assertEquals(2, streamerJson["workerPoolCoreSize"]!!.jsonPrimitive.int)
         assertEquals(4, streamerJson["workerPoolMaxSize"]!!.jsonPrimitive.int)
     }
+
+    @Test
+    fun `frameTelemetry serializes distinct Filament and GLES GPU duration sources`() {
+        val sources = setOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+            FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+            FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS,
+        )
+        assertEquals(4, sources.size)
+
+        for (source in listOf(
+            FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+            FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        )) {
+            val snap = SceneDiagnosticsSnapshot(
+                regionName = "GpuSourceRegion",
+                cameraEye = Vec3(128f, 128f, 25f),
+                cameraLookAt = Vec3(128f, 138f, 25f),
+                cameraMode = "ORBIT",
+                fovDegrees = 60f,
+                drawDistanceMeters = 128f,
+                waterHeight = 20f,
+                drawnCount = 10,
+                inSightTotalCount = 10,
+                regionObjectCount = 10,
+                avatarsCount = 1,
+                attachmentsCount = 0,
+                particlesCount = 0,
+                lightsCount = 0,
+                skyEnabled = true,
+                cloudsActive = false,
+                starsActive = false,
+                terrainActive = true,
+                waterActive = true,
+                filter = RenderDebugFilter(),
+                frameTelemetry = FramePerformanceTelemetry(
+                    fps = 60,
+                    targetFps = 60,
+                    meanFrameMs = 16.0f,
+                    cpuFrameMs = 5.0f,
+                    gpuFrameMs = 6.5f,
+                    p50FrameMs = 16.0f,
+                    p95FrameMs = 17.0f,
+                    p99FrameMs = 18.0f,
+                    jankFrames = 0,
+                    sampleCount = 60,
+                    gpuDurationMeanMs = 6.5f,
+                    gpuDurationP50Ms = 6.0f,
+                    gpuDurationP95Ms = 9.0f,
+                    gpuDurationSampleCount = 60,
+                    gpuDurationSource = source,
+                ),
+                materialStatuses = emptyList(),
+                objects = emptyList(),
+            )
+            val root = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(snap, prettyPrint = false)).jsonObject
+            val gpuObj = root["frameTelemetry"]!!.jsonObject["gpu"]!!.jsonObject
+            assertEquals(source, gpuObj["source"]!!.jsonPrimitive.content)
+            val markdown = SceneDiagnosticsFormatter.toMarkdown(snap)
+            assertTrue("Expected markdown to contain GPU source $source", markdown.contains(source))
+        }
+    }
 }
