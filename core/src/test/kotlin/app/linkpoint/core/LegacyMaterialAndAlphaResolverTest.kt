@@ -4,6 +4,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -267,6 +268,34 @@ class LegacyMaterialAndAlphaResolverTest {
         fetcher.request(id)
         assertNull(fetcher.peek(id))
         assertFalse(fetcher.isPending(id))
+        assertEquals(0, calls.get())
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher refuses sentinel material ids on every path`() {
+        val calls = AtomicInteger(0)
+        val http = FakeHttp { _, _ ->
+            calls.incrementAndGet()
+            HttpResponse(200, ByteArray(0))
+        }
+        val fetcher = LegacyMaterialFetcher(http, CoroutineScope(Dispatchers.Default), { "https://example.invalid/cap" })
+        val sentinels = listOf(
+            FaceAppearance.NULL_ID,
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.BOM_HEAD,
+        )
+        for (id in sentinels) {
+            fetcher.request(id)
+            fetcher.put(id, LegacyMaterial())
+            fetcher.invalidate(id)
+            assertNull(fetcher.peek(id))
+            assertFalse(fetcher.isPending(id))
+            assertNull(fetcher.failure(id))
+        }
+        assertEquals(0, fetcher.pending)
+        assertEquals(0, fetcher.cachedCount)
+        assertEquals(0L, fetcher.completionVersion)
         assertEquals(0, calls.get())
     }
 
