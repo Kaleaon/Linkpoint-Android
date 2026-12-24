@@ -4644,7 +4644,25 @@ internal fun resolveLoginCardShellBorder(
     NavChrome.STARGATE_COMMAND,
     -> null
 
-    else -> look.cardBorder
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.TOP_PIVOT,
+    NavChrome.LEFT_RAIL,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.PIP_BOY,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.SKEUOMORPH,
+    NavChrome.CYBERPUNK,
+    -> look.cardBorder
 }
 
 internal data class WinampLoginHeaderColors(

@@ -336,6 +336,42 @@ class DiagnosticsTelemetryUiTest {
         val _ = composeRule.onNode(hasTestTag("diagnostics_sim_host_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
         val _ = composeRule.onNode(hasTestTag("diagnostics_udp_inbound_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
         val _ = composeRule.onNode(hasTestTag("diagnostics_udp_outbound_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+        val _ = composeRule.onNode(hasTestTag("diagnostics_http_asset_inbound_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
         val _ = composeRule.onNode(hasTestTag("diagnostics_region_product_row") and hasAnyChild(hasText("—"))).assertIsDisplayed()
+    }
+
+    @Test
+    fun breakdownSectionRendersHttpAssetInboundBandwidthWhenAssetTelemetryIsPresent() {
+        val assetTelemetry = app.linkpoint.core.diagnostics.AssetPipelineTelemetry(
+            textures = app.linkpoint.core.diagnostics.AssetFetcherTelemetry(
+                httpFetchCount = 3L,
+                httpBytesIn = 320_000L,
+                httpInKbps = 256.0f,
+            ),
+            meshes = app.linkpoint.core.diagnostics.AssetFetcherTelemetry(
+                httpFetchCount = 1L,
+                httpBytesIn = 80_000L,
+                httpInKbps = 64.0f,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(Modifier.width(360.dp)) {
+                    DiagnosticsTelemetryBreakdownSection(
+                        simTelemetry = SimTelemetry(),
+                        networkTelemetry = null,
+                        assetTelemetry = assetTelemetry,
+                        region = null,
+                        circuitRemote = null,
+                        nowMs = 100_000L,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNode(
+            hasTestTag("diagnostics_http_asset_inbound_row") and hasAnyChild(hasText("320.0 kbps")),
+        ).assertIsDisplayed()
     }
 }
