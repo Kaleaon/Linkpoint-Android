@@ -789,7 +789,8 @@ object GlesShaderCatalog {
             uniform float uLinearOutput;
             ${spotProjectorDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
-            ${d.outDecl}
+            layout(location = 0) out vec4 fragColor;
+            layout(location = 1) out vec2 fragMaterial;
             ${acesFilmSnippet("            ")}
             ${srgbToLinearSnippet("            ")}
             ${linearToSrgbSnippet("            ")}
@@ -1311,6 +1312,7 @@ object GlesShaderCatalog {
                 }
                 if (uLinearOutput < 0.5) finalCol = linearToSrgb(acesFilm(finalCol));
                 ${d.outAssign} = vec4(finalCol, 1.0);
+                fragMaterial = vec2(roughness, metallic);
             }
         """.trimIndent()
 
@@ -1642,6 +1644,7 @@ object GlesShaderCatalog {
                     if (uToneMapEnabled > 0.5) col = linearToSrgb(acesFilm(col));
                     if (uPremulAlpha > 0.5) col *= base.a;
                     ${d.outAssign} = vec4(col, base.a);
+                    fragMaterial = vec2(1.0, 0.0);
                     """,
                     "                    ",
                 )
@@ -1708,7 +1711,7 @@ object GlesShaderCatalog {
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
                 uniform float uPremulAlpha;
-                ${d.outDecl}
+                ${if (isEs3) "layout(location = 0) out vec4 fragColor;\n                layout(location = 1) out vec2 fragMaterial;" else d.outDecl}
                 ${acesFilmSnippet("                ")}
                 $unlitColorHelpers
                 void main() {
@@ -3070,7 +3073,8 @@ object GlesShaderCatalog {
             ${GlesSkyIblShaderSnippets.iblUniformsDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.localProbeUniformsDeclsSnippet("            ")}
             ${GlesSkyIblShaderSnippets.planarMirrorUniformsDeclsSnippet("            ")}
-            ${d.outDecl}
+            layout(location = 0) out vec4 fragColor;
+            layout(location = 1) out vec2 fragMaterial;
 
             ${acesFilmSnippet("            ")}
 
@@ -3190,6 +3194,8 @@ object GlesShaderCatalog {
                 vec3 fogInscatterLin = srgbToLinear(uFogInscatterColor);
 
                 vec3 lit;
+                float outRoughness = 1.0;
+                float outMetallic = 0.0;
                 if (uPbrParams.z > 0.5) {
                     float ao = 1.0;
                     float packedOcc = 1.0;
@@ -3237,6 +3243,8 @@ object GlesShaderCatalog {
                         }
                     }
                     float pbrPremulScale = (uPremulAlpha > 0.5) ? base.a : 1.0;
+                    outRoughness = roughness;
+                    outMetallic = metallic;
                     albedoLin *= pbrPremulScale;
                     emissive *= pbrPremulScale;
                     gFogInscatterAlpha = pbrPremulScale;
@@ -3281,6 +3289,7 @@ object GlesShaderCatalog {
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }
                 ${litFogAndToneMapTailSnippet(d.highp, d.outAssign, "                ", linearSpace = true)}
+                fragMaterial = vec2(outRoughness, outMetallic);
             }
         """.trimIndent()
     }
