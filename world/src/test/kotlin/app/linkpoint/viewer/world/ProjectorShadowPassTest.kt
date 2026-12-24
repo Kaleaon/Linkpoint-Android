@@ -60,7 +60,24 @@ class ProjectorShadowPassTest {
         )
         val f = candidates.firstOrNull { it.isFile }
             ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
-        return f.readText()
+        val files = when (f.name) {
+            "WorldRenderer.kt" -> listOf(
+                f,
+                File(f.parentFile, "WorldRendererPolicies.kt"),
+                File(f.parentFile, "WorldRendererHelpers.kt"),
+                File(f.parentFile, "WorldRendererHudDelegate.kt"),
+                File(f.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(f.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(f.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(f.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(f.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(f.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(f)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     @Test
@@ -644,13 +661,13 @@ class ProjectorShadowPassTest {
     @Test
     fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
         val src = worldFile("WorldRenderer.kt")
-        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("private fun syncMonoOffscreenTargetSize(")
+        val doFrameBody = src.substringAfter("private fun runPreViewFramePasses(").substringBefore("fun syncMonoOffscreenTargetSize(")
         assertTrue(
             "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
             doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),
         )
         val renderIdx = doFrameBody.indexOf("projectorShadowPass.render(renderer, boundProjectors, targetSlotSize)")
-        val rebindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(\n                    shadowTexture = projectorShadowPass.depthTexture,")
+        val rebindIdx = doFrameBody.indexOf("shadowTexture = projectorShadowPass.depthTexture,", startIndex = renderIdx.coerceAtLeast(0))
         val unbindIdx = doFrameBody.lastIndexOf("materials.bindProjectorShadowMap(null, null)")
         assertTrue(
             "Active redraw must render -> rebind without a preceding unbind; inactive branch retains unbind",
