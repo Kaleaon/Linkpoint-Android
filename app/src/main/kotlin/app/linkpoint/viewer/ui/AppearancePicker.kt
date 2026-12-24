@@ -2310,7 +2310,7 @@ internal fun resolvePresetGroupCardBorder(
 } else {
     look.borderStroke(
         color = groupAccent.copy(alpha = 0.72f),
-        width = 1.5.dp,
+        width = look.emphasisBorderWidth(1.5.dp),
     )
 }
 

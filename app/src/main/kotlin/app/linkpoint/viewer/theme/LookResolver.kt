@@ -1041,6 +1041,22 @@ data class ResolvedLook(
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
 
     /**
+     * Whether this look uses flat 1dp wireframe HUD/box chrome (`BRUTALIST` and `TERMINAL`),
+     * matching [LookResolver.usesWireframeHudChrome].
+     */
+    val usesWireframeHudChrome: Boolean
+        get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
+
+    /**
+     * Resolves the semantic active/emphasis border width for cards, buttons, badges, swatches,
+     * and drop zones. Flat wireframe `CardStyle.BOX` packs (such as `BRUTALIST` and `TERMINAL`)
+     * stay locked to [controlBorderWidth] (`1.dp`) to preserve the 1dp wireframe grid, while
+     * non-wireframe packs preserve [preferredWidth] (default `2.dp`) without inheriting
+     * `NavChrome.TOP_PIVOT`'s `3.dp` HUD chip accent bar width.
+     */
+    fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
+
+    /**
      * Resolves an interactive border [color] against [cardContrastSurface] and [panelSurface],
      * raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11 (`>= 3.0:1`) unless
      * [enforceContrast] is `false` (for WCAG-exempt disabled states) or [color] is transparent.
@@ -4648,13 +4664,9 @@ object LookResolver {
         }
         val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
         val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
-        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else 0.94f
+        val hudOverlaySurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBannerSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
-        val hudMacroStripSurfaceAlpha = when {
-            isBrutalist -> 1.0f
-            isCyberpunkOrWireframeHud -> HUD_OVERLAY_SURFACE_ALPHA
-            else -> 0.82f
-        }
+        val hudMacroStripSurfaceAlpha = if (isBrutalist) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBorderSurfaces = listOf(
             cardContrastSurface,
             panelSurface,
