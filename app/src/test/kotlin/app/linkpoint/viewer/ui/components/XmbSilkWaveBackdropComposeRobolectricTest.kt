@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -7,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,14 +29,19 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
+import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.MoreScreen
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class XmbSilkWaveBackdropComposeRobolectricTest {
@@ -201,5 +210,123 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_xmb_wave").assertExists().assertIsDisplayed()
         val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
+    }
+
+    private fun renderNodeToBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun liveDesignPreviewCardForTestRendersStaticXmbSilkWaveBackdrop() {
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+            ) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalDecorativeMotionAllowed provides true,
+                ) {
+                    LiveDesignPreviewCardForTest(
+                        activeLayout = LayoutPacks.PSP_XMB,
+                        activePalette = Palettes.ALL.first(),
+                        crtEffectsEnabled = false,
+                        glassEffectsEnabled = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_xmb_wave").assertExists().assertIsDisplayed()
+        val _ = composeRule.onAllNodesWithTag("psp_xmb_wave_backdrop").assertCountEquals(0)
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderNodeToBitmap(rootView, "appearance_live_preview_xmb_wave")
+        try {
+            // Advance a quarter of the 12s XMB wave period so any active animation would visibly shift.
+            composeRule.mainClock.advanceTimeBy(3_000L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderNodeToBitmap(rootView, "appearance_live_preview_xmb_wave")
+            try {
+                assertTrue(
+                    "LiveDesignPreviewCard must render a static XmbSilkWaveBackdrop (animate = false)",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun animatedXmbSilkWaveBackdropChangesPixelsAcrossAnimationClock() {
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PSP_XMB,
+            ) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides true,
+                    LocalDecorativeMotionAllowed provides true,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        XmbSilkWaveBackdrop(animate = true)
+                    }
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertExists().assertIsDisplayed()
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderNodeToBitmap(rootView, "psp_xmb_wave_backdrop")
+        try {
+            composeRule.mainClock.advanceTimeBy(3_000L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderNodeToBitmap(rootView, "psp_xmb_wave_backdrop")
+            try {
+                assertFalse(
+                    "Animated XmbSilkWaveBackdrop must advance its wave pixels across the animation clock",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
     }
 }
