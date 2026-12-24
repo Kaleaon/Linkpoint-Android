@@ -197,6 +197,7 @@ internal data class WorldHudLayoutMetrics(
     val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
     val showMacroStrip: Boolean = false,
     val hudTapMacros: List<HudTapMacro> = emptyList(),
+    val activeTopBannerHeightDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -274,6 +275,7 @@ internal class WorldScreenState(
     val targetPickerTriggerFocusRequester = FocusRequester()
     val mcpKillChipFocusRequester = FocusRequester()
     val liveCaptionHeightPxState = mutableIntStateOf(0)
+    val liveCaptionOffsetPxState = mutableIntStateOf(0)
     val chatInputBarHeightPxState = mutableIntStateOf(0)
     val fwdInteraction = MutableInteractionSource()
     val backInteraction = MutableInteractionSource()
@@ -2396,11 +2398,14 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     extraHudPadBottom: Dp,
     trailingDrawerClearance: Dp,
 ): Pair<Dp, Dp> {
-    val liveCaptionHeightPx = liveCaptionHeightPxState.intValue
+    val effectiveLiveCaptionHeightPx = computeEffectiveLiveCaptionBottomClearancePx(
+        captionHeightPx = liveCaptionHeightPxState.intValue,
+        offsetYPx = liveCaptionOffsetPxState.intValue,
+    )
     val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
-    val persistentBottomChromeVisible = liveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
+    val persistentBottomChromeVisible = effectiveLiveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
     val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
-        liveCaptionHeightDp = with(density) { liveCaptionHeightPx.toDp() },
+        liveCaptionHeightDp = with(density) { effectiveLiveCaptionHeightPx.toDp() },
         chatInputBarHeightDp = with(density) { chatInputBarHeightPx.toDp() },
         extraBottomPadding = extraHudPadBottom,
     )

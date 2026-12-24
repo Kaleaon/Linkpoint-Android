@@ -386,6 +386,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("voice_live_captions_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("voice_live_captions_layout_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("voice_live_captions_vertical_offset", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("spoken_readout_volume", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("spoken_readout_rate", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -593,6 +594,20 @@ var Prefs.voiceLiveCaptionsLayoutMode: VoiceCaptionLayoutMode
             ?: VoiceCaptionLayoutMode.BOTH
     }
     set(v) = sp.edit { putString("voice_live_captions_layout_mode", v.name) }
+
+var Prefs.voiceLiveCaptionsVerticalOffset: Float
+    get() {
+        val raw = try {
+            sp.getFloat("voice_live_captions_vertical_offset", 0f)
+        } catch (_: ClassCastException) {
+            0f
+        }
+        return if (raw.isFinite() && raw in -1f..1f) raw else 0f
+    }
+    set(v) = sp.edit {
+        val sanitized = if (v.isFinite() && v in -1f..1f) v else 0f
+        putFloat("voice_live_captions_vertical_offset", sanitized)
+    }
 
 fun Prefs.loadBuildGridSettings(): BuildGridSettings = BuildGridSettings(
     frame = BuildCoordinateFrame.fromKey(sp.getString(Prefs.KEY_BUILD_GRID_FRAME, BuildCoordinateFrame.WORLD.name)),
