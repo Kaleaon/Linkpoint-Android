@@ -444,11 +444,13 @@
     <plurals name="offline_build_collada_exported_lod_zip">
         <item quantity="other">프림 %1$d개를 LOD + 물리 .zip으로 내보냈습니다 · 파일: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA 내보내는 중…</string>
     <string name="offline_build_collada_face_limit_error">%1$s 항목이 %3$d면 제한을 초과했습니다(면 수: %2$d). 내보내려면 메시 분할 또는 초과 면 재매핑을 선택하세요.</string>
     <string name="offline_build_collada_face_policy_title">8면 제한 정책</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + 물리 .zip</string>
     <string name="offline_build_collada_format_single_dae">단일 .dae</string>
     <string name="offline_build_collada_format_title">형식</string>
+    <string name="offline_build_collada_inspecting_faces">프림 면 수 제한 확인 중…</string>
     <string name="offline_build_collada_policy_fail">실패 (8면 초과)</string>
     <string name="offline_build_collada_policy_remap">초과 면 재매핑</string>
     <string name="offline_build_collada_policy_split">메시 분할</string>
@@ -567,9 +569,16 @@
     <string name="offline_grid_iar_summary">버전 %1$s · 폴더: %2$s · 항목: %3$s · 에셋: %4$s</string>
     <string name="offline_grid_iar_working">.iar 아카이브 읽는 중…</string>
     <string name="offline_grid_pfs_open_btn">.pfs 열기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">열고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">복구하고 바꾸기</string>
+    <string name="offline_grid_pfs_overwrite_open_message">.pfs 프로젝트를 열면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 자동 저장을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">현재 장면을 바꿀까요?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">자동 저장에서 복구하면 현재 장면이 바뀌고 실행 취소 기록이 지워지며 커밋되지 않은 편집 내용을 덮어씁니다.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">저장된 프로젝트를 복구할까요?</string>
     <string name="offline_grid_pfs_recover_btn">자동 저장 복구</string>
     <string name="offline_grid_pfs_recovery_available">커밋되지 않은 자동 저장 또는 실행 취소 저널이 감지되었습니다.</string>
     <string name="offline_grid_pfs_save_btn">.pfs 저장</string>
+    <string name="offline_grid_pfs_working_status">.pfs 프로젝트 처리 중…</string>
     <string name="offline_hub_accounts_label">계정</string>
     <string name="offline_hub_chat_all_channel">전체 (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">모든 채널</string>

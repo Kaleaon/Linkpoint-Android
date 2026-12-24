@@ -456,11 +456,13 @@
         <item quantity="one">%1$d Prim als LOD- + Physik-.zip exportiert · Dateien: %2$d</item>
         <item quantity="other">%1$d Prims als LOD- + Physik-.zip exportiert · Dateien: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">COLLADA wird exportiert…</string>
     <string name="offline_build_collada_face_limit_error">%1$s überschreitet das Limit von %3$d Flächen (Flächenanzahl: %2$d). Wähle Meshes teilen oder Überschuss neu zuordnen zum Exportieren.</string>
     <string name="offline_build_collada_face_policy_title">Richtlinie für 8-Flächen-Limit</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Physik .zip</string>
     <string name="offline_build_collada_format_single_dae">Einzelne .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_inspecting_faces">Prim-Flächenlimits werden geprüft…</string>
     <string name="offline_build_collada_policy_fail">Abbrechen (&gt;8 Flächen)</string>
     <string name="offline_build_collada_policy_remap">Überschuss neu zuordnen</string>
     <string name="offline_build_collada_policy_split">Meshes teilen</string>
@@ -586,9 +588,16 @@
     <string name="offline_grid_iar_summary">Version %1$s · Ordner: %2$s · Objekte: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">.iar-Archiv wird gelesen…</string>
     <string name="offline_grid_pfs_open_btn">.pfs öffnen</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Öffnen &amp; ersetzen</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Wiederherstellen &amp; ersetzen</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Das Öffnen eines .pfs-Projekts ersetzt die aktuelle Szene, löscht den Rückgängig-Verlauf und überschreibt die automatische Sicherung.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Aktuelle Szene ersetzen?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Die Wiederherstellung der automatischen Sicherung ersetzt die aktuelle Szene, löscht den Rückgängig-Verlauf und überschreibt ungespeicherte Änderungen.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Gespeichertes Projekt wiederherstellen?</string>
     <string name="offline_grid_pfs_recover_btn">Autosave wiederherstellen</string>
     <string name="offline_grid_pfs_recovery_available">Nicht gespeicherte Sicherung oder Rückgängig-Protokoll erkannt.</string>
     <string name="offline_grid_pfs_save_btn">.pfs speichern</string>
+    <string name="offline_grid_pfs_working_status">.pfs-Projekt wird verarbeitet…</string>
     <string name="offline_hub_accounts_label">Konto</string>
     <string name="offline_hub_chat_all_channel">Alle (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">Alle Kanäle</string>

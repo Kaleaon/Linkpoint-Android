@@ -3852,7 +3852,10 @@ internal class GlesHudPass(
                         slotHasPending = true
                     }
                     val legacyMatId = app?.materialId?.takeUnless { it == FaceAppearance.NULL_ID }
-                    val legacyMat = if (legacyMatId != null) {
+                    val localLegacyMat = session.scene.localLegacyMaterialsFor(liveObj.localId)?.get(buf.faceIndex)
+                    val legacyMat = if (localLegacyMat != null) {
+                        localLegacyMat
+                    } else if (legacyMatId != null) {
                         legacyMaterialFetcher?.request(legacyMatId)
                         val peeked = legacyMaterialFetcher?.peek(legacyMatId)
                         if (peeked == null && legacyMaterialFetcher != null &&

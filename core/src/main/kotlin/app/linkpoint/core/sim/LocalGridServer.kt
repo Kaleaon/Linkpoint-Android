@@ -43,6 +43,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
@@ -412,7 +413,7 @@ class LocalGridServer(
             importedAssets[assetId] = asset.data.copyOf()
         }
 
-        val libraryImportRoot = mergeIarIntoInventory(
+        val libraryDelta = mergeIarIntoInventory(
             inv = libraryInventory,
             ownerId = LIBRARY_OWNER_ID,
             inventoryRootId = LIBRARY_ROOT_ID,
@@ -421,8 +422,9 @@ class LocalGridServer(
             items = selectedItems,
             includedFolderIds = includedFolderIds,
         )
+        val deltasByAccountId = HashMap<UUID, MergedIarDelta>()
         for (account in accountByName.values) {
-            val _ = mergeIarIntoInventory(
+            deltasByAccountId[account.id] = mergeIarIntoInventory(
                 inv = account.inventory,
                 ownerId = account.id,
                 inventoryRootId = account.root,
@@ -432,12 +434,30 @@ class LocalGridServer(
                 includedFolderIds = includedFolderIds,
             )
         }
+        if (running && peerByAgent.isNotEmpty()) {
+            val transactionId = UUID.randomUUID()
+            val maxDatagramBytes = minOf(MAX_UDP_DATAGRAM_BYTES, MAX_BULK_UPDATE_DATAGRAM_BYTES)
+            for (peer in peerByAgent.values) {
+                val delta = deltasByAccountId[peer.account.id] ?: continue
+                if (delta.folders.isEmpty() && delta.items.isEmpty()) continue
+                val packets = Messages.bulkUpdateInventoryChunks(
+                    agentId = peer.account.id,
+                    transactionId = transactionId,
+                    folders = delta.folders,
+                    items = delta.items,
+                    maxDatagramBytes = maxDatagramBytes,
+                )
+                for (packet in packets) {
+                    send(peer, packet)
+                }
+            }
+        }
 
         return IarImportSummary(
             importedFolderCount = selectedFolders.size,
             importedItemCount = selectedItems.size,
             importedAssetCount = assetsToImport.size,
-            targetRootFolderId = libraryImportRoot,
+            targetRootFolderId = libraryDelta.importRootId,
         )
     }
 
@@ -478,6 +498,12 @@ class LocalGridServer(
         return result
     }
 
+    private data class MergedIarDelta(
+        val importRootId: UUID,
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+    )
+
     private fun mergeIarIntoInventory(
         inv: AccountInventory,
         ownerId: UUID,
@@ -486,9 +512,11 @@ class LocalGridServer(
         folders: List<IarArchiveFolder>,
         items: List<IarArchiveItem>,
         includedFolderIds: Set<UUID>,
-    ): UUID {
+    ): MergedIarDelta {
         val importRootId = UUID.nameUUIDFromBytes("$inventoryRootId:Imported IAR".toByteArray(Charsets.UTF_8))
-        synchronized(inv.lock) {
+        return synchronized(inv.lock) {
+            val updatedParentIds = LinkedHashSet<UUID>()
+            var createdImportRoot = false
             if (importRootId !in inv.folders) {
                 inv.folders[importRootId] = InventoryFolder(
                     id = importRootId,
@@ -497,23 +525,69 @@ class LocalGridServer(
                     typeDefault = -1,
                     version = 1,
                 )
+                createdImportRoot = true
             }
+            if (createdImportRoot || folders.isNotEmpty() || items.isNotEmpty()) {
+                updatedParentIds += inventoryRootId
+                updatedParentIds += importRootId
+            }
+            val insertedFolderIds = LinkedHashSet<UUID>()
             for (folder in folders) {
                 val parentId = when {
                     folder.parentId == null || folder.parentId == parsed.rootFolderId -> importRootId
                     folder.parentId in includedFolderIds -> folder.parentId
                     else -> importRootId
                 }
+                val priorVersion = inv.folders[folder.id]?.version ?: 0
                 inv.folders[folder.id] = LocalGridIarCodec.toInventoryFolder(folder, parentOverride = parentId)
+                    .copy(version = priorVersion + 1)
+                insertedFolderIds += folder.id
+                updatedParentIds += parentId
             }
+            val mergedItems = ArrayList<InventoryItem>(items.size)
             for (item in items) {
                 val targetFolderId = if (item.parentFolderId in inv.folders) item.parentFolderId else importRootId
-                inv.items[item.id] = LocalGridIarCodec.toInventoryItem(item, ownerId = ownerId).copy(
+                val invItem = LocalGridIarCodec.toInventoryItem(item, ownerId = ownerId).copy(
                     parentId = targetFolderId,
                 )
+                inv.items[item.id] = invItem
+                mergedItems += invItem
+                updatedParentIds += targetFolderId
             }
+            for (folderId in updatedParentIds) {
+                inv.folders[folderId]?.let { existing ->
+                    inv.folders[folderId] = existing.copy(version = existing.version + 1)
+                }
+            }
+            val mergedFolders = ArrayList<InventoryFolder>(insertedFolderIds.size + 1)
+            if (createdImportRoot || folders.isNotEmpty() || items.isNotEmpty()) {
+                inv.folders[importRootId]?.let { mergedFolders += it }
+            }
+            val remaining = insertedFolderIds.mapNotNullTo(ArrayList()) { inv.folders[it] }
+            val emittedIds = hashSetOf(importRootId)
+            while (remaining.isNotEmpty()) {
+                var progressed = false
+                val iter = remaining.iterator()
+                while (iter.hasNext()) {
+                    val candidate = iter.next()
+                    if (candidate.parentId in emittedIds) {
+                        mergedFolders += candidate
+                        emittedIds += candidate.id
+                        iter.remove()
+                        progressed = true
+                    }
+                }
+                if (!progressed) {
+                    mergedFolders.addAll(remaining)
+                    break
+                }
+            }
+            MergedIarDelta(
+                importRootId = importRootId,
+                folders = mergedFolders,
+                items = mergedItems,
+            )
         }
-        return importRootId
     }
 
     /**
@@ -757,7 +831,13 @@ class LocalGridServer(
         }
     }
 
-    private data class HttpRequest(val method: String, val path: String, val body: ByteArray)
+    private data class HttpRequest(
+        val method: String,
+        val path: String,
+        val query: String = "",
+        val headers: Map<String, String> = emptyMap(),
+        val body: ByteArray,
+    )
 
     private fun handleHttp(socket: Socket) {
         socket.soTimeout = 12_000
@@ -784,7 +864,14 @@ class LocalGridServer(
             if (count < 0) return
             read += count
         }
-        val request = HttpRequest(requestParts[0], requestParts[1].substringBefore('?'), body)
+        val rawTarget = requestParts[1]
+        val request = HttpRequest(
+            method = requestParts[0],
+            path = rawTarget.substringBefore('?'),
+            query = rawTarget.substringAfter('?', ""),
+            headers = headers,
+            body = body,
+        )
         val response = try {
             route(request, socket.inetAddress)
         } catch (_: IllegalArgumentException) {
@@ -814,6 +901,9 @@ class LocalGridServer(
         if (request.method == "GET" && request.path.startsWith("/map/")) {
             return serveMapTile(request.path.removePrefix("/map/"))
         }
+        if (request.method == "GET" && request.path.startsWith("/asset/")) {
+            return serveAsset(request)
+        }
         if (request.method != "POST") return HttpResponse(405, "text/plain", ByteArray(0))
         if (request.path == "/login") return login(request.body, remoteAddress)
         val token = request.path.substringAfterLast('/')
@@ -823,6 +913,7 @@ class LocalGridServer(
                 if (owner == null) {
                     HttpResponse(403, "text/plain", ByteArray(0))
                 } else {
+                    val assetCapUrl = "http://$advertisedHost:${endpoint.httpPort}/asset/$token"
                     xml(
                         Llsd.toXml(
                             mapOf(
@@ -831,6 +922,10 @@ class LocalGridServer(
                                 "FetchInventory2" to "http://$advertisedHost:${endpoint.httpPort}/invitems/$token",
                                 "FetchLibDescendents2" to "http://$advertisedHost:${endpoint.httpPort}/libinv/$token",
                                 "FetchLib2" to "http://$advertisedHost:${endpoint.httpPort}/libitems/$token",
+                                "ViewerAsset" to assetCapUrl,
+                                "GetTexture" to assetCapUrl,
+                                "GetMesh" to assetCapUrl,
+                                "GetMesh2" to assetCapUrl,
                             ),
                         ),
                     )
@@ -995,18 +1090,7 @@ class LocalGridServer(
                     }
                 val items = inv.items.values
                     .filter { it.parentId == id }
-                    .map { item ->
-                        mapOf(
-                            "item_id" to item.id,
-                            "parent_id" to item.parentId,
-                            "name" to item.name,
-                            "type" to item.assetType,
-                            "inv_type" to item.invType,
-                            "desc" to item.description,
-                            "asset_id" to (item.assetId ?: Messages.NULL_UUID),
-                            "owner_id" to item.ownerId,
-                        )
-                    }
+                    .map(::serializeInventoryItem)
                 mapOf(
                     "folder_id" to id,
                     "owner_id" to effectiveOwnerId,
@@ -1030,19 +1114,153 @@ class LocalGridServer(
             val inv = if (requestedOwnerId == LIBRARY_OWNER_ID) libraryInventory else owner.inventory
             synchronized(inv.lock) {
                 val item = inv.items[id] ?: return@synchronized null
-                mapOf(
-                    "item_id" to item.id,
-                    "parent_id" to item.parentId,
-                    "name" to item.name,
-                    "type" to item.assetType,
-                    "inv_type" to item.invType,
-                    "desc" to item.description,
-                    "asset_id" to (item.assetId ?: Messages.NULL_UUID),
-                    "owner_id" to item.ownerId,
-                )
+                serializeInventoryItem(item)
             }
         }
         return xml(Llsd.toXml(mapOf("items" to responseItems)))
+    }
+
+    private fun serializeInventoryItem(item: InventoryItem): Map<String, Any> = mapOf(
+        "item_id" to item.id,
+        "parent_id" to item.parentId,
+        "name" to item.name,
+        "type" to item.assetType,
+        "inv_type" to item.invType,
+        "desc" to item.description,
+        "asset_id" to (item.assetId ?: Messages.NULL_UUID),
+        "owner_id" to item.ownerId,
+        "permissions" to mapOf(
+            "creator_id" to item.creatorId,
+            "owner_id" to item.ownerId,
+            "last_owner_id" to item.lastOwnerId,
+            "group_id" to item.groupId,
+            "is_owner_group" to item.groupOwned,
+            "base_mask" to item.baseMask,
+            "owner_mask" to item.ownerMask,
+            "group_mask" to item.groupMask,
+            "everyone_mask" to item.everyoneMask,
+            "next_owner_mask" to item.nextOwnerMask,
+        ),
+    )
+
+    private fun serveAsset(request: HttpRequest): HttpResponse {
+        val token = request.path.removePrefix("/asset/")
+        if (token.isEmpty() || '/' in token || capabilityOwners[token] == null) {
+            return HttpResponse(403, "text/plain", ByteArray(0))
+        }
+        val params = parseQueryParams(request.query)
+        var matchedParam: String? = null
+        var rawAssetId: String? = null
+        for (name in ASSET_QUERY_PARAMS) {
+            val value = params[name]
+            if (value != null) {
+                matchedParam = name
+                rawAssetId = value
+                break
+            }
+        }
+        if (matchedParam == null || rawAssetId.isNullOrBlank()) {
+            return HttpResponse(400, "text/plain", ByteArray(0))
+        }
+        val assetId = try {
+            UUID.fromString(rawAssetId)
+        } catch (_: IllegalArgumentException) {
+            return HttpResponse(400, "text/plain", ByteArray(0))
+        }
+        val data = importedAssets[assetId] ?: return HttpResponse(404, "text/plain", ByteArray(0))
+        val contentType = when (matchedParam) {
+            "texture_id" -> "image/x-j2c"
+            "mesh_id" -> "application/vnd.ll.mesh"
+            else -> "application/octet-stream"
+        }
+        val rangeHeader = request.headers["range"]
+        if (rangeHeader == null) {
+            return HttpResponse(
+                status = 200,
+                type = contentType,
+                body = data,
+                extraHeaders = mapOf("Accept-Ranges" to "bytes"),
+            )
+        }
+        val byteRange = parseSingleByteRange(rangeHeader, data.size)
+            ?: return HttpResponse(
+                status = 416,
+                type = "text/plain",
+                body = ByteArray(0),
+                extraHeaders = mapOf(
+                    "Accept-Ranges" to "bytes",
+                    "Content-Range" to "bytes */${data.size}",
+                ),
+            )
+        val slice = data.copyOfRange(byteRange.first, byteRange.last + 1)
+        return HttpResponse(
+            status = 206,
+            type = contentType,
+            body = slice,
+            extraHeaders = mapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Range" to "bytes ${byteRange.first}-${byteRange.last}/${data.size}",
+            ),
+        )
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        if (query.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val rawKey = if (eq >= 0) pair.substring(0, eq) else pair
+            val rawVal = if (eq >= 0) pair.substring(eq + 1) else ""
+            val key = decodeQueryComponent(rawKey) ?: continue
+            val value = decodeQueryComponent(rawVal) ?: continue
+            if (key.isNotEmpty() && key !in result) {
+                result[key] = value
+            }
+        }
+        return result
+    }
+
+    private fun decodeQueryComponent(raw: String): String? = try {
+        URLDecoder.decode(raw, Charsets.UTF_8.name())
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun parseSingleByteRange(headerValue: String, totalLength: Int): IntRange? {
+        if (totalLength <= 0) return null
+        val trimmed = headerValue.trim()
+        if (!trimmed.startsWith("bytes=", ignoreCase = true)) return null
+        val spec = trimmed.substring(6).trim()
+        if (spec.isEmpty() || ',' in spec) return null
+        val dash = spec.indexOf('-')
+        if (dash < 0) return null
+        val startPart = spec.substring(0, dash).trim()
+        val endPart = spec.substring(dash + 1).trim()
+        return when {
+            startPart.isEmpty() && endPart.isNotEmpty() -> {
+                val suffixLength = endPart.toLongOrNull() ?: return null
+                if (suffixLength <= 0L) return null
+                val start = (totalLength.toLong() - suffixLength).coerceAtLeast(0L).toInt()
+                start..(totalLength - 1)
+            }
+
+            startPart.isNotEmpty() && endPart.isEmpty() -> {
+                val start = startPart.toLongOrNull() ?: return null
+                if (start < 0L || start >= totalLength.toLong()) return null
+                start.toInt()..(totalLength - 1)
+            }
+
+            startPart.isNotEmpty() && endPart.isNotEmpty() -> {
+                val start = startPart.toLongOrNull() ?: return null
+                val requestedEnd = endPart.toLongOrNull() ?: return null
+                if (start < 0L || requestedEnd < start || start >= totalLength.toLong()) return null
+                val end = minOf(requestedEnd, (totalLength - 1).toLong()).toInt()
+                start.toInt()..end
+            }
+
+            else -> null
+        }
     }
 
     private fun inventorySkeleton(inv: AccountInventory): List<Map<String, Any>> = synchronized(inv.lock) {
@@ -1127,11 +1345,13 @@ class LocalGridServer(
     ) {
         val reason = when (status) {
             200 -> "OK"
+            206 -> "Partial Content"
             400 -> "Bad Request"
             403 -> "Forbidden"
             404 -> "Not Found"
             405 -> "Method Not Allowed"
             413 -> "Payload Too Large"
+            416 -> "Range Not Satisfiable"
             429 -> "Too Many Requests"
             431 -> "Request Header Fields Too Large"
             503 -> "Service Unavailable"
@@ -2460,6 +2680,23 @@ class LocalGridServer(
         const val DEFAULT_MAX_BODY_BYTES = 1 * 1024 * 1024
         const val DEFAULT_UDP_SOCKET_BUFFER_BYTES = 1 * 1024 * 1024
         const val MAX_UDP_DATAGRAM_BYTES = 4_096
+        private const val MAX_BULK_UPDATE_DATAGRAM_BYTES = 1_200
+        private val ASSET_QUERY_PARAMS = listOf(
+            "texture_id",
+            "mesh_id",
+            "notecard_id",
+            "lsltext_id",
+            "clothing_id",
+            "bodypart_id",
+            "sound_id",
+            "animation_id",
+            "animatn_id",
+            "gesture_id",
+            "landmark_id",
+            "settings_id",
+            "material_id",
+            "asset_id",
+        )
         const val MAX_LOGIN_FAILURES = 5
         const val LOGIN_LOCKOUT_MS = 60_000L
         private const val DEFAULT_HTTP_WORKER_KEEP_ALIVE_SECONDS = 30L

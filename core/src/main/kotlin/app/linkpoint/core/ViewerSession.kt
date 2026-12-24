@@ -4153,6 +4153,7 @@ class ViewerSession(
         voice.localAgentId = null
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         inFlightLibraryItemCopies.clear()
         inFlightLibraryFolderCopies.clear()
         inFlightLinkTargetFetches.clear()
@@ -5383,6 +5384,8 @@ class ViewerSession(
      */
     @Volatile private var materialEditInFlight = false
 
+    @Volatile private var legacyMaterialEditInFlight = false
+
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
 
@@ -5687,6 +5690,7 @@ class ViewerSession(
         cancelProfileWaits()
         materialWriter.clear()
         materialEditInFlight = false
+        legacyMaterialEditInFlight = false
         resetPresenceState()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
@@ -16291,8 +16295,20 @@ class ViewerSession(
         }
     }
 
+    // The null UUID and the blank/invisible/BoM texture sentinels can never
+    // name a notecard, landmark, or LSL text asset: a slot carrying one
+    // (corrupt or hand-edited data) has no asset to fetch, so never serve a
+    // poisoned disk entry or download ?notecard_id=/landmark_id=/lsltext_id=
+    // for it. Same sentinel set the mesh/material/anim/settings/sound
+    // fetchers refuse.
+    private fun isSentinelTextAssetId(assetId: UUID): Boolean =
+        assetId == Messages.NULL_UUID ||
+            assetId == FaceAppearance.BLANK_ID ||
+            AvatarTextureSlots.isInvisibleTexture(assetId) ||
+            AvatarTextureSlots.isBomSentinel(assetId)
+
     private suspend fun fetchNotecardBytesByAssetId(assetId: UUID): ByteArray {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -26296,7 +26312,7 @@ class ViewerSession(
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This notecard has no readable asset ID.")
         }
         val cacheKey = "notecard_$assetId"
@@ -33604,10 +33620,10 @@ class ViewerSession(
      * via the region's `ViewerAsset` capability (with disk cache support).
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
-        if (assetType == 7) return readNotecard(assetId).first
-        if (assetId == Messages.NULL_UUID) {
+        if (isSentinelTextAssetId(assetId)) {
             throw java.io.IOException("This asset has no readable asset ID.")
         }
+        if (assetType == 7) return readNotecard(assetId).first
         if (assetType == FT_LANDMARK) {
             return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
         }
@@ -33640,7 +33656,12 @@ class ViewerSession(
      * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
      */
     suspend fun fetchRawTextureBytesForExport(textureId: UUID): ByteArray? {
+        // The null UUID and Bakes on Mesh sentinels name no texture asset:
+        // never serve a poisoned disk entry or download ?texture_id= for
+        // one. The blank and built-in invisible textures stay fetchable --
+        // they are real texture assets a face can legitimately carry.
         if (textureId.mostSignificantBits == 0L && textureId.leastSignificantBits == 0L) return null
+        if (AvatarTextureSlots.isBomSentinel(textureId)) return null
         val cacheKey = textureAssetCacheKey(textureId)
         val rawTextureCache = textureDiskCache ?: assetDiskCache
         val cached = withContext(Dispatchers.IO) { rawTextureCache?.get(cacheKey) }
@@ -33678,10 +33699,15 @@ class ViewerSession(
      * backup export via `ViewerAsset` HTTP capability with UDP `TransferRequest` fallback.
      */
     suspend fun fetchRawAssetBytesForExport(assetId: UUID, assetType: Int): ByteArray? {
-        if (assetId.mostSignificantBits == 0L && assetId.leastSignificantBits == 0L) return null
         if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
             return fetchRawTextureBytesForExport(assetId)
         }
+        // Non-texture export (sound/notecard/script/animation/material):
+        // the null UUID and the blank/invisible/BoM texture sentinels can
+        // never name such an asset, so refuse the full sentinel set before
+        // any disk-cache serve or ViewerAsset/UDP fetch, matching the
+        // notecard/landmark/LSL paths.
+        if (isSentinelTextAssetId(assetId)) return null
         val paramName = when (assetType) {
             1, 17 -> "sound_id"
             7 -> "notecard_id"
@@ -33857,6 +33883,9 @@ class ViewerSession(
      * and in-flight request deduplication across Favorites and World Map resolution.
      */
     private suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
+        if (isSentinelTextAssetId(assetId)) {
+            throw java.io.IOException("This landmark has no readable asset ID.")
+        }
         val canonicalKey = "landmark_id_$assetId"
         val legacyKey = "landmark_$assetId"
         val cached = withContext(Dispatchers.IO) {
@@ -36683,6 +36712,76 @@ class ViewerSession(
             return flushMaterialUpdates()
         } finally {
             materialEditInFlight = false
+        }
+    }
+
+    /**
+     * Commit a legacy Blinn-Phong material update for [faceIndices] on [localId] via HTTP `PUT`
+     * to the region's `RenderMaterials` capability URL (preserved verbatim with its original
+     * `http://` or `https://` scheme).
+     *
+     * Rejects synthetic local-only texture UUIDs via
+     * [app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid], prevents concurrent
+     * overlapping commits via [legacyMaterialEditInFlight], and updates or invalidates
+     * [legacyMaterialFetcher] cache entries on success.
+     */
+    suspend fun commitLegacyFaceMaterials(
+        localId: Long,
+        faceIndices: Collection<Int>,
+        material: app.linkpoint.core.scene.LegacyMaterial?,
+        legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null,
+    ): Boolean {
+        if (material != null && app.linkpoint.core.image.LocalTextureRegistry.containsSyntheticUuid(material)) {
+            return false
+        }
+        requireConnected()
+        val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
+        val validFaces = faceIndices.asSequence().filter { it >= 0 }.distinct().toList()
+        if (validFaces.isEmpty()) return false
+        if (legacyMaterialEditInFlight) return false
+        legacyMaterialEditInFlight = true
+        return try {
+            val previousMaterialIds = scene.get(localId)?.textures?.let { te ->
+                validFaces.map { face -> te.face(face).materialId }
+                    .filter { it != app.linkpoint.core.scene.FaceAppearance.NULL_ID }
+                    .distinct()
+            }.orEmpty()
+            val body = app.linkpoint.core.scene.LegacyMaterialCodec.encodePutRequest(
+                validFaces.map { face ->
+                    app.linkpoint.core.scene.LegacyMaterialPutEntry(
+                        localId = localId,
+                        face = face,
+                        material = material,
+                    )
+                },
+            )
+            val resp = http.put(
+                capUrl,
+                body,
+                "application/llsd+xml",
+                mapOf("Accept" to "application/llsd+xml"),
+                30_000,
+                maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+            )
+            if (!resp.ok) return false
+            if (legacyMaterialFetcher != null) {
+                for (prevId in previousMaterialIds) {
+                    legacyMaterialFetcher.invalidate(prevId)
+                }
+                val decoded = runCatching {
+                    app.linkpoint.core.scene.LegacyMaterialCodec.decodeResponse(resp.body)
+                }.getOrDefault(emptyMap())
+                for ((id, mat) in decoded) {
+                    legacyMaterialFetcher.put(id, mat)
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        } finally {
+            legacyMaterialEditInFlight = false
         }
     }
 
