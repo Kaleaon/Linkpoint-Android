@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 2
+app/src/main/kotlin/app/linkpoint/viewer/ui/ChatComposer.kt 1

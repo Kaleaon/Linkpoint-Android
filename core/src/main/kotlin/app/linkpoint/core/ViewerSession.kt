@@ -79,6 +79,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.METHOD_GLTF_MATERIAL_OVERRIDE
+import app.linkpoint.core.scene.MaterialUpdate
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectCostData
@@ -111,6 +112,7 @@ import app.linkpoint.core.scene.WaterPrimSettings
 import app.linkpoint.core.scene.WaterPrimTracker
 import app.linkpoint.core.scene.WearablePermissions
 import app.linkpoint.core.scene.WearableSaleInfo
+import app.linkpoint.core.scene.applyMaterialIdUpdates
 import app.linkpoint.core.scene.parseOverridePayload
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainDecoder
@@ -17640,6 +17642,8 @@ class ViewerSession(
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
+        val targetObj = scene.findByFullId(targetId)
+        if (targetObj != null && !scene.canSitOn(targetObj)) return false
         val sitReach = queryRlvaSitReach(targetId)
         if (sitReach.blockedBySitRestriction) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa", typedReason = SessionNoticeReason.RlvaSittingRestricted))
@@ -23032,13 +23036,19 @@ class ViewerSession(
         if (!isConnectedForOutfitAction()) {
             val msg = "Not connected to Second Life"
             val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-            return TryOnRevertResult(failureMessage = msg)
+            return TryOnRevertResult(
+                failureMessage = msg,
+                failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+            )
         }
         return withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
                 val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-                return@withOutfitMutationLock TryOnRevertResult(failureMessage = msg)
+                return@withOutfitMutationLock TryOnRevertResult(
+                    failureMessage = msg,
+                    failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                )
             }
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId()
@@ -23067,6 +23077,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = curRec.pointLabel,
                         reason = gate.reason,
+                        pointId = curRec.pointId,
                     )
                     continue
                 }
@@ -23083,6 +23094,7 @@ class ViewerSession(
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = curRec.pointLabel,
                             reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                            pointId = curRec.pointId,
                         )
                     }
 
@@ -23104,6 +23116,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = baseRec.pointLabel,
                         reason = gate.reason,
+                        pointId = baseRec.pointId,
                     )
                     continue
                 }
@@ -23143,7 +23156,11 @@ class ViewerSession(
                         wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
                         else -> "Reordering ${slot.label} is restricted by RLVa"
                     }
-                    blockedSlots += TryOnBlockedSlot(slotLabel = slot.label, reason = reason)
+                    blockedSlots += TryOnBlockedSlot(
+                        slotLabel = slot.label,
+                        reason = reason,
+                        wearableType = slot,
+                    )
                     if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
                     continue
                 }
@@ -23246,6 +23263,11 @@ class ViewerSession(
                 blockedSlots = blockedSlots,
                 failureMessage = if (!cofSyncOk) {
                     "Failed to update Current Outfit folder while reverting try-on changes."
+                } else {
+                    null
+                },
+                failureReason = if (!cofSyncOk) {
+                    TryOnRevertFailureReason.COF_SYNC_FAILED
                 } else {
                     null
                 },
@@ -35750,7 +35772,25 @@ class ViewerSession(
      */
     suspend fun flushMaterialUpdates(): Boolean {
         requireConnected()
-        return materialWriter.flush()
+        val applied = materialWriter.flushAndReturnApplied() ?: return false
+        applyOptimisticMaterialIds(applied)
+        return true
+    }
+
+    private fun applyOptimisticMaterialIds(updates: List<MaterialUpdate>) {
+        if (updates.isEmpty()) return
+        val byObject = LinkedHashMap<UUID, ArrayList<Pair<Int, UUID>>>()
+        for (update in updates) {
+            if (update is MaterialUpdate.Apply) {
+                byObject.getOrPut(update.objectId) { ArrayList() } += update.side to update.assetId
+            }
+        }
+        for ((objectId, faceUpdates) in byObject) {
+            val liveObj = scene.findByFullId(objectId) ?: continue
+            scene.updateObjectLocal(liveObj.localId) { obj ->
+                obj.copy(materialIds = applyMaterialIdUpdates(obj.materialIds, faceUpdates))
+            }
+        }
     }
 
     /**
