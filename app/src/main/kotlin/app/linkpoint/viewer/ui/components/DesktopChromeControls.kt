@@ -853,7 +853,7 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
                 (look.look.card == CardStyle.BOX || look.look.card == CardStyle.FLAT || look.look.card == CardStyle.RULE)
             ) -> RectangleShape
 
-    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> RoundedCornerShape(2.dp)
+    look.cornerProfile == CornerProfile.SHARP && look.look.card == CardStyle.QUIET -> look.badgeShape
 
     else -> CircleShape
 }
