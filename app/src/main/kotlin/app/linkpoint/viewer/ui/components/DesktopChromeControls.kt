@@ -637,6 +637,19 @@ internal fun DesktopInlineChatInput(
     val hasCustomFrameModifier = frameModifier != null
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val applyTreatment = !(hasCustomFrameModifier && look.surfaceTreatment == SurfaceTreatment.BEVEL)
+    val sayAquaGelStyle = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        resolveDesktopChatSayAquaGelStyle(
+            colorScheme = cs,
+            specularHighlight = lp.specularHighlight,
+        )
+    } else {
+        null
+    }
+    val sayPillShape = if (sayAquaGelStyle != null) {
+        RoundedCornerShape(sayAquaGelStyle.cornerRadius)
+    } else {
+        shape
+    }
     val resolvedTextColor = resolveDesktopSurfaceForegroundColor(
         surfaceTreatment = look.surfaceTreatment,
         containerColor = cs.surface,
@@ -730,12 +743,24 @@ internal fun DesktopInlineChatInput(
                 modifier = Modifier
                     .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = DESKTOP_MIN_TARGET_SIZE)
                     .fillMaxHeight()
-                    .background(cs.primary)
+                    .then(
+                        if (sayAquaGelStyle != null) {
+                            Modifier
+                                .clip(sayPillShape)
+                                .macAquaGel(
+                                    base = sayAquaGelStyle.base,
+                                    highlight = sayAquaGelStyle.highlight,
+                                    cornerRadius = sayAquaGelStyle.cornerRadius,
+                                )
+                        } else {
+                            Modifier.background(cs.primary)
+                        },
+                    )
                     .then(submitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
                     }
-                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = shape)
+                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
                         indication = LocalIndication.current,
@@ -751,7 +776,7 @@ internal fun DesktopInlineChatInput(
                     text = stringResource(R.string.shell_desktop_say_button),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
+                    color = sayAquaGelStyle?.contentColor ?: cs.onPrimary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -798,6 +823,24 @@ internal fun resolveDesktopTaskbarFocusIndicatorShape(look: ResolvedLook): Shape
     else -> CircleShape
 }
 
+/**
+ * Pure, JVM-testable resolver for the Mac OS Aqua desktop taskbar SAY pill button.
+ * Delegates to [resolveMacAquaGelStyle] so highlight alpha is attenuated against
+ * [macAquaGelSpecularPeak] to maintain WCAG 2.2 AA (`>= 4.5:1`) label contrast.
+ */
+internal fun resolveDesktopChatSayAquaGelStyle(
+    colorScheme: ColorScheme,
+    specularHighlight: Color,
+): MacAquaGelStyle = resolveMacAquaGelStyle(
+    containerColor = colorScheme.primary,
+    primary = colorScheme.primary,
+    scrim = colorScheme.scrim,
+    specularHighlight = specularHighlight,
+    foreground = colorScheme.onPrimary,
+    alternateForeground = colorScheme.onSurface,
+    cornerRadius = 999.dp,
+)
+
 internal data class MacAquaControlGelColors(
     val base: Color,
     val highlight: Color,
@@ -806,34 +849,27 @@ internal data class MacAquaControlGelColors(
 
 /**
  * Pure, JVM-testable resolver for Mac OS Aqua liquid-gel active taskbar controls.
- * Grounds light containers with a 16% primary blend (matching `MacAquaShell`) and guarantees
- * WCAG 2.2 AA (`>= 4.5:1`) contrast for label and indicator content.
+ * Delegates to [resolveMacAquaGelStyle] so light containers are grounded and specular highlight
+ * alpha is attenuated against [macAquaGelSpecularPeak] to guarantee WCAG 2.2 AA (`>= 4.5:1`)
+ * contrast for label and indicator content.
  */
 internal fun resolveMacAquaControlGelColors(
     colorScheme: ColorScheme,
     specularHighlight: Color,
 ): MacAquaControlGelColors {
-    val isLightContainer = ColorContrast.relativeLuminance(colorScheme.primaryContainer) >= 0.45
-    val groundedBase = if (isLightContainer) {
-        ColorContrast.blend(colorScheme.primaryContainer, colorScheme.primary, 0.16f)
-    } else {
-        colorScheme.primaryContainer
-    }
-    val adjustedHighlight = if (isLightContainer) {
-        specularHighlight.copy(alpha = 0.50f)
-    } else {
-        specularHighlight
-    }
-    val contentColor = ColorContrast.bestOnColor(
-        container = groundedBase,
-        preferred = colorScheme.onPrimaryContainer,
-        alternate = colorScheme.onPrimary,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+    val gel = resolveMacAquaGelStyle(
+        containerColor = colorScheme.primaryContainer,
+        primary = colorScheme.primary,
+        scrim = colorScheme.scrim,
+        specularHighlight = specularHighlight,
+        foreground = colorScheme.onPrimaryContainer,
+        alternateForeground = colorScheme.onPrimary,
+        cornerRadius = 999.dp,
     )
     return MacAquaControlGelColors(
-        base = groundedBase,
-        highlight = adjustedHighlight,
-        contentColor = contentColor,
+        base = gel.base,
+        highlight = gel.highlight,
+        contentColor = requireNotNull(gel.contentColor),
     )
 }
 

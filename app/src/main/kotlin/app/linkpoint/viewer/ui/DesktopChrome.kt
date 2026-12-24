@@ -93,7 +93,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
-import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -950,12 +949,6 @@ internal fun DesktopTaskbar(
                             raised = true,
                             drawRim = true,
                             rimColor = cs.primary,
-                        )
-
-                        isAquaPorcelain -> Modifier.macAquaGel(
-                            base = cs.primary,
-                            highlight = lp.specularHighlight,
-                            cornerRadius = 999.dp,
                         )
 
                         else -> Modifier

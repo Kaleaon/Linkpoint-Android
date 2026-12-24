@@ -8,6 +8,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -610,5 +611,102 @@ class MacAquaGelTest {
 
         assertTrue("Expected at least one light control container in Palettes.ALL", sawLightContainer)
         assertTrue("Expected at least one dark control container in Palettes.ALL", sawDarkContainer)
+    }
+
+    @Test
+    fun taskbarSayControlAndShellTabGelsMeetWcagSpecularPeakContrastAcrossAll64Palettes() {
+        val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, aqua)
+            val lp = buildLinkpointExtraColors(palette, aqua)
+
+            // 1. Desktop taskbar SAY pill
+            val sayGel = resolveDesktopChatSayAquaGelStyle(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+            )
+            assertEquals("SAY gel cornerRadius must be 999.dp (${palette.key})", 999.dp, sayGel.cornerRadius)
+            val sayFg = requireNotNull(sayGel.contentColor) { "SAY gel contentColor must be resolved (${palette.key})" }
+            val sayPeak = macAquaGelSpecularPeak(sayGel.base, sayGel.highlight)
+            assertEquals(sayPeak, sayGel.specularPeakSurface)
+            assertTrue(
+                "SAY text contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(sayFg, sayGel.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "SAY text contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(sayFg, sayPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // 2. Desktop taskbar active window pills and toggle buttons
+            val controlGel = resolveMacAquaControlGelColors(
+                colorScheme = cs,
+                specularHighlight = lp.specularHighlight,
+            )
+            val controlPeak = macAquaGelSpecularPeak(controlGel.base, controlGel.highlight)
+            assertTrue(
+                "Taskbar control contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(controlGel.contentColor, controlGel.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Taskbar control contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(controlGel.contentColor, controlPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+
+            // 3. MacAquaShell rail (baseAlpha = 1f) and dock (baseAlpha = 0.92f) active tabs
+            val railTab = resolveMacAquaTabGelStyle(
+                layout = aqua,
+                primaryContainer = cs.primaryContainer,
+                primary = cs.primary,
+                specularHighlight = lp.specularHighlight,
+                onPrimaryContainer = cs.onPrimaryContainer,
+                onPrimary = cs.onPrimary,
+                scrim = cs.scrim,
+            )
+            val dockTab = resolveMacAquaTabGelStyle(
+                layout = aqua,
+                primaryContainer = cs.primaryContainer,
+                primary = cs.primary,
+                specularHighlight = lp.specularHighlight,
+                onPrimaryContainer = cs.onPrimaryContainer,
+                onPrimary = cs.onPrimary,
+                scrim = cs.scrim,
+                baseAlpha = 0.92f,
+            )
+            assertEquals(aqua.navIndicatorRadius.topStart, railTab.cornerRadius)
+            assertEquals(aqua.navIndicatorRadius.topStart, dockTab.cornerRadius)
+            assertEquals(1f, railTab.base.alpha, alphaTolerance)
+            assertEquals(0.92f, dockTab.base.alpha, alphaTolerance)
+
+            val railPeak = macAquaGelSpecularPeak(railTab.base, railTab.highlight)
+            assertTrue(
+                "Rail tab contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(railTab.contentColor, railTab.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Rail tab contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(railTab.contentColor, railPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Rail tab activeDotColor contrast < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(railTab.activeDotColor, railTab.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val dockPeak = macAquaGelSpecularPeak(dockTab.base, dockTab.highlight)
+            assertTrue(
+                "Dock tab contrast vs base < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(dockTab.contentColor, dockTab.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Dock tab contrast vs specular peak < 4.5 on ${palette.key}",
+                ColorContrast.contrastRatio(dockTab.contentColor, dockPeak) >= ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Dock tab activeDotColor contrast < 3.0 on ${palette.key}",
+                ColorContrast.contrastRatio(dockTab.activeDotColor, dockTab.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_CHROME,
+            )
+        }
     }
 }
