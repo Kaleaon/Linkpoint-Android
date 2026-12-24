@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
+import json
 import re
 import sys
 from pathlib import Path
@@ -94,7 +95,21 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
 RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist.txt")
+ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+
+_ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
+    "action": "Action",
+    "avatar": "Avatar",
+    "communication": "Comms",
+    "inventory": "Inventory",
+    "layout": "Layout",
+    "media": "Media",
+    "navigation": "Nav",
+    "status": "Status",
+    "system": "System",
+    "world": "World",
+}
 
 EXCLUDED_STABILITY_MUTABLE_CLASSES = frozenset(
     {
@@ -115,6 +130,7 @@ ALLOWED_RAW_DIALOG_FILES = frozenset(
     {
         "components/ThemedDialog.kt",
         "components/AccessibleControls.kt",
+        "components/AccessibleModalOverlayHost.kt",
     }
 )
 ALLOWED_RAW_CONTROLS_FILES = frozenset(
@@ -1387,12 +1403,53 @@ def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, i
     return allowlist, errors
 
 
+def _to_pascal_case(slug: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in slug.split("_") if part)
+
+
+def load_icon_registry_material_names(
+    icon_registry_path: Path,
+) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """Parse icon-registry.v1.json into ({androidMaterial.name: (LinkpointIcons.*, ...)}, errors)."""
+    rel_display = ICON_REGISTRY_REL_PATH.as_posix()
+    try:
+        parsed = json.loads(icon_registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, [f"{rel_display}: failed to parse icon registry JSON ({exc})"]
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("icons"), list):
+        return {}, [f"{rel_display}: missing or invalid 'icons' array"]
+
+    mapping: dict[str, list[str]] = {}
+    for entry in parsed["icons"]:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("key")
+        role = entry.get("semanticRole")
+        android_material = entry.get("androidMaterial")
+        if not isinstance(android_material, dict):
+            continue
+        mat_name = android_material.get("name")
+        if not isinstance(mat_name, str) or not mat_name.strip():
+            continue
+        mat_name = mat_name.strip()
+        suggestion = "LinkpointIcons"
+        if isinstance(key, str) and "." in key and isinstance(role, str):
+            obj_name = _ICON_REGISTRY_ROLE_OBJECT_NAMES.get(role.strip())
+            prop_name = _to_pascal_case(key.split(".", 1)[1].strip())
+            if obj_name and prop_name:
+                suggestion = f"LinkpointIcons.{obj_name}.{prop_name}"
+        mapping.setdefault(mat_name, []).append(suggestion)
+
+    return {name: tuple(sorted(set(targets))) for name, targets in mapping.items()}, []
+
+
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
     allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int]:
-    """Find forbidden or over-budget raw Icons.* references in a UI Kotlin file.
+    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
 
     Returns (violations, observed_ref_count).
     """
@@ -1402,10 +1459,26 @@ def find_raw_material_icons_violations(
     if count == 0:
         return [], 0
 
+    violations: list[str] = []
+    mapped_match_starts: set[int] = set()
+    if registry_material_names:
+        for match in matches:
+            icon_name = match.group(3)
+            targets = registry_material_names.get(icon_name)
+            if targets is not None:
+                mapped_match_starts.add(match.start())
+                line = source.count("\n", 0, match.start()) + 1
+                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+                violations.append(
+                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                    f"icon-registry.v1.json; use {suggestion} instead"
+                )
+
     budget = allowlist.get(repo_rel_path) if allowlist is not None else None
     if budget is None:
-        violations: list[str] = []
         for match in matches:
+            if match.start() in mapped_match_starts:
+                continue
             line = source.count("\n", 0, match.start()) + 1
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
@@ -1415,12 +1488,12 @@ def find_raw_material_icons_violations(
 
     if count > budget:
         first_line = source.count("\n", 0, matches[0].start()) + 1
-        return [
+        violations.append(
             f"{repo_rel_path}:{first_line}: raw Icons.* reference count ({count}) exceeds "
             f"allowlist budget ({budget}); use LinkpointIcons instead of adding raw Icons.* calls"
-        ], count
+        )
 
-    return [], count
+    return violations, count
 
 
 def find_stale_raw_material_icons_allowlist_entries(
@@ -1466,6 +1539,7 @@ def check_repo(
     *,
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
+    registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all fourteen static Kotlin source invariants.
 
@@ -1513,6 +1587,20 @@ def check_repo(
         else:
             effective_raw_icons_allowlist = {}
 
+    effective_registry_material_names: Mapping[str, tuple[str, ...]]
+    if registry_material_names is not None:
+        effective_registry_material_names = registry_material_names
+    else:
+        icon_registry_path = repo_root / ICON_REGISTRY_REL_PATH
+        if icon_registry_path.is_file():
+            parsed_registry_names, registry_errors = load_icon_registry_material_names(
+                icon_registry_path
+            )
+            violations.extend(registry_errors)
+            effective_registry_material_names = parsed_registry_names
+        else:
+            effective_registry_material_names = {}
+
     ui_files = sorted(
         (p for p in ui_dir.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(ui_dir).as_posix(),
@@ -1529,7 +1617,10 @@ def check_repo(
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source, rel_repo, effective_raw_icons_allowlist
+            source,
+            rel_repo,
+            effective_raw_icons_allowlist,
+            registry_material_names=effective_registry_material_names,
         )
         violations.extend(raw_icon_violations)
         if raw_icon_count > 0:
