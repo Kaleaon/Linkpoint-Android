@@ -457,6 +457,7 @@
     <string name="commerce_upload_notice_copied_uuid">UUID %1$s을(를) 클립보드에 복사했습니다.</string>
     <string name="commerce_upload_notice_encoded_bvh">BVH → SL .anim v1.0 인코딩 완료(%1$s, 우선순위 %2$d).</string>
     <string name="commerce_upload_notice_encoded_j2c">JPEG2000 .j2c 인코딩 완료(%1$d×%2$d, %3$s).</string>
+    <string name="commerce_upload_notice_memory_trimmed">메모리를 확보하기 위해 준비된 에셋을 지웠습니다. 계속하려면 파일을 다시 선택하세요.</string>
     <string name="commerce_upload_notice_ogg_ready">Ogg Vorbis 오디오가 준비됐습니다(%1$s).</string>
     <plurals name="commerce_upload_notice_packaged_mesh">
         <item quantity="other">다중 LOD LLMesh 패키징 완료(높음 삼각형 %1$d개, 물리 헐 정점 %2$d개).</item>

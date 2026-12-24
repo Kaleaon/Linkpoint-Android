@@ -268,6 +268,188 @@ class WaterLodGridAndWaveDisplacementTest {
     }
 
     @Test
+    fun flatQuadHasFourVerticesTwoCcwTrianglesZeroZAndRegionBounds() {
+        val quad = WaterLodGrid.buildFlatQuad()
+        val lo = 128f - 1536f
+        val hi = 128f + 1536f
+
+        assertEquals(4, quad.vertexCount)
+        assertEquals(6, quad.indexCount)
+        assertEquals(4 * 3, quad.positions.size)
+        assertEquals(6, quad.indices.size)
+        assertEquals(lo, WaterLodGrid.REGION_BOUNDS_MIN_METERS, 0f)
+        assertEquals(hi, WaterLodGrid.REGION_BOUNDS_MAX_METERS, 0f)
+
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        for (i in 0 until quad.vertexCount) {
+            val x = quad.positions[i * 3]
+            val y = quad.positions[i * 3 + 1]
+            val z = quad.positions[i * 3 + 2]
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            assertEquals("flat quad vertices must lie at z = 0", 0f, z, 0f)
+        }
+        assertEquals(lo, minX, 0f)
+        assertEquals(hi, maxX, 0f)
+        assertEquals(lo, minY, 0f)
+        assertEquals(hi, maxY, 0f)
+
+        var totalArea = 0.0
+        for (t in 0 until quad.indexCount / 3) {
+            val a = quad.indices[t * 3].toInt() and 0xFFFF
+            val b = quad.indices[t * 3 + 1].toInt() and 0xFFFF
+            val c = quad.indices[t * 3 + 2].toInt() and 0xFFFF
+            assertTrue("index a in range", a in 0 until quad.vertexCount)
+            assertTrue("index b in range", b in 0 until quad.vertexCount)
+            assertTrue("index c in range", c in 0 until quad.vertexCount)
+
+            val ax = quad.positions[a * 3].toDouble()
+            val ay = quad.positions[a * 3 + 1].toDouble()
+            val bx = quad.positions[b * 3].toDouble()
+            val by = quad.positions[b * 3 + 1].toDouble()
+            val cx = quad.positions[c * 3].toDouble()
+            val cy = quad.positions[c * 3 + 1].toDouble()
+            val cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+            assertTrue("flat quad triangle $t must have positive CCW winding, got $cross", cross > 0.0)
+            totalArea += cross * 0.5
+        }
+
+        val expectedArea = (hi - lo).toDouble() * (hi - lo).toDouble()
+        assertEquals("flat quad must cover exact region water square", expectedArea, totalArea, 1e-3)
+    }
+
+    @Test
+    fun regionWaterTierTransitionsSwapBuffersOnlyAcrossFlatAndLodBoundary() {
+        data class FakeBuffers(val id: Int, val vertexCount: Int, val indexCount: Int)
+
+        var nextId = 1
+        val uploaded = mutableListOf<FakeBuffers>()
+        val bound = mutableListOf<Pair<FakeBuffers, Int>>()
+        val destroyed = mutableListOf<FakeBuffers>()
+
+        fun upload(mesh: WaterLodGrid.Mesh): FakeBuffers = FakeBuffers(nextId++, mesh.vertexCount, mesh.indexCount).also { uploaded.add(it) }
+
+        val state = RegionWaterMeshTierState<FakeBuffers>(DeviceTier.CONSTRAINED)
+        val initial = state.initialize(::upload)
+
+        assertFalse("CONSTRAINED must use flat quad, not LOD grid", state.usesLodGrid)
+        assertFalse("CONSTRAINED must disable uWaterCameraFollow", state.waterCameraFollow)
+        assertEquals(0f, state.waveDisplacementScale, 0f)
+        assertEquals(4, initial.vertexCount)
+        assertEquals(6, state.indexCount)
+        assertEquals(1, uploaded.size)
+        assertTrue(destroyed.isEmpty())
+
+        // Same-tier update is a no-op.
+        assertFalse(
+            state.updateDeviceTier(
+                tier = DeviceTier.CONSTRAINED,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertEquals(1, uploaded.size)
+        assertTrue(bound.isEmpty())
+
+        // CONSTRAINED -> STANDARD swaps flat quad to 8-ring LOD grid and destroys flat quad buffers.
+        assertTrue(
+            state.updateDeviceTier(
+                tier = DeviceTier.STANDARD,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertTrue("STANDARD must use LOD grid", state.usesLodGrid)
+        assertTrue("STANDARD must enable uWaterCameraFollow", state.waterCameraFollow)
+        assertEquals(WaterMaterialDriver.STANDARD_WAVE_DISPLACEMENT_SCALE, state.waveDisplacementScale, 0f)
+        val lodBuffers = state.buffers!!
+        assertTrue("LOD grid must have many more vertices than flat quad", lodBuffers.vertexCount > 4)
+        assertEquals(lodBuffers.indexCount, state.indexCount)
+        assertEquals(listOf(lodBuffers to lodBuffers.indexCount), bound)
+        assertEquals(listOf(initial), destroyed)
+
+        // STANDARD -> HIGH_END updates displacement scale without swapping buffers.
+        assertTrue(
+            state.updateDeviceTier(
+                tier = DeviceTier.HIGH_END,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertTrue(state.usesLodGrid)
+        assertTrue(state.waterCameraFollow)
+        assertEquals(WaterMaterialDriver.HIGH_END_WAVE_DISPLACEMENT_SCALE, state.waveDisplacementScale, 0f)
+        assertEquals("STANDARD -> HIGH_END must keep the same LOD buffers", lodBuffers, state.buffers)
+        assertEquals(2, uploaded.size)
+        assertEquals(1, bound.size)
+        assertEquals(1, destroyed.size)
+
+        // HIGH_END -> CONSTRAINED swaps back to flat quad and destroys LOD buffers.
+        assertTrue(
+            state.updateDeviceTier(
+                tier = DeviceTier.CONSTRAINED,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { buf, idx -> bound.add(buf to idx) },
+                destroy = { destroyed.add(it) },
+            ),
+        )
+        assertFalse(state.usesLodGrid)
+        assertFalse(state.waterCameraFollow)
+        assertEquals(0f, state.waveDisplacementScale, 0f)
+        val flatAgain = state.buffers!!
+        assertEquals(4, flatAgain.vertexCount)
+        assertEquals(6, state.indexCount)
+        assertEquals(listOf(initial, lodBuffers), destroyed)
+    }
+
+    @Test
+    fun regionWaterTierSwapDestroysNewBuffersAndPreservesStateIfBindThrows() {
+        data class FakeBuffers(val id: Int, val vertexCount: Int, val indexCount: Int)
+
+        var nextId = 1
+        val destroyed = mutableListOf<FakeBuffers>()
+        fun upload(mesh: WaterLodGrid.Mesh): FakeBuffers = FakeBuffers(nextId++, mesh.vertexCount, mesh.indexCount)
+
+        val state = RegionWaterMeshTierState<FakeBuffers>(DeviceTier.STANDARD)
+        val initialLod = state.initialize(::upload)
+        val initialIndexCount = state.indexCount
+
+        var caught: IllegalStateException? = null
+        try {
+            val _ = state.updateDeviceTier(
+                tier = DeviceTier.CONSTRAINED,
+                canSwapGeometry = true,
+                upload = ::upload,
+                bindGeometry = { _, _ -> throw IllegalStateException("setGeometryAt failed") },
+                destroy = { destroyed.add(it) },
+            )
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("bind failure must propagate", caught)
+        assertEquals("newly uploaded flat quad buffers must be destroyed on bind failure", 1, destroyed.size)
+        assertEquals(4, destroyed.single().vertexCount)
+        assertEquals("previous LOD buffers must remain active", initialLod, state.buffers)
+        assertEquals(initialIndexCount, state.indexCount)
+        assertEquals(DeviceTier.STANDARD, state.currentDeviceTier)
+        assertTrue("usesLodGrid must remain true when swap fails", state.usesLodGrid)
+        assertTrue("waterCameraFollow must remain true when swap fails", state.waterCameraFollow)
+    }
+
+    @Test
     fun allThreeWaterMaterialsShareVertexWaveContractAndPreserveGuardrails() {
         val samplerRegex = Regex("""\{\s*type\s*:\s*sampler""")
         val texFetchRegex = Regex("""\btexture(?:Lod)?\s*\(""")

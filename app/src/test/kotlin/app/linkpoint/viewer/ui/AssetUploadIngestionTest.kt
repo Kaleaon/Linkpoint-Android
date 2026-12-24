@@ -9,13 +9,23 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.PbrMaterialSynthesizer
+import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
+import app.linkpoint.core.scene.MeshLodLevelOption
+import app.linkpoint.core.scene.MeshLodSourceMode
+import app.linkpoint.core.scene.MeshPhysicsSource
+import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.core.scene.MeshUploadOptions
 import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -536,5 +546,233 @@ class AssetUploadIngestionTest {
 
         assertEquals(listOf(true, false), busyHistory)
         assertEquals(app.getString(R.string.commerce_upload_error_load_selected_asset), capturedError)
+    }
+
+    @Test
+    fun perKindIngestionCapsScaleByDeviceTier() {
+        for (kind in UploadAssetKind.entries) {
+            val constrained = AssetUploadLogic.maxIngestionBytes(kind, DeviceTier.CONSTRAINED)
+            val standard = AssetUploadLogic.maxIngestionBytes(kind, DeviceTier.STANDARD)
+            val highEnd = AssetUploadLogic.maxIngestionBytes(kind, DeviceTier.HIGH_END)
+            assertTrue("Expected constrained cap < standard cap for $kind", constrained in 1L until standard)
+            assertEquals("Standard and high-end caps should match for $kind", standard, highEnd)
+            assertEquals("Default overload must match STANDARD for $kind", standard, AssetUploadLogic.maxIngestionBytes(kind))
+        }
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_UPLOAD_MAX_MESH_BYTES,
+            AssetUploadLogic.maxAnyIngestionBytes(DeviceTier.CONSTRAINED),
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_UPLOAD_MAX_MESH_BYTES,
+            AssetUploadLogic.maxAnyIngestionBytes(DeviceTier.STANDARD),
+        )
+    }
+
+    @Test
+    fun parseAndValidateCustomMeshFileEnforcesConstrainedDeviceTierCap() {
+        val oversizedForConstrained = ByteArray(DeviceTierDefaults.CONSTRAINED_UPLOAD_MAX_MESH_BYTES.toInt() + 1)
+        try {
+            val _ = AssetUploadLogic.parseAndValidateCustomMeshFile(
+                bytes = oversizedForConstrained,
+                fileName = "lod_low.glb",
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            fail("Expected IllegalArgumentException for mesh exceeding constrained tier cap")
+        } catch (err: IllegalArgumentException) {
+            assertTrue(
+                "Expected upload limit error message, got: ${err.message}",
+                err.message.orEmpty().contains("limit", ignoreCase = true),
+            )
+        }
+    }
+
+    @Test
+    fun shouldRetainRawBytesAfterInspectionMatchesAssetKindRequirements() {
+        val sampleDae = """
+            <COLLADA version="1.4.1">
+              <asset><up_axis>Z_UP</up_axis></asset>
+              <library_geometries>
+                <geometry id="g1" name="Tri">
+                  <mesh>
+                    <source id="p">
+                      <float_array count="9">0 0 0 1 0 0 0 1 0</float_array>
+                      <technique_common><accessor count="3" stride="3"/></technique_common>
+                    </source>
+                    <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                    <triangles count="1">
+                      <input semantic="VERTEX" source="#v" offset="0"/>
+                      <p>0 1 2</p>
+                    </triangles>
+                  </mesh>
+                </geometry>
+              </library_geometries>
+            </COLLADA>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val colladaInspection = AssetUploadLogic.convertColladaToGltfAndPrepareMesh(sampleDae, "tri.dae")
+        val directGltfInspection = AssetUploadLogic.prepareDirectGltfMesh(colladaInspection.glbBytes!!, "tri.glb")
+
+        assertTrue(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.MESH, colladaInspection))
+        assertFalse(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.MESH, directGltfInspection))
+        assertFalse(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.IMAGE, null))
+        assertFalse(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.SOUND, null))
+        assertTrue(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.ANIMATION, null))
+        assertTrue(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.MATERIAL, null))
+        assertTrue(AssetUploadLogic.shouldRetainRawBytesAfterInspection(UploadAssetKind.TEXT, null))
+    }
+
+    @Test
+    fun decodeAndEncodeImageForUploadRespectsConstrainedMaxDimension() {
+        val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        val pngBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        bmp.recycle()
+
+        val (inspection, preview) = decodeAndEncodeImageForUpload(
+            bytes = pngBytes,
+            fileName = "photo_512.png",
+            options = J2kEncodeOptions(maxDimension = 256),
+        )
+        try {
+            assertEquals(512, inspection.widthPx)
+            assertEquals(512, inspection.heightPx)
+            assertEquals(256, inspection.encodedWidthPx)
+            assertEquals(256, inspection.encodedHeightPx)
+            assertNotNull(inspection.encodedJ2cBytes)
+            val decoded = J2kDecoder.decode(inspection.encodedJ2cBytes!!)
+            assertEquals(256, decoded.width)
+            assertEquals(256, decoded.height)
+        } finally {
+            if (preview != null && !preview.isRecycled) preview.recycle()
+        }
+    }
+
+    @Test
+    fun applySingleAssetMemoryTrimHandlesNormalAggressiveAndActiveUploadGuards() {
+        val previewBmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        val dummyModel = MeshUploadEncoder.ParsedModel(
+            name = "custom",
+            submeshes = emptyList(),
+        )
+        val customMeshOpts = MeshUploadOptions(
+            mediumLod = MeshLodLevelOption(
+                mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                customModel = dummyModel,
+                customFileName = "med.glb",
+            ),
+            physicsSource = MeshPhysicsSource.CUSTOM_FILE,
+            customPhysicsModel = dummyModel,
+            customPhysicsFileName = "phys.glb",
+        )
+        val rgba = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 3) 255.toByte() else 128.toByte() }
+        val maps = PbrMaterialSynthesizer.synthesize(size = 16, rgbaBottomUp = rgba, params = PbrSynthesisParams())
+        val confirmedBaseId = UUID.randomUUID()
+        val partialPack = PbrPackUploadSession.fromSynthesizedMaps(packName = "Brick", maps = maps, maxDimension = 16).copy(
+            confirmedTextureIds = mapOf(PbrPackMapSlot.BASE_COLOR to confirmedBaseId),
+        )
+        val textInspection = AssetUploadLogic.inspectText("hello".toByteArray(Charsets.UTF_8), "note.txt")
+
+        try {
+            // Active upload or transcode must NEVER be evicted even on AGGRESSIVE trim
+            val activeUploadState = SingleAssetTrimSnapshot(
+                kind = UploadAssetKind.SOUND,
+                rawBytes = byteArrayOf(1, 2, 3),
+                inspection = textInspection,
+                meshUploadOptions = customMeshOpts,
+                meshStage = MeshConversionStage.DIRECT_GLTF_READY,
+                imagePreviewBitmap = previewBmp,
+                arPreviewSubject = null,
+                pbrPackSession = partialPack,
+                uploading = true,
+                transcodingBusy = false,
+            )
+            val duringUpload = applySingleAssetMemoryTrim(MemoryTrimTier.AGGRESSIVE, activeUploadState)
+            assertNotNull(duringUpload.rawBytes)
+            assertNotNull(duringUpload.inspection)
+            assertTrue(duringUpload.meshUploadOptions.hasCustomModels())
+            assertEquals(previewBmp, duringUpload.imagePreviewBitmap)
+            assertNull(duringUpload.bitmapToRecycle)
+            assertFalse(duringUpload.cancelMeshReencodeJob)
+            assertFalse(duringUpload.invalidateQuotes)
+            assertFalse(duringUpload.showMemoryTrimmedNotice)
+            assertEquals(3, duringUpload.pbrPackSession?.encodedMapsJ2c?.size)
+
+            val duringTranscode = applySingleAssetMemoryTrim(
+                MemoryTrimTier.AGGRESSIVE,
+                SingleAssetTrimSnapshot(
+                    kind = UploadAssetKind.SOUND,
+                    rawBytes = byteArrayOf(1, 2, 3),
+                    inspection = textInspection,
+                    meshUploadOptions = customMeshOpts,
+                    meshStage = MeshConversionStage.DIRECT_GLTF_READY,
+                    imagePreviewBitmap = previewBmp,
+                    arPreviewSubject = null,
+                    pbrPackSession = partialPack,
+                    uploading = false,
+                    transcodingBusy = true,
+                ),
+            )
+            assertNotNull(duringTranscode.rawBytes)
+            assertNotNull(duringTranscode.inspection)
+            assertFalse(duringTranscode.showMemoryTrimmedNotice)
+
+            // NORMAL trim: recycles idle preview bitmap and clears non-essential rawBytes (e.g. SOUND)
+            val normalTrim = applySingleAssetMemoryTrim(
+                MemoryTrimTier.NORMAL,
+                SingleAssetTrimSnapshot(
+                    kind = UploadAssetKind.SOUND,
+                    rawBytes = byteArrayOf(1, 2, 3),
+                    inspection = textInspection,
+                    meshUploadOptions = customMeshOpts,
+                    meshStage = MeshConversionStage.NO_FILE,
+                    imagePreviewBitmap = previewBmp,
+                    arPreviewSubject = null,
+                    pbrPackSession = partialPack,
+                    uploading = false,
+                    transcodingBusy = false,
+                ),
+            )
+            assertNull(normalTrim.rawBytes)
+            assertEquals(textInspection, normalTrim.inspection)
+            assertNull(normalTrim.imagePreviewBitmap)
+            assertEquals(previewBmp, normalTrim.bitmapToRecycle)
+            assertFalse(normalTrim.showMemoryTrimmedNotice)
+
+            // AGGRESSIVE trim when idle: clears buffers, custom models, unconfirmed PBR maps, keeps confirmedTextureIds
+            val aggressiveTrim = applySingleAssetMemoryTrim(
+                MemoryTrimTier.AGGRESSIVE,
+                SingleAssetTrimSnapshot(
+                    kind = UploadAssetKind.MATERIAL,
+                    rawBytes = byteArrayOf(1, 2, 3),
+                    inspection = textInspection,
+                    meshUploadOptions = customMeshOpts,
+                    meshStage = MeshConversionStage.DIRECT_GLTF_READY,
+                    imagePreviewBitmap = previewBmp,
+                    arPreviewSubject = null,
+                    pbrPackSession = partialPack,
+                    uploading = false,
+                    transcodingBusy = false,
+                ),
+            )
+            assertNull(aggressiveTrim.rawBytes)
+            assertNull(aggressiveTrim.inspection)
+            assertFalse(aggressiveTrim.meshUploadOptions.hasCustomModels())
+            assertEquals(MeshConversionStage.NO_FILE, aggressiveTrim.meshStage)
+            assertNull(aggressiveTrim.imagePreviewBitmap)
+            assertEquals(previewBmp, aggressiveTrim.bitmapToRecycle)
+            assertTrue(aggressiveTrim.cancelMeshReencodeJob)
+            assertTrue(aggressiveTrim.invalidateQuotes)
+            assertTrue(aggressiveTrim.showMemoryTrimmedNotice)
+            val trimmedPack = aggressiveTrim.pbrPackSession
+            assertNotNull("Session with confirmedTextureIds must be preserved", trimmedPack)
+            val preservedPack = requireNotNull(trimmedPack)
+            assertEquals(mapOf(PbrPackMapSlot.BASE_COLOR to confirmedBaseId), preservedPack.confirmedTextureIds)
+            assertFalse(preservedPack.encodedMapsJ2c.containsKey(PbrPackMapSlot.NORMAL))
+            assertFalse(preservedPack.encodedMapsJ2c.containsKey(PbrPackMapSlot.ORM))
+            assertFalse(preservedPack.hasAllRemainingPayloads)
+        } finally {
+            if (!previewBmp.isRecycled) previewBmp.recycle()
+        }
     }
 }
