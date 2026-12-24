@@ -3261,7 +3261,10 @@ class AccessibleControlsTest {
         )
 
         // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
-        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText() + resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt").readText()
+        val controlsSrc = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
+        ).joinToString("") { resolveAppFile(it).readText() }
         val hostFn = controlsSrc
             .substringAfter("fun AccessibleModalOverlayHost(")
             .substringBefore("internal class WorldTextInputFocusHandle(")

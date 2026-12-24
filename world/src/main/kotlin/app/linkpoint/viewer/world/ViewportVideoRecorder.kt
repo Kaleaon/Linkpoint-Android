@@ -24,6 +24,7 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.audio.BinauralHrtfMixer
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.scene.GopReplayRingBuffer
 import app.linkpoint.core.scene.ReplayBufferSnapshot
 import app.linkpoint.core.scene.VideoBudgetTier
@@ -4049,6 +4050,66 @@ class ViewportVideoRecorder constructor(
             return runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(0L)
         }
 
+        private fun isTempClipFile(file: File): Boolean {
+            if (!file.isFile) return false
+            val name = file.name
+            val matchesKnownPrefix = name.startsWith(TEMP_CLIP_PREFIX) ||
+                name.startsWith(LEGACY_WEBP_TEMP_PREFIX)
+            return matchesKnownPrefix && name.endsWith(TEMP_CLIP_SUFFIX)
+        }
+
+        /**
+         * Returns the total bytes currently occupied by temporary `linkpoint_clip_*.mp4` and
+         * legacy `linkpoint_webp_src_*.mp4` files in [cacheDir], ignoring unrelated cache entries.
+         */
+        fun orphanClipBytesUsed(cacheDir: File): Long {
+            if (!cacheDir.isDirectory) return 0L
+            var total = 0L
+            for (entry in cacheDir.listFiles().orEmpty()) {
+                if (isTempClipFile(entry)) {
+                    total += entry.length().coerceAtLeast(0L)
+                }
+            }
+            return total
+        }
+
+        /**
+         * Reclaims up to [bytesToFree] bytes from orphaned `linkpoint_clip_*.mp4` and legacy
+         * `linkpoint_webp_src_*.mp4` files in [cacheDir] oldest-first, preserving any file tracked
+         * in [activeTempFilePaths] or explicitly passed via [activeFilePath] and leaving unrelated
+         * cache files untouched.
+         */
+        fun reclaimOrphanClipBytes(
+            cacheDir: File,
+            bytesToFree: Long,
+            activeFilePath: String? = null,
+        ): PurgeResult {
+            if (bytesToFree <= 0L || !cacheDir.isDirectory) return PurgeResult()
+            val explicitKeepPath = activeFilePath
+                ?.takeIf { it.isNotBlank() }
+                ?.let { canonicalPathOf(File(it)) }
+            val candidates = cacheDir.listFiles()
+                .orEmpty()
+                .filter { entry ->
+                    if (!isTempClipFile(entry)) return@filter false
+                    val candidatePath = canonicalPathOf(entry)
+                    if (explicitKeepPath != null && candidatePath == explicitKeepPath) return@filter false
+                    !activeTempFilePaths.contains(candidatePath)
+                }
+                .sortedBy { it.lastModified() }
+            var filesRemoved = 0
+            var bytesFreed = 0L
+            for (file in candidates) {
+                if (bytesFreed >= bytesToFree) break
+                val size = file.length().coerceAtLeast(0L)
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += size
+                }
+            }
+            return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
+        }
+
         /**
          * Deletes orphaned `linkpoint_clip_*.mp4` (including `linkpoint_clip_webp_*.mp4` and
          * `linkpoint_clip_motion_*.mp4`) and legacy `linkpoint_webp_src_*.mp4` files in [cacheDir]
@@ -4066,11 +4127,7 @@ class ViewportVideoRecorder constructor(
                 ?.let { canonicalPathOf(File(it)) }
             var deleted = 0
             for (entry in cacheDir.listFiles().orEmpty()) {
-                if (!entry.isFile) continue
-                val name = entry.name
-                val matchesKnownPrefix = name.startsWith(TEMP_CLIP_PREFIX) ||
-                    name.startsWith(LEGACY_WEBP_TEMP_PREFIX)
-                if (!matchesKnownPrefix || !name.endsWith(TEMP_CLIP_SUFFIX)) continue
+                if (!isTempClipFile(entry)) continue
                 val candidatePath = canonicalPathOf(entry)
                 if (explicitKeepPath != null && candidatePath == explicitKeepPath) continue
                 if (activeTempFilePaths.contains(candidatePath)) continue
