@@ -2,7 +2,6 @@ package app.linkpoint.viewer
 
 import android.app.AlarmManager
 import android.app.Application
-import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -2131,6 +2130,22 @@ class ViewerHost(
                     bypassDnd = bypassDnd,
                 )
             },
+        )
+    }
+
+    /**
+     * Dispatches a pack-aware UI interaction audio cue using the active layout pack's [NavChrome],
+     * respecting [AudioSettings.effectiveUiInteractionVolume], [LocalUiSounds] rate limits, and
+     * [UiAudioPolicyCoordinator] gates.
+     */
+    fun playUiInteractionSound(
+        sound: UiInteractionSound,
+        userInitiated: Boolean = false,
+    ) {
+        uiSounds.playInteraction(
+            sound = sound,
+            navChrome = activeLayoutPack.value.navChrome,
+            userInitiated = userInitiated,
         )
     }
 
