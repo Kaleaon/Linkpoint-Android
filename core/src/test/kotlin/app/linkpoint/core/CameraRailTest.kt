@@ -268,4 +268,94 @@ class CameraRailTest {
             )
         }
     }
+
+    @Test
+    fun previewPlaybackRestoresStartingPoseOnCompletionAndCancellationAndRespectsMouselookLock() {
+        val startFocus = Vec3(110f, 140f, 32f)
+        val rig = CameraRig()
+        rig.focusOn(startFocus)
+        rig.yaw = 0.65f
+        rig.pitch = 0.35f
+        rig.distance = 5.5f
+        rig.fovDegrees = 52f
+        rig.rollDegrees = -6f
+
+        val rail = rig.buildProceduralRail(
+            preset = CameraRailPreset.ARC_180,
+            direction = CameraRailDirection.COUNTER_CLOCKWISE,
+            durationSeconds = 2f,
+            easing = CameraRailEasing.LINEAR,
+        )
+
+        // Natural completion restores starting pose
+        var completedNatural: Boolean? = null
+        assertTrue(
+            rig.startCameraRail(
+                rail = rail,
+                recordingActive = false,
+                restorePoseOnEnd = true,
+            ) { completedNatural = it },
+        )
+        assertTrue(rig.stepCameraRail(1f))
+        assertTrue("Camera should move mid-preview", abs(CameraRig.wrapAngle(rig.yaw - 0.65f)) > 0.5f)
+        assertTrue(rig.stepCameraRail(1f))
+        assertFalse(rig.isRailPlaying)
+        assertEquals(true, completedNatural)
+        assertEquals(CameraMode.FOCUS, rig.mode)
+        assertEquals(0.65f, rig.yaw, 1e-4f)
+        assertEquals(0.35f, rig.pitch, 1e-4f)
+        assertEquals(5.5f, rig.distance, 1e-4f)
+        assertEquals(52f, rig.fovDegrees, 1e-4f)
+        assertEquals(-6f, rig.rollDegrees, 1e-4f)
+        assertEquals(startFocus, rig.focusTarget?.fallbackPosition)
+
+        // Early cancellation restores starting pose
+        var completedCancel: Boolean? = null
+        assertTrue(
+            rig.startCameraRail(
+                rail = rail,
+                recordingActive = false,
+                restorePoseOnEnd = true,
+            ) { completedCancel = it },
+        )
+        assertTrue(rig.stepCameraRail(0.8f))
+        rig.cancelCameraRail()
+        assertFalse(rig.isRailPlaying)
+        assertEquals(false, completedCancel)
+        assertEquals(0.65f, rig.yaw, 1e-4f)
+        assertEquals(0.35f, rig.pitch, 1e-4f)
+        assertEquals(5.5f, rig.distance, 1e-4f)
+        assertEquals(52f, rig.fovDegrees, 1e-4f)
+        assertEquals(-6f, rig.rollDegrees, 1e-4f)
+        assertEquals(startFocus, rig.focusTarget?.fallbackPosition)
+
+        // Forced RLVa mouselook lock suppresses pose restoration
+        assertTrue(
+            rig.startCameraRail(
+                rail = rail,
+                recordingActive = false,
+                restorePoseOnEnd = true,
+            ),
+        )
+        assertTrue(rig.stepCameraRail(0.5f))
+        rig.applyDistanceLimits(minMeters = null, maxMeters = 0.0f, allowCameraUnlock = false)
+        assertFalse(rig.isRailPlaying)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+    }
+
+    @Test
+    fun defaultRailNameIncludesDirectionLabel() {
+        assertEquals(
+            "360° Orbit CW (8s)",
+            CameraRailPreset.ORBIT_360.defaultRailName(8f, CameraRailDirection.CLOCKWISE),
+        )
+        assertEquals(
+            "360° Orbit CCW (8s)",
+            CameraRailPreset.ORBIT_360.defaultRailName(8f, CameraRailDirection.COUNTER_CLOCKWISE),
+        )
+        assertEquals(
+            "180° Arc CCW (12s)",
+            CameraRailPreset.ARC_180.defaultRailName(12f, CameraRailDirection.COUNTER_CLOCKWISE),
+        )
+    }
 }
