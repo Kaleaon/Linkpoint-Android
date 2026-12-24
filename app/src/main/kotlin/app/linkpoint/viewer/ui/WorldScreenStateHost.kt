@@ -201,6 +201,10 @@ internal data class WorldHudLayoutMetrics(
     val showMacroStrip: Boolean = false,
     val hudTapMacros: List<HudTapMacro> = emptyList(),
     val activeTopBannerHeightDp: Dp = 0.dp,
+    val foldableSafePanes: WorldHudFoldableSafePaneMetrics = WorldHudFoldableSafePaneMetrics.unconstrained(
+        viewportWidthDp = maxWidth,
+        viewportHeightDp = maxHeight,
+    ),
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -694,6 +698,7 @@ internal class WorldScreenState(
         hudEditLayoutMode ||
         hud2dEditLayoutMode ||
         chatMiniFeedExpanded ||
+        cameraPassthroughState.active ||
         showSnapshotPreview ||
         capturing360 ||
         pendingMacroDraftHit != null ||

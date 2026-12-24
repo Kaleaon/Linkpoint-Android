@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -77,7 +78,7 @@ internal fun WornAttachmentActionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
+                .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
         ) {
             SafeListItem(
                 headlineContent = { Text(touchLabel) },

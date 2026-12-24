@@ -61,7 +61,24 @@ class AdaptiveOptimizationPipelineTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "WorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "WorldRendererPolicies.kt"),
+                File(file.parentFile, "WorldRendererHelpers.kt"),
+                File(file.parentFile, "WorldRendererHudDelegate.kt"),
+                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
+                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
+                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
+                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
+                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
+                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
+                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun readCoreSource(relPath: String): String {
@@ -540,23 +557,23 @@ class AdaptiveOptimizationPipelineTest {
 
         // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
         assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
-        val startIdx = src.indexOf("override fun start()")
-        val stopIdx = src.indexOf("override fun stop()")
-        val surfaceCreatedIdx = src.indexOf("override fun surfaceCreated(")
+        val startIdx = src.indexOf("\n    fun start() {")
+        val stopIdx = src.indexOf("\n    fun stop() {")
+        val surfaceCreatedIdx = src.indexOf("\n    fun surfaceCreated(holder: SurfaceHolder) {")
         assertTrue(startIdx in 0 until stopIdx && stopIdx < surfaceCreatedIdx)
         assertTrue(src.substring(startIdx, stopIdx).contains("framePacing.resetOnLifecycleTransition("))
         assertTrue(src.substring(stopIdx, surfaceCreatedIdx).contains("framePacing.resetOnLifecycleTransition("))
 
-        val syncVsyncStart = src.indexOf("private fun syncVSyncAndDisplayInfo()")
-        val applySurfaceStart = src.indexOf("private fun applySurfaceFrameRate(")
+        val syncVsyncStart = src.indexOf("fun syncVSyncAndDisplayInfo() {")
+        val applySurfaceStart = src.indexOf("private fun applyTransformIfChanged(", startIndex = syncVsyncStart)
         assertTrue(syncVsyncStart in 0 until applySurfaceStart)
         assertTrue(src.substring(syncVsyncStart, applySurfaceStart).contains("framePacing.syncDisplayTelemetry("))
 
         // doFrame delegates rendered and skipped frames to SharedFramePacingCoordinator,
         // marks sunShadowsDirty and qualityPostDirty when frame health or budget transitions,
         // and reports FrameCompletionResult timings to performanceHintController.
-        val doFrameStart = src.indexOf("override fun doFrame(")
-        val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
+        val doFrameStart = src.indexOf("\n    fun doFrame(frameTimeNanos: Long) {")
+        val doFrameEnd = src.indexOf("private fun recordSkippedFrameTelemetry(", startIndex = doFrameStart)
         assertTrue(doFrameStart in 0 until doFrameEnd)
         val doFrameBody = src.substring(doFrameStart, doFrameEnd)
         assertTrue(doFrameBody.contains("framePacing.recordRenderedFrame("))

@@ -804,6 +804,10 @@ class ThemedModalChromeContractTest {
         "InventoryLinkManagerSheet.kt",
         "qr/QrPairingSheet.kt",
         "PhototoolsDrawer.kt",
+        "PhototoolsEnvironmentTab.kt",
+        "PhototoolsLookTab.kt",
+        "SecurityBiometricSettingsPanel.kt",
+        "AccountMaturitySettingsPanel.kt",
         "McpControlCenterScreen.kt",
     )
 

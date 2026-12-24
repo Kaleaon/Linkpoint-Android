@@ -521,6 +521,204 @@ class OxpExportImportCoordinatorTest {
     }
 
     @Test
+    fun `export audit ignores sentinel material and BoM texture ids but keeps blank and invisible textures`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val sentinelMaterialIds = listOf(
+            FaceAppearance.NULL_ID,
+            FaceAppearance.BLANK_ID,
+            AvatarTextureSlots.IMG_INVISIBLE,
+            AvatarTextureSlots.BOM_HEAD,
+        )
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 510L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(510L) {
+            it.copy(
+                materialIds = sentinelMaterialIds,
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = FaceAppearance.BLANK_ID,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = AvatarTextureSlots.BOM_HEAD,
+                    ),
+                    faces = mapOf(
+                        1 to FaceAppearance(
+                            textureId = AvatarTextureSlots.BOM_HEAD,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = FaceAppearance.BLANK_ID,
+                        ),
+                        2 to FaceAppearance(
+                            textureId = AvatarTextureSlots.IMG_INVISIBLE,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = AvatarTextureSlots.IMG_INVISIBLE,
+                        ),
+                    ),
+                ),
+            )
+        }
+        // Even inventory records claiming the sentinels as owned assets must
+        // not make them auditable or fetchable as materials.
+        val folderId = UUID.randomUUID()
+        val invItems = sentinelMaterialIds.map { sentinel ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Sentinel $sentinel",
+                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                invType = 0,
+                description = "",
+                assetId = sentinel,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        val fetchedRaw = ArrayList<UUID>()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.OPENSIM,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Sentinel Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(emptyList()))),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            textureBytes = mapOf(
+                FaceAppearance.BLANK_ID to byteArrayOf(1, 2, 3),
+                AvatarTextureSlots.IMG_INVISIBLE to byteArrayOf(4, 5, 6),
+                AvatarTextureSlots.BOM_HEAD to byteArrayOf(9, 9, 9),
+            ),
+            legacyMaterials = sentinelMaterialIds.associateWith { LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.MASK, alphaMaskCutoff = 120) },
+        )
+        fakeSession.onFetchRawAsset = { id, _ -> fetchedRaw += id }
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(510L, includeContents = false)
+
+        // Only the real blank/invisible textures are audited; no sentinel
+        // material or BoM texture entry, legacy resolution, or raw fetch.
+        assertEquals(
+            setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE),
+            audit.assetEntries.map { it.assetId }.toSet(),
+        )
+        assertTrue(audit.assetEntries.all { it.assetType == OxpArchiveCodec.ASSET_TYPE_TEXTURE })
+        assertTrue(audit.legacyMaterials.isEmpty())
+        assertTrue("sentinel materials must not be fetched: $fetchedRaw", fetchedRaw.isEmpty())
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue(outcome is OxpExportOutcome.Completed)
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(
+            setOf(FaceAppearance.BLANK_ID, AvatarTextureSlots.IMG_INVISIBLE),
+            decoded.assets.keys,
+        )
+        assertTrue(decoded.legacyMaterials.isEmpty())
+        assertTrue(decoded.linkset[0].pbrMaterialIds.all { it == Llsd.NIL_UUID })
+        assertEquals(FaceAppearance.NULL_ID, decoded.linkset[0].textures?.default?.materialId)
+        assertEquals(FaceAppearance.BLANK_ID, decoded.linkset[0].textures?.face(1)?.textureId)
+    }
+
+    @Test
+    fun `export task-fetches sentinel-asset contents and bundles them under item ids`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 520L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        // Non-script content whose asset id is a BoM sentinel and a script
+        // whose asset id is the blank sentinel: both asset ids are masked,
+        // so the payloads must come from the task transfer and bundle
+        // under the item ids, never under a sentinel or a raw fetch.
+        val soundItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = rootFullId,
+            assetId = AvatarTextureSlots.BOM_HEAD,
+            name = "Masked Sound",
+            description = "",
+            assetType = 1,
+            invType = 1,
+            ownerId = creatorId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val scriptItem = TaskInventoryItem(
+            itemId = UUID.randomUUID(),
+            parentId = rootFullId,
+            assetId = FaceAppearance.BLANK_ID,
+            name = "MaskedScript.lsl",
+            description = "",
+            assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
+            invType = 10,
+            ownerId = creatorId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        val fetchedRaw = ArrayList<UUID>()
+        val fetchedTaskItems = ArrayList<UUID>()
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.OPENSIM,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Masked Contents Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(mapOf(rootFullId to listOf(soundItem, scriptItem))),
+            taskInventoryStates = MutableStateFlow(
+                mapOf(rootFullId to TaskInventoryLoadState.Loaded(listOf(soundItem, scriptItem))),
+            ),
+            inventory = MutableStateFlow(InventoryState()),
+            taskAssetBytes = mapOf(
+                AvatarTextureSlots.BOM_HEAD to byteArrayOf(7, 7, 7),
+                FaceAppearance.BLANK_ID to "default { state_entry() {} }".toByteArray(),
+            ),
+        )
+        fakeSession.onFetchRawAsset = { id, _ -> fetchedRaw += id }
+        fakeSession.onFetchTaskAsset = { _, itemId, _ -> fetchedTaskItems += itemId }
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(520L, includeContents = true)
+        assertEquals(2, audit.permittedContents.size)
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = true, output = out)
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpExportOutcome.Completed)
+        assertEquals(setOf(soundItem.itemId, scriptItem.itemId), fetchedTaskItems.toSet())
+        assertTrue("sentinel contents must not be raw-fetched: $fetchedRaw", fetchedRaw.isEmpty())
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(setOf(soundItem.itemId, scriptItem.itemId), decoded.assets.keys)
+    }
+
+    @Test
     fun `export audits bundles permitted legacy Blinn-Phong materials and strips denied legacy materials`() = runTest {
         val scene = SceneStore()
         val rootFullId = UUID.randomUUID()

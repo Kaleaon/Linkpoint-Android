@@ -244,6 +244,122 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun adaptiveDialogBreakpointsMatchStandardAndStudioSpecs() {
+        // STANDARD stays 460.dp with applyReadingMeasure = true across phone, portrait tablet,
+        // landscape tablet, and compact height viewports.
+        for ((width, height) in listOf(
+            390.dp to 844.dp,
+            840.dp to 1280.dp,
+            1280.dp to 800.dp,
+            840.dp to 400.dp,
+        )) {
+            val standard = resolveAdaptiveDialogSpec(
+                windowWidthDp = width,
+                archetype = AdaptiveDialogArchetype.STANDARD,
+                windowHeightDp = height,
+            )
+            assertEquals(460.dp, standard.maxWidth)
+            assertEquals(680.dp, standard.maxHeight)
+            assertTrue(standard.applyReadingMeasure)
+        }
+
+        // CREATIVE_STUDIO: phone (< 600.dp) -> 460.dp, portrait tablet (600..1023.dp) -> 720.dp,
+        // landscape tablet / desktop (>= 1024.dp) -> 860.dp, always applyReadingMeasure = false.
+        val phoneStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 390.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 844.dp,
+        )
+        assertEquals(460.dp, phoneStudio.maxWidth)
+        assertEquals(680.dp, phoneStudio.maxHeight)
+        assertFalse(phoneStudio.applyReadingMeasure)
+
+        val tabletEdgeBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 599.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(460.dp, tabletEdgeBelow.maxWidth)
+
+        val tabletMinStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 600.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(720.dp, tabletMinStudio.maxWidth)
+        assertFalse(tabletMinStudio.applyReadingMeasure)
+
+        val portraitTabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 1280.dp,
+        )
+        assertEquals(720.dp, portraitTabletStudio.maxWidth)
+        assertEquals(680.dp, portraitTabletStudio.maxHeight)
+        assertFalse(portraitTabletStudio.applyReadingMeasure)
+
+        val desktopEdgeBelow = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1023.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(720.dp, desktopEdgeBelow.maxWidth)
+
+        val desktopMinStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1024.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 768.dp,
+        )
+        assertEquals(860.dp, desktopMinStudio.maxWidth)
+        assertFalse(desktopMinStudio.applyReadingMeasure)
+
+        val landscapeTabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(860.dp, landscapeTabletStudio.maxWidth)
+        assertEquals(680.dp, landscapeTabletStudio.maxHeight)
+        assertFalse(landscapeTabletStudio.applyReadingMeasure)
+
+        // Compact height (< 480.dp) keeps narrow 460.dp studio dialog width.
+        val compactHeightStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 400.dp,
+        )
+        assertEquals(460.dp, compactHeightStudio.maxWidth)
+        assertFalse(compactHeightStudio.applyReadingMeasure)
+
+        // Separating foldable safePaneWidthDp clamps both STANDARD and CREATIVE_STUDIO widths.
+        val foldableStandard = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 352.dp,
+        )
+        assertEquals(352.dp, foldableStandard.maxWidth)
+        assertTrue(foldableStandard.applyReadingMeasure)
+
+        val foldableStudioBook = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 504.dp,
+        )
+        assertEquals(504.dp, foldableStudioBook.maxWidth)
+        assertFalse(foldableStudioBook.applyReadingMeasure)
+
+        val foldableStudioWidePane = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+        )
+        assertEquals(720.dp, foldableStudioWidePane.maxWidth)
+    }
+
+    @Test
     fun adaptiveSheetScrimColorLeavesWorldHudDrawerTransparentAndKeepsOtherScrimsDimmed() {
         val baseScrim = Color.Black
         assertEquals(
@@ -435,8 +551,8 @@ class ResponsiveModifierOrderContractTest {
         )
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(412f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(599.9f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
-        assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(600f, WindowPostureState.FLAT))
+        assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(720f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.WIDE_HORIZONTAL, resolveNonWorldSplitMode(840f, WindowPostureState.FLAT))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(844f, WindowPostureState.FLAT, 384f))
         assertEquals(SplitCockpitMode.NONE, resolveNonWorldSplitMode(915f, WindowPostureState.FLAT, 412f))
@@ -513,14 +629,34 @@ class ResponsiveModifierOrderContractTest {
         // All 11 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
         assertEquals(11, nonWorldDestinations.size)
+        val wide1024Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 1024f,
+            heightDp = 768f,
+            posture = WindowPostureState.FLAT,
+        )
+        val landscape920Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 920f,
+            heightDp = 600f,
+            posture = WindowPostureState.FLAT,
+        )
+        val tabletop600Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 600f,
+            heightDp = 800f,
+            posture = tabletopPosture,
+        )
+        val phone412Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
+            widthDp = 412f,
+            heightDp = 891f,
+            posture = WindowPostureState.FLAT,
+        )
         for (dest in nonWorldDestinations) {
             val visibleInWide = isSwitchableSecondaryPaneVisible(
                 destination = dest,
-                availWidthDp = 1024f,
-                posture = WindowPostureState.FLAT,
+                windowClass = wide1024Class,
+                containerWidthDp = 864f,
                 sidePaneVisible = true,
             )
-            assertTrue("Expected $dest to enable Ctrl+K in wide split", visibleInWide)
+            assertTrue("Expected $dest to enable Ctrl+K in 1024x768 tablet with 864dp post-rail width", visibleInWide)
             assertTrue(
                 shouldCyclePersistentPaneOnKeyEvent(
                     key = Key.K,
@@ -531,12 +667,21 @@ class ResponsiveModifierOrderContractTest {
                     isPersistentRadarMapVisible = visibleInWide,
                 ),
             )
+            assertFalse(
+                "Expected $dest to disable Ctrl+K on 920x600 landscape tablet with 760dp post-rail width",
+                isSwitchableSecondaryPaneVisible(
+                    destination = dest,
+                    windowClass = landscape920Class,
+                    containerWidthDp = 760f,
+                    sidePaneVisible = true,
+                ),
+            )
             assertTrue(
                 "Expected $dest to enable Ctrl+K in tabletop split",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
-                    availWidthDp = 600f,
-                    posture = tabletopPosture,
+                    windowClass = tabletop600Class,
+                    containerWidthDp = 600f,
                     sidePaneVisible = true,
                 ),
             )
@@ -544,8 +689,8 @@ class ResponsiveModifierOrderContractTest {
                 "Expected $dest to disable Ctrl+K when side pane is collapsed",
                 isSwitchableSecondaryPaneVisible(
                     destination = dest,
-                    availWidthDp = 1024f,
-                    posture = WindowPostureState.FLAT,
+                    windowClass = wide1024Class,
+                    containerWidthDp = 864f,
                     sidePaneVisible = false,
                 ),
             )
@@ -553,16 +698,16 @@ class ResponsiveModifierOrderContractTest {
         assertFalse(
             isSwitchableSecondaryPaneVisible(
                 destination = NavDestination.WORLD,
-                availWidthDp = 1024f,
-                posture = WindowPostureState.FLAT,
+                windowClass = wide1024Class,
+                containerWidthDp = 864f,
                 sidePaneVisible = true,
             ),
         )
         assertFalse(
             isSwitchableSecondaryPaneVisible(
                 destination = NavDestination.CHAT,
-                availWidthDp = 412f,
-                posture = WindowPostureState.FLAT,
+                windowClass = phone412Class,
+                containerWidthDp = 412f,
                 sidePaneVisible = true,
             ),
         )

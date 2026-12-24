@@ -62,6 +62,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -456,7 +457,7 @@ fun AppearanceBottomSheet(
                         animated = true,
                         contentDescription = null,
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = sheetTitle,
@@ -488,6 +489,7 @@ fun AppearanceBottomSheet(
                         )
                     }
                 }
+                val isCompactStudioViewport = rememberIsCompactViewport()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -520,16 +522,18 @@ fun AppearanceBottomSheet(
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = tabColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (!isCompactStudioViewport) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = tabColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                                 Text(
                                     text = stringResource(tab.labelRes),
                                     style = MaterialTheme.typography.labelLarge,
@@ -732,7 +736,7 @@ fun AppearanceBottomSheet(
                                                 host.setLargeTypeEnabled(it)
                                             },
                                             modifier = Modifier
-                                                .padding(horizontal = 8.dp)
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
                                                 .testTag("appearance_large_type_switch"),
                                         )
                                     }
@@ -756,7 +760,7 @@ fun AppearanceBottomSheet(
                                                 host.setDesktopFloatersEnabled(it)
                                             },
                                             modifier = Modifier
-                                                .padding(horizontal = 8.dp)
+                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
                                                 .testTag("appearance_desktop_floaters_switch"),
                                         )
                                     }
@@ -1056,7 +1060,7 @@ internal fun AppearanceStudioLauncherCard(
             variant = ThemedButtonVariant.TONAL,
         ) {
             Icon(LinkpointIcons.System.ThemeStudio, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(stringResource(R.string.social_info_open_theme_layout_studio))
         }
     }
@@ -1462,7 +1466,7 @@ internal fun LiveDesignPreviewCard(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = previewPad, vertical = 10.dp),
+                                            .padding(horizontal = previewPad, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
@@ -1637,7 +1641,7 @@ internal fun LiveDesignPreviewCard(
                                                     } else {
                                                         previewLook.chipInactiveContent
                                                     },
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
                                                 )
                                             }
                                         }
@@ -1825,7 +1829,7 @@ private fun FeaturedDesignCombosStrip(
                         .testTag("featured_combo_${combo.id}"),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
@@ -1901,7 +1905,7 @@ private fun AppearanceLayoutPackSection(
                                 onToggleCrtEffects(it)
                             },
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
                         if (crtPausedByPowerPolicy) {
@@ -1910,7 +1914,7 @@ private fun AppearanceLayoutPackSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                                     .testTag("appearance_crt_paused_note"),
                             )
                         }
@@ -1940,7 +1944,7 @@ private fun AppearanceLayoutPackSection(
                                 onToggleGlassEffects(it)
                             },
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_glass_effects_switch"),
                         )
                         if (glassPausedByPowerPolicy) {
@@ -1949,7 +1953,7 @@ private fun AppearanceLayoutPackSection(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding)
                                     .testTag("appearance_glass_paused_note"),
                             )
                         }
@@ -2076,7 +2080,7 @@ private fun AppearanceColourPackSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -2218,7 +2222,7 @@ private fun AppearanceColourPackSection(
                                 .semantics {
                                     stateDescription = groupStateDescription
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
                                 .testTag("preset_group_toggle_${group.name.lowercase()}"),
                         ) {
                             PresetGroupHeaderStrip(
@@ -2239,7 +2243,7 @@ private fun AppearanceColourPackSection(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -2307,7 +2311,7 @@ internal fun resolvePresetGroupCardBorder(
 } else {
     look.borderStroke(
         color = groupAccent.copy(alpha = 0.72f),
-        width = 1.5.dp,
+        width = look.emphasisBorderWidth(1.5.dp),
     )
 }
 
@@ -2389,7 +2393,7 @@ private fun LayoutPackTile(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             Row(
@@ -2442,15 +2446,41 @@ private fun LayoutPackTile(
     }
 }
 
-internal fun wireframeOuterCornerRadius(chrome: NavChrome): CornerRadius = when (chrome) {
+internal fun wireframeOuterCornerRadius(
+    chrome: NavChrome,
+    density: Float = 1f,
+): CornerRadius = when (chrome) {
     NavChrome.BOTTOM_DOCK -> CornerRadius(6f, 6f)
-    NavChrome.ORBITAL_HUD, NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
-    NavChrome.M3_EXPRESSIVE, NavChrome.SKEUOMORPH, NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
-    NavChrome.LCARS_SPLIT_FRAME, NavChrome.FRUTIGER_AERO, NavChrome.PSP_XMB -> CornerRadius(8f, 8f)
-    NavChrome.COMPACT_DOCK -> CornerRadius(3f, 3f)
-    NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID, NavChrome.BRUTALIST, NavChrome.LEFT_RAIL, NavChrome.CYBERPUNK, NavChrome.STARGATE_COMMAND -> CornerRadius(0f, 0f)
+
+    NavChrome.ORBITAL_HUD,
+    NavChrome.LIQUID_GLASS,
+    -> CornerRadius(10f, 10f)
+
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.SKEUOMORPH,
+    NavChrome.MAC_AQUA,
+    -> CornerRadius(9f, 9f)
+
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.PSP_XMB,
+    -> CornerRadius(8f, 8f)
+
+    NavChrome.COMPACT_DOCK -> (3f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
+
+    NavChrome.TOP_PIVOT,
+    NavChrome.SWISS_GRID,
+    NavChrome.BRUTALIST,
+    NavChrome.LEFT_RAIL,
+    NavChrome.CYBERPUNK,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.PIP_BOY,
+    -> CornerRadius(0f, 0f)
+
     NavChrome.BOTTOM_EDITORIAL -> CornerRadius(2f, 2f)
-    else -> CornerRadius(2f, 2f)
 }
 
 internal fun macAquaWireframeTrafficLightColors(
@@ -2508,25 +2538,44 @@ internal data class CompactDockWireframeRects(
     val contentSize: Size,
 )
 
-/** Computes slim left-rail + compact top/content wireframe geometry for [NavChrome.COMPACT_DOCK]. */
+/**
+ * Computes density-scaled start-rail + compact top/content wireframe geometry for
+ * [NavChrome.COMPACT_DOCK], mirrored horizontally when [isRtl] is true.
+ */
 internal fun computeCompactDockWireframeRects(
     widthPx: Float,
     heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
 ): CompactDockWireframeRects {
-    val pad = 2f
-    val railWidth = minOf(7f, (widthPx - pad * 2f).coerceAtLeast(0f))
-    val railHeight = (heightPx - pad * 2f).coerceAtLeast(0f)
-    val dividerX = pad + railWidth + 1.5f
-    val contentLeft = dividerX + 1.5f
-    val contentWidth = (widthPx - contentLeft - pad).coerceAtLeast(0f)
-    val topBarHeight = minOf(3f, railHeight)
-    val contentTop = pad + topBarHeight + 1.5f
-    val contentHeight = (heightPx - contentTop - pad).coerceAtLeast(0f)
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+    val padX = (2f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val padY = (2f * safeDensity).coerceAtMost(safeHeight * 0.5f)
+    val gap = 1.5f * safeDensity
+    val railWidth = minOf(7f * safeDensity, (safeWidth - padX * 2f).coerceAtLeast(0f))
+    val railHeight = (safeHeight - padY * 2f).coerceAtLeast(0f)
+    val contentWidth = (safeWidth - padX * 2f - railWidth - gap * 2f).coerceAtLeast(0f)
+    val topBarHeight = minOf(3f * safeDensity, railHeight)
+    val contentTop = (padY + topBarHeight + gap).coerceAtMost(safeHeight - padY)
+    val contentHeight = (safeHeight - contentTop - padY).coerceAtLeast(0f)
+    val railLeft = if (isRtl) (safeWidth - padX - railWidth).coerceAtLeast(0f) else padX
+    val dividerX = if (isRtl) {
+        (railLeft - gap).coerceIn(0f, safeWidth)
+    } else {
+        (railLeft + railWidth + gap).coerceIn(0f, safeWidth)
+    }
+    val contentLeft = if (isRtl) {
+        padX
+    } else {
+        (dividerX + gap).coerceIn(0f, safeWidth)
+    }
     return CompactDockWireframeRects(
-        railTopLeft = Offset(pad, pad),
+        railTopLeft = Offset(railLeft, padY),
         railSize = Size(railWidth, railHeight),
         dividerX = dividerX,
-        topBarTopLeft = Offset(contentLeft, pad),
+        topBarTopLeft = Offset(contentLeft, padY),
         topBarSize = Size(contentWidth, topBarHeight),
         contentTopLeft = Offset(contentLeft, contentTop),
         contentSize = Size(contentWidth, contentHeight),
@@ -2626,7 +2675,7 @@ internal fun LayoutWireframePreview(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val r = wireframeOuterCornerRadius(chrome)
+        val r = wireframeOuterCornerRadius(chrome, density)
         drawRoundRect(color = frameBg, cornerRadius = r)
         when (chrome) {
             NavChrome.BOTTOM_DOCK -> {
@@ -2641,20 +2690,28 @@ internal fun LayoutWireframePreview(
             }
 
             NavChrome.COMPACT_DOCK -> {
-                // Ultra-slim left rail + hairline divider + compact top header + maximized viewport
-                val layout = computeCompactDockWireframeRects(w, h)
+                // Ultra-slim start rail + hairline divider + compact top header + maximized viewport
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeCompactDockWireframeRects(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                )
+                val innerCornerPx = 2.dp.toPx()
+                val innerCorner = CornerRadius(innerCornerPx, innerCornerPx)
                 drawRoundRect(
                     color = accent,
                     topLeft = layout.railTopLeft,
                     size = layout.railSize,
-                    cornerRadius = CornerRadius(2f, 2f),
+                    cornerRadius = innerCorner,
                 )
                 if (layout.contentSize.width > 0f) {
                     drawLine(
                         color = muted,
-                        start = Offset(layout.dividerX, 2f),
-                        end = Offset(layout.dividerX, (h - 2f).coerceAtLeast(2f)),
-                        strokeWidth = 1f,
+                        start = Offset(layout.dividerX, layout.railTopLeft.y),
+                        end = Offset(layout.dividerX, layout.railTopLeft.y + layout.railSize.height),
+                        strokeWidth = 1.dp.toPx(),
                     )
                     drawRect(
                         color = muted,
@@ -2665,7 +2722,7 @@ internal fun LayoutWireframePreview(
                         color = surface,
                         topLeft = layout.contentTopLeft,
                         size = layout.contentSize,
-                        cornerRadius = CornerRadius(2f, 2f),
+                        cornerRadius = innerCorner,
                     )
                 }
             }

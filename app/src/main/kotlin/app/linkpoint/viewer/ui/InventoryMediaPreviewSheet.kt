@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -478,13 +479,13 @@ internal fun InventoryMediaPreviewSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
+            .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
     ) {
         // 1. Header Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
@@ -529,7 +530,7 @@ internal fun InventoryMediaPreviewSheetContent(
 
         // 2. Subtle Horizontal Divider
         ThemedHorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             style = ThemedDividerStyle.SUBTLE,
         )
 
@@ -539,7 +540,7 @@ internal fun InventoryMediaPreviewSheetContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_preview_status_slot"),
             contentAlignment = Alignment.CenterStart,
@@ -562,7 +563,7 @@ internal fun InventoryMediaPreviewSheetContent(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 14.dp,
                                     label = stringResource(R.string.inventory_preview_status_loading_sound),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     labelStyle = MaterialTheme.typography.labelMedium,
                                 )
@@ -585,10 +586,10 @@ internal fun InventoryMediaPreviewSheetContent(
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                             ThemedButton(
                                 onClick = onRetryLoad,
                                 variant = ThemedButtonVariant.TEXT,
@@ -673,7 +674,7 @@ internal fun InventoryMediaPreviewSheetContent(
                                     .testTag("inventory_preview_status_pill"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 ) {
@@ -702,7 +703,7 @@ internal fun InventoryMediaPreviewSheetContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedButton(
@@ -713,7 +714,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 playInteractionSound = playPrimaryInteractionSound,
                 modifier = Modifier
                     .weight(1f)
@@ -725,7 +726,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.inventory_preview_play_locally),
                     style = MaterialTheme.typography.labelLarge,
@@ -743,7 +744,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 border = LocalLinkpointLook.current.borderStroke(MaterialTheme.colorScheme.outlineVariant),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.cardPadding),
                 playInteractionSound = playPrimaryInteractionSound,
                 modifier = Modifier
                     .weight(1f)
@@ -755,7 +756,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     text = stringResource(R.string.inventory_preview_play_in_world),
                     style = MaterialTheme.typography.labelLarge,
@@ -774,12 +775,12 @@ internal fun InventoryMediaPreviewSheetContent(
                 containerColor = MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.ERROR),
                 contentColor = MaterialTheme.colorScheme.error,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
             playInteractionSound = playStopInteractionSound,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(top = LocalLinkpointDensity.current.cardPadding)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("inventory_preview_stop"),
         ) {
@@ -788,7 +789,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(LocalLinkpointDensity.current.itemSpacing))
             Text(
                 text = stringResource(R.string.inventory_preview_stop),
                 style = MaterialTheme.typography.labelLarge,
@@ -799,8 +800,8 @@ internal fun InventoryMediaPreviewSheetContent(
         if (onAddToAo != null) {
             ThemedHorizontalDivider(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 16.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                    .padding(top = LocalLinkpointDensity.current.sectionSpacing),
                 style = ThemedDividerStyle.SUBTLE,
             )
             Row(
@@ -808,7 +809,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .audioClickable(role = Role.Button, onClick = onAddToAo)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -829,8 +830,8 @@ internal fun InventoryMediaPreviewSheetContent(
         // 7. Divider + Compact "More actions" Secondary List Row
         ThemedHorizontalDivider(
             modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .padding(top = if (onAddToAo != null) 0.dp else 16.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                .padding(top = if (onAddToAo != null) 0.dp else LocalLinkpointDensity.current.sectionSpacing),
             style = ThemedDividerStyle.SUBTLE,
         )
         Row(
@@ -838,7 +839,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button, onClick = onMoreActions)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

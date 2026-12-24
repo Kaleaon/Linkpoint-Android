@@ -3,10 +3,12 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -34,10 +42,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.SoftKeyAction
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -45,6 +57,73 @@ enum class BlockKeypadAxis {
     X,
     Y,
     Z,
+    ;
+
+    fun next(): BlockKeypadAxis = when (this) {
+        X -> Y
+        Y -> Z
+        Z -> X
+    }
+}
+
+internal sealed interface BlockKeypadHardwareKey {
+    data class Digit(val value: Int) : BlockKeypadHardwareKey
+    data object Backspace : BlockKeypadHardwareKey
+    data object Decimal : BlockKeypadHardwareKey
+    data object Confirm : BlockKeypadHardwareKey
+}
+
+internal fun mapBlockKeypadHardwareKey(key: Key): BlockKeypadHardwareKey? = when (key) {
+    Key.Zero, Key.NumPad0 -> BlockKeypadHardwareKey.Digit(0)
+    Key.One, Key.NumPad1 -> BlockKeypadHardwareKey.Digit(1)
+    Key.Two, Key.NumPad2 -> BlockKeypadHardwareKey.Digit(2)
+    Key.Three, Key.NumPad3 -> BlockKeypadHardwareKey.Digit(3)
+    Key.Four, Key.NumPad4 -> BlockKeypadHardwareKey.Digit(4)
+    Key.Five, Key.NumPad5 -> BlockKeypadHardwareKey.Digit(5)
+    Key.Six, Key.NumPad6 -> BlockKeypadHardwareKey.Digit(6)
+    Key.Seven, Key.NumPad7 -> BlockKeypadHardwareKey.Digit(7)
+    Key.Eight, Key.NumPad8 -> BlockKeypadHardwareKey.Digit(8)
+    Key.Nine, Key.NumPad9 -> BlockKeypadHardwareKey.Digit(9)
+    Key.Backspace, Key.Delete -> BlockKeypadHardwareKey.Backspace
+    Key.Period, Key.NumPadDot -> BlockKeypadHardwareKey.Decimal
+    Key.Enter, Key.NumPadEnter -> BlockKeypadHardwareKey.Confirm
+    else -> null
+}
+
+private fun Modifier.blockKeypadHardwareKeys(
+    allowDecimal: Boolean,
+    canConfirm: () -> Boolean,
+    onDigit: (Int) -> Unit,
+    onBackspace: () -> Unit,
+    onDecimal: () -> Unit,
+    onConfirm: () -> Unit,
+): Modifier = onPreviewKeyEvent { keyEvent ->
+    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    when (val action = mapBlockKeypadHardwareKey(keyEvent.key)) {
+        is BlockKeypadHardwareKey.Digit -> {
+            onDigit(action.value)
+            true
+        }
+
+        BlockKeypadHardwareKey.Backspace -> {
+            onBackspace()
+            true
+        }
+
+        BlockKeypadHardwareKey.Decimal -> {
+            if (!allowDecimal) return@onPreviewKeyEvent false
+            onDecimal()
+            true
+        }
+
+        BlockKeypadHardwareKey.Confirm -> {
+            if (!canConfirm()) return@onPreviewKeyEvent false
+            onConfirm()
+            true
+        }
+
+        null -> false
+    }
 }
 
 enum class BlockKeypadUnitPosition {
@@ -345,14 +424,29 @@ fun BlockKeypadDialog(
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
     val locale = Locale.getDefault()
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
 
     var draft by rememberSaveable(title, initialValue) {
         mutableStateOf(initialValue?.takeIf { it >= 0 }?.toString().orEmpty())
+    }
+    var showOnScreenKeypad by rememberSaveable(keypadActive) {
+        mutableStateOf(!keypadActive)
     }
 
     val outOfBounds = BlockKeypadLogic.isOutOfBounds(draft, minValue = minValue, maxValue = maxValue)
     val parsedValue = BlockKeypadLogic.parseAndValidate(draft, minValue = minValue, maxValue = maxValue)
     val canConfirm = !outOfBounds && parsedValue != null
+    val resolvedConfirmLabel = confirmLabel ?: stringResource(R.string.teleport_keypad_confirm)
+    val canConfirmLive: () -> Boolean = {
+        !BlockKeypadLogic.isOutOfBounds(draft, minValue = minValue, maxValue = maxValue) &&
+            BlockKeypadLogic.parseAndValidate(draft, minValue = minValue, maxValue = maxValue) != null
+    }
+    val confirmDraft: () -> Unit = {
+        val liveValue = BlockKeypadLogic.parseAndValidate(draft, minValue = minValue, maxValue = maxValue)
+        if (liveValue != null && !BlockKeypadLogic.isOutOfBounds(draft, minValue = minValue, maxValue = maxValue)) {
+            onConfirm(liveValue)
+        }
+    }
 
     val boundsErrorText = if (outOfBounds) {
         val minText = BlockKeypadLogic.formatBoundWithUnit(minValue, unit, unitPosition, locale)
@@ -374,15 +468,64 @@ fun BlockKeypadDialog(
         null
     }
 
+    val bodySpacing = if (keypadActive) density.listSpacing.coerceAtMost(4.dp) else density.listSpacing
+    val actionButtonPadding = if (keypadActive) {
+        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    } else {
+        ButtonDefaults.ContentPadding
+    }
+
     ThemedDialog(
         title = title,
         subtitle = subtitle,
         onDismissRequest = onDismiss,
-        modifier = modifier.testTag("block_keypad_dialog"),
+        widthFraction = if (keypadActive) 0.96f else 0.92f,
+        maxHeight = if (keypadActive) 533.dp else 680.dp,
+        bodyHorizontalPadding = if (keypadActive) 10.dp else Dp.Unspecified,
+        modifier = modifier
+            .testTag("block_keypad_dialog")
+            .blockKeypadHardwareKeys(
+                allowDecimal = allowDecimal,
+                canConfirm = canConfirmLive,
+                onDigit = { digit ->
+                    draft = BlockKeypadLogic.appendDigit(
+                        current = draft,
+                        digit = digit,
+                        maxDigits = maxDigits,
+                        maxValue = maxValue,
+                        clampToMax = clampToMax,
+                    )
+                },
+                onBackspace = { draft = BlockKeypadLogic.backspace(draft) },
+                onDecimal = {
+                    draft = BlockKeypadLogic.appendDecimal(
+                        current = draft,
+                        allowDecimal = allowDecimal,
+                        maxDigits = maxDigits,
+                    )
+                },
+                onConfirm = confirmDraft,
+            ),
+        softKeyLeft = SoftKeyAction(
+            label = stringResource(R.string.teleport_keypad_clear),
+            enabled = draft.isNotEmpty(),
+            onInvoke = { draft = BlockKeypadLogic.clear() },
+        ),
+        softKeyCenter = SoftKeyAction(
+            label = resolvedConfirmLabel,
+            enabled = canConfirm,
+            onInvoke = confirmDraft,
+        ),
+        softKeyRight = SoftKeyAction(
+            label = stringResource(R.string.action_cancel),
+            sound = null,
+            onInvoke = onDismiss,
+        ),
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = actionButtonPadding,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_cancel"),
@@ -393,10 +536,8 @@ fun BlockKeypadDialog(
         confirmButton = {
             ThemedButton(
                 enabled = canConfirm,
-                onClick = {
-                    val value = parsedValue ?: return@ThemedButton
-                    onConfirm(value)
-                },
+                onClick = confirmDraft,
+                contentPadding = actionButtonPadding,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cs.primary,
                     contentColor = cs.onPrimary,
@@ -406,7 +547,7 @@ fun BlockKeypadDialog(
                     .testTag("block_keypad_confirm"),
             ) {
                 Text(
-                    text = confirmLabel ?: stringResource(R.string.teleport_keypad_confirm),
+                    text = resolvedConfirmLabel,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -414,7 +555,7 @@ fun BlockKeypadDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(bodySpacing),
         ) {
             if (!systemCode.isNullOrBlank()) {
                 Text(
@@ -434,6 +575,7 @@ fun BlockKeypadDialog(
                 unitPosition = unitPosition,
                 outOfBounds = outOfBounds,
                 boundsErrorText = boundsErrorText,
+                compact = keypadActive,
             )
 
             if (presets.isNotEmpty()) {
@@ -451,28 +593,37 @@ fun BlockKeypadDialog(
                 )
             }
 
-            BlockKeypadDigitMatrix(
-                clearContentDescription = stringResource(R.string.block_keypad_clear_value_cd),
-                onDigit = { digit ->
-                    draft = BlockKeypadLogic.appendDigit(
-                        current = draft,
-                        digit = digit,
-                        maxDigits = maxDigits,
-                        maxValue = maxValue,
-                        clampToMax = clampToMax,
-                    )
-                },
-                onClear = { draft = BlockKeypadLogic.clear() },
-                onBackspace = { draft = BlockKeypadLogic.backspace(draft) },
-                allowDecimal = allowDecimal,
-                onDecimal = {
-                    draft = BlockKeypadLogic.appendDecimal(
-                        current = draft,
-                        allowDecimal = allowDecimal,
-                        maxDigits = maxDigits,
-                    )
-                },
-            )
+            if (keypadActive) {
+                BlockKeypadHardwareInputToggle(
+                    expanded = showOnScreenKeypad,
+                    onToggle = { showOnScreenKeypad = !showOnScreenKeypad },
+                )
+            }
+
+            if (showOnScreenKeypad) {
+                BlockKeypadDigitMatrix(
+                    clearContentDescription = stringResource(R.string.block_keypad_clear_value_cd),
+                    onDigit = { digit ->
+                        draft = BlockKeypadLogic.appendDigit(
+                            current = draft,
+                            digit = digit,
+                            maxDigits = maxDigits,
+                            maxValue = maxValue,
+                            clampToMax = clampToMax,
+                        )
+                    },
+                    onClear = { draft = BlockKeypadLogic.clear() },
+                    onBackspace = { draft = BlockKeypadLogic.backspace(draft) },
+                    allowDecimal = allowDecimal,
+                    onDecimal = {
+                        draft = BlockKeypadLogic.appendDecimal(
+                            current = draft,
+                            allowDecimal = allowDecimal,
+                            maxDigits = maxDigits,
+                        )
+                    },
+                )
+            }
         }
     }
 }
@@ -493,11 +644,15 @@ fun BlockKeypadDialog(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val monoFont = look.monoFontFamily
+    val keypadActive = LocalKeypadMode.current.isKeypadActive
     val initialCoords = remember(currentSlurl) { BlockKeypadLogic.extractCoordinatesFromSlurl(currentSlurl) }
     var activeAxis by rememberSaveable { mutableStateOf(BlockKeypadLogic.defaultAxisForSlurl(currentSlurl)) }
     var xDraft by rememberSaveable { mutableStateOf(initialCoords.first?.toString().orEmpty()) }
     var yDraft by rememberSaveable { mutableStateOf(initialCoords.second?.toString().orEmpty()) }
     var zDraft by rememberSaveable { mutableStateOf(initialCoords.third?.toString().orEmpty()) }
+    var showOnScreenKeypad by rememberSaveable(keypadActive) {
+        mutableStateOf(!keypadActive)
+    }
 
     fun activeDraft(): String = when (activeAxis) {
         BlockKeypadAxis.X -> xDraft
@@ -523,6 +678,48 @@ fun BlockKeypadDialog(
     val parsedY = BlockKeypadLogic.parseAndValidate(yDraft)
     val parsedZ = BlockKeypadLogic.parseAndValidate(zDraft)
     val canConfirm = !outOfBounds && (parsedX != null || parsedY != null || parsedZ != null)
+    val canConfirmCoordinatesLive: () -> Boolean = {
+        val liveCurrent = activeDraft()
+        val liveOutOfBounds = BlockKeypadLogic.isOutOfBounds(liveCurrent) ||
+            BlockKeypadLogic.isOutOfBounds(xDraft) ||
+            BlockKeypadLogic.isOutOfBounds(yDraft) ||
+            BlockKeypadLogic.isOutOfBounds(zDraft)
+        !liveOutOfBounds && (
+            BlockKeypadLogic.parseAndValidate(xDraft) != null ||
+                BlockKeypadLogic.parseAndValidate(yDraft) != null ||
+                BlockKeypadLogic.parseAndValidate(zDraft) != null
+            )
+    }
+    val confirmCoordinates: () -> Unit = {
+        val liveCurrent = activeDraft()
+        val liveOutOfBounds = BlockKeypadLogic.isOutOfBounds(liveCurrent) ||
+            BlockKeypadLogic.isOutOfBounds(xDraft) ||
+            BlockKeypadLogic.isOutOfBounds(yDraft) ||
+            BlockKeypadLogic.isOutOfBounds(zDraft)
+        val liveActive = BlockKeypadLogic.parseAndValidate(liveCurrent)
+        val liveX = BlockKeypadLogic.parseAndValidate(xDraft)
+        val liveY = BlockKeypadLogic.parseAndValidate(yDraft)
+        val liveZ = BlockKeypadLogic.parseAndValidate(zDraft)
+        if (!liveOutOfBounds && (liveX != null || liveY != null || liveZ != null)) {
+            val updated = if (liveActive != null && xDraft.isEmpty() && yDraft.isEmpty() && zDraft.isEmpty()) {
+                BlockKeypadLogic.applyCoordinateToSlurl(
+                    currentSlurl = currentSlurl,
+                    coordValue = liveActive,
+                    axis = activeAxis,
+                    defaultRegion = defaultRegion,
+                )
+            } else {
+                BlockKeypadLogic.applyCoordinatesToSlurl(
+                    currentSlurl = currentSlurl,
+                    x = liveX,
+                    y = liveY,
+                    z = liveZ,
+                    defaultRegion = defaultRegion,
+                )
+            }
+            onConfirmSlurl(updated)
+        }
+    }
 
     val boundsErrorText = if (outOfBounds) {
         stringResource(
@@ -534,14 +731,48 @@ fun BlockKeypadDialog(
         null
     }
 
+    val bodySpacing = if (keypadActive) density.listSpacing.coerceAtMost(4.dp) else density.listSpacing
+    val actionButtonPadding = if (keypadActive) {
+        PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    } else {
+        ButtonDefaults.ContentPadding
+    }
+
     ThemedDialog(
         title = stringResource(R.string.teleport_keypad_title),
         onDismissRequest = onDismiss,
-        modifier = modifier.testTag("block_keypad_dialog"),
+        widthFraction = if (keypadActive) 0.96f else 0.92f,
+        maxHeight = if (keypadActive) 533.dp else 680.dp,
+        bodyHorizontalPadding = if (keypadActive) 10.dp else Dp.Unspecified,
+        modifier = modifier
+            .testTag("block_keypad_dialog")
+            .blockKeypadHardwareKeys(
+                allowDecimal = false,
+                canConfirm = canConfirmCoordinatesLive,
+                onDigit = { digit -> updateActiveDraft(BlockKeypadLogic.appendDigit(activeDraft(), digit)) },
+                onBackspace = { updateActiveDraft(BlockKeypadLogic.backspace(activeDraft())) },
+                onDecimal = {},
+                onConfirm = confirmCoordinates,
+            ),
+        softKeyLeft = SoftKeyAction(
+            label = stringResource(R.string.block_keypad_next_axis),
+            onInvoke = { activeAxis = activeAxis.next() },
+        ),
+        softKeyCenter = SoftKeyAction(
+            label = stringResource(R.string.teleport_keypad_confirm),
+            enabled = canConfirm,
+            onInvoke = confirmCoordinates,
+        ),
+        softKeyRight = SoftKeyAction(
+            label = stringResource(R.string.action_cancel),
+            sound = null,
+            onInvoke = onDismiss,
+        ),
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.OUTLINED,
+                contentPadding = actionButtonPadding,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("block_keypad_cancel"),
@@ -552,25 +783,8 @@ fun BlockKeypadDialog(
         confirmButton = {
             ThemedButton(
                 enabled = canConfirm,
-                onClick = {
-                    val updated = if (parsedActive != null && xDraft.isEmpty() && yDraft.isEmpty() && zDraft.isEmpty()) {
-                        BlockKeypadLogic.applyCoordinateToSlurl(
-                            currentSlurl = currentSlurl,
-                            coordValue = parsedActive,
-                            axis = activeAxis,
-                            defaultRegion = defaultRegion,
-                        )
-                    } else {
-                        BlockKeypadLogic.applyCoordinatesToSlurl(
-                            currentSlurl = currentSlurl,
-                            x = parsedX,
-                            y = parsedY,
-                            z = parsedZ,
-                            defaultRegion = defaultRegion,
-                        )
-                    }
-                    onConfirmSlurl(updated)
-                },
+                onClick = confirmCoordinates,
+                contentPadding = actionButtonPadding,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = cs.primary,
                     contentColor = cs.onPrimary,
@@ -585,12 +799,12 @@ fun BlockKeypadDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(bodySpacing),
         ) {
             // Axis selector row (X / Y / Z)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(bodySpacing),
             ) {
                 val axes = listOf(
                     Triple(BlockKeypadAxis.X, stringResource(R.string.teleport_keypad_axis_x), xDraft),
@@ -603,7 +817,7 @@ fun BlockKeypadDialog(
                     ThemedButton(
                         onClick = { activeAxis = axis },
                         variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -626,13 +840,16 @@ fun BlockKeypadDialog(
                 unitPosition = BlockKeypadUnitPosition.SUFFIX,
                 outOfBounds = outOfBounds,
                 boundsErrorText = boundsErrorText,
+                compact = keypadActive,
             )
 
-            Text(
-                text = stringResource(R.string.teleport_keypad_presets_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
+            if (!keypadActive) {
+                Text(
+                    text = stringResource(R.string.teleport_keypad_presets_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
             BlockKeypadPresetRow(
                 presets = BlockKeypadLogic.PRESETS,
                 activeDraft = currentDraft,
@@ -640,12 +857,21 @@ fun BlockKeypadDialog(
                 onPresetClick = { preset -> updateActiveDraft(BlockKeypadLogic.applyPreset(preset)) },
             )
 
-            BlockKeypadDigitMatrix(
-                clearContentDescription = stringResource(R.string.teleport_keypad_clear_cd),
-                onDigit = { digit -> updateActiveDraft(BlockKeypadLogic.appendDigit(currentDraft, digit)) },
-                onClear = { updateActiveDraft(BlockKeypadLogic.clear()) },
-                onBackspace = { updateActiveDraft(BlockKeypadLogic.backspace(currentDraft)) },
-            )
+            if (keypadActive) {
+                BlockKeypadHardwareInputToggle(
+                    expanded = showOnScreenKeypad,
+                    onToggle = { showOnScreenKeypad = !showOnScreenKeypad },
+                )
+            }
+
+            if (showOnScreenKeypad) {
+                BlockKeypadDigitMatrix(
+                    clearContentDescription = stringResource(R.string.teleport_keypad_clear_cd),
+                    onDigit = { digit -> updateActiveDraft(BlockKeypadLogic.appendDigit(currentDraft, digit)) },
+                    onClear = { updateActiveDraft(BlockKeypadLogic.clear()) },
+                    onBackspace = { updateActiveDraft(BlockKeypadLogic.backspace(currentDraft)) },
+                )
+            }
         }
     }
 }
@@ -657,11 +883,13 @@ private fun BlockKeypadReadoutWell(
     unitPosition: BlockKeypadUnitPosition,
     outOfBounds: Boolean,
     boundsErrorText: String?,
+    compact: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val monoFont = look.monoFontFamily
     val accentColor = if (outOfBounds) cs.error else cs.primary
+    val readoutStyle = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -684,7 +912,10 @@ private fun BlockKeypadReadoutWell(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                        vertical = if (compact) 6.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 horizontalAlignment = Alignment.End,
             ) {
                 Row(
@@ -711,7 +942,7 @@ private fun BlockKeypadReadoutWell(
                     ) {
                         Text(
                             text = displayValue,
-                            style = MaterialTheme.typography.headlineMedium.copy(
+                            style = readoutStyle.copy(
                                 fontFamily = monoFont,
                                 fontWeight = FontWeight.SemiBold,
                             ),
@@ -750,6 +981,55 @@ private fun BlockKeypadReadoutWell(
 }
 
 @Composable
+private fun BlockKeypadHardwareInputToggle(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing.coerceAtMost(4.dp)),
+    ) {
+        Text(
+            text = stringResource(R.string.block_keypad_hardware_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("block_keypad_hardware_hint"),
+        )
+        ThemedButton(
+            onClick = onToggle,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("block_keypad_toggle_matrix"),
+        ) {
+            Text(
+                text = stringResource(
+                    if (expanded) {
+                        R.string.block_keypad_hide_onscreen_pad
+                    } else {
+                        R.string.block_keypad_show_onscreen_pad
+                    },
+                ),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private val BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT = 360.dp
+private val BLOCK_KEYPAD_NARROW_CONTAINER_BREAKPOINT = 320.dp
+
+@Composable
 private fun BlockKeypadPresetRow(
     presets: List<Int>,
     activeDraft: String,
@@ -758,32 +1038,86 @@ private fun BlockKeypadPresetRow(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val monoFont = look.monoFontFamily
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
+        density.listSpacing.coerceAtMost(4.dp)
+    } else {
+        density.listSpacing
+    }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        presets.forEach { preset ->
-            val selected = activeDraft == preset.toString()
-            ThemedButton(
-                onClick = { onPresetClick(preset) },
-                variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("block_keypad_preset_$preset"),
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isNarrow = screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT ||
+            maxWidth < BLOCK_KEYPAD_NARROW_CONTAINER_BREAKPOINT
+        val useTwoByTwoGrid = isNarrow && presets.size > 3
+        if (useTwoByTwoGrid) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(gridSpacing),
             ) {
-                Text(
-                    text = "$presetPrefix$preset",
-                    fontFamily = monoFont,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                presets.chunked(2).forEach { rowPresets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    ) {
+                        rowPresets.forEach { preset ->
+                            BlockKeypadPresetButton(
+                                preset = preset,
+                                selected = activeDraft == preset.toString(),
+                                presetPrefix = presetPrefix,
+                                onClick = { onPresetClick(preset) },
+                            )
+                        }
+                        if (rowPresets.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                presets.forEach { preset ->
+                    BlockKeypadPresetButton(
+                        preset = preset,
+                        selected = activeDraft == preset.toString(),
+                        presetPrefix = presetPrefix,
+                        onClick = { onPresetClick(preset) },
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.BlockKeypadPresetButton(
+    preset: Int,
+    selected: Boolean,
+    presetPrefix: String,
+    onClick: () -> Unit,
+) {
+    val monoFont = LocalLinkpointLook.current.monoFontFamily
+    ThemedButton(
+        onClick = onClick,
+        variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+        contentPadding = PaddingValues(
+            horizontal = 6.dp,
+            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+        ),
+        modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("block_keypad_preset_$preset"),
+    ) {
+        Text(
+            text = "$presetPrefix$preset",
+            fontFamily = monoFont,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -839,13 +1173,16 @@ private fun BlockKeypadDigitMatrix(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
+            val decimalCd = stringResource(R.string.block_keypad_decimal_cd)
             ThemedButton(
                 onClick = if (allowDecimal) onDecimal else onClear,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { contentDescription = clearContentDescription }
+                    .semantics {
+                        contentDescription = if (allowDecimal) decimalCd else clearContentDescription
+                    }
                     .testTag(if (allowDecimal) "block_keypad_decimal" else "block_keypad_clear"),
             ) {
                 Text(

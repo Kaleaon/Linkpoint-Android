@@ -1,0 +1,446 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.Sky
+import app.linkpoint.core.env.WeatherPreset
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+
+@Composable
+internal fun PhototoolsEnvironmentTabContent(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+    envLockedByRlva: Boolean,
+    showMyEnvironments: Boolean,
+    onShowMyEnvironmentsChange: (Boolean) -> Unit,
+    onOpenEepEditor: () -> Unit,
+) {
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
+    val weatherSettings by host.weatherSettings.collectAsStateWithLifecycle()
+    val skyState by host.phototoolsSkyState.collectAsStateWithLifecycle()
+    val glowOn by host.glowOn.collectAsStateWithLifecycle()
+    val cinematicLook by host.cinematicLook.collectAsStateWithLifecycle()
+    val backendCap = controlCap.backend
+    val cs = MaterialTheme.colorScheme
+    var matchResetSignal by remember { mutableIntStateOf(0) }
+
+    fun applyCustomSun(
+        azimuthDeg: Float,
+        elevationDeg: Float,
+        base: Sky = Env.DEFAULT_SKY,
+    ) {
+        val sky =
+            buildPhototoolsSky(
+                base = base,
+                azimuthDeg = azimuthDeg.toDouble(),
+                elevationDeg = elevationDeg.toDouble(),
+            )
+        host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
+    }
+    // Live EEP Sky Presets & Sun Positioning
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_phototools_section_eep_sky),
+        fillMaxWidth = true,
+    )
+    PhototoolsEepActionsSection(
+        host = host,
+        hasActiveInventoryPreset = skyState.activeAssetId != null,
+        envLockedByRlva = envLockedByRlva,
+        resetSignal = matchResetSignal,
+        onShowMyEnvironmentsChange = onShowMyEnvironmentsChange,
+        onOpenEepEditor = onOpenEepEditor,
+    )
+    if (envLockedByRlva) {
+        Text(
+            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.tertiary,
+            modifier = Modifier.testTag("phototools_rlva_env_locked"),
+        )
+    }
+    if (skyState.activeAssetId != null) {
+        ThemedChip(
+            selected = true,
+            enabled = !envLockedByRlva,
+            onClick = { if (!envLockedByRlva) onShowMyEnvironmentsChange(true) },
+            label = { Text(skyState.activePreset) },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("phototools_active_inventory_preset"),
+        )
+    }
+    if (showMyEnvironments) {
+        MyEnvironmentsPickerSheet(
+            host = host,
+            onDismiss = { onShowMyEnvironmentsChange(false) },
+        )
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
+            ThemedChip(
+                selected = skyState.activeAssetId == null && skyState.activePreset == preset,
+                enabled = !envLockedByRlva,
+                onClick = {
+                    if (envLockedByRlva) return@ThemedChip
+                    matchResetSignal++
+                    when (preset) {
+                        "Region" -> {
+                            host.setPhototoolsSkyPreset("Region")
+                            host.session.clearFixedEnvironment()
+                        }
+
+                        "Midday" -> {
+                            host.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
+                            host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
+                        }
+
+                        "Golden Hour" -> {
+                            host.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
+                            host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
+                        }
+
+                        "Sunset" -> {
+                            host.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
+                            host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
+                        }
+
+                        "Midnight" -> {
+                            host.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
+                            host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
+                        }
+                    }
+                },
+                label = { Text(stringResource(skyPresetLabelRes(preset))) },
+                modifier = Modifier.testTag("phototools_eep_${preset.lowercase().replace(' ', '_')}"),
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_sun_azimuth),
+            value = skyState.sunAzimuthDeg,
+            enabled = !envLockedByRlva,
+            onValueChange = {
+                if (envLockedByRlva) return@ThemedLabeledSlider
+                host.setPhototoolsSkyPreset("Custom", azimuthDeg = it, elevationDeg = skyState.sunElevationDeg)
+                applyCustomSun(it, skyState.sunElevationDeg)
+            },
+            valueRange = 0f..360f,
+            unit = SliderValueUnit.DEGREES,
+            sliderModifier = Modifier.testTag("phototools_sun_azimuth"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_sun_elevation),
+            value = skyState.sunElevationDeg,
+            enabled = !envLockedByRlva,
+            onValueChange = {
+                if (envLockedByRlva) return@ThemedLabeledSlider
+                host.setPhototoolsSkyPreset("Custom", azimuthDeg = skyState.sunAzimuthDeg, elevationDeg = it)
+                applyCustomSun(skyState.sunAzimuthDeg, it)
+            },
+            valueRange = -35f..88f,
+            unit = SliderValueUnit.DEGREES,
+            sliderModifier = Modifier.testTag("phototools_sun_elevation"),
+        )
+    }
+
+    ThemedHorizontalDivider()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_phototools_atmosphere_aurora))
+        controlCap.optionalPostFxBadgeKey?.let { badgeKey ->
+            BackendCapabilityBadge(badgeKey.localizedLabel())
+        }
+    }
+    controlCap.phototoolsPostFxNoticeKey?.let { noticeKey ->
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+            contentColor = cs.onSurfaceVariant,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .testTag("phototools_postfx_cap_notice"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Info,
+                    contentDescription = null,
+                    tint = cs.secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(
+                        when (noticeKey) {
+                            PhototoolsPostFxNoticeKey.BATTERY_SAVER ->
+                                R.string.settings_graphics_phototools_postfx_battery_saver_notice
+
+                            PhototoolsPostFxNoticeKey.THERMAL_THROTTLING ->
+                                R.string.settings_graphics_phototools_postfx_thermal_notice
+
+                            PhototoolsPostFxNoticeKey.CONSTRAINED_TIER ->
+                                R.string.settings_graphics_phototools_postfx_constrained_notice
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    ThemedChip(
+        selected = controlCap.skyAuroraEnabled && auroraSettings.skyAuroraForcePreview,
+        enabled = controlCap.skyAuroraEnabled,
+        onClick = { host.setAuroraSkyForcePreview(!auroraSettings.skyAuroraForcePreview) },
+        label = { Text(stringResource(R.string.world_phototools_force_sky_aurora_preview)) },
+        modifier =
+        Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("phototools_aurora_preview"),
+    )
+    val phototoolsGodRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_phototools_god_rays),
+        summary = when (controlCap.godRaysSummaryKey) {
+            OptionalPostFxSummaryKey.BATTERY_SAVER ->
+                stringResource(R.string.settings_graphics_god_rays_summary_battery_saver)
+
+            OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_god_rays_summary_thermal)
+
+            OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
+                stringResource(R.string.settings_graphics_god_rays_summary_constrained)
+
+            OptionalPostFxSummaryKey.AVAILABLE -> null
+        },
+        value = auroraSettings.godRaysIntensity,
+        enabled = controlCap.godRaysEnabled,
+        onValueChange = {
+            if (!auroraSettings.godRaysEnabled && it > 0.01f) {
+                host.setAuroraGodRaysEnabled(true)
+            }
+            host.setAuroraGodRaysIntensity(it)
+        },
+        valueRange = 0f..1f,
+        unit = SliderValueUnit.PERCENT,
+        sliderModifier = Modifier.testTag("phototools_god_rays_slider"),
+        titleAccessory = phototoolsGodRaysBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
+    )
+    val phototoolsSkyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_phototools_sky_aurora),
+        summary = when (controlCap.skyAuroraSummaryKey) {
+            OptionalPostFxSummaryKey.BATTERY_SAVER ->
+                stringResource(R.string.settings_graphics_sky_aurora_summary_battery_saver)
+
+            OptionalPostFxSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_sky_aurora_summary_thermal)
+
+            OptionalPostFxSummaryKey.CONSTRAINED_TIER ->
+                stringResource(R.string.settings_graphics_sky_aurora_summary_constrained)
+
+            OptionalPostFxSummaryKey.AVAILABLE -> null
+        },
+        value = auroraSettings.skyAuroraIntensity,
+        enabled = controlCap.skyAuroraEnabled,
+        onValueChange = {
+            if (!auroraSettings.skyAuroraEnabled && it > 0.01f) {
+                host.setAuroraSkyEnabled(true)
+            }
+            host.setAuroraSkyIntensity(it)
+        },
+        valueRange = 0f..1f,
+        unit = SliderValueUnit.PERCENT,
+        sliderModifier = Modifier.testTag("phototools_aurora_intensity"),
+        titleAccessory = phototoolsSkyAuroraBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_phototools_fog_density),
+        value = auroraSettings.fogDensityMultiplier,
+        onValueChange = host::setAuroraFogDensityMultiplier,
+        valueRange = 0f..2f,
+        unit = SliderValueUnit.MULTIPLIER,
+        sliderModifier = Modifier.testTag("phototools_fog_density"),
+    )
+    val phototoolsBloomBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_phototools_bloom_strength),
+        summary = when (controlCap.bloomStrengthSummaryKey(glowOn)) {
+            BloomStrengthSummaryKey.BATTERY_SAVER ->
+                stringResource(R.string.settings_graphics_bloom_strength_summary_battery_saver)
+
+            BloomStrengthSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_bloom_strength_summary_thermal)
+
+            BloomStrengthSummaryKey.CONSTRAINED_TIER ->
+                stringResource(R.string.settings_graphics_bloom_strength_summary_constrained)
+
+            BloomStrengthSummaryKey.NEEDS_GLOW ->
+                stringResource(R.string.settings_graphics_bloom_strength_summary_needs_glow)
+
+            BloomStrengthSummaryKey.ENABLED -> null
+        },
+        value = auroraSettings.bloomStrength,
+        onValueChange = host::setAuroraBloomStrength,
+        valueRange = 0f..1.5f,
+        enabled = controlCap.isBloomStrengthEnabled(glowOn),
+        unit = SliderValueUnit.MULTIPLIER,
+        sliderModifier = Modifier.testTag("phototools_bloom_strength"),
+        titleAccessory = phototoolsBloomBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
+    )
+    val filamentBloomEnabled = controlCap.isFilamentBloomOptionsEnabled(glowOn)
+    val filamentBloomBadgeLabel = controlCap.filamentBloomOptionsBadgeKey?.localizedLabel()
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_bloom_lens_flare),
+        summary = stringResource(R.string.world_phototools_bloom_lens_flare_summary),
+        checked = controlCap.effectiveBloomLensFlareChecked(glowOn, cinematicLook.bloomLensFlare),
+        onCheckedChange = { host.updateCinematicLook(cinematicLook.copy(bloomLensFlare = it)) },
+        enabled = filamentBloomEnabled,
+        titleAccessory = filamentBloomBadgeLabel?.let { badgeLabel ->
+            { BackendCapabilityBadge(badgeLabel) }
+        },
+        modifier = Modifier.testTag("phototools_bloom_lens_flare"),
+    )
+
+    if (backendCap.phototoolsGlesNotice != null) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = cs.hudOverlaySurface(LocalLinkpointLook.current),
+            contentColor = cs.onSurfaceVariant,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .testTag("phototools_gles_notice"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Info,
+                    contentDescription = null,
+                    tint = cs.secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_phototools_gles_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    ThemedHorizontalDivider()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        ThemedSectionTitle(stringResource(R.string.world_phototools_aurora_dynamic_weather))
+        backendCap.auroraWeatherBadge?.let { BackendCapabilityBadge(it) }
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (preset in WeatherPreset.entries) {
+            ThemedChip(
+                selected = weatherSettings.preset == preset,
+                onClick = { host.setWeatherPreset(preset) },
+                label = { Text(stringResource(preset.labelRes())) },
+                modifier = Modifier.testTag("phototools_weather_${preset.name.lowercase()}"),
+            )
+        }
+    }
+    if (weatherSettings.preset != WeatherPreset.CLEAR) {
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_precipitation_intensity),
+            value = weatherSettings.intensity,
+            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(intensity = it)) },
+            valueRange = 0f..1f,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_weather_intensity"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_wind_strength),
+            value = weatherSettings.windSpeed,
+            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(windSpeed = it)) },
+            valueRange = 0f..1f,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_weather_wind"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_phototools_lightning_activity),
+            value = weatherSettings.lightningFrequency,
+            onValueChange = { host.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it)) },
+            valueRange = 0f..1f,
+            unit = SliderValueUnit.PERCENT,
+            sliderModifier = Modifier.testTag("phototools_weather_lightning"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.world_phototools_indoor_shelter_title),
+            summary = stringResource(R.string.world_phototools_indoor_shelter_summary),
+            checked = weatherSettings.shelterCullingEnabled,
+            onCheckedChange = {
+                host.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
+            },
+            modifier = Modifier.testTag("phototools_weather_shelter"),
+        )
+    }
+}
