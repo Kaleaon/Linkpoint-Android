@@ -22851,13 +22851,19 @@ class ViewerSession(
         if (!isConnectedForOutfitAction()) {
             val msg = "Not connected to Second Life"
             val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-            return TryOnRevertResult(failureMessage = msg)
+            return TryOnRevertResult(
+                failureMessage = msg,
+                failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+            )
         }
         return withOutfitMutationLock {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
                 val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
-                return@withOutfitMutationLock TryOnRevertResult(failureMessage = msg)
+                return@withOutfitMutationLock TryOnRevertResult(
+                    failureMessage = msg,
+                    failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                )
             }
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId()
@@ -22886,6 +22892,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = curRec.pointLabel,
                         reason = gate.reason,
+                        pointId = curRec.pointId,
                     )
                     continue
                 }
@@ -22902,6 +22909,7 @@ class ViewerSession(
                         blockedSlots += TryOnBlockedSlot(
                             slotLabel = curRec.pointLabel,
                             reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                            pointId = curRec.pointId,
                         )
                     }
 
@@ -22923,6 +22931,7 @@ class ViewerSession(
                     blockedSlots += TryOnBlockedSlot(
                         slotLabel = baseRec.pointLabel,
                         reason = gate.reason,
+                        pointId = baseRec.pointId,
                     )
                     continue
                 }
@@ -22962,7 +22971,11 @@ class ViewerSession(
                         wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
                         else -> "Reordering ${slot.label} is restricted by RLVa"
                     }
-                    blockedSlots += TryOnBlockedSlot(slotLabel = slot.label, reason = reason)
+                    blockedSlots += TryOnBlockedSlot(
+                        slotLabel = slot.label,
+                        reason = reason,
+                        wearableType = slot,
+                    )
                     if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
                     continue
                 }
@@ -23065,6 +23078,11 @@ class ViewerSession(
                 blockedSlots = blockedSlots,
                 failureMessage = if (!cofSyncOk) {
                     "Failed to update Current Outfit folder while reverting try-on changes."
+                } else {
+                    null
+                },
+                failureReason = if (!cofSyncOk) {
+                    TryOnRevertFailureReason.COF_SYNC_FAILED
                 } else {
                     null
                 },

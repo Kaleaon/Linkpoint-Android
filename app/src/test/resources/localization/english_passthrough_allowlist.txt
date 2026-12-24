@@ -234,7 +234,9 @@ string:upload_bulk_detail_sound_ogg
 string:upload_bulk_detail_sound_ogg_duration
 string:upload_bulk_detail_text_lsl
 string:upload_bulk_detail_text_slua
+string:try_on_notice_slot_list_pair
 [values-es]
+string:enum_attachment_point_pelvis
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
@@ -544,6 +546,7 @@ plurals:commerce_upload_faces_count[other]
 plurals:commerce_upload_materials_count[one]
 string:world_command_palette_category_social
 [values-fr]
+string:enum_attachment_point_numbered
 string:settings_theme_combo_cyberpunk_vaporwave_label
 string:settings_theme_combo_mac_aqua_gel_label
 string:settings_theme_combo_metro_zune_hd_label
