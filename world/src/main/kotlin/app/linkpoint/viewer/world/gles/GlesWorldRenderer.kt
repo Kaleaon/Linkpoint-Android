@@ -651,6 +651,10 @@ class GlesWorldRenderer(
     @Volatile override var onSpatialPoseUpdated: ((pose: CameraPose, avatarPos: Vec3) -> Unit)? = null
     override var onWorldPick: ((PickHit) -> Unit)? = null
 
+    @Volatile override var buildPickCandidateFilter: ((SimObject, Vec3) -> Boolean)? = null
+
+    @Volatile override var onBuildPickFilteredOut: ((PickHit) -> Unit)? = null
+
     @Volatile override var onStylusContextMenu: ((PickHit) -> Unit)? = null
 
     @Volatile override var doubleTapLandEnabled: Boolean = false
@@ -1161,6 +1165,8 @@ class GlesWorldRenderer(
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,
+        buildPickCandidateFilterProvider = { buildPickCandidateFilter },
+        onBuildPickFilteredOutProvider = { onBuildPickFilteredOut },
     )
 
     @Volatile private var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =

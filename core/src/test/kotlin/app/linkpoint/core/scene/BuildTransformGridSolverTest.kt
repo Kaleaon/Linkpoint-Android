@@ -1,5 +1,7 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -339,6 +341,167 @@ class BuildTransformGridSolverTest {
         )
         assertNotNull(kindTie)
         assertEquals(faceCenter, kindTie!!.target)
+    }
+
+    @Test
+    fun selectionFilterSettingsSanitizeDistanceBoundsAndDefaults() {
+        val defaults = BuildGridSettings()
+        assertFalse(defaults.selectOwnedOnly)
+        assertFalse(defaults.selectMovableOnly)
+        assertTrue(defaults.limitSelectDistance)
+        assertEquals(128.0f, defaults.maxSelectDistanceMeters, 1e-6f)
+        assertTrue(defaults.hasActiveSelectionFilters)
+        assertFalse(defaults.copy(limitSelectDistance = false).hasActiveSelectionFilters)
+
+        val high = BuildGridSettings(maxSelectDistanceMeters = 999f).sanitized()
+        assertEquals(BuildGridSettings.MAX_MAX_SELECT_DISTANCE_METERS, high.maxSelectDistanceMeters, 1e-6f)
+
+        val low = BuildGridSettings(maxSelectDistanceMeters = 0.1f).sanitized()
+        assertEquals(BuildGridSettings.MIN_MAX_SELECT_DISTANCE_METERS, low.maxSelectDistanceMeters, 1e-6f)
+
+        val nan = BuildGridSettings(maxSelectDistanceMeters = Float.NaN).sanitized()
+        assertEquals(BuildGridSettings.DEFAULT_MAX_SELECT_DISTANCE_METERS, nan.maxSelectDistanceMeters, 1e-6f)
+    }
+
+    @Test
+    fun selectionFilterEvaluatorEnforcesOwnershipMovabilityAndDistance() {
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val avatarPos = Vec3(100f, 100f, 20f)
+
+        val myPrimId = UUID(0L, 101L)
+        val otherPrimId = UUID(0L, 102L)
+        val myPrim = SimObject(
+            localId = 101L,
+            fullId = myPrimId,
+            ownerId = selfId,
+            position = Vec3(110f, 100f, 20f),
+        )
+        val otherPrim = SimObject(
+            localId = 102L,
+            fullId = otherPrimId,
+            ownerId = otherId,
+            position = Vec3(105f, 100f, 20f),
+        )
+        val farPrim = SimObject(
+            localId = 103L,
+            fullId = UUID(0L, 103L),
+            ownerId = selfId,
+            position = Vec3(240f, 100f, 20f),
+        )
+
+        val ownedOnly = BuildGridSettings(selectOwnedOnly = true, limitSelectDistance = false)
+        // Ownership resolved from SimObject.ownerId fallback when ObjectInspectInfo is absent.
+        val myEval = BuildSelectionFilterEvaluator.evaluate(myPrim, ownedOnly, selfId, null, avatarPos)
+        assertTrue(myEval.allowed)
+        assertTrue(myEval.needsPropertiesRequest)
+
+        val otherEval = BuildSelectionFilterEvaluator.evaluate(otherPrim, ownedOnly, selfId, null, avatarPos)
+        assertFalse(otherEval.allowed)
+        assertEquals(BuildSelectionRejectReason.NOT_OWNED, otherEval.rejectReason)
+
+        // Cached ObjectInspectInfo.ownerId overrides missing SimObject.ownerId.
+        val unknownOwnerPrim = myPrim.copy(ownerId = null)
+        val cachedMine = ObjectInspectInfo(
+            objectId = myPrimId,
+            ownerId = selfId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+        )
+        assertTrue(
+            BuildSelectionFilterEvaluator.evaluate(unknownOwnerPrim, ownedOnly, selfId, cachedMine, avatarPos).allowed,
+        )
+
+        // Movable-only rejects locked owned prims and uncached non-owned prims.
+        val movableOnly = BuildGridSettings(selectMovableOnly = true, limitSelectDistance = false)
+        val lockedMine = cachedMine.copy(ownerMask = ObjectPermissionsLogic.PERM_COPY)
+        val lockedEval = BuildSelectionFilterEvaluator.evaluate(myPrim, movableOnly, selfId, lockedMine, avatarPos)
+        assertFalse(lockedEval.allowed)
+        assertEquals(BuildSelectionRejectReason.NOT_MOVABLE, lockedEval.rejectReason)
+
+        val uncachedOtherEval = BuildSelectionFilterEvaluator.evaluate(otherPrim, movableOnly, selfId, null, avatarPos)
+        assertFalse(uncachedOtherEval.allowed)
+        assertEquals(BuildSelectionRejectReason.NOT_MOVABLE, uncachedOtherEval.rejectReason)
+        assertTrue(uncachedOtherEval.needsPropertiesRequest)
+
+        val everyoneMovableOther = ObjectInspectInfo(
+            objectId = otherPrimId,
+            ownerId = otherId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            everyoneMask = ObjectPermissionsLogic.PERM_MOVE,
+        )
+        assertTrue(
+            BuildSelectionFilterEvaluator.evaluate(otherPrim, movableOnly, selfId, everyoneMovableOther, avatarPos).allowed,
+        )
+
+        val groupMovableOther = ObjectInspectInfo(
+            objectId = otherPrimId,
+            ownerId = otherId,
+            groupId = groupId,
+            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            groupMask = ObjectPermissionsLogic.PERM_MOVE,
+        )
+        assertFalse(
+            BuildSelectionFilterEvaluator.evaluate(otherPrim, movableOnly, selfId, groupMovableOther, avatarPos, isGroupMember = false).allowed,
+        )
+        assertTrue(
+            BuildSelectionFilterEvaluator.evaluate(otherPrim, movableOnly, selfId, groupMovableOther, avatarPos, isGroupMember = true).allowed,
+        )
+
+        // Distance limit rejects prims beyond maxSelectDistanceMeters and allows when disabled.
+        val limitedDist = BuildGridSettings(limitSelectDistance = true, maxSelectDistanceMeters = 128f)
+        val farEval = BuildSelectionFilterEvaluator.evaluate(farPrim, limitedDist, selfId, cachedMine, avatarPos)
+        assertFalse(farEval.allowed)
+        assertEquals(BuildSelectionRejectReason.OUT_OF_RANGE, farEval.rejectReason)
+
+        val unlimitedDist = limitedDist.copy(limitSelectDistance = false)
+        assertTrue(BuildSelectionFilterEvaluator.evaluate(farPrim, unlimitedDist, selfId, cachedMine, avatarPos).allowed)
+    }
+
+    @Test
+    fun worldPickerCandidateFilterSkipsFilteredPrimAndHitsEligiblePrimBehindIt() {
+        val selfId = UUID.randomUUID()
+        val otherId = UUID.randomUUID()
+        val scene = SceneStore()
+        val frontOther = SimObject(
+            localId = 201L,
+            fullId = UUID(0L, 201L),
+            ownerId = otherId,
+            position = Vec3(5f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        val backMine = SimObject(
+            localId = 202L,
+            fullId = UUID(0L, 202L),
+            ownerId = selfId,
+            position = Vec3(10f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+        )
+        scene.putForTest(frontOther)
+        scene.putForTest(backMine)
+
+        val ray = Ray3(origin = Vec3(0f, 0f, 0f), dir = Vec3(1f, 0f, 0f))
+        val unfiltered = WorldPicker.pick(ray = ray, scene = scene)
+        assertNotNull(unfiltered)
+        assertEquals(frontOther.localId, unfiltered!!.obj.localId)
+
+        val settings = BuildGridSettings(selectOwnedOnly = true, limitSelectDistance = true, maxSelectDistanceMeters = 50f)
+        val filtered = WorldPicker.pick(
+            ray = ray,
+            scene = scene,
+            candidateFilter = { candidate ->
+                BuildSelectionFilterEvaluator.isSelectable(
+                    obj = candidate,
+                    settings = settings,
+                    selfAgentId = selfId,
+                    inspectInfo = null,
+                    originPosition = ray.origin,
+                    objectPosition = candidate.position,
+                )
+            },
+        )
+        assertNotNull(filtered)
+        assertEquals(backMine.localId, filtered!!.obj.localId)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
