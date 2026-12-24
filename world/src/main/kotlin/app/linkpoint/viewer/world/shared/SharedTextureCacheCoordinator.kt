@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -294,7 +295,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return
         val resolvedCs = normalizeColorSpace(colorSpace)
         val set = queuedHints.getOrPut(id) { LinkedHashSet(2) }
         val nonCompactHint = TextureHintKey(resolvedCs, usage, allowCompactRgb565 = false)
@@ -354,7 +355,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         allowCompactRgb565: Boolean = true,
         usage: TextureUsage = defaultTextureUsage(colorSpace),
     ) {
-        if (id == FaceAppearance.NULL_ID) return
+        if (id == FaceAppearance.NULL_ID || AvatarTextureSlots.isBomSentinel(id)) return
         recordHint(id, colorSpace, allowCompactRgb565, usage)
         loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
     }
