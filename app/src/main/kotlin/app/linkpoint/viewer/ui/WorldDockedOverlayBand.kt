@@ -28,12 +28,15 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.VisualLensSessionTarget
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 
 @Composable
 internal fun WorldScreenState.WorldDockedOverlayBand(
@@ -114,6 +117,7 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                 if (isSeated) {
                     val standLockedState = stringResource(R.string.world_rlva_locked_state)
                     val standButtonColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
+                    val look = LocalLinkpointLook.current
                     ThemedButton(
                         enabled = isStandUpButtonEnabled(
                             isConnected = isConnected,
@@ -128,7 +132,11 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                             containerColor = standButtonColors.container,
                             contentColor = standButtonColors.content,
                         ),
-                        border = LocalLinkpointLook.current.borderStroke(cs.tertiary.copy(alpha = 0.7f)),
+                        border = if (look.look.card == CardStyle.TONAL) {
+                            null
+                        } else {
+                            look.borderStroke(cs.hudOverlayBorderColor(look, cs.tertiary))
+                        },
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 128.dp, minHeight = 48.dp)
@@ -223,6 +231,27 @@ private fun WorldScreenState.WorldDockedBottomCenterColumn(
                                 hit = targetHit,
                                 displayName = label,
                                 faceIndex = targetHit.faceIndex.coerceAtLeast(0),
+                            )
+                        },
+                        onViewInAr = { targetHit, displayName, landImpact ->
+                            val targetId = targetHit.fullId ?: targetHit.obj.fullId
+                            val liveObj = if (!targetHit.isAvatar && targetId != null) {
+                                host.session.scene.findByFullId(targetId) ?: targetHit.obj
+                            } else {
+                                targetHit.obj
+                            }
+                            // Pause WorldRenderer and release any ARCore camera claim before
+                            // opening the modal AR spatial inspector.
+                            renderer.setArCorePassthroughConfig(
+                                enabled = false,
+                                liveLightMatchEnabled = false,
+                            )
+                            renderer.stop()
+                            arSpatialInspectorSubject = ArSpatialSubjectAdapter.fromWorldObject(
+                                scene = host.session.scene,
+                                targetObject = liveObj,
+                                title = displayName,
+                                landImpact = landImpact,
                             )
                         },
                         onDismiss = { selectedPick = null },

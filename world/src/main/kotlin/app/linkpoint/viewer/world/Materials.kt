@@ -1333,6 +1333,100 @@ internal object MaterialRetirementLogic {
 }
 
 /**
+ * Pure-Kotlin coordinator for swapping core lit [Material] bundles (`primLit`, `primLitMask`,
+ * `terrain`) in place when a runtime [DeviceTier] transition crosses the
+ * `usesLowTierLitMaterials` boundary (`STANDARD`/`HIGH_END` <-> `CONSTRAINED`).
+ */
+internal object CoreLitMaterialSwapLogic {
+    data class SwapPlan(
+        val nextUsesLowTier: Boolean,
+        val outgoingMaterialNames: Set<String>,
+        val targetPrimLitName: String,
+        val targetPrimLitMaskName: String,
+        val targetTerrainName: String,
+    )
+
+    /**
+     * Returns a [SwapPlan] when [targetTier] crosses the [currentUsesLowTier] boundary, or `null`
+     * when the active core lit bundles already match [targetTier].
+     */
+    fun planSwap(
+        currentUsesLowTier: Boolean,
+        targetTier: DeviceTier,
+    ): SwapPlan? {
+        val nextUsesLowTier = Materials.usesLowTierLitMaterials(targetTier)
+        if (nextUsesLowTier == currentUsesLowTier) return null
+        val outgoingNames = if (currentUsesLowTier) {
+            setOf(
+                Materials.MATERIAL_PRIM_LIT_LOW,
+                Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+                Materials.MATERIAL_TERRAIN_LOW,
+            )
+        } else {
+            setOf(
+                Materials.MATERIAL_PRIM_LIT,
+                Materials.MATERIAL_PRIM_LIT_MASK,
+                Materials.MATERIAL_TERRAIN,
+            )
+        }
+        return SwapPlan(
+            nextUsesLowTier = nextUsesLowTier,
+            outgoingMaterialNames = outgoingNames,
+            targetPrimLitName = Materials.resolvePrimLitMaterialName(targetTier),
+            targetPrimLitMaskName = Materials.resolvePrimLitMaskMaterialName(targetTier),
+            targetTerrainName = Materials.resolveTerrainMaterialName(targetTier),
+        )
+    }
+
+    /**
+     * Execute an in-place core lit material swap if [targetTier] crosses [currentUsesLowTier].
+     * Loads the replacement bundles before mutating state, cancels pending warmups for outgoing
+     * bundles, evicts cached lit/lit-masked instances into deferred retirement, retires outgoing
+     * core material handles, and invokes [onSwapped] with the new bundles and incremented
+     * generation counter.
+     *
+     * Returns `true` when a swap occurred, `false` when no boundary was crossed.
+     */
+    inline fun <M> swapIfNeeded(
+        currentUsesLowTier: Boolean,
+        currentGeneration: Int,
+        targetTier: DeviceTier,
+        currentPrimLit: M,
+        currentPrimLitMask: M,
+        currentTerrain: M,
+        cancelWarmups: (Set<String>) -> Unit,
+        loadMaterial: (String) -> M,
+        evictLitCaches: () -> Unit,
+        retireMaterial: (M) -> Unit,
+        onSwapped: (
+            nextUsesLowTier: Boolean,
+            nextGeneration: Int,
+            nextPrimLit: M,
+            nextPrimLitMask: M,
+            nextTerrain: M,
+        ) -> Unit,
+    ): Boolean {
+        val plan = planSwap(currentUsesLowTier = currentUsesLowTier, targetTier = targetTier) ?: return false
+        cancelWarmups(plan.outgoingMaterialNames)
+        val nextPrimLit = loadMaterial(plan.targetPrimLitName)
+        val nextPrimLitMask = loadMaterial(plan.targetPrimLitMaskName)
+        val nextTerrain = loadMaterial(plan.targetTerrainName)
+        evictLitCaches()
+        retireMaterial(currentPrimLit)
+        retireMaterial(currentPrimLitMask)
+        retireMaterial(currentTerrain)
+        onSwapped(
+            plan.nextUsesLowTier,
+            currentGeneration + 1,
+            nextPrimLit,
+            nextPrimLitMask,
+            nextTerrain,
+        )
+        return true
+    }
+}
+
+/**
  * Pure-Kotlin anisotropic filtering update helper for [Materials.setAnisotropy].
  * Clamps the requested anisotropy level to `[MIN_ANISOTROPY, MAX_ANISOTROPY]`, skips work when
  * unchanged, and rebinds every alive `(texture, slot)` pair in `textureBindings`.
@@ -1711,7 +1805,9 @@ internal class MaterialVariantWarmupCoordinator {
                 "prim_blend",
                 "prim_blend_2pass",
                 "avatar_silhouette",
-                -> UNLIT_SKINNED_VARIANT_MASK
+                // Unlit mesh paths may cast shadows even though they do not receive lighting.
+                // VSM includes the moments-depth permutation needed by Filament's shadow pass.
+                -> UNLIT_SKINNED_VARIANT_MASK or vsmBit
 
                 "sky",
                 "clouds",
@@ -1793,11 +1889,21 @@ class Materials(
     private val initialTierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(activeDeviceTier)
 
     /**
-     * Whether this [Materials] instance loaded low-tier lit bundles (`prim_lit_low`,
-     * `prim_lit_mask_low`, `terrain_low`) for [DeviceTier.CONSTRAINED]. Fixed at initialization
-     * because dynamic switching between low-tier and high-tier bundles mid-session is unsupported.
+     * Whether this [Materials] instance currently uses low-tier lit bundles (`prim_lit_low`,
+     * `prim_lit_mask_low`, `terrain_low`) for [DeviceTier.CONSTRAINED]. Mutated only on the
+     * Filament render thread when [updateDeviceTier] crosses the low-tier boundary.
      */
-    val usesLowTierLitMaterials: Boolean = usesLowTierLitMaterials(activeDeviceTier)
+    var usesLowTierLitMaterials: Boolean = usesLowTierLitMaterials(activeDeviceTier)
+        private set
+
+    /**
+     * Monotonic generation counter incremented on the Filament render thread whenever [primLit],
+     * [primLitMask], and [terrain] are swapped in place across a `usesLowTierLitMaterials`
+     * boundary. Renderers compare against this counter to invalidate cached lit face bindings and
+     * replace owned terrain instances.
+     */
+    var coreLitMaterialGeneration: Int = 0
+        private set
 
     val prim = load("prim")
     val primMask = load("prim_mask")
@@ -1810,7 +1916,8 @@ class Materials(
         private set
 
     /** First lit material (design §6): Filament `lit`, metallic-roughness, loading `prim_lit_low` on [DeviceTier.CONSTRAINED] and `prim_lit` on STANDARD/HIGH_END. */
-    val primLit = load(resolvePrimLitMaterialName(activeDeviceTier))
+    var primLit: Material = load(resolvePrimLitMaterialName(activeDeviceTier))
+        private set
 
     /**
      * Masked lit variant (design §6, step 6): the same shader as [primLit] with
@@ -1820,7 +1927,8 @@ class Materials(
      * cutoff; the viewer's `minimum_alpha` for OPAQUE/BLEND is −1.0 (never discards),
      * which is the opaque [primLit] having no discard at all.
      */
-    val primLitMask = load(resolvePrimLitMaskMaterialName(activeDeviceTier))
+    var primLitMask: Material = load(resolvePrimLitMaskMaterialName(activeDeviceTier))
+        private set
 
     /** Transparent lit variant compiled from materials/prim_lit_blend.mat for AlphaMode.BLEND PBR faces. */
     var primLitBlend: Material? = if (initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND)) {
@@ -1856,7 +1964,8 @@ class Materials(
     val flat = load("flat")
 
     /** Compiled from materials/terrain_low.mat on [DeviceTier.CONSTRAINED] and materials/terrain.mat on STANDARD/HIGH_END. */
-    val terrain = load(resolveTerrainMaterialName(activeDeviceTier))
+    var terrain: Material = load(resolveTerrainMaterialName(activeDeviceTier))
+        private set
 
     /** Atmospheric sky dome (precompiled from materials/sky.mat with world-domain reversed-Z projection). */
     val sky = load("sky")
@@ -2462,6 +2571,32 @@ class Materials(
             val _ = warmupCoordinator.cancelMaterials(disabledNames)
             retireDisabledOptionalMaterials(disabledNames)
         }
+        val _ = CoreLitMaterialSwapLogic.swapIfNeeded(
+            currentUsesLowTier = usesLowTierLitMaterials,
+            currentGeneration = coreLitMaterialGeneration,
+            targetTier = tier,
+            currentPrimLit = primLit,
+            currentPrimLitMask = primLitMask,
+            currentTerrain = terrain,
+            cancelWarmups = { outgoingNames ->
+                val _ = warmupCoordinator.cancelMaterials(outgoingNames)
+            },
+            loadMaterial = ::load,
+            evictLitCaches = {
+                litInstances.evictAll()
+                litMaskedInstances.evictAll()
+            },
+            retireMaterial = { outgoing ->
+                val _ = retiredMaterials.add(outgoing)
+            },
+            onSwapped = { nextUsesLowTier, nextGeneration, nextPrimLit, nextPrimLitMask, nextTerrain ->
+                primLit = nextPrimLit
+                primLitMask = nextPrimLitMask
+                terrain = nextTerrain
+                usesLowTierLitMaterials = nextUsesLowTier
+                coreLitMaterialGeneration = nextGeneration
+            },
+        )
     }
 
     private fun retireDisabledOptionalMaterials(disabledNames: Set<String>) {
@@ -2632,7 +2767,8 @@ class Materials(
                     litMaskedInstances.size +
                     litBlendInstances.size +
                     mirrorInstances.size +
-                    retiredInstances.size,
+                    retiredInstances.size +
+                    2,
             )
             allKnownInstances.addAll(instances.values)
             allKnownInstances.addAll(litInstances.values)
@@ -2640,6 +2776,8 @@ class Materials(
             allKnownInstances.addAll(litBlendInstances.values)
             allKnownInstances.addAll(mirrorInstances.values)
             allKnownInstances.addAll(retiredInstances)
+            terrainInstance?.let { allKnownInstances.add(it) }
+            unlitTerrainInstance?.let { allKnownInstances.add(it) }
             val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
                 retiredMaterials = retiredMaterials,
                 activeNativeObjects = activeNativeObjects,
@@ -2664,6 +2802,7 @@ class Materials(
                     mirrorParamCapsCache.remove(mat)
                     shadowParamCapsCache.remove(mat)
                     localBoxProbeCapsCache.remove(mat)
+                    iblDiffuseShCapsCache.remove(mat)
                 },
                 onDestroy = { mat ->
                     try {
@@ -2849,6 +2988,15 @@ class Materials(
             terrainInstance = null
         }
         projectorShadowScope.onInstanceRetired(mi)
+    }
+
+    /**
+     * Unregister a replaced lit terrain [MaterialInstance] and enqueue it in [retiredInstances]
+     * so [reclaimUnusedRetired] destroys it safely once detached from all terrain chunks.
+     */
+    fun retireTerrainInstance(mi: MaterialInstance) {
+        unregisterTerrainInstance(mi)
+        val _ = retiredInstances.add(mi)
     }
 
     /**

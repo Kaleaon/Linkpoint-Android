@@ -1,14 +1,32 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
+import app.linkpoint.viewer.ui.components.resolveDesktopSurfaceForegroundColor
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarControlBorderWidth
+import app.linkpoint.viewer.ui.components.resolveDesktopTaskbarFocusIndicatorShape
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1023,6 +1041,208 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun allTwentyOneLayoutPacksApplySurfaceTreatmentPolicyAcrossBarsAndBarControls() {
+        assertEquals(21, LayoutPacks.ALL.size)
+
+        val frostedKeys = setOf("liquid_glass", "polished", "orbital", "psp_xmb")
+        val aquaKeys = setOf("mac_aqua")
+        val glossKeys = setOf("frutiger_aero")
+        val bevelKeys = setOf("win95", "winamp", "skeuomorph")
+
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects, palette.desktopAdaptation)
+            val treatment = LookResolver.surfaceTreatmentFor(pack)
+            assertEquals("Pack ${pack.key} look treatment must match LookResolver", treatment, look.surfaceTreatment)
+
+            when (pack.key) {
+                in frostedKeys -> assertEquals("Pack ${pack.key} must be FROSTED", SurfaceTreatment.FROSTED, treatment)
+                in aquaKeys -> assertEquals("Pack ${pack.key} must be AQUA_PORCELAIN", SurfaceTreatment.AQUA_PORCELAIN, treatment)
+                in glossKeys -> assertEquals("Pack ${pack.key} must be GLOSS", SurfaceTreatment.GLOSS, treatment)
+                in bevelKeys -> assertEquals("Pack ${pack.key} must be BEVEL", SurfaceTreatment.BEVEL, treatment)
+                else -> assertEquals("Pack ${pack.key} must be STANDARD", SurfaceTreatment.STANDARD, treatment)
+            }
+
+            val isSharpBevel = LookResolver.isSharpBevel(pack)
+            val isBevel = treatment == SurfaceTreatment.BEVEL
+
+            for (glassEnabled in listOf(true, false)) {
+                val isGlossGlass = treatment == SurfaceTreatment.GLOSS && glassEnabled
+                val barBorder = if (isGlossGlass) {
+                    null
+                } else {
+                    resolveDesktopBarBorder(look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+                }
+                val menuBarContainer = if (treatment == SurfaceTreatment.GLOSS) cs.surfaceContainerHigh else cs.surfaceContainer
+                val taskbarContainer = when {
+                    isSharpBevel -> cs.surface
+                    treatment == SurfaceTreatment.GLOSS -> cs.surfaceContainerHigh
+                    else -> cs.surfaceContainer
+                }
+
+                // 1 & 2. DesktopMenuBar and DesktopTaskbar
+                for ((barName, barContainer) in listOf("DesktopMenuBar" to menuBarContainer, "DesktopTaskbar" to taskbarContainer)) {
+                    val (_, policy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        shape = RectangleShape,
+                        containerColor = barContainer,
+                        border = barBorder,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    when {
+                        treatment == SurfaceTreatment.FROSTED && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for shader backdrop", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} must route border to frosted rim to avoid double borders", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.GLOSS && glassEnabled -> {
+                            assertTrue("$barName/${pack.key} must use gloss shader backdrop when glass is on", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} surfaceColor must be Transparent for gloss shader", Color.Transparent, policy.surfaceColor)
+                            assertNull("$barName/${pack.key} gloss bar must omit duplicate surface border", policy.surfaceBorder)
+                        }
+
+                        (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled -> {
+                            assertFalse("$barName/${pack.key} must disable shader backdrop when glass is off", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} must fall back to opaque surface when glass is off", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} must retain hairline border when glass is off", policy.surfaceBorder)
+                        }
+
+                        treatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+                            assertFalse("$barName/${pack.key} Aqua porcelain must keep native opaque fill", policy.useShaderBackdrop)
+                            assertEquals("$barName/${pack.key} Aqua porcelain surface must be opaque", 1f, policy.surfaceColor.alpha, 0.001f)
+                            assertNotNull("$barName/${pack.key} Aqua porcelain must keep bar border", policy.surfaceBorder)
+                        }
+
+                        isSharpBevel -> {
+                            assertFalse("$barName/${pack.key} sharp bevel must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} sharp bevel must omit flat border", policy.surfaceBorder)
+                        }
+
+                        look.look.card == CardStyle.TONAL && look.panelBorder == null -> {
+                            assertFalse("$barName/${pack.key} borderless tonal must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNull("$barName/${pack.key} borderless tonal must omit bar border", policy.surfaceBorder)
+                        }
+
+                        else -> {
+                            assertFalse("$barName/${pack.key} must not use shader backdrop", policy.useShaderBackdrop)
+                            assertNotNull("$barName/${pack.key} must retain bar border", policy.surfaceBorder)
+                        }
+                    }
+
+                    // Verify WCAG 2.2 AA (>= 4.5:1) contrast for resolved bar foreground tokens
+                    val fgColors = resolveDesktopBarForegroundColors(
+                        surfaceTreatment = treatment,
+                        barContainerColor = barContainer,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                    )
+                    val opaqueBar = barContainer.copy(alpha = 1f)
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) primaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.primaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) secondaryText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.secondaryText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) accentText contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.accentText, opaqueBar) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                    assertTrue(
+                        "$barName/${pack.key} (glass=$glassEnabled) expandedContent contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(fgColors.expandedContent, cs.primaryContainer.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+
+                // 3. DesktopMenuBarTrigger (idle transparent on non-bevel + expanded opaque on all packs)
+                val idleTriggerContainer = if (isBevel) cs.surface else Color.Transparent
+                val (_, idleTriggerPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = glassEnabled,
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = idleTriggerContainer,
+                    border = if (isSharpBevel || !isBevel) null else look.borderStroke(cs.outlineVariant, width = look.controlBorderWidth),
+                    useDefaultBorder = false,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    allowSurfaceTreatment = true,
+                )
+                if (!isBevel) {
+                    assertFalse("Idle non-bevel trigger (${pack.key}) must not paint shader backdrop", idleTriggerPolicy.useShaderBackdrop)
+                    assertEquals("Idle non-bevel trigger (${pack.key}) must stay Transparent", Color.Transparent, idleTriggerPolicy.surfaceColor)
+                    assertNull("Idle non-bevel trigger (${pack.key}) must not draw border", idleTriggerPolicy.surfaceBorder)
+                }
+
+                // 4, 5, 6. Expanded trigger, DesktopInlineChatInput, DesktopTaskbarWindowPill, DesktopTaskbarToggleButton
+                val activeTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = true)
+                val inactiveTaskbarBorderWidth = resolveDesktopTaskbarControlBorderWidth(look, isActive = false)
+                val controlCases = listOf(
+                    "DesktopMenuBarTrigger(expanded)" to (cs.primaryContainer to look.borderStroke(cs.primary, width = look.controlBorderWidth)),
+                    "DesktopInlineChatInput" to (cs.surface to look.borderStroke(cs.outlineVariant)),
+                    "DesktopTaskbarWindowPill(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarWindowPill(unfocused)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
+                    "DesktopTaskbarToggleButton(active)" to (cs.primaryContainer to activeTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.primary, width = it) }),
+                    "DesktopTaskbarToggleButton(inactive)" to (cs.surfaceContainerHigh to inactiveTaskbarBorderWidth.takeIf { it > 0.dp }?.let { look.borderStroke(cs.outlineVariant, width = it) }),
+                )
+                for ((controlName, pair) in controlCases) {
+                    val (container, border) = pair
+                    val (_, controlPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = glassEnabled,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = container,
+                        border = if (isSharpBevel) null else border,
+                        useDefaultBorder = false,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        allowSurfaceTreatment = true,
+                    )
+                    val expectsShader = (treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && glassEnabled
+                    assertEquals(
+                        "$controlName/${pack.key} (glass=$glassEnabled) shader backdrop parity mismatch",
+                        expectsShader,
+                        controlPolicy.useShaderBackdrop,
+                    )
+                    if (treatment == SurfaceTreatment.FROSTED && glassEnabled) {
+                        assertNull("$controlName/${pack.key} frosted control must not double-draw border", controlPolicy.surfaceBorder)
+                    } else if ((treatment == SurfaceTreatment.FROSTED || treatment == SurfaceTreatment.GLOSS) && !glassEnabled) {
+                        assertEquals("$controlName/${pack.key} must fall back to opaque when glass is off", 1f, controlPolicy.surfaceColor.alpha, 0.001f)
+                        assertNotNull("$controlName/${pack.key} must keep hairline border when glass is off", controlPolicy.surfaceBorder)
+                    }
+
+                    val controlFg = resolveDesktopSurfaceForegroundColor(
+                        surfaceTreatment = treatment,
+                        containerColor = container,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        glassEnabled = glassEnabled,
+                        preferred = if (container == cs.primaryContainer) cs.onPrimaryContainer else cs.onSurface,
+                        alternate = cs.onSurface,
+                    )
+                    assertTrue(
+                        "$controlName/${pack.key} (glass=$glassEnabled) foreground contrast must be >= 4.5:1",
+                        ColorContrast.contrastRatio(controlFg, container.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun dockActiveIdsDeriveMiniFromMiniMapAndInvFromDesktopFloaters() {
         val openInventoryFloaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
@@ -1128,5 +1348,405 @@ class DesktopChromeModelTest {
         ).associateBy { it.id }
         assertTrue(enabledUndoOnly.getValue("edit_undo").isInteractive)
         assertFalse(enabledUndoOnly.getValue("edit_redo").isInteractive)
+    }
+
+    @Test
+    fun desktopShortcutAndPaneCyclingGatingCombinesShellModalWorldOverlayAndTextFocus() {
+        assertFalse(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = true))
+        assertTrue(hasBlockingDesktopShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = true))
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        assertFalse(openGating.hasBlockingOverlay)
+
+        // When no modal, world overlay, or text field is active, Ctrl+Q, Ctrl+Shift+H, Ctrl+M, and Ctrl+K all fire.
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.TeleportHome),
+            resolveShellPreviewShortcut(
+                key = Key.H,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.ToggleWorldMap),
+            resolveShellPreviewShortcut(
+                key = Key.M,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = openGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        val blockedStates = listOf(
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = false, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = false),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = false, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = false, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+            DesktopShortcutGatingState(textInputFocused = true, hasOpenShellModal = true, hasOpenWorldOverlay = true),
+        )
+        for (blocked in blockedStates) {
+            assertNull(
+                "Ctrl+Q must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.Q,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+Shift+H must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.H,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+M must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.M,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+            assertNull(
+                "Ctrl+K must be suppressed for $blocked",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blocked,
+                    isPersistentRadarMapVisible = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun worldInputOverlaySyncKeepsMovementAndDesktopShortcutGatingAligned() {
+        val controller = app.linkpoint.viewer.input.WorldInputController(
+            app.linkpoint.viewer.input.InputConfig.DEFAULT,
+        )
+        controller.worldActive = true
+
+        // Opening a world overlay suppresses both 3D movement and desktop shortcuts.
+        controller.overlayOpen = true
+        assertFalse(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val overlayGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = overlayGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+
+        // Closing the world overlay (or switching away from the world screen) restores shortcuts.
+        controller.overlayOpen = false
+        assertTrue(controller.dispatchKeyDirect(android.view.KeyEvent.KEYCODE_W, down = true))
+        val restoredGating = DesktopShortcutGatingState(
+            textInputFocused = controller.textInputFocused,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = controller.overlayOpen,
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.Logout),
+            resolveShellPreviewShortcut(
+                key = Key.Q,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = restoredGating,
+                isPersistentRadarMapVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    fun hasBlockingShortcutOverlayCombinesShellModalAndWorldOverlay() {
+        assertFalse(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = false))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = false, hasOpenWorldOverlay = true))
+        assertTrue(hasBlockingShortcutOverlay(hasOpenShellModal = true, hasOpenWorldOverlay = true))
+    }
+
+    @Test
+    fun dispatchRootPreviewKeyEventSuppressesShortcutsAndPaneCycleAcrossModalWorldOverlayAndTextInput() {
+        val floaters = defaultDesktopFloaters()
+        val chords = listOf(
+            Triple(Key.Q, false, "action:${DesktopMenuAction.Logout}"),
+            Triple(Key.H, true, "action:${DesktopMenuAction.TeleportHome}"),
+            Triple(Key.M, false, "action:${DesktopMenuAction.ToggleWorldMap}"),
+            Triple(Key.K, false, "cycle"),
+        )
+
+        val blockingCombinations = listOf(
+            Triple(true, false, false),
+            Triple(false, true, false),
+            Triple(true, true, false),
+            Triple(false, false, true),
+            Triple(false, true, true),
+        )
+
+        for ((shellModal, worldOverlay, textFocused) in blockingCombinations) {
+            for ((key, shift, _) in chords) {
+                val events = mutableListOf<String>()
+                val consumed = dispatchRootPreviewKeyEvent(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                    textInputFocused = textFocused,
+                    hasOpenModal = shellModal,
+                    hasOpenWorldOverlay = worldOverlay,
+                    isPersistentRadarMapVisible = true,
+                    floaters = floaters,
+                    isDesktopFloatersMode = false,
+                    performUiAudio = { events += "sound:$it" },
+                    onCyclePersistentPane = { events += "cycle" },
+                    onDispatchDesktopMenuAction = { events += "action:$it" },
+                )
+                assertFalse(
+                    "Expected $key (shift=$shift) to be suppressed for shellModal=$shellModal, worldOverlay=$worldOverlay, textFocused=$textFocused",
+                    consumed,
+                )
+                assertTrue(
+                    "Expected no audio or action events when suppressed, got $events",
+                    events.isEmpty(),
+                )
+            }
+        }
+
+        // Restored once shell modal, world overlay, and text input focus are all clear
+        for ((key, shift, expectedEvent) in chords) {
+            val events = mutableListOf<String>()
+            val consumed = dispatchRootPreviewKeyEvent(
+                key = key,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = shift,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                hasOpenWorldOverlay = false,
+                isPersistentRadarMapVisible = true,
+                floaters = floaters,
+                isDesktopFloatersMode = false,
+                performUiAudio = { events += "sound:$it" },
+                onCyclePersistentPane = { events += "cycle" },
+                onDispatchDesktopMenuAction = { events += "action:$it" },
+            )
+            assertTrue("Expected $key (shift=$shift) to fire when all gates are clear", consumed)
+            assertTrue("Expected $expectedEvent in $events", expectedEvent in events)
+        }
+    }
+
+    @Test
+    fun desktopChromeFallbackShortcutResolverRespectsLiveModalOverlayAndTextInputGates() {
+        var textFocused = false
+        var shellModalOpen = false
+        var worldOverlayOpen = false
+        val state = DesktopChromeState(
+            enabled = true,
+            onPreviewShortcutKeyEvent = null,
+            isTextInputFocused = { textFocused },
+            hasOpenModal = { shellModalOpen },
+            hasOpenWorldOverlay = { worldOverlayOpen },
+        )
+
+        val expectedByChord = listOf(
+            Triple(Key.Q, false, DesktopMenuAction.Logout),
+            Triple(Key.H, true, DesktopMenuAction.TeleportHome),
+            Triple(Key.M, false, DesktopMenuAction.ToggleWorldMap),
+            Triple(Key.K, false, DesktopMenuAction.OpenCommandPalette),
+        )
+
+        // All gates clear -> shortcuts resolve normally
+        for ((key, shift, expected) in expectedByChord) {
+            assertEquals(
+                expected,
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // Shell modal active -> suppressed
+        shellModalOpen = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // World overlay active -> suppressed
+        shellModalOpen = false
+        worldOverlayOpen = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // Text input focused -> suppressed
+        worldOverlayOpen = false
+        textFocused = true
+        for ((key, shift, _) in expectedByChord) {
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+
+        // Gates cleared -> shortcuts restored
+        textFocused = false
+        for ((key, shift, expected) in expectedByChord) {
+            assertEquals(
+                expected,
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = state,
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = shift,
+                    isAltPressed = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun metroTaskbarControlsKeepControlBorderWidthAndRectangleFocusIndicatorAcrossPalettes() {
+        val metro = LayoutPacks.METRO
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, metro)
+            val lp = buildLinkpointExtraColors(palette, metro, cs)
+            val look = LookResolver.resolve(metro, cs, lp, palette.effects, palette.desktopAdaptation)
+
+            assertEquals(
+                "METRO/${palette.key} active taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = true),
+            )
+            assertEquals(
+                "METRO/${palette.key} inactive taskbar border width must equal controlBorderWidth",
+                look.controlBorderWidth,
+                resolveDesktopTaskbarControlBorderWidth(look, isActive = false),
+            )
+            assertEquals(
+                "METRO/${palette.key} taskbar focus indicator must be RectangleShape",
+                RectangleShape,
+                resolveDesktopTaskbarFocusIndicatorShape(look),
+            )
+        }
     }
 }

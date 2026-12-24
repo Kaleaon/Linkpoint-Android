@@ -27,14 +27,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -290,7 +288,7 @@ fun PresenceQuickStatusMenu(
                         trailingIcon = if (isSelected) {
                             {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
                                     tint = cs.primary,
                                     modifier = Modifier.size(18.dp),
@@ -655,7 +653,7 @@ fun PresenceSettingsDialog(
                     }
                     ThemedHudChip(
                         label = label,
-                        icon = Icons.Filled.Schedule,
+                        icon = LinkpointIcons.Status.PresenceAway,
                         selected = autoAwayTimeoutSeconds == seconds,
                         role = Role.RadioButton,
                         onClick = { autoAwayTimeoutSeconds = seconds },

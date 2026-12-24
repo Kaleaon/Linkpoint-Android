@@ -26,6 +26,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -93,16 +94,16 @@ internal fun WorldFrozenBanner(
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.7f),
+        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
         modifier = modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
         ) {
             Icon(
@@ -124,7 +125,7 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = resumeColors.container,
                 contentColor = resumeColors.content,
-                borderColor = cs.secondary.copy(alpha = 0.50f),
+                borderColor = cs.hudOverlayBorderColor(look, cs.secondary),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { contentDescription = resumeCd }
@@ -205,12 +206,13 @@ internal fun WorldQuickTouchBanner(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.small,
-        containerColor = cs.hudOverlaySurface(),
+        containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant.copy(alpha = 0.75f),
+        borderColor = cs.outlineVariant.copy(alpha = look.hudBannerBorderAlpha),
         modifier = modifier.testTag("world_quick_touch_banner"),
     ) {
         Row(
