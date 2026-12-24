@@ -151,6 +151,8 @@ import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfil
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.isClassicAvatarSkinFace
+import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
@@ -6798,6 +6800,7 @@ class GlesWorldRenderer(
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
                     distSq = distSq,
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
+                    avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
                     textureFlipY = glesTex?.isTopDown == true,
                     textureIsSrgb = glesTex?.isSrgb == true,
                     worldBoundingRadius = shadowRadius,
@@ -7692,6 +7695,18 @@ class GlesWorldRenderer(
                         sheenColorG = resolvedFaceMat.sheenColorG,
                         sheenColorB = resolvedFaceMat.sheenColorB,
                         sheenRoughnessFactor = resolvedFaceMat.sheenRoughnessFactor,
+                        avatarSkinSubsurface =
+                        !isJelly &&
+                            !isTransparent &&
+                            isNonPbrBomSkinFace(
+                                isBom = isBom,
+                                bomSlot = resolvedBase.bomSlot,
+                                pbr = pbr,
+                                legacyMaterial = legacyMat,
+                                hud = false,
+                                fullbright = fullbright,
+                                shininess = faceShininess,
+                            ),
                         doubleSided = resolvedFaceMat.doubleSided,
                         normalTexGlId = effectiveNormalGlId,
                         mrTexGlId = mrTex?.glId ?: 0,
@@ -8200,6 +8215,26 @@ class GlesWorldRenderer(
                 },
                 uploadSheen = { loc, r, g, b, roughness ->
                     GLES20.glUniform4f(loc, r, g, b, roughness)
+                },
+            )
+            val allowAvatarSkinSubsurface = isGlesAvatarSkinSubsurfaceAllowed(
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = currentBudget.tier,
+                thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            )
+            uploadGlesAvatarSkinSubsurfaceUniforms(
+                drawShadowState = drawShadowState,
+                subsurfaceParamsLoc = prog.uSubsurfaceParamsLoc,
+                subsurfaceColorLoc = prog.uSubsurfaceColorLoc,
+                avatarSkinSubsurface = item.avatarSkinSubsurface,
+                isTransparent = item.isTransparent,
+                allowAvatarSkinSubsurface = allowAvatarSkinSubsurface,
+                uploadSubsurfaceParams = { loc, thickness, power ->
+                    GLES20.glUniform2f(loc, thickness, power)
+                },
+                uploadSubsurfaceColor = { loc, r, g, b ->
+                    GLES20.glUniform3f(loc, r, g, b)
                 },
             )
             uploadKhrUniform(
