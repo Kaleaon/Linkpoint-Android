@@ -12,15 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -370,6 +367,20 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         target = lensTarget,
                         surfaceViewProvider = { surfaceViewRef },
                         onDismiss = { visualLensTarget = null },
+                    )
+                }
+                arSpatialInspectorSubject?.let { arSubject ->
+                    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
+                    ArSpatialInspectorSheet(
+                        subject = arSubject,
+                        onDismiss = { arSpatialInspectorSubject = null },
+                        deviceTier = deviceTier,
+                        memoryBudgetProfile = host.memoryBudgetProfile,
+                        assetCacheManager = host.caches,
+                        filamentApiPreference = filamentGraphicsApi,
+                        trimEventFlow = host.buildStudioTrimEvent,
+                        registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
+                        unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
@@ -1191,14 +1202,8 @@ internal fun WorldDockedViewportHostFrame(
         ),
     )
 
-    val safeChromeInsets = safeAreaChromeInsets()
-    val topSafeInsetDp = with(density) { safeChromeInsets.getTop(density).toDp() }
-    val bottomSafeInsetDp = with(density) {
-        safeChromeInsets.union(WindowInsets.ime).getBottom(density).toDp()
-    }
     val clampedDockMaxHeight = if (viewportMaxHeight > 0.dp) {
-        val availableHeight = (viewportMaxHeight - topSafeInsetDp - bottomSafeInsetDp).coerceAtLeast(0.dp)
-        effectiveDockMaxHeight.coerceAtMost(availableHeight)
+        effectiveDockMaxHeight.coerceAtMost(viewportMaxHeight)
     } else {
         effectiveDockMaxHeight
     }

@@ -1238,7 +1238,11 @@ internal fun GestureEditorDialogContent(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+            ThemedFlowActionRow(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                fillMaxWidth = false,
+            ) {
                 ThemedButton(
                     enabled = !saving && (previewing || steps.isNotEmpty()),
                     onClick = {
