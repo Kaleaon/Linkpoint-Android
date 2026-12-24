@@ -467,6 +467,7 @@ internal fun KeywordAlertsSettingsPanel(
                 )
             }
         }
+        NotificationUnreadableToneNotice(coordinator = tonePickerCoordinator)
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
