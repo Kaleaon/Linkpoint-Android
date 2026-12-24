@@ -692,6 +692,7 @@ private fun OfflineNotecardReaderSheet(
         subtitle = subtitle,
         closeTestTag = "offline_notecard_reader_close",
         closeContentDescription = stringResource(R.string.offline_hub_notecard_close_cd),
+        scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("offline_notecard_reader_sheet"),
     ) {
