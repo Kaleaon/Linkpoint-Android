@@ -39,7 +39,6 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -808,15 +807,8 @@ internal fun GroupsChat(
                                     modifier = Modifier.padding(14.dp),
                                 )
                             } else {
-                                val look = LocalLinkpointLook.current
-                                val noticeSpacing = if (look.look.card == CardStyle.QUIET) {
-                                    look.look.gap
-                                } else {
-                                    look.listSpacing
-                                }
                                 ResponsiveLazyColumn(
                                     contentPadding = PaddingValues(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(noticeSpacing),
                                 ) {
                                     items(sessionNotices, key = { it.id }) { notice ->
                                         GroupNoticeCard(notice = notice, host = host, exportScope = groupScope, showGroupName = false)

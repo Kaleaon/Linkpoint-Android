@@ -11,11 +11,13 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class SnapshotCaptureTierAndPanoramaTest {
@@ -270,6 +272,83 @@ class SnapshotCaptureTierAndPanoramaTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun compositePassthroughBitmapsCompositesInPlaceOnMutableOverlayAndFallsBackWhenImmutable() = runBlocking {
+        val bg = createBitmap(80, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(20, 140, 220))
+        }
+        val mutableFg = createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.TRANSPARENT)
+            for (y in 15..25) {
+                for (x in 15..25) {
+                    setPixel(x, y, Color.argb(255, 220, 30, 40))
+                }
+            }
+            setPixel(10, 10, Color.argb(128, 0, 255, 0))
+        }
+
+        val inPlace = SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+            cameraBackgroundProvider = { bg },
+            overlayProvider = { mutableFg },
+        )
+        assertNotNull(inPlace)
+        val result = inPlace!!
+        try {
+            assertSame("Mutable ARGB_8888 overlay must be composited in place", mutableFg, result)
+            assertTrue("Camera background must be recycled immediately", bg.isRecycled)
+            assertFalse("Returned in-place overlay must remain unrecycled", result.isRecycled)
+
+            val corner = result.getPixel(2, 2)
+            assertEquals(255, Color.alpha(corner))
+            assertEquals(20, Color.red(corner))
+            assertEquals(140, Color.green(corner))
+            assertEquals(220, Color.blue(corner))
+
+            val center = result.getPixel(20, 20)
+            assertEquals(255, Color.alpha(center))
+            assertEquals(220, Color.red(center))
+            assertEquals(30, Color.green(center))
+            assertEquals(40, Color.blue(center))
+
+            val edge = result.getPixel(10, 10)
+            assertEquals(255, Color.alpha(edge))
+            assertTrue("Expected green channel boost from translucent overlay", Color.green(edge) > 180)
+            assertTrue("Expected blue channel retained from camera background", Color.blue(edge) > 80)
+        } finally {
+            if (!result.isRecycled) result.recycle()
+        }
+
+        // Immutable overlay must fall back to allocating a new output bitmap and recycle both inputs.
+        val bg2 = createBitmap(80, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(15, 95, 185))
+        }
+        val tempMutable = createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.TRANSPARENT)
+            setPixel(20, 20, Color.argb(255, 200, 40, 50))
+        }
+        val immutableFg = tempMutable.copy(Bitmap.Config.ARGB_8888, false)
+        tempMutable.recycle()
+        assertFalse(immutableFg.isMutable)
+
+        val fallback = SnapshotCapture.capturePassthroughCompositeBitmapInternal(
+            cameraBackgroundProvider = { bg2 },
+            overlayProvider = { immutableFg },
+        )
+        assertNotNull(fallback)
+        val fallbackBmp = fallback!!
+        try {
+            assertNotSame("Immutable overlay must allocate an output bitmap", immutableFg, fallbackBmp)
+            assertTrue("Camera background must be recycled", bg2.isRecycled)
+            assertTrue("Immutable overlay must be recycled after fallback copy", immutableFg.isRecycled)
+            assertFalse(fallbackBmp.isRecycled)
+            assertEquals(Color.rgb(15, 95, 185), fallbackBmp.getPixel(2, 2))
+            assertEquals(Color.rgb(200, 40, 50), fallbackBmp.getPixel(20, 20))
+        } finally {
+            if (!fallbackBmp.isRecycled) fallbackBmp.recycle()
+        }
+    }
+
+    @Test
     fun applyChromaKeyCutoutStripProcessingMatchesKeyChromaGreenPixelsPixelForPixel() {
         val config = ChromaKeyConfig(
             tolerance = 0.30f,
@@ -306,6 +385,29 @@ class SnapshotCaptureTierAndPanoramaTest {
                 if (cutout !== srcBmp && !cutout.isRecycled) cutout.recycle()
                 if (!srcBmp.isRecycled) srcBmp.recycle()
             }
+        }
+    }
+
+    @Test
+    fun scaleBitmapToMaxLongEdgeDownscalesOversizedAndPreservesInBoundsBitmaps() {
+        val small = createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        val unchanged = SnapshotCapture.scaleBitmapToMaxLongEdge(small, maxLongEdgePx = 1280)
+        try {
+            assertSame(small, unchanged)
+            assertFalse(small.isRecycled)
+        } finally {
+            if (!small.isRecycled) small.recycle()
+        }
+
+        val large = createBitmap(2400, 1200, Bitmap.Config.ARGB_8888)
+        val scaled = SnapshotCapture.scaleBitmapToMaxLongEdge(large, maxLongEdgePx = 1280)
+        try {
+            assertNotSame(large, scaled)
+            assertTrue("Oversized source bitmap must be recycled", large.isRecycled)
+            assertEquals(1280, scaled.width)
+            assertEquals(640, scaled.height)
+        } finally {
+            if (!scaled.isRecycled) scaled.recycle()
         }
     }
 
