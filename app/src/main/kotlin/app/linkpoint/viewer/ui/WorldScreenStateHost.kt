@@ -322,6 +322,7 @@ internal class WorldScreenState(
     var selectedPickPresentation by mutableStateOf(WorldPickPresentation.ACTION_SHEET)
     var sharedMediaTarget by mutableStateOf<SharedMediaTarget?>(null)
     var visualLensTarget by mutableStateOf<VisualLensSessionTarget?>(null)
+    var inspectAvatarAttachmentsTarget by mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -679,6 +680,7 @@ internal class WorldScreenState(
     val anyOverlayOpen: Boolean get() = selectedPick != null ||
         sharedMediaTarget != null ||
         visualLensTarget != null ||
+        inspectAvatarAttachmentsTarget != null ||
         quickBuyTarget != null ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||

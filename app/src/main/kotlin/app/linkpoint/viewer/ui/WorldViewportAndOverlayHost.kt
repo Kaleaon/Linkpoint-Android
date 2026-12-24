@@ -325,6 +325,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     pick != null ||
                     sharedMediaTarget != null ||
                     visualLensTarget != null ||
+                    inspectAvatarAttachmentsTarget != null ||
                     quickBuyTarget != null ||
                     chatMiniFeedExpanded
 

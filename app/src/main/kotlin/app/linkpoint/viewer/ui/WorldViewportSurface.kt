@@ -212,6 +212,14 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                     selectedPick = null
                     host.openProfile(profileId, profileName)
                 },
+                onInspectAttachments = { avatarId, avatarLocalId, avatarName ->
+                    selectedPick = null
+                    inspectAvatarAttachmentsTarget = InspectAvatarAttachmentsTarget(
+                        avatarId = avatarId,
+                        avatarLocalId = avatarLocalId,
+                        fallbackDisplayName = avatarName,
+                    )
+                },
                 onDismiss = { selectedPick = null },
                 modifier = Modifier.fillMaxSize(),
             )

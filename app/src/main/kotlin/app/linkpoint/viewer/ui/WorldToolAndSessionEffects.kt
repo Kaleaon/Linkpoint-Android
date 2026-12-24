@@ -355,6 +355,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         val liveObj = host.session.scene.get(req.localId)
         if (liveObj != null) {
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             quickBuyTarget = null
             buildEditLinkedMode = false
             selectBuildStudioObject(liveObj, tab = req.initialTab)
@@ -416,6 +417,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             hudMenuOpen = false
             selectedPick = null
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             quickBuyTarget = null
             hudEditLayoutMode = false
             hud2dEditLayoutMode = false
@@ -443,6 +445,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 }
                 selectedPick = null
                 sharedMediaTarget = null
+                inspectAvatarAttachmentsTarget = null
                 host.session.clearObjectMediaFocus()
                 quickBuyTarget = null
                 buildStudioTarget = null
@@ -466,6 +469,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             buildMultiSelectedIds = emptyList()
             buildEditLinkedMode = false
             sharedMediaTarget = null
+            inspectAvatarAttachmentsTarget = null
             host.session.clearObjectMediaFocus()
             quickBuyTarget = null
             quickTouchBanner = null
