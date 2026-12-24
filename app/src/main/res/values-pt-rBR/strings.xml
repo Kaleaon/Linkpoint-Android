@@ -487,6 +487,7 @@
     <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
     <string name="diagnostics_copy_telemetry">Copiar instantâneo de telemetria</string>
     <string name="diagnostics_frame_time_label">Tempo de quadro</string>
+    <string name="diagnostics_http_asset_inbound_label">Recursos HTTP recebidos</string>
     <string name="diagnostics_live_telemetry_title">Telemetria ao vivo do simulador</string>
     <string name="diagnostics_network_panel_subtitle">Tráfego UDP e host do simulador</string>
     <string name="diagnostics_network_panel_title">Rede e pilha de protocolos</string>
@@ -872,13 +873,25 @@
     <string name="group_preferences_subtitle">Controle as notificações e listagem de perfil para este grupo.</string>
     <string name="group_preferences_title">Preferências</string>
     <string name="group_role_abilities_clear">Limpar</string>
-    <string name="group_role_abilities_count">%1$d de %2$d ativadas</string>
+    <plurals name="group_role_abilities_count">
+        <item quantity="one">%1$d de %2$d ativada</item>
+        <item quantity="many">%1$d de %2$d ativadas</item>
+        <item quantity="other">%1$d de %2$d ativadas</item>
+    </plurals>
     <string name="group_role_abilities_enabled_only">Somente ativadas</string>
     <string name="group_role_abilities_heading">Permissões</string>
     <string name="group_role_abilities_no_matches">Nenhuma permissão corresponde ao filtro.</string>
-    <string name="group_role_abilities_overflow_chip">+%1$d mais</string>
+    <plurals name="group_role_abilities_overflow_chip">
+        <item quantity="one">+%1$d mais</item>
+        <item quantity="many">+%1$d mais</item>
+        <item quantity="other">+%1$d mais</item>
+    </plurals>
     <string name="group_role_abilities_search_clear_cd">Limpar busca de permissões</string>
-    <string name="group_role_abilities_search_placeholder">Buscar em %1$d permissões…</string>
+    <plurals name="group_role_abilities_search_placeholder">
+        <item quantity="one">Buscar em %1$d permissão…</item>
+        <item quantity="many">Buscar em %1$d permissões…</item>
+        <item quantity="other">Buscar em %1$d permissões…</item>
+    </plurals>
     <string name="group_role_abilities_select_all">Selecionar tudo</string>
     <string name="group_role_action_delete">Excluir</string>
     <string name="group_role_action_edit">Editar</string>
@@ -1935,6 +1948,22 @@
     <string name="outfits_arc_unlimited">Ilimitado</string>
     <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
     <string name="outfits_collapse_contents_cd">Ocultar conteúdo do visual</string>
+    <string name="outfits_color_dominant_dots_cd">Cores predominantes do visual</string>
+    <string name="outfits_color_filter_empty">Nenhum visual salvo corresponde a esta amostra de cor.</string>
+    <string name="outfits_color_manual_picker_subtitle">Escolha uma amostra para filtrar visuais por similaridade perceptual de cores.</string>
+    <string name="outfits_color_manual_picker_title">Escolher uma amostra de cor</string>
+    <string name="outfits_color_manual_swatch_fallback">Escolher amostra manualmente</string>
+    <string name="outfits_color_match_button">Combinar cor</string>
+    <string name="outfits_color_match_button_cd">Capture uma cor do mundo real com a câmera para encontrar visuais semelhantes</string>
+    <string name="outfits_color_match_percent">%1$d%% de correspondência</string>
+    <string name="outfits_color_swatch_charcoal">Cinza-carvão</string>
+    <string name="outfits_color_swatch_clear_cd">Limpar filtro de cor</string>
+    <string name="outfits_color_swatch_cobalt">Azul-cobalto</string>
+    <string name="outfits_color_swatch_crimson">Carmesim</string>
+    <string name="outfits_color_swatch_emerald">Verde-esmeralda escuro</string>
+    <string name="outfits_color_swatch_gold">Dourado</string>
+    <string name="outfits_color_swatch_ivory">Marfim</string>
+    <string name="outfits_color_swatch_sampled">Amostra: %1$s</string>
     <string name="outfits_detach_all">Desanexar tudo</string>
     <string name="outfits_detach_all_confirm_body">Desanexa todos os anexos corporais vestidos em uma etapa. HUDs e anexos bloqueados pelo RLVa permanecem vestidos.</string>
     <string name="outfits_detach_all_confirm_body_with_huds">Desanexa todos os anexos corporais e HUDs vestidos em uma etapa. Anexos bloqueados pelo RLVa permanecem vestidos.</string>
@@ -1947,6 +1976,80 @@
     <string name="outfits_diagnostics_section_title">Diagnóstico de aparência</string>
     <string name="outfits_empty_contents">Nenhum vestível ou anexo neste visual.</string>
     <string name="outfits_expand_contents_cd">Mostrar conteúdo do visual</string>
+    <string name="outfits_hygiene_broken_links_row">Links quebrados (%1$d)</string>
+    <string name="outfits_hygiene_button">Manutenção</string>
+    <string name="outfits_hygiene_button_cd">Abrir auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_cancel">Cancelar</string>
+    <string name="outfits_hygiene_clean_badge">Tudo em ordem</string>
+    <plurals name="outfits_hygiene_cleaned_broken">
+        <item quantity="one">Removido %1$d link quebrado.</item>
+        <item quantity="many">Removidos %1$d links quebrados.</item>
+        <item quantity="other">Removidos %1$d links quebrados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_broken_fragment">
+        <item quantity="one">Removido %1$d link quebrado</item>
+        <item quantity="many">Removidos %1$d links quebrados</item>
+        <item quantity="other">Removidos %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaned_combined">%1$s e %2$s.</string>
+    <plurals name="outfits_hygiene_cleaned_empty">
+        <item quantity="one">Excluída %1$d pasta de roupa vazia.</item>
+        <item quantity="many">Excluídas %1$d pastas de roupas vazias.</item>
+        <item quantity="other">Excluídas %1$d pastas de roupas vazias.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_cleaned_empty_fragment">
+        <item quantity="one">excluída %1$d pasta de roupa vazia</item>
+        <item quantity="many">excluídas %1$d pastas de roupas vazias</item>
+        <item quantity="other">excluídas %1$d pastas de roupas vazias</item>
+    </plurals>
+    <string name="outfits_hygiene_cleaning">Limpando o guarda-roupa…</string>
+    <string name="outfits_hygiene_cleanup_failed">Algumas ações de limpeza do guarda-roupa não puderam ser concluídas.</string>
+    <string name="outfits_hygiene_close_cd">Fechar auditoria do guarda-roupa</string>
+    <string name="outfits_hygiene_confirm_action">Limpar agora</string>
+    <plurals name="outfits_hygiene_confirm_broken_body">
+        <item quantity="one">Remover %1$d link quebrado de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="many">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+        <item quantity="other">Remover %1$d links quebrados de Meus trajes? Os links do traje atual ativo e da biblioteca nunca são modificados.</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_broken_fragment">
+        <item quantity="one">Remover %1$d link quebrado</item>
+        <item quantity="many">Remover %1$d links quebrados</item>
+        <item quantity="other">Remover %1$d links quebrados</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_combined_body">%1$s e %2$s?</string>
+    <plurals name="outfits_hygiene_confirm_empty_body">
+        <item quantity="one">Mover %1$d pasta de roupa vazia para a lixeira?</item>
+        <item quantity="many">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+        <item quantity="other">Mover %1$d pastas de roupas vazias para a lixeira?</item>
+    </plurals>
+    <plurals name="outfits_hygiene_confirm_empty_fragment">
+        <item quantity="one">mover %1$d pasta de roupa vazia para a lixeira</item>
+        <item quantity="many">mover %1$d pastas de roupas vazias para a lixeira</item>
+        <item quantity="other">mover %1$d pastas de roupas vazias para a lixeira</item>
+    </plurals>
+    <string name="outfits_hygiene_confirm_title">Confirmar limpeza do guarda-roupa</string>
+    <string name="outfits_hygiene_crawl_incomplete">O inventário ainda está sincronizando. A verificação de links quebrados aguarda o carregamento de todas as pastas para evitar falsos positivos.</string>
+    <string name="outfits_hygiene_delete_empty_folders">Excluir pastas vazias</string>
+    <plurals name="outfits_hygiene_duplicate_summary">
+        <item quantity="one">%1$d item correspondente</item>
+        <item quantity="many">%1$d itens correspondentes</item>
+        <item quantity="other">%1$d itens correspondentes</item>
+    </plurals>
+    <string name="outfits_hygiene_duplicates_row">Duplicatas (%1$d)</string>
+    <string name="outfits_hygiene_empty_category">Nenhum problema encontrado nesta categoria.</string>
+    <string name="outfits_hygiene_empty_folders_row">Pastas vazias (%1$d)</string>
+    <plurals name="outfits_hygiene_issues_count">
+        <item quantity="one">%1$d problema</item>
+        <item quantity="many">%1$d problemas</item>
+        <item quantity="other">%1$d problemas</item>
+    </plurals>
+    <string name="outfits_hygiene_offline_hint">Conecte-se à grade para limpar links quebrados ou pastas vazias.</string>
+    <string name="outfits_hygiene_remove_broken_links">Remover links quebrados</string>
+    <string name="outfits_hygiene_review_clean">Revisar e limpar</string>
+    <string name="outfits_hygiene_title">Manutenção do guarda-roupa</string>
+    <string name="outfits_hygiene_unworn_days">Usado pela última vez: há %1$d d</string>
+    <string name="outfits_hygiene_unworn_never">Nunca usado</string>
+    <string name="outfits_hygiene_unworn_row">Sem uso há 90 dias ou mais (%1$d)</string>
     <string name="outfits_item_added">Adicionado %1$s</string>
     <string name="outfits_item_badge_in_trash">Na Lixeira</string>
     <string name="outfits_item_detached">Desanexado %1$s</string>

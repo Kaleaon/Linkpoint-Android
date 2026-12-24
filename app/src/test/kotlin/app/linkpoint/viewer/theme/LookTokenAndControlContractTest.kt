@@ -5686,6 +5686,7 @@ class LookTokenAndControlContractTest {
     fun linearProgressStyleUsesButtCapsAndSuppressesStopIndicatorForRectangleTracks() {
         val palette = Palettes.ALL.first()
         var rectangleCount = 0
+        var chamferedCount = 0
         var roundedCount = 0
 
         for (pack in LayoutPacks.ALL) {
@@ -5694,32 +5695,37 @@ class LookTokenAndControlContractTest {
             val look = LookResolver.resolve(pack, scheme, extra, palette.effects, palette.desktopAdaptation)
             val style = resolveThemedLinearProgressStyle(look.progressTrackShape)
 
-            if (look.progressTrackShape == RectangleShape) {
-                rectangleCount++
-                assertEquals("${pack.key} sharp progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
-                assertEquals("${pack.key} sharp progress track must use 0.dp gap", 0.dp, style.gapSize)
-                assertTrue("${pack.key} sharp progress track must suppress stop indicator", style.suppressStopIndicator)
+            if (look.progressTrackShape == RectangleShape || look.progressTrackShape is CutCornerShape) {
+                if (look.progressTrackShape == RectangleShape) {
+                    rectangleCount++
+                } else {
+                    chamferedCount++
+                }
+                assertEquals("${pack.key} angular progress track must use StrokeCap.Butt", StrokeCap.Butt, style.strokeCap)
+                assertEquals("${pack.key} angular progress track must use 0.dp gap", 0.dp, style.gapSize)
+                assertTrue("${pack.key} angular progress track must suppress stop indicator", style.suppressStopIndicator)
             } else {
                 if (look.progressTrackShape is RoundedCornerShape) {
                     roundedCount++
                 }
                 assertEquals(
-                    "${pack.key} non-rectangle progress track must keep Material 3 stroke cap",
+                    "${pack.key} rounded progress track must keep Material 3 stroke cap",
                     ProgressIndicatorDefaults.LinearStrokeCap,
                     style.strokeCap,
                 )
                 assertNull(
-                    "${pack.key} non-rectangle progress track must keep Material 3 default gap size",
+                    "${pack.key} rounded progress track must keep Material 3 default gap size",
                     style.gapSize,
                 )
                 assertFalse(
-                    "${pack.key} non-rectangle progress track must preserve Material 3 stop indicator",
+                    "${pack.key} rounded progress track must preserve Material 3 stop indicator",
                     style.suppressStopIndicator,
                 )
             }
         }
 
         assertTrue("Expected at least one RectangleShape progress track pack", rectangleCount > 0)
+        assertTrue("Expected at least one CutCornerShape progress track pack", chamferedCount > 0)
         assertTrue("Expected at least one RoundedCornerShape progress track pack", roundedCount > 0)
 
         val swissScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
@@ -5730,6 +5736,20 @@ class LookTokenAndControlContractTest {
         assertEquals(StrokeCap.Butt, swissStyle.strokeCap)
         assertEquals(0.dp, swissStyle.gapSize)
         assertTrue(swissStyle.suppressStopIndicator)
+
+        val cyberpunkScheme = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+        val cyberpunkExtra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK, cyberpunkScheme)
+        val cyberpunkLook = LookResolver.resolve(LayoutPacks.CYBERPUNK, cyberpunkScheme, cyberpunkExtra, palette.effects, palette.desktopAdaptation)
+        assertTrue("CYBERPUNK progressTrackShape must be CutCornerShape", cyberpunkLook.progressTrackShape is CutCornerShape)
+        val cyberpunkStyle = resolveThemedLinearProgressStyle(cyberpunkLook.progressTrackShape)
+        assertEquals(StrokeCap.Butt, cyberpunkStyle.strokeCap)
+        assertEquals(0.dp, cyberpunkStyle.gapSize)
+        assertTrue(cyberpunkStyle.suppressStopIndicator)
+
+        val customChamferStyle = resolveThemedLinearProgressStyle(CutCornerShape(8.dp))
+        assertEquals(StrokeCap.Butt, customChamferStyle.strokeCap)
+        assertEquals(0.dp, customChamferStyle.gapSize)
+        assertTrue(customChamferStyle.suppressStopIndicator)
     }
 
     @Test

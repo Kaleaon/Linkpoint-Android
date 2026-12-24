@@ -149,9 +149,12 @@ class OverlaySemanticsAndToastLiveRegionTest {
             "SnapshotPreviewSheet must resolve localized pane title from R.string.snapshot_preview_title",
             snapshotSheetFn.contains("val sheetTitle = stringResource(R.string.snapshot_preview_title)"),
         )
+        // Pane title is applied by ThemedBottomSheet/ThemedDockedSheetSurface
+        // (accessibleOverlayPane(paneTitleText), or the dialog paneTitle in
+        // hinge-constrained presentations) from the paneTitleText argument.
         assertTrue(
-            "SnapshotPreviewSheet root Surface must attach accessibleOverlayPane(sheetTitle)",
-            snapshotSheetFn.contains(".accessibleOverlayPane(sheetTitle)"),
+            "SnapshotPreviewSheet must pass paneTitleText = sheetTitle to ThemedBottomSheet",
+            snapshotSheetFn.contains("paneTitleText = sheetTitle"),
         )
 
         val notificationSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")

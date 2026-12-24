@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -531,7 +533,7 @@ internal fun AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -655,7 +657,7 @@ internal fun <T> AdaptiveCompactNavBar(
     }
     val resolvedChevronInset = overflowChevronInset.coerceAtLeast(0.dp)
     val useFrostedMask = surfaceTreatment == SurfaceTreatment.FROSTED && LocalGlassEffectsEnabled.current
-    val frostedFadeMaskModifier = adaptiveNavBarFrostedFadeMaskModifier(
+    val frostedFadeMaskModifier = Modifier.adaptiveNavBarFrostedFadeMaskModifier(
         useFrostedMask = useFrostedMask,
         showStart = showStartOverflow,
         showEnd = showEndOverflow,
@@ -737,16 +739,16 @@ internal fun <T> AdaptiveCompactNavBar(
     }
 }
 
-private fun adaptiveNavBarFrostedFadeMaskModifier(
+private fun Modifier.adaptiveNavBarFrostedFadeMaskModifier(
     useFrostedMask: Boolean,
     showStart: Boolean,
     showEnd: Boolean,
     maskColor: Color,
     fadeWidth: Dp,
 ): Modifier {
-    if (!useFrostedMask || (!showStart && !showEnd)) return Modifier
+    if (!useFrostedMask || (!showStart && !showEnd)) return this
     val maskOpaqueColor = maskColor.copy(alpha = 1f)
-    return Modifier
+    return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -1343,6 +1345,99 @@ internal fun formatCyberpunkRailTelemetry(
         regionLabel = regionLabel,
         isHealthy = isHealthy,
         isDegraded = isDegraded,
+    )
+}
+
+@StringRes
+private fun resolveCyberpunkRailTelemetryStatusRes(statusToken: String): Int? = when (statusToken) {
+    "SIM OK" -> R.string.shell_cyberpunk_telemetry_status_sim_ok
+    "SIM WARN" -> R.string.shell_cyberpunk_telemetry_status_sim_warn
+    "SIM LAG" -> R.string.shell_cyberpunk_telemetry_status_sim_lag
+    "ONLINE" -> R.string.shell_cyberpunk_telemetry_status_online
+    "SYNC" -> R.string.shell_cyberpunk_telemetry_status_sync
+    "RETRY" -> R.string.shell_cyberpunk_telemetry_status_retry
+    "OFFLINE" -> R.string.shell_cyberpunk_telemetry_status_offline
+    else -> null
+}
+
+private fun resolveCyberpunkRailTelemetryStatusToken(
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val explicitStatus = telemetry?.simStatus
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" }
+        ?.uppercase()
+    return explicitStatus ?: when (connectionState) {
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> "OFFLINE"
+        ConnectionState.CONNECTING -> "SYNC"
+        ConnectionState.RECONNECTING -> "RETRY"
+        ConnectionState.CONNECTED -> "ONLINE"
+    }
+}
+
+/**
+ * Formats an optional [ShellTelemetrySummary] into a localized plain-language accessibility summary
+ * for [CyberpunkRailTelemetryStrip] without raw em-dash placeholders or bare status tokens.
+ */
+internal fun formatCyberpunkRailTelemetryAccessibility(
+    resources: Resources,
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val unavailable = resources.getString(R.string.shell_cyberpunk_telemetry_unavailable)
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val spokenFps = if (fpsValue != null) {
+        resources.getString(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
+    } else {
+        unavailable
+    }
+    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
+    val spokenStatus = resolveCyberpunkRailTelemetryStatusRes(statusToken)
+        ?.let(resources::getString)
+        ?: statusToken
+    val spokenRegion = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
+        ?: unavailable
+    return resources.getString(
+        R.string.shell_cyberpunk_telemetry_summary_cd,
+        spokenFps,
+        spokenStatus,
+        spokenRegion,
+    )
+}
+
+/**
+ * Composable wrapper around [formatCyberpunkRailTelemetryAccessibility] using localized string
+ * resources so [CyberpunkRailTelemetryStrip] recomposes automatically on locale changes.
+ */
+@Composable
+internal fun formatCyberpunkRailTelemetryContentDescription(
+    telemetry: ShellTelemetrySummary?,
+): String {
+    val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
+    val isConnected = connectionState == ConnectionState.CONNECTED
+    val unavailable = stringResource(R.string.shell_cyberpunk_telemetry_unavailable)
+    val fpsValue = telemetry?.fps?.takeIf { it > 0 && isConnected }
+    val spokenFps = if (fpsValue != null) {
+        stringResource(R.string.shell_cyberpunk_telemetry_fps_value, fpsValue)
+    } else {
+        unavailable
+    }
+    val statusToken = resolveCyberpunkRailTelemetryStatusToken(telemetry)
+    val statusRes = resolveCyberpunkRailTelemetryStatusRes(statusToken)
+    val spokenStatus = if (statusRes != null) stringResource(statusRes) else statusToken
+    val spokenRegion = telemetry?.regionName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
+        ?: unavailable
+    return stringResource(
+        R.string.shell_cyberpunk_telemetry_summary_cd,
+        spokenFps,
+        spokenStatus,
+        spokenRegion,
     )
 }
 
@@ -2936,24 +3031,28 @@ internal fun ShellCompactRailHeaderSection(
             icon = LinkpointIcons.System.Wallet,
             onClick = state.onOpenBalance,
             testTag = "topbar_balance_pill",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = notificationsLabel,
             icon = LinkpointIcons.Comms.Notifications,
             onClick = state.host::openNotificationDrawer,
             testTag = "topbar_notifications_menu_item",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_theme_and_layout),
             icon = LinkpointIcons.System.ThemeStudio,
             onClick = state.onOpenAppearance,
             testTag = "topbar_appearance_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_my_profile),
             icon = LinkpointIcons.Avatar.AccountCircle,
             onClick = state.onOpenMyProfile,
             testTag = "topbar_my_profile_button",
+            playInteractionSound = false,
         ),
         OverflowMenuAction(
             label = stringResource(R.string.shell_root_log_out),
@@ -2961,6 +3060,7 @@ internal fun ShellCompactRailHeaderSection(
             onClick = { showLogoutConfirm = true },
             destructive = true,
             testTag = "topbar_logout_button",
+            playInteractionSound = false,
         ),
     )
 
@@ -3398,6 +3498,7 @@ internal fun metroOverflowMenuActions(
                     icon = dest.icon,
                     onClick = { state.onSelectDestination(dest) },
                     testTag = "metro_appbar_dest_${dest.testTagKey}",
+                    playInteractionSound = false,
                 ),
             )
         }
@@ -3408,6 +3509,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.Wallet,
                     onClick = state.onOpenBalance,
                     testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3416,6 +3518,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.Avatar.AccountCircle,
                     onClick = state.onOpenMyProfile,
                     testTag = "metro_appbar_action_profile",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3424,6 +3527,7 @@ internal fun metroOverflowMenuActions(
                     icon = LinkpointIcons.System.ThemeStudio,
                     onClick = state.onOpenAppearance,
                     testTag = "metro_appbar_action_appearance",
+                    playInteractionSound = false,
                 ),
             )
             add(
@@ -3433,6 +3537,7 @@ internal fun metroOverflowMenuActions(
                     onClick = state.onLogout,
                     destructive = true,
                     testTag = "metro_appbar_action_logout",
+                    playInteractionSound = false,
                 ),
             )
         }
