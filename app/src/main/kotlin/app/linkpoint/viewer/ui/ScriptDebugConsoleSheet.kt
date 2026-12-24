@@ -738,7 +738,7 @@ fun ProjectedScriptErrorOverlay(
                                 baseColor = lp.warn,
                                 surfaceBackground = badgeBgColor,
                             ),
-                            width = 1.5.dp,
+                            width = look.emphasisBorderWidth(1.5.dp),
                             shape = look.badgeShape,
                         ),
                 ) {
