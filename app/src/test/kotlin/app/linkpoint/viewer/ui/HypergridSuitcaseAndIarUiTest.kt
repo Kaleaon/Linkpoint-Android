@@ -44,6 +44,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import java.io.ByteArrayInputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class HypergridSuitcaseAndIarUiTest {
@@ -590,4 +592,71 @@ class HypergridSuitcaseAndIarUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
     }
+    @Test
+    fun offlineGridIarPanelDoesNotRepublishInspectionThatFinishesAfterTrim() {
+        val app = RuntimeEnvironment.getApplication()
+        val uri = Uri.parse("content://app.linkpoint.test/slow-wardrobe.iar")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                    Shadows.shadowOf(app.contentResolver).registerInputStream(uri, ByteArrayInputStream(byteArrayOf(1)))
+                    val _ = dispatchResult(requestCode, uri)
+                }
+            }
+        }
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = null,
+            createdAtEpochSec = null,
+            rootFolderId = UUID.randomUUID(),
+            folders = emptyList(),
+            items = emptyList(),
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineGridIarPanel(
+                        inspector = { _, _ ->
+                            started.countDown()
+                            try {
+                                // Simulate a content provider that returns even after interruption.
+                                try {
+                                    check(release.await(5, TimeUnit.SECONDS))
+                                } catch (_: InterruptedException) {
+                                    check(release.await(5, TimeUnit.SECONDS))
+                                }
+                                parsed
+                            } finally {
+                                finished.countDown()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        try {
+            val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { started.count == 0L }
+            composeRule.runOnUiThread { app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) }
+            release.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { finished.count == 0L }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_grid_iar_preview_card").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("offline_grid_iar_inspect_button").assertIsEnabled()
+        } finally {
+            release.countDown()
+        }
+    }
+
 }

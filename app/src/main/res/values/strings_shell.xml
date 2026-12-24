@@ -584,6 +584,8 @@
     <string name="offline_grid_iar_limit_folders">Archive exceeds folder limit (%1$s)</string>
     <string name="offline_grid_iar_limit_items">Archive exceeds item limit (%1$s)</string>
     <string name="offline_grid_iar_limit_total_size">Archive exceeds total decompressed size limit (%1$s)</string>
+    <string name="offline_grid_iar_limit_imported_asset_bytes">Local asset store byte capacity reached (%1$s); existing assets preserved</string>
+    <string name="offline_grid_iar_limit_imported_asset_count">Local asset store entry capacity reached (%1$s); existing assets preserved</string>
     <string name="offline_grid_iar_malformed_path">Archive contains an unsafe or malformed path.</string>
     <string name="offline_grid_iar_open_failed">Unable to open the selected .iar archive.</string>
     <string name="offline_grid_iar_select_folders">Select folders to import</string>

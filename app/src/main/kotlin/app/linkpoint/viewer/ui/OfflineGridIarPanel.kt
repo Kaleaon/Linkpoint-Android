@@ -59,7 +59,9 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.UUID
@@ -78,6 +80,20 @@ internal fun OfflineGridIarPanel(
     var inspectedIar by remember { mutableStateOf<IarInspectResult?>(null) }
     var selectedFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var iarNotice by remember { mutableStateOf<String?>(null) }
+    var inspectionGeneration by remember { mutableStateOf(0L) }
+    var inspectionJob by remember { mutableStateOf<Job?>(null) }
+
+    fun releaseInspection() {
+        inspectionGeneration++
+        if (inspectionJob != null) {
+            inspectionJob?.cancel()
+            inspectionJob = null
+            iarWorking = false
+        }
+        inspectedIar = null
+        selectedFolderIds = emptySet()
+        inspectedFileName = null
+    }
 
     DisposableEffect(ctx) {
         val callbackContext = ctx.applicationContext ?: ctx
@@ -88,9 +104,7 @@ internal fun OfflineGridIarPanel(
                     deviceTier = LocalGridRuntime.resolveDeviceTierDefaults(callbackContext).tier,
                 )
                 if (tier == MemoryTrimTier.NORMAL || tier == MemoryTrimTier.AGGRESSIVE) {
-                    inspectedIar = null
-                    selectedFolderIds = emptySet()
-                    inspectedFileName = null
+                    releaseInspection()
                 }
             }
 
@@ -98,14 +112,13 @@ internal fun OfflineGridIarPanel(
 
             @Deprecated("Deprecated in Android ComponentCallbacks")
             override fun onLowMemory() {
-                inspectedIar = null
-                selectedFolderIds = emptySet()
-                inspectedFileName = null
+                releaseInspection()
             }
         }
         callbackContext.registerComponentCallbacks(trimCallbacks)
         onDispose {
             callbackContext.unregisterComponentCallbacks(trimCallbacks)
+            inspectionJob?.cancel()
         }
     }
 
@@ -113,10 +126,12 @@ internal fun OfflineGridIarPanel(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        releaseInspection()
+        val generation = inspectionGeneration
         iarWorking = true
         iarNotice = null
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
+        inspectionJob = scope.launch {
+            val result = runInterruptible(Dispatchers.IO) {
                 try {
                     val fileName = resolveDocumentDisplayName(ctx, uri)
                     val readLimits = LocalGridRuntime.resolveDeviceTierDefaults(ctx).iarReadLimits
@@ -130,6 +145,8 @@ internal fun OfflineGridIarPanel(
                     Result.failure(e)
                 }
             }
+            if (generation != inspectionGeneration) return@launch
+            inspectionJob = null
             iarWorking = false
             result.fold(
                 onSuccess = { (fileName, parsed) ->
@@ -420,6 +437,16 @@ internal fun formatIarImportError(context: Context, error: Throwable): String {
 
             IarLimitType.MAX_ITEMS -> context.getString(
                 R.string.offline_grid_iar_limit_items,
+                LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_BYTES -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_bytes,
+                Formatter.formatShortFileSize(context, limitEx.limitValue),
+            )
+
+            IarLimitType.MAX_IMPORTED_ASSET_COUNT -> context.getString(
+                R.string.offline_grid_iar_limit_imported_asset_count,
                 LocaleFormatters.formatInteger(limitEx.limitValue.toInt()),
             )
         }
