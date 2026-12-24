@@ -1800,6 +1800,24 @@ fun InventoryUnpackStatusBanner(
                     color = content,
                 )
                 if (doneState != null && doneState.destFolderId != null) {
+                    lastTriageResult?.takeIf { it.failedCount > 0 }?.let { result ->
+                        Text(
+                            text = if (result.folderMoveFailed) {
+                                stringResource(R.string.core_notice_inv_move_folder_failed)
+                            } else {
+                                stringResource(R.string.world_action_error_request_failed)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = content,
+                        )
+                        if (result.folderMoveFailed && result.failedCount > 1) {
+                            Text(
+                                text = stringResource(R.string.world_action_error_request_failed),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = content,
+                            )
+                        }
+                    }
                     val triageCommand = lastTriageResult?.recordedUndoCommand
                     val canUndoTriage = triageCommand != null && undoState.peekUndo === triageCommand
                     FlowRow(

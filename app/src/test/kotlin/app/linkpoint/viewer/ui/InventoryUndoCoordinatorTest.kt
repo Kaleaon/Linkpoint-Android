@@ -248,6 +248,22 @@ class InventoryUndoCoordinatorTest {
     }
 
     @Test
+    fun scopedRecordingAtCapacityRetainsMostRecentEqualCommandIdentity() = runTest {
+        val executor = FakeInventoryUndoExecutor(sampleInventory())
+        val coordinator = InventoryUndoCoordinator(maxCapacity = 1)
+        val original = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+        val replacement = original.copy()
+        coordinator.record(original)
+        assertTrue(coordinator.recordIfCurrent(replacement, coordinator.state.value.scopeGeneration))
+
+        assertTrue(coordinator.state.value.peekUndo === replacement)
+        assertEquals(InventoryUndoOutcome.NothingToApply, coordinator.undo(executor, original))
+        assertTrue(executor.calls.isEmpty())
+        assertTrue(coordinator.undo(executor, replacement) is InventoryUndoOutcome.Applied)
+        assertEquals(listOf("renameItem:$item1Id:Old Jacket"), executor.calls)
+    }
+
+    @Test
     fun contextualUndoDoesNotReverseNewerOrEqualButUnrelatedCommand() = runTest {
         val executor = FakeInventoryUndoExecutor(sampleInventory())
         val coordinator = InventoryUndoCoordinator()
