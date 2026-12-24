@@ -189,6 +189,7 @@ data class DeviceTierDefaults(
     val legacyBakeUploadConcurrency: Int = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
     val legacyBakeDecodeTargetPx: Int = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
     val legacyBakeStrictDecodeBound: Boolean = false,
+    val maxCompanionSessions: Int = STANDARD_MAX_COMPANION_SESSIONS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -447,6 +448,9 @@ data class DeviceTierDefaults(
         const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
+        const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
+        const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
+        const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
         val CONSTRAINED_PFS_READ_LIMITS: PfsReadLimits = PfsReadLimits(
             maxEntries = 2_048,
             maxEntryBytes = 4L * 1024L * 1024L,
@@ -661,6 +665,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = true,
+            maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -798,6 +803,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -935,6 +941,7 @@ data class DeviceTierDefaults(
             legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
             legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
+            maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {
