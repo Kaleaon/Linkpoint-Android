@@ -9,8 +9,10 @@ import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MaterialOverride
+import app.linkpoint.core.scene.OXP_MAX_LINK_DISTANCE_METERS
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -721,5 +723,173 @@ class OfflineBuildStudioStateTest {
         assertEquals(0.8f, state.scene.overridesFor(prim.localId)?.get(0)?.metallicFactor!!, 1e-4f)
         assertEquals("Custom Crate", state.inspectInfoFor(prim.localId)?.name)
         assertEquals(listOf(scriptItem), state.taskInventoryFor(prim.localId))
+    }
+
+    @Test
+    fun linkedChildPrimPreservesSignedOffsetsAcrossGizmoUpdateNudgeAndUndoRedo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        state.updateGridSettings(
+            BuildGridSettings(
+                frame = BuildCoordinateFrame.WORLD,
+                snapEnabled = false,
+                gridUnitMeters = 0.5f,
+                snapToSubUnits = false,
+            ),
+        )
+        val child = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(102f, 103f, 34f), scale = Vec3(1f, 1f, 1f))
+
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+        val initialLinkedChild = state.scene.get(child.localId)!!
+        assertEquals(root.localId, initialLinkedChild.parentId)
+        assertEquals(-2f, initialLinkedChild.position.x, 1e-4f)
+        assertEquals(-3f, initialLinkedChild.position.y, 1e-4f)
+        assertEquals(-4f, initialLinkedChild.position.z, 1e-4f)
+
+        // Live and final gizmo updates keep negative X, Y, Z parent-local offsets.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = child.localId, position = Vec3(-3.5f, -4.25f, -5.75f))),
+            isFinal = false,
+            beforePositions = mapOf(child.localId to initialLinkedChild.position),
+        )
+        val afterLiveGizmo = state.scene.get(child.localId)!!
+        assertEquals(-3.5f, afterLiveGizmo.position.x, 1e-4f)
+        assertEquals(-4.25f, afterLiveGizmo.position.y, 1e-4f)
+        assertEquals(-5.75f, afterLiveGizmo.position.z, 1e-4f)
+
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = child.localId, position = Vec3(-6f, -7f, -8f))),
+            isFinal = true,
+            beforePositions = mapOf(child.localId to initialLinkedChild.position),
+        )
+        val afterFinalGizmo = state.scene.get(child.localId)!!
+        assertEquals(-6f, afterFinalGizmo.position.x, 1e-4f)
+        assertEquals(-7f, afterFinalGizmo.position.y, 1e-4f)
+        assertEquals(-8f, afterFinalGizmo.position.z, 1e-4f)
+
+        // Numeric updatePosition preserves signed negative offsets.
+        val afterNumeric = state.updatePosition(child.localId, Vec3(-10.5f, -11.25f, -12.75f))!!
+        assertEquals(-10.5f, afterNumeric.position.x, 1e-4f)
+        assertEquals(-11.25f, afterNumeric.position.y, 1e-4f)
+        assertEquals(-12.75f, afterNumeric.position.z, 1e-4f)
+
+        // Nudging further negative along X, Y, and Z preserves signed offsets.
+        val afterNudgeX = state.nudgePosition(child.localId, TransformAxis.X, -1)!!
+        assertEquals(-11.0f, afterNudgeX.position.x, 1e-4f)
+        val afterNudgeY = state.nudgePosition(child.localId, TransformAxis.Y, -1)!!
+        assertEquals(-11.75f, afterNudgeY.position.y, 1e-4f)
+        val afterNudgeZ = state.nudgePosition(child.localId, TransformAxis.Z, -1)!!
+        assertEquals(-13.25f, afterNudgeZ.position.z, 1e-4f)
+
+        // Undo/redo across nudge, numeric update, and gizmo drag restores signed coordinates accurately.
+        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
+        assertEquals(-12.75f, state.scene.get(child.localId)!!.position.z, 1e-4f)
+        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
+        assertEquals(-11.25f, state.scene.get(child.localId)!!.position.y, 1e-4f)
+        assertEquals(OfflineSceneEditKind.NUDGE, state.undo()?.kind)
+        assertEquals(-10.5f, state.scene.get(child.localId)!!.position.x, 1e-4f)
+        assertEquals(OfflineSceneEditKind.POSITION, state.undo()?.kind)
+        assertEquals(-6f, state.scene.get(child.localId)!!.position.x, 1e-4f)
+        assertEquals(-7f, state.scene.get(child.localId)!!.position.y, 1e-4f)
+        assertEquals(-8f, state.scene.get(child.localId)!!.position.z, 1e-4f)
+        assertEquals(OfflineSceneEditKind.POSITION, state.undo()?.kind)
+        assertEquals(-2f, state.scene.get(child.localId)!!.position.x, 1e-4f)
+        assertEquals(-3f, state.scene.get(child.localId)!!.position.y, 1e-4f)
+        assertEquals(-4f, state.scene.get(child.localId)!!.position.z, 1e-4f)
+
+        // Redo reapplies the signed gizmo offset, and delinking converts it back to world space.
+        assertEquals(OfflineSceneEditKind.POSITION, state.redo()?.kind)
+        assertEquals(-6f, state.scene.get(child.localId)!!.position.x, 1e-4f)
+        assertEquals(-7f, state.scene.get(child.localId)!!.position.y, 1e-4f)
+        assertEquals(-8f, state.scene.get(child.localId)!!.position.z, 1e-4f)
+
+        assertTrue(backend.delinkObjects(listOf(child.localId)) {})
+        val delinked = state.scene.get(child.localId)!!
+        assertEquals(0L, delinked.parentId)
+        assertEquals(96f, delinked.position.x, 1e-4f)
+        assertEquals(96f, delinked.position.y, 1e-4f)
+        assertEquals(26f, delinked.position.z, 1e-4f)
+    }
+
+    @Test
+    fun positionClampingEnforcesLinkDistanceBoundsForChildrenAndRegionBoundsForRoots() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        state.updateGridSettings(BuildGridSettings(snapEnabled = false, gridUnitMeters = 5f))
+        val child = state.createPrim(position = Vec3(105f, 105f, 30f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        // Extreme negative and positive child offsets clamp to [-54, 54] per axis.
+        val childNeg = state.updatePosition(child.localId, Vec3(-120f, -60f, -54.5f))!!
+        assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.x, 1e-4f)
+        assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.y, 1e-4f)
+        assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNeg.position.z, 1e-4f)
+
+        // Nudging further below -54 remains clamped at -54.
+        val childNudgedLow = state.nudgePosition(child.localId, TransformAxis.X, -1)!!
+        assertEquals(-OXP_MAX_LINK_DISTANCE_METERS, childNudgedLow.position.x, 1e-4f)
+
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = child.localId, position = Vec3(80f, 55f, 200f))),
+            isFinal = true,
+            beforePositions = mapOf(child.localId to childNudgedLow.position),
+        )
+        val childPos = state.scene.get(child.localId)!!
+        assertEquals(OXP_MAX_LINK_DISTANCE_METERS, childPos.position.x, 1e-4f)
+        assertEquals(OXP_MAX_LINK_DISTANCE_METERS, childPos.position.y, 1e-4f)
+        assertEquals(OXP_MAX_LINK_DISTANCE_METERS, childPos.position.z, 1e-4f)
+
+        // Root prims still clamp to non-negative region bounds [0, 256] x [0, 256] x [0, 4096].
+        val rootNeg = state.updatePosition(root.localId, Vec3(-10f, -20f, -5f))!!
+        assertEquals(0f, rootNeg.position.x, 1e-4f)
+        assertEquals(0f, rootNeg.position.y, 1e-4f)
+        assertEquals(0f, rootNeg.position.z, 1e-4f)
+
+        state.applyGizmoTransformUpdates(
+            updates = listOf(GizmoBuildTransformUpdate(localId = root.localId, position = Vec3(300f, 500f, 5000f))),
+            isFinal = true,
+            beforePositions = mapOf(root.localId to rootNeg.position),
+        )
+        val rootHigh = state.scene.get(root.localId)!!
+        assertEquals(PrimAlignSolver.DEFAULT_REGION_SIZE_X, rootHigh.position.x, 1e-4f)
+        assertEquals(PrimAlignSolver.DEFAULT_REGION_SIZE_Y, rootHigh.position.y, 1e-4f)
+        assertEquals(PrimAlignSolver.DEFAULT_MAX_REGION_Z, rootHigh.position.z, 1e-4f)
+    }
+
+    @Test
+    fun nonFinitePositionInputsFallBackWithoutCorruptingSceneState() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        state.updateGridSettings(BuildGridSettings(snapEnabled = false))
+        val child = state.createPrim(position = Vec3(98f, 97f, 26f), scale = Vec3(1f, 1f, 1f))
+        val root = state.createPrim(position = Vec3(100f, 100f, 30f), scale = Vec3(1f, 1f, 1f))
+        assertTrue(backend.linkObjects(listOf(child.localId, root.localId)) {})
+
+        // Non-finite child gizmo update falls back to existing finite coordinates.
+        state.applyGizmoTransformUpdates(
+            updates = listOf(
+                GizmoBuildTransformUpdate(
+                    localId = child.localId,
+                    position = Vec3(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY),
+                ),
+            ),
+            isFinal = true,
+            beforePositions = mapOf(child.localId to Vec3(-2f, -3f, -4f)),
+        )
+        val safeChild = state.scene.get(child.localId)!!
+        assertEquals(-2f, safeChild.position.x, 1e-4f)
+        assertEquals(-3f, safeChild.position.y, 1e-4f)
+        assertEquals(-4f, safeChild.position.z, 1e-4f)
+
+        // Non-finite root numeric update falls back to existing finite coordinates.
+        val safeRoot = state.updatePosition(
+            root.localId,
+            Vec3(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY),
+        )!!
+        assertEquals(100f, safeRoot.position.x, 1e-4f)
+        assertEquals(100f, safeRoot.position.y, 1e-4f)
+        assertEquals(30f, safeRoot.position.z, 1e-4f)
     }
 }

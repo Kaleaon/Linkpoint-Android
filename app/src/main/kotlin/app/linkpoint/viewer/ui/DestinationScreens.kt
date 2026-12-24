@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1392,6 +1391,9 @@ fun OfflineGridScreen(
                             onExportOarClick = { val _ = exportOarLauncher.safeLaunch("linkpoint-local-region.oar") { oarNotice = ctx.getString(R.string.picker_file_unavailable) } },
                         )
                     }
+                    item(key = "offline_grid_iar") {
+                        OfflineGridIarPanel()
+                    }
                     item(key = "offline_grid_pfs") {
                         OfflineGridPfsProjectPanel(
                             onScenePrimsUpdated = { updated ->
@@ -1823,7 +1825,7 @@ private fun OfflineGridAccountPanel(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("offline_grid_create_account_button"),
         ) {
-            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.offline_grid_create_account_btn))
         }
@@ -1841,7 +1843,7 @@ private fun OfflineGridAccountPanel(
                 kind = StateBlockKind.EMPTY,
                 title = stringResource(R.string.dest_offline_grid_account_title),
                 message = stringResource(R.string.offline_grid_accounts_empty),
-                icon = Icons.Filled.PersonAdd,
+                icon = LinkpointIcons.Avatar.AddFriend,
                 modifier = Modifier.fillMaxWidth(),
                 scrollable = false,
             )
