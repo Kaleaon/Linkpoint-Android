@@ -222,7 +222,7 @@ class OfflineStudioShadowAndShTest {
     }
 
     @Test
-    fun resolveStudioFaceShadowFlagsAllowsOpaqueAndMaskedLitAndExcludesBlendAndUnlit() {
+    fun resolveStudioFaceShadowFlagsCoversEveryShader() {
         assertEquals(
             StudioFaceShadowFlags(castShadows = true, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT),
@@ -234,6 +234,10 @@ class OfflineStudioShadowAndShTest {
         assertEquals(
             StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
             resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT),
+        )
+        assertEquals(
+            StudioFaceShadowFlags(castShadows = false, receiveShadows = true),
+            resolveStudioFaceShadowFlags(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT),
         )
         val unlitShaders = listOf(
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
