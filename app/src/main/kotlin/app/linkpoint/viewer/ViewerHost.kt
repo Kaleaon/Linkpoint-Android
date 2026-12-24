@@ -7767,6 +7767,18 @@ class ViewerHost(
                 parcelAudioHideLocation.value = hideLoc
             }
         }
+        // Silently re-redact active background notification cards and summary when Privacy Shield activates.
+        val _ = scope.launch {
+            privacyShieldState
+                .map { it.isActive }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { active ->
+                    if (active) {
+                        backgroundNotifications.onPrivacyShieldStateChanged(true)
+                    }
+                }
+        }
         // Keep the lock-screen / Quick Settings MediaStyle notification synced with ParcelAudioPlayer.
         scope.launch {
             kotlinx.coroutines.flow.combine(
@@ -11008,7 +11020,7 @@ class ViewerHost(
 
     fun promoteLocalTextureToUpload(localTextureId: UUID): Boolean = localTextureController.promoteLocalTextureToUpload(localTextureId)
 
-    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): Int = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
+    fun completeLocalTexturePromotion(localTextureId: UUID, serverAssetId: UUID): app.linkpoint.core.image.PromotionDispatchStatus = localTextureController.completeLocalTexturePromotion(localTextureId, serverAssetId)
 
     fun promoteLocalPbrMaterialToUpload(localMaterialId: UUID): Boolean = localTextureController.promoteLocalPbrMaterialToUpload(localMaterialId)
 

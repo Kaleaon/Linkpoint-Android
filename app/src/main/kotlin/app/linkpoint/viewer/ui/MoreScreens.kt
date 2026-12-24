@@ -110,6 +110,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrame
+import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
@@ -1021,6 +1022,15 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.CYBERPUNK -> {
+                Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = tileSurfaceColor,
+                    colorScheme = cs,
+                    cutSize = 5.dp,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1038,7 +1048,8 @@ private fun MoreHubTile(
         navChrome == NavChrome.WIN95_CLASSIC ||
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
-        navChrome == NavChrome.STARGATE_COMMAND
+        navChrome == NavChrome.STARGATE_COMMAND ||
+        navChrome == NavChrome.CYBERPUNK
     val resolvedTileSurfaceColor = if (isFrostedInsetTile) {
         resolveFrostedInsetContainerColor(colorScheme = cs, isLight = isLight)
     } else {
