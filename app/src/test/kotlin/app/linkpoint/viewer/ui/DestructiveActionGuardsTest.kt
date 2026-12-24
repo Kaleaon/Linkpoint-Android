@@ -285,8 +285,9 @@ class DestructiveActionGuardsTest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun undoSnackbarRestoresClearedBlacklistSnapshotAndRevokesSessionExemption() = runBlocking {
+    fun undoSnackbarRestoresClearedBlacklistSnapshotAndRevokesSessionExemption() = runTest {
         val store = app.linkpoint.core.scene.AssetBlacklistStore()
         var nowMs = 10_000L
         val coordinator = app.linkpoint.core.scene.GriefGuardCoordinator(
@@ -317,12 +318,10 @@ class DestructiveActionGuardsTest {
             assertTrue(undone)
         }
 
-        var attempts = 0
-        while (hostState.currentSnackbarData == null && attempts < 100) {
-            delay(10)
-            attempts++
-        }
-        hostState.currentSnackbarData!!.performAction()
+        runCurrent()
+        val current = hostState.currentSnackbarData
+        assertTrue("Snackbar should be visible", current != null)
+        current!!.performAction()
         job.join()
 
         assertTrue(store.state.value.isTemporary(emitterId))
