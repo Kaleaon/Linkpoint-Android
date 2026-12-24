@@ -1112,6 +1112,37 @@ class MeshFetcherTest {
     }
 
     @Test
+    fun pocketPauseAfterHeaderStopsNewRangeRequestsAndResumesWithoutFailureTombstone(): Unit = runBlocking {
+        val fixture = largeMultiLodFixture(includeSkin = false)
+        assertTrue(fixture.lowestStart > 4095)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            lateinit var fetcher: MeshFetcher
+            val http = RangeAwareMeshHttp { _, headers, _ ->
+                if (headers["Range"] == "bytes=0-4095") {
+                    fetcher.setSceneFetchPaused(true)
+                }
+                serveRange206(fixture.asset, headers)
+            }
+            fetcher = MeshFetcher(http, scope, { "http://sim.test/GetMesh2" })
+            val request = fetcher.request(id, preferredLod = "lowest_lod")!!
+            assertTrue(runCatching { request.await() }.exceptionOrNull() is CancellationException)
+            assertEquals("Only the already-started header request may complete", 1, http.gets.size)
+            assertNull("Intentional pause must not record a failure tombstone", fetcher.failure(id))
+            assertNull(fetcher.request(id, preferredLod = "lowest_lod"))
+
+            fetcher.setSceneFetchPaused(false)
+            val mesh = fetcher.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals("lowest_lod", mesh.lod)
+            assertEquals(2, http.gets.size)
+            assertEquals("bytes=${fixture.lowestStart}-${fixture.lowestEnd}", http.gets.last().headers["Range"])
+            assertEquals("http://sim.test/GetMesh2?mesh_id=$id", http.gets.last().url)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun rangeStreamingCombinesContiguousLodAndSkinAndHandlesLargeHeader() = runBlocking {
         val tempDir = Files.createTempDirectory("mesh-range-skin-large-hdr-test").toFile()
         val fixture = largeMultiLodFixture(includeSkin = true, extraHeaderPaddingEntries = 24)
