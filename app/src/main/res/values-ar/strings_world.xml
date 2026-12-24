@@ -1911,7 +1911,6 @@
     <string name="world_build_studio_alpha_mode_mask">قناع ألفا</string>
     <string name="world_build_studio_alpha_mode_none">بلا</string>
     <string name="world_build_studio_apply_shape_parameters">بارامترات شظايا التطبيق</string>
-    <string name="world_build_studio_apply_texture_color">نسيج تطبيقي</string>
     <string name="world_build_studio_apply_texture_material">تطبيق النسيج والمادة</string>
     <string name="world_build_studio_apply_transform">تطبيق التحولات</string>
     <string name="world_build_studio_base_material_load_failed">فشل تحميل أصل المادة الأساسية.</string>
@@ -2645,7 +2644,6 @@
     <string name="world_command_palette_category_routines">الإجراءات</string>
     <string name="world_command_palette_category_settings">الإعدادات</string>
     <string name="world_command_palette_category_social">اجتماعي</string>
-    <string name="world_command_palette_chip_cd">فتح لوحة الأوامر</string>
     <string name="world_command_palette_chip_label">الأوامر</string>
     <string name="world_command_palette_clear_cd">مسح البحث</string>
     <string name="world_command_palette_confirm_title">التأكيد مطلوب: %1$s</string>

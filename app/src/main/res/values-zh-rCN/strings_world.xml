@@ -1521,7 +1521,6 @@
     <string name="world_build_studio_alpha_mode_mask">Alpha 遮罩</string>
     <string name="world_build_studio_alpha_mode_none">无</string>
     <string name="world_build_studio_apply_shape_parameters">应用形状参数</string>
-    <string name="world_build_studio_apply_texture_color">应用纹理颜色( C)</string>
     <string name="world_build_studio_apply_texture_material">应用纹理和材质</string>
     <string name="world_build_studio_apply_transform">应用变形</string>
     <string name="world_build_studio_base_material_load_failed">无法加载基础材质资产。</string>
@@ -2190,7 +2189,6 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
-    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>

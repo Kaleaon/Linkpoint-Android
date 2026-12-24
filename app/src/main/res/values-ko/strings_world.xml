@@ -1521,7 +1521,6 @@
     <string name="world_build_studio_alpha_mode_mask">알파 마스킹</string>
     <string name="world_build_studio_alpha_mode_none">없음</string>
     <string name="world_build_studio_apply_shape_parameters">모양 모수를 적용하십시오</string>
-    <string name="world_build_studio_apply_texture_color">텍스처 및 색상 적용</string>
     <string name="world_build_studio_apply_texture_material">텍스처 및 재질 적용</string>
     <string name="world_build_studio_apply_transform">Transform 적용</string>
     <string name="world_build_studio_base_material_load_failed">기본 머티리얼 애셋을 불러오지 못했습니다.</string>
@@ -2190,7 +2189,6 @@
     <string name="world_command_palette_category_routines">루틴</string>
     <string name="world_command_palette_category_settings">설정</string>
     <string name="world_command_palette_category_social">소셜</string>
-    <string name="world_command_palette_chip_cd">명령 팔레트 열기</string>
     <string name="world_command_palette_chip_label">명령</string>
     <string name="world_command_palette_clear_cd">검색 지우기</string>
     <string name="world_command_palette_confirm_title">확인 필요: %1$s</string>
