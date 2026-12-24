@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -82,6 +83,7 @@ object LcarsVisualSnapshotSpec {
     const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150 = "lcars_phone_360dp_tng_shell_font_scale_150.png"
     const val SNAPSHOT_PHONE_TNG_SHELL_RTL = "lcars_phone_360dp_tng_shell_rtl.png"
     const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL = "lcars_phone_360dp_tng_login_header_rtl.png"
+    const val SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL = "lcars_phone_landscape_640dp_tng_shell.png"
 
     val REQUIRED_SNAPSHOTS: List<String> = listOf(
         SNAPSHOT_PHONE_TNG_SHELL,
@@ -99,6 +101,7 @@ object LcarsVisualSnapshotSpec {
         SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150,
         SNAPSHOT_PHONE_TNG_SHELL_RTL,
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL,
+        SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL,
     )
 }
 
@@ -206,6 +209,8 @@ class LcarsVisualSnapshotTest {
         host: ViewerHost,
         palette: PaletteDef,
         isWide: Boolean,
+        isCompactHeight: Boolean = false,
+        viewportWidthDp: Dp? = null,
         selectedDestination: NavDestination = NavDestination.CHAT,
         fontScale: Float = 1.0f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
@@ -223,6 +228,8 @@ class LcarsVisualSnapshotTest {
                 subtitle = subtitle,
                 balance = "L$1,250",
                 isWide = isWide,
+                isCompactHeight = isCompactHeight,
+                viewportWidthDp = viewportWidthDp,
                 snack = remember { SnackbarHostState() },
                 host = host,
                 onOpenBalance = {},
@@ -652,6 +659,28 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_TNG_LOGIN_HEADER_RTL)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpLcarsTngShell() {
+        val host = seedOnlineHost()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsShellFixture(
+                host = host,
+                palette = lcarsTngPalette,
+                isWide = false,
+                isCompactHeight = true,
+                viewportWidthDp = 640.dp,
+            ) {
+                LcarsShellBody(
+                    paletteLabel = "LCARS TNG",
+                    subtitle = "Landscape Phone Merged Rail",
+                )
+            }
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL)
     }
 
     private companion object {
