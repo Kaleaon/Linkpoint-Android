@@ -1758,7 +1758,14 @@
     <string name="world_build_studio_grid_units_label">Units (m)</string>
     <string name="world_build_studio_grid_units_range_error">Enter a value between 0.01 and 5.0</string>
     <string name="world_build_studio_hide_uuid">Hide UUID</string>
+    <string name="world_build_studio_hole_size_x">Hole Size X</string>
+    <string name="world_build_studio_hole_size_y">Hole Size Y</string>
     <string name="world_build_studio_hollow">Hollow</string>
+    <string name="world_build_studio_hollow_shape">Hollow Shape</string>
+    <string name="world_build_studio_hollow_shape_circle">Circle</string>
+    <string name="world_build_studio_hollow_shape_default">Default</string>
+    <string name="world_build_studio_hollow_shape_square">Square</string>
+    <string name="world_build_studio_hollow_shape_triangle">Triangle</string>
     <string name="world_build_studio_inspect">Inspect</string>
     <string name="world_build_studio_invalid_number_error">Invalid number</string>
     <string name="world_build_studio_invalid_uuid_error">Enter a valid 36-character UUID or pick from Inventory.</string>
@@ -1966,9 +1973,11 @@
     <string name="world_build_studio_prev_part">Previous part</string>
     <string name="world_build_studio_price_l">Price (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
+    <string name="world_build_studio_prim_type_sculpted">Sculpted</string>
     <string name="world_build_studio_profile_cut_begin">Profile Cut Begin</string>
     <string name="world_build_studio_profile_cut_end">Profile Cut End</string>
     <string name="world_build_studio_quick_permissions">Quick Permissions</string>
+    <string name="world_build_studio_radius_offset">Radius Offset</string>
     <string name="world_build_studio_read">Read</string>
     <string name="world_build_studio_region_pos_section">Region Pos (m)</string>
     <string name="world_build_studio_region_pos_subtitle">Region Pos %1$s, %2$s, %3$s</string>
@@ -1976,6 +1985,7 @@
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
     <string name="world_build_studio_rot_y">Rot Y</string>
@@ -2053,6 +2063,18 @@
         <item quantity="one">Stopped %1$d script in %2$s</item>
         <item quantity="other">Stopped %1$d scripts in %2$s</item>
     </plurals>
+    <string name="world_build_studio_sculpt_apply">Apply Sculpt Parameters</string>
+    <string name="world_build_studio_sculpt_invert">Invert</string>
+    <string name="world_build_studio_sculpt_map_label">Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_map_pick">Pick Texture</string>
+    <string name="world_build_studio_sculpt_map_picker_title">Pick Sculpt Map Texture</string>
+    <string name="world_build_studio_sculpt_mirror">Mirror</string>
+    <string name="world_build_studio_sculpt_status_updated">Sent sculpt parameters update</string>
+    <string name="world_build_studio_sculpt_stitching">Stitching Type</string>
+    <string name="world_build_studio_sculpt_stitching_cylinder">Cylinder</string>
+    <string name="world_build_studio_sculpt_stitching_plane">Plane</string>
+    <string name="world_build_studio_sculpt_stitching_sphere">Sphere</string>
+    <string name="world_build_studio_sculpt_stitching_torus">Torus</string>
     <string name="world_build_studio_select_movable_only_label">Select Only Movable Objects</string>
     <string name="world_build_studio_select_movable_only_summary">Skip locked or non-movable objects</string>
     <string name="world_build_studio_select_owned_only_label">Select Only My Objects</string>
@@ -2063,6 +2085,7 @@
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
     <string name="world_build_studio_shininess">Shininess</string>
     <string name="world_build_studio_shininess_high">High</string>
     <string name="world_build_studio_shininess_low">Low</string>
@@ -2083,6 +2106,7 @@
     <string name="world_build_studio_size_x">Size X</string>
     <string name="world_build_studio_size_y">Size Y</string>
     <string name="world_build_studio_size_z">Size Z</string>
+    <string name="world_build_studio_skew">Skew</string>
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
