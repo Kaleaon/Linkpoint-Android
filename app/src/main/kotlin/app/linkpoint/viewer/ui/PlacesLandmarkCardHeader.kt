@@ -8,16 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,7 +62,7 @@ internal fun PlacesLandmarkCardHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Filled.Place,
+            imageVector = LinkpointIcons.World.LandmarkPin,
             contentDescription = null,
             tint = cs.primary,
             modifier = Modifier.size(20.dp),
@@ -133,7 +123,7 @@ internal fun PlacesLandmarkCardHeader(
                     .testTag("places_favorite_move_up_${item.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    imageVector = LinkpointIcons.Nav.ChevronUp,
                     contentDescription = stringResource(R.string.world_places_favorites_move_up_cd, item.name),
                     tint = if (canMoveUp) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 )
@@ -146,7 +136,7 @@ internal fun PlacesLandmarkCardHeader(
                     .testTag("places_favorite_move_down_${item.id}"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    imageVector = LinkpointIcons.Nav.ChevronDown,
                     contentDescription = stringResource(R.string.world_places_favorites_move_down_cd, item.name),
                     tint = if (canMoveDown) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.38f),
                 )
@@ -177,7 +167,7 @@ internal fun PlacesLandmarkCardHeader(
                         .testTag("places_landmark_more_${item.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
+                        imageVector = LinkpointIcons.Action.MoreVertical,
                         contentDescription = stringResource(R.string.world_places_landmark_actions_cd, item.name),
                         tint = cs.onSurfaceVariant,
                     )
@@ -191,7 +181,7 @@ internal fun PlacesLandmarkCardHeader(
                             text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    imageVector = LinkpointIcons.Action.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -207,7 +197,7 @@ internal fun PlacesLandmarkCardHeader(
                         text = { Text(stringResource(R.string.world_places_action_share_qr)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.QrCode2,
+                                imageVector = LinkpointIcons.Action.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -223,7 +213,7 @@ internal fun PlacesLandmarkCardHeader(
                             text = { Text(stringResource(R.string.world_places_action_move_folder)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
+                                    imageVector = LinkpointIcons.Inventory.FolderImport,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -240,7 +230,7 @@ internal fun PlacesLandmarkCardHeader(
                         text = { Text(stringResource(R.string.world_places_action_rename)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Edit,
+                                imageVector = LinkpointIcons.Action.Edit,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -261,7 +251,7 @@ internal fun PlacesLandmarkCardHeader(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = LinkpointIcons.Action.Trash,
                                 contentDescription = null,
                                 tint = if (canDelete) cs.error else cs.onSurface.copy(alpha = 0.38f),
                                 modifier = Modifier.size(18.dp),

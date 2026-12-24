@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -35,20 +39,29 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.MacAquaCheckboxColors
+import app.linkpoint.viewer.ui.components.MacAquaRadioColors
+import app.linkpoint.viewer.ui.components.MacAquaSwitchColors
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveMacAquaCheckboxColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaRadioColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaSwitchColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -572,15 +585,41 @@ class MacAquaChromeComposeRobolectricTest {
 
     @Test
     fun skinNativeControlsRenderAquaGelIndicatorsAndSliderWithAquaPinstripe() {
-        val palette = aquaPinstripePalette()
+        val paletteKeys = listOf("aqua_pinstripe", "paper")
+        var activePaletteKey by mutableStateOf(paletteKeys.first())
         var checked by mutableStateOf(true)
         var enabled by mutableStateOf(true)
         var glassEnabled by mutableStateOf(true)
         var sliderValue by mutableFloatStateOf(0.5f)
+        var capturedSwitch by mutableStateOf<MacAquaSwitchColors?>(null)
+        var capturedCheckbox by mutableStateOf<MacAquaCheckboxColors?>(null)
+        var capturedRadio by mutableStateOf<MacAquaRadioColors?>(null)
 
         composeRule.setContent {
-            LinkpointTheme(palette = palette, layout = LayoutPacks.MAC_AQUA) {
+            LinkpointTheme(palette = Palettes.requireByKey(activePaletteKey), layout = LayoutPacks.MAC_AQUA) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                    capturedSwitch = resolveMacAquaSwitchColors(
+                        resolved = look,
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
+                        checked = checked,
+                        glassEnabled = glassEnabled,
+                    )
+                    capturedCheckbox = resolveMacAquaCheckboxColors(
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
+                    capturedRadio = resolveMacAquaRadioColors(
+                        colorScheme = cs,
+                        specularHighlight = lp.specularHighlight,
+                        glassEnabled = glassEnabled,
+                    )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -606,28 +645,55 @@ class MacAquaChromeComposeRobolectricTest {
             "aqua_skin_slider",
         )
 
-        for (effectsEnabled in listOf(true, false)) {
-            for (isChecked in listOf(true, false)) {
-                for (isEnabled in listOf(true, false)) {
-                    composeRule.runOnUiThread {
-                        glassEnabled = effectsEnabled
-                        checked = isChecked
-                        enabled = isEnabled
-                    }
-                    composeRule.waitForIdle()
+        for (paletteKey in paletteKeys) {
+            for (effectsEnabled in listOf(true, false)) {
+                for (isChecked in listOf(true, false)) {
+                    for (isEnabled in listOf(true, false)) {
+                        composeRule.runOnUiThread {
+                            activePaletteKey = paletteKey
+                            glassEnabled = effectsEnabled
+                            checked = isChecked
+                            enabled = isEnabled
+                        }
+                        composeRule.waitForIdle()
 
-                    for (tag in controlTags) {
-                        val node = composeRule.onNodeWithTag(tag)
-                        val _ = node.assertExists()
-                        val bounds = node.getBoundsInRoot()
+                        for (tag in controlTags) {
+                            val node = composeRule.onNodeWithTag(tag)
+                            val _ = node.assertExists()
+                            val bounds = node.getBoundsInRoot()
+                            assertTrue(
+                                "Expected positive width for $tag ($paletteKey, glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                                bounds.width > 0.dp,
+                            )
+                            assertTrue(
+                                "Expected positive height for $tag ($paletteKey, glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
+                                bounds.height > 0.dp,
+                            )
+                        }
+
+                        val sw = requireNotNull(capturedSwitch)
+                        val cb = requireNotNull(capturedCheckbox)
+                        val radio = requireNotNull(capturedRadio)
+                        val trackBg = if (isChecked) sw.checkedTrackGel.base.copy(alpha = 1f) else sw.uncheckedTrackFill.copy(alpha = 1f)
                         assertTrue(
-                            "Expected positive width for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
-                            bounds.width > 0.dp,
+                            "Switch thumb contrast < 3.0 ($paletteKey, glass=$effectsEnabled, checked=$isChecked)",
+                            ColorContrast.contrastRatio(sw.thumbTopFill, trackBg) >= ColorContrast.WCAG_AA_CHROME,
                         )
                         assertTrue(
-                            "Expected positive height for $tag (glass=$effectsEnabled, checked=$isChecked, enabled=$isEnabled)",
-                            bounds.height > 0.dp,
+                            "Checkbox check contrast < 3.0 ($paletteKey, glass=$effectsEnabled)",
+                            ColorContrast.contrastRatio(cb.checkTint, cb.checkedGel.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
                         )
+                        assertTrue(
+                            "Radio dot contrast < 3.0 ($paletteKey, glass=$effectsEnabled)",
+                            ColorContrast.contrastRatio(radio.dotColor, radio.selectedGel.specularPeakSurface) >= ColorContrast.WCAG_AA_CHROME,
+                        )
+                        if (!effectsEnabled) {
+                            assertEquals(1f, sw.uncheckedTrackFill.alpha, 1e-6f)
+                            assertEquals(1f, sw.thumbTopFill.alpha, 1e-6f)
+                            assertEquals(1f, sw.thumbBorder.alpha, 1e-6f)
+                            assertEquals(1f, cb.uncheckedFill.alpha, 1e-6f)
+                            assertEquals(1f, radio.unselectedFill.alpha, 1e-6f)
+                        }
                     }
                 }
             }
@@ -676,20 +742,27 @@ class MacAquaChromeComposeRobolectricTest {
             val _ = hudNode.assertExists().assertIsDisplayed()
             val hudBounds = hudNode.getUnclippedBoundsInRoot()
 
-            val trafficLightsNode = composeRule.onNode(
+            composeRule.onNode(
                 hasTestTag("mac_aqua_traffic_lights") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
                 useUnmergedTree = true,
-            )
-            val _ = trafficLightsNode.assertExists().assertIsDisplayed()
-            val trafficBounds = trafficLightsNode.getUnclippedBoundsInRoot()
+            ).assertDoesNotExist()
 
             val closeNode = composeRule.onNodeWithTag("desktop_camera_hud_close")
             val _ = closeNode.assertExists().assertIsDisplayed()
             val closeBounds = closeNode.getUnclippedBoundsInRoot()
 
+            val _ = composeRule.onNode(
+                hasTestTag("desktop_camera_hud_close_orb") and hasAnyAncestor(hasTestTag("desktop_camera_hud")),
+                useUnmergedTree = true,
+            ).assertExists().assertIsDisplayed()
+
+            val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title")
+            val _ = titleNode.assertExists().assertIsDisplayed()
+            val titleBounds = titleNode.getUnclippedBoundsInRoot()
+
             assertTrue(
-                "MacAquaTrafficLights must be left-aligned before close button (glass=$effectsEnabled)",
-                trafficBounds.right <= closeBounds.left,
+                "Interactive Aqua close orb must be left-aligned before title (glass=$effectsEnabled)",
+                closeBounds.right <= titleBounds.left,
             )
             assertTrue(
                 "desktop_camera_hud_close width (${closeBounds.width}) must be >= 48.dp (glass=$effectsEnabled)",
@@ -702,6 +775,31 @@ class MacAquaChromeComposeRobolectricTest {
             assertTrue(
                 "desktop_camera_hud_close right edge (${closeBounds.right}) must fit within HUD (${hudBounds.right})",
                 closeBounds.right <= hudBounds.right + 1.dp,
+            )
+
+            val titleLayoutResults = mutableListOf<TextLayoutResult>()
+            val layoutAction = titleNode.fetchSemanticsNode().config
+                .getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertTrue(
+                "Expected GetTextLayoutResult semantics action on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction != null,
+            )
+            assertTrue(
+                "Expected TextLayoutResult to populate on desktop_camera_hud_title (glass=$effectsEnabled)",
+                layoutAction!!.invoke(titleLayoutResults),
+            )
+            assertTrue(
+                "Expected at least one TextLayoutResult on desktop_camera_hud_title (glass=$effectsEnabled)",
+                titleLayoutResults.isNotEmpty(),
+            )
+            val titleLayout = titleLayoutResults.first()
+            assertFalse(
+                "desktop_camera_hud_title must not overflow width at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.didOverflowWidth,
+            )
+            assertFalse(
+                "desktop_camera_hud_title must not have visual overflow or ellipsis at 1.0x font scale under MAC_AQUA (glass=$effectsEnabled)",
+                titleLayout.hasVisualOverflow,
             )
 
             val _ = closeNode.performClick()

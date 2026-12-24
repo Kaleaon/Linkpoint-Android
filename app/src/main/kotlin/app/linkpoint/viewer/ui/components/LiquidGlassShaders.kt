@@ -1196,6 +1196,254 @@ private fun DrawScope.drawFrutigerAeroGloss(
 }
 
 /**
+ * Luminance-clamped Frutiger Aero gloss weights and resolved base/rim colors shared by
+ * [drawFrutigerAeroCanvasGloss] and [drawFrutigerAeroOrbGloss] so Canvas overlays match
+ * [Modifier.frutigerAeroGloss] and pass WCAG 2.2 AA contrast across all palettes.
+ */
+@Immutable
+internal data class FrutigerAeroGlossWeights(
+    val effectiveBase: Color,
+    val upperPeak: Float,
+    val upperFloor: Float,
+    val bottomPeak: Float,
+    val outerRimColor: Color,
+)
+
+/**
+ * Computes the opaque-aware base color, luminance-clamped upper specular / bottom aurora weights,
+ * and WCAG-verified outer rim color for a Frutiger Aero Canvas overlay.
+ */
+internal fun resolveFrutigerAeroGlossWeights(
+    base: Color,
+    accent: Color,
+    glassEnabled: Boolean,
+): FrutigerAeroGlossWeights {
+    val effectiveBase = resolveFrutigerAeroGlossBase(base, glassEnabled)
+    val baseLum = ColorContrast.relativeLuminance(effectiveBase)
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(baseLum)
+    return FrutigerAeroGlossWeights(
+        effectiveBase = effectiveBase,
+        upperPeak = upperPeak,
+        upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO,
+        bottomPeak = ColorContrast.aeroGlossBottomPeak(baseLum),
+        outerRimColor = resolveFrutigerAeroOuterRimColor(effectiveBase, accent),
+    )
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for rounded-rectangle Canvas overlays
+ * (nameplates, hover text pills, tooltips, and caption pills). Renders the Aero base fill,
+ * luminance-clamped upper specular horizon gradient + bottom aurora glow, inner highlight rim,
+ * and contrast-verified outer rim with zero `Path` or `RuntimeShader` allocations.
+ */
+internal fun DrawScope.drawFrutigerAeroCanvasGloss(
+    topLeft: Offset,
+    size: Size,
+    cornerRadiusPx: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (size.width <= 0f || size.height <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
+    val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
+    val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = topLeft.y,
+        endY = topLeft.y + size.height,
+    )
+
+    drawRoundRect(
+        color = effectiveBase,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    drawRoundRect(
+        brush = glossBrush,
+        topLeft = topLeft,
+        size = size,
+        cornerRadius = corner,
+    )
+    if (drawRim) {
+        val insetPx = 1.dp.toPx()
+        if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
+            drawRoundRect(
+                color = highlight.copy(alpha = 0.42f * clampedScale),
+                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
+                size = Size(
+                    (size.width - 2f * insetPx).coerceAtLeast(0f),
+                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+                ),
+                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+                style = Stroke(width = insetPx),
+            )
+        }
+        drawRoundRect(
+            color = outerRimColor,
+            topLeft = topLeft,
+            size = size,
+            cornerRadius = corner,
+            style = Stroke(width = borderWidthPx),
+        )
+    }
+}
+
+/**
+ * Shared `DrawScope` Frutiger Aero gloss helper for circular (`innerRadius == 0f`) and annular
+ * (`innerRadius > 0f`) HUD controls (touch joystick disc & knob, radial pie menu ring, and
+ * peripheral sound radar ring). Uses stroke-based annular geometry to avoid per-frame `Path`
+ * allocations while matching [Modifier.frutigerAeroGloss] luminance-clamped highlights.
+ */
+internal fun DrawScope.drawFrutigerAeroOrbGloss(
+    center: Offset,
+    radius: Float,
+    base: Color,
+    accent: Color,
+    highlight: Color,
+    innerRadius: Float = 0f,
+    glassEnabled: Boolean = true,
+    borderColor: Color? = null,
+    borderWidthPx: Float = 1.dp.toPx(),
+    drawBase: Boolean = true,
+    drawRim: Boolean = true,
+    drawOuterRim: Boolean = true,
+    alphaScale: Float = 1f,
+) {
+    val clampedScale = alphaScale.coerceIn(0f, 1f)
+    if (radius <= 0f || clampedScale <= 0f) return
+
+    val weights = resolveFrutigerAeroGlossWeights(
+        base = base,
+        accent = accent,
+        glassEnabled = glassEnabled,
+    )
+    val effectiveBase = if (clampedScale < 1f) {
+        weights.effectiveBase.copy(alpha = weights.effectiveBase.alpha * clampedScale)
+    } else {
+        weights.effectiveBase
+    }
+    val outerRimColor = (borderColor ?: weights.outerRimColor).let { rim ->
+        if (clampedScale < 1f) rim.copy(alpha = rim.alpha * clampedScale) else rim
+    }
+    val glossBrush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to highlight.copy(alpha = weights.upperPeak * clampedScale),
+            0.47f to highlight.copy(alpha = weights.upperFloor * clampedScale),
+            0.49f to Color.Transparent,
+            1.0f to accent.copy(alpha = weights.bottomPeak * clampedScale),
+        ),
+        startY = center.y - radius,
+        endY = center.y + radius,
+    )
+    val insetPx = 1.dp.toPx()
+    val clampedInner = innerRadius.coerceIn(0f, radius)
+
+    if (clampedInner > 0f && clampedInner < radius) {
+        val ringWidth = radius - clampedInner
+        val midRadius = (radius + clampedInner) * 0.5f
+        val ringStroke = Stroke(width = ringWidth)
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = midRadius,
+                center = center,
+                style = ringStroke,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = midRadius,
+            center = center,
+            style = ringStroke,
+        )
+        if (drawRim) {
+            if (ringWidth > 2f * insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(clampedInner),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                val rimStroke = Stroke(width = borderWidthPx)
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = rimStroke,
+                )
+                drawCircle(
+                    color = outerRimColor,
+                    radius = clampedInner,
+                    center = center,
+                    style = rimStroke,
+                )
+            }
+        }
+    } else {
+        if (drawBase) {
+            drawCircle(
+                color = effectiveBase,
+                radius = radius,
+                center = center,
+            )
+        }
+        drawCircle(
+            brush = glossBrush,
+            radius = radius,
+            center = center,
+        )
+        if (drawRim) {
+            if (radius > insetPx) {
+                drawCircle(
+                    color = highlight.copy(alpha = 0.42f * clampedScale),
+                    radius = (radius - insetPx).coerceAtLeast(0f),
+                    center = center,
+                    style = Stroke(width = insetPx),
+                )
+            }
+            if (drawOuterRim) {
+                drawCircle(
+                    color = outerRimColor,
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = borderWidthPx),
+                )
+            }
+        }
+    }
+}
+
+/**
  * Theme-aware `Modifier.Node` overload for [frutigerAeroGloss] that resolves accent, highlight,
  * and [LocalGlassEffectsEnabled] from the active theme in the draw phase.
  */
@@ -1470,6 +1718,145 @@ internal data class MacAquaGelPalette(
     val bottomBounceStops: List<Color>,
     val flatFillColor: Color?,
 )
+
+/**
+ * Luminance-safe resolved styling for Mac OS X Aqua liquid-gel capsules, controls, and chrome.
+ *
+ * Light containers (`relativeLuminance >= 0.45`) are grounded and their specular highlight alpha
+ * is attenuated so foreground glyphs and labels maintain [ColorContrast.WCAG_AA_CHROME] or
+ * [ColorContrast.WCAG_AA_TEXT] contrast over both [base] and the upper [specularPeakSurface].
+ */
+@Immutable
+internal data class MacAquaGelStyle(
+    val base: Color,
+    val highlight: Color,
+    val contentColor: Color?,
+    val specularPeakSurface: Color,
+    val cornerRadius: Dp,
+)
+
+/**
+ * Computes the worst-case opaque composited surface color at the upper specular crescent peak
+ * (`0.46f * baseAlpha * highlightAlpha`) of [macAquaGelColorStops].
+ */
+internal fun macAquaGelSpecularPeak(
+    base: Color,
+    highlight: Color,
+    glassEnabled: Boolean = true,
+): Color {
+    val opaqueBase = base.copy(alpha = 1f)
+    if (!glassEnabled) return opaqueBase
+    val baseAlpha = base.alpha.coerceIn(0f, 1f)
+    val highlightScale = baseAlpha * highlight.alpha.coerceIn(0f, 1f)
+    val peakAlpha = (0.46f * highlightScale).coerceIn(0f, 1f)
+    return ColorContrast.blend(opaqueBase, highlight.copy(alpha = 1f), peakAlpha)
+}
+
+/**
+ * Shared luminance-safe resolver for Mac OS X Aqua gel containers (buttons, native controls,
+ * segmented tabs, and HUD chips).
+ *
+ * Grounds light containers (`relativeLuminance >= 0.45`), deepens pressed states, and—when
+ * [foreground] is supplied—selects a legible [MacAquaGelStyle.contentColor] via
+ * [ColorContrast.bestOnColor] and attenuates [MacAquaGelStyle.highlight] alpha whenever contrast
+ * against the upper specular crescent peak drops below [minContrastRatio].
+ */
+internal fun resolveMacAquaGelStyle(
+    containerColor: Color,
+    primary: Color,
+    scrim: Color,
+    specularHighlight: Color,
+    foreground: Color? = null,
+    alternateForeground: Color? = null,
+    minContrastRatio: Double = ColorContrast.WCAG_AA_TEXT,
+    pressed: Boolean = false,
+    cornerRadius: Dp = 999.dp,
+): MacAquaGelStyle {
+    val baseAlpha = containerColor.alpha.coerceIn(0f, 1f)
+    val opaqueContainer = containerColor.copy(alpha = 1f)
+    val opaquePrimary = primary.copy(alpha = 1f)
+    val opaqueScrim = scrim.copy(alpha = 1f)
+    val containerLuminance = ColorContrast.relativeLuminance(opaqueContainer)
+    val isLightContainer = containerLuminance >= 0.45
+
+    val groundedBase = if (isLightContainer) {
+        if (opaqueContainer != opaquePrimary && ColorContrast.relativeLuminance(opaquePrimary) < containerLuminance) {
+            ColorContrast.blend(opaqueContainer, opaquePrimary, 0.16f)
+        } else {
+            ColorContrast.blend(opaqueContainer, opaqueScrim, 0.12f)
+        }
+    } else {
+        opaqueContainer
+    }
+    val pressedBase = if (pressed) {
+        ColorContrast.blend(groundedBase, opaqueScrim, if (isLightContainer) 0.10f else 0.18f)
+    } else {
+        groundedBase
+    }
+    val resolvedBase = if (baseAlpha < 1f) {
+        pressedBase.copy(alpha = baseAlpha)
+    } else {
+        pressedBase
+    }
+
+    val baseHighlightAlpha = if (isLightContainer) {
+        specularHighlight.alpha * 0.50f
+    } else {
+        specularHighlight.alpha
+    }
+    val initialHighlightAlpha = (if (pressed) baseHighlightAlpha * 0.60f else baseHighlightAlpha).coerceIn(0f, 1f)
+
+    val resolvedForeground = foreground?.let { preferred ->
+        ColorContrast.bestOnColor(
+            container = pressedBase,
+            preferred = preferred,
+            alternate = alternateForeground,
+            minRatio = minContrastRatio,
+        )
+    }
+
+    val resolvedHighlightAlpha = if (resolvedForeground != null && initialHighlightAlpha > 0f) {
+        val initialPeak = macAquaGelSpecularPeak(
+            base = resolvedBase,
+            highlight = specularHighlight.copy(alpha = initialHighlightAlpha),
+        )
+        if (ColorContrast.contrastRatio(resolvedForeground, initialPeak) >= minContrastRatio) {
+            initialHighlightAlpha
+        } else {
+            var lo = 0f
+            var hi = initialHighlightAlpha
+            repeat(16) {
+                val mid = (lo + hi) * 0.5f
+                val candidatePeak = macAquaGelSpecularPeak(
+                    base = resolvedBase,
+                    highlight = specularHighlight.copy(alpha = mid),
+                )
+                if (ColorContrast.contrastRatio(resolvedForeground, candidatePeak) >= minContrastRatio) {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            lo
+        }
+    } else {
+        initialHighlightAlpha
+    }
+
+    val adjustedHighlight = specularHighlight.copy(alpha = resolvedHighlightAlpha.coerceIn(0f, 1f))
+    val peakSurface = macAquaGelSpecularPeak(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+    )
+
+    return MacAquaGelStyle(
+        base = resolvedBase,
+        highlight = adjustedHighlight,
+        contentColor = resolvedForeground,
+        specularPeakSurface = peakSurface,
+        cornerRadius = cornerRadius,
+    )
+}
 
 internal fun macAquaGelColorStops(
     base: Color,
@@ -3574,6 +3961,8 @@ internal fun Modifier.themedSurfaceTreatment(
     bottomCornerRadius: Dp = cornerRadius,
     drawRim: Boolean = false,
     cornerRadii: SurfaceCornerRadii? = null,
+    doubleBevel: Boolean = bevelThickness >= 2.dp,
+    bevelRaised: Boolean = true,
 ): Modifier {
     val isLightBackdrop = if (resolvedContainer == Color.Unspecified) {
         isLight
@@ -3585,13 +3974,13 @@ internal fun Modifier.themedSurfaceTreatment(
         resolvedContainer == Color.Transparent -> this
 
         surfaceTreatment == SurfaceTreatment.BEVEL && isSharpBevel ->
-            bevel3DFrame(raised = true, thickness = bevelThickness, doubleBevel = bevelThickness >= 2.dp)
+            bevel3DFrame(raised = bevelRaised, thickness = bevelThickness, doubleBevel = doubleBevel)
 
         surfaceTreatment == SurfaceTreatment.BEVEL ->
             roundedTactileBevel(
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
-                raised = true,
+                raised = bevelRaised,
                 drawRim = drawRim,
                 cornerRadii = cornerRadii,
             )
