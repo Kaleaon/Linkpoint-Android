@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -134,6 +135,7 @@ import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
@@ -2325,10 +2327,12 @@ fun WorldChatBar(
                         PipBoyTerminalPromptPrefix(testTagValue = "world_chat_pipboy_prompt")
                     }
                     val inputFontFamily = if (look.isCommandPromptChrome) look.monoFontFamily else null
+                    val chatInputInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
+                            .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
+                            .linkpointFocusRing(interactionSource = chatInputInteractionSource),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         BasicTextField(
@@ -2340,6 +2344,7 @@ fun WorldChatBar(
                                 composerAssist.onFieldValueChange(it)
                             },
                             singleLine = true,
+                            interactionSource = chatInputInteractionSource,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = chatBarContentColors.inputText,
                                 fontFamily = inputFontFamily,
