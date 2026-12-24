@@ -15326,10 +15326,12 @@ class ViewerHost(
         val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
         val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
         require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
-        require(normalizedTlsFp == null || (
-            EndpointPolicy.isExplicitLocalUrl(normalized) && normalized.startsWith("https://", ignoreCase = true) &&
-                !allowCleartextCaps && !allowInsecureTls
-            )) { "Pinned grids require a local HTTPS endpoint and verified transport." }
+        require(
+            normalizedTlsFp == null || (
+                EndpointPolicy.isExplicitLocalUrl(normalized) && normalized.startsWith("https://", ignoreCase = true) &&
+                    !allowCleartextCaps && !allowInsecureTls
+                ),
+        ) { "Pinned grids require a local HTTPS endpoint and verified transport." }
         val savedPin = prefs.loadCustomGrids().firstOrNull {
             it.loginUrl.equals(normalized, ignoreCase = true)
         }?.tlsFingerprintSha256
@@ -15380,9 +15382,11 @@ class ViewerHost(
         val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
             normalized.equals(existingGrid.loginUrl, ignoreCase = true)
         }
-        require(existingGrid.tlsFingerprintSha256 == null || (
-            preservedTlsFp != null && !allowCleartextCaps && !allowInsecureTls
-            )) { "Remove the pinned grid and pair again to change its endpoint or transport." }
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                preservedTlsFp != null && !allowCleartextCaps && !allowInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
             allowCleartextCaps = allowCleartextCaps,
@@ -15489,9 +15493,11 @@ class ViewerHost(
         val preservedTlsFp = existingGrid.tlsFingerprintSha256.takeIf {
             normalized.equals(existingGrid.loginUrl, ignoreCase = true)
         }
-        require(existingGrid.tlsFingerprintSha256 == null || (
-            preservedTlsFp != null && !effectiveCleartext && !effectiveInsecureTls
-            )) { "Remove the pinned grid and pair again to change its endpoint or transport." }
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                preservedTlsFp != null && !effectiveCleartext && !effectiveInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its endpoint or transport." }
         val probePolicy = EndpointPolicy.forGrid(
             allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || effectiveCleartext,
             allowCleartextCaps = effectiveCleartext,
@@ -15651,7 +15657,6 @@ class ViewerHost(
                                     val _ = trackJournalStore.clearAccount(accountScope)
                                     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(accountScope)
                                     val _ = offlineOutboxStore.clearAccount(accountScope)
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
                                     chatLogStore.clear(accountScope, legacyChatKeysByScope[accountScope])
                                     lindenLedger.clearAccount(accountScope)
                                     landWatchdog.clearAccount(accountScope)
@@ -15704,10 +15709,6 @@ class ViewerHost(
                                     }
                                 }
                                 val _ = offlineOutboxStore.clearGrid(removedCacheKey)
-                                val _ = studioBuildSyncManifestStore.clearGrid(removedCacheKey)
-                                for (accountScope in exclusiveScopesToPurge) {
-                                    val _ = studioBuildSyncManifestStore.clearAccount(accountScope)
-                                }
                                 refreshOutfitLookbookState()
                                 chatLogStore.clearGrid(removedCacheKey, legacyGridKey = cleanKey)
                                 lindenLedger.clearGrid(removedCacheKey)
@@ -18322,7 +18323,6 @@ class ViewerHost(
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
-        val _ = studioBuildSyncManifestStore.clearAccount(removedScope)
         lindenLedger.clearAccount(removedScope)
         landWatchdog.clearAccount(removedScope)
         notecardDraftStore.clearAccount(removedScope)
