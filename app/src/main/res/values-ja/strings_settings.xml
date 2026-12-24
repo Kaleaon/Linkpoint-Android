@@ -461,6 +461,24 @@
     <string name="settings_appearance_preview_chip_friends">フレンド</string>
     <string name="settings_appearance_preview_chip_groups">グループ</string>
     <string name="settings_appearance_preview_chip_nearby">近く</string>
+    <string name="settings_audio_voice_3d_ambient_summary">ワールド内のオブジェクトと環境音</string>
+    <string name="settings_audio_voice_3d_ambient_title">3D環境音</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">ヘッドトラッキングなしの固定ステレオ空間オーディオ</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">対応ヘッドセットでヘッドトラッキング空間オーディオを有効化</string>
+    <string name="settings_audio_voice_master_note">ワールド音声、音楽、土地メディアの音量を調整します。</string>
+    <string name="settings_audio_voice_master_volume_label">マスター音量</string>
+    <string name="settings_audio_voice_open_mixer_button">ライブサウンドミキサーを開く</string>
+    <string name="settings_audio_voice_panel_title">オーディオとボイス</string>
+    <string name="settings_audio_voice_parcel_media_summary">共有された土地の動画やWebメディアを再生</string>
+    <string name="settings_audio_voice_parcel_media_title">土地メディアの自動再生 (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">土地に入ったときに音楽URLを自動再生</string>
+    <string name="settings_audio_voice_parcel_music_title">土地の音楽ストリーム</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">カメラではなくアバターの位置を基準に聴こえます</string>
+    <string name="settings_audio_voice_spatial_camera_summary">アバターではなくカメラの位置を基準に聴こえます</string>
+    <string name="settings_audio_voice_spatial_camera_title">カメラ基準の空間オーディオ</string>
+    <string name="settings_audio_voice_subtitle_active">マスター %1$d%% · 空間オーディオ オン</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">マスター 0% · ミュート</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">マスター %1$d%% · 空間オーディオ オフ</string>
     <string name="settings_auto_replace_add_entry">項目を追加</string>
     <string name="settings_auto_replace_add_entry_dialog_title">自動置換項目を追加</string>
     <string name="settings_auto_replace_back_cd">戻る</string>
@@ -1958,6 +1976,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">頭上チャット吹き出しを表示</string>
     <string name="settings_panel_category_account_safety">アカウントと安全</string>
     <string name="settings_panel_category_appearance">外観</string>
+    <string name="settings_panel_category_audio_voice">オーディオとボイス</string>
     <string name="settings_panel_category_chat_alerts">チャットと通知</string>
     <string name="settings_panel_category_connections_integrations">接続と連携</string>
     <string name="settings_panel_category_graphics_controls">グラフィックスと操作</string>
@@ -2185,6 +2204,7 @@
     <string name="settings_search_empty_title">一致する設定がありません</string>
     <string name="settings_search_keywords_advanced">詳細 制限 オーナー コマンド</string>
     <string name="settings_search_keywords_appearance">外観 テーマ レイアウト パレット 色 カラー ダーク ライト スタイル</string>
+    <string name="settings_search_keywords_audio_voice">オーディオ 音量 ミュート ボイス 空間 vivox サウンド 音楽 土地 メディア moap 自動再生</string>
     <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定 ストレージ</string>
     <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>

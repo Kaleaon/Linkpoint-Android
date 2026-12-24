@@ -469,6 +469,24 @@
     <string name="settings_appearance_preview_chip_friends">Freunde</string>
     <string name="settings_appearance_preview_chip_groups">Gruppen</string>
     <string name="settings_appearance_preview_chip_nearby">In der Nähe</string>
+    <string name="settings_audio_voice_3d_ambient_summary">Objekt- und Umgebungsgeräusche in der Welt</string>
+    <string name="settings_audio_voice_3d_ambient_title">3D-Umgebungsgeräusche</string>
+    <string name="settings_audio_voice_head_tracked_summary_off">Festes Stereo-Raumklangprofil ohne Kopfverfolgung</string>
+    <string name="settings_audio_voice_head_tracked_summary_on">Kopfverfolgtes Raumklang-Audio für unterstützte Kopfhörer aktiviert</string>
+    <string name="settings_audio_voice_master_note">Steuert Weltaudio, Musik und Parzellenmedien.</string>
+    <string name="settings_audio_voice_master_volume_label">Gesamtlautstärke</string>
+    <string name="settings_audio_voice_open_mixer_button">Live-Audiomixer öffnen</string>
+    <string name="settings_audio_voice_panel_title">Audio &amp; Sprache</string>
+    <string name="settings_audio_voice_parcel_media_summary">Gemeinsame Parzellen-Videos und Webmedien abspielen</string>
+    <string name="settings_audio_voice_parcel_media_title">Parzellenmedien automatisch abspielen (MOAP)</string>
+    <string name="settings_audio_voice_parcel_music_summary">Parzellen-Musik-URLs beim Betreten automatisch abspielen</string>
+    <string name="settings_audio_voice_parcel_music_title">Parzellen-Musikstream</string>
+    <string name="settings_audio_voice_spatial_avatar_summary">Hörposition folgt dem Avatar statt der Kamera</string>
+    <string name="settings_audio_voice_spatial_camera_summary">Hörposition folgt der Kamera statt dem Avatar</string>
+    <string name="settings_audio_voice_spatial_camera_title">Raumklang ab Kamera</string>
+    <string name="settings_audio_voice_subtitle_active">Master %1$d%% · Raumklang an</string>
+    <string name="settings_audio_voice_subtitle_muted" formatted="false">Master 0% · Stummgeschaltet</string>
+    <string name="settings_audio_voice_subtitle_spatial_off">Master %1$d%% · Raumklang aus</string>
     <string name="settings_auto_replace_add_entry">Eintrag hinzufügen</string>
     <string name="settings_auto_replace_add_entry_dialog_title">Auto-Ersetzungseintrag hinzufügen</string>
     <string name="settings_auto_replace_back_cd">Zurück</string>
@@ -2013,6 +2031,7 @@
     <string name="settings_overhead_chat_bubbles_toggle_title">Chat-Sprechblasen über Köpfen anzeigen</string>
     <string name="settings_panel_category_account_safety">Konto &amp; Sicherheit</string>
     <string name="settings_panel_category_appearance">Erscheinungsbild</string>
+    <string name="settings_panel_category_audio_voice">Audio &amp; Sprache</string>
     <string name="settings_panel_category_chat_alerts">Chat &amp; Hinweise</string>
     <string name="settings_panel_category_connections_integrations">Verbindungen &amp; Integrationen</string>
     <string name="settings_panel_category_graphics_controls">Grafik &amp; Steuerung</string>
@@ -2241,6 +2260,7 @@
     <string name="settings_search_empty_title">Keine passenden Einstellungen</string>
     <string name="settings_search_keywords_advanced">erweitert einschränkungen besitzer befehle</string>
     <string name="settings_search_keywords_appearance">darstellung design thema layout palette farbe dunkel hell stil</string>
+    <string name="settings_search_keywords_audio_voice">audio lautstärke stumm sprache raumklang vivox ton musik parzelle medien moap autoplay</string>
     <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte speicher</string>
     <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>
