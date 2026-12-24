@@ -2721,21 +2721,35 @@ class WorldRenderOptimizationTest {
             refractionSrc.contains("view.isPostProcessingEnabled = false"),
         )
 
+        val offscreenPlanarReflectionSrc = readWorldSource("OffscreenPlanarReflectionPass.kt")
+        assertTrue(
+            "OffscreenPlanarReflectionPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
+            "camera.setExposure(" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in offscreenPlanarReflectionSrc &&
+                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in offscreenPlanarReflectionSrc &&
+                "fun setExposure(" !in offscreenPlanarReflectionSrc &&
+                "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in offscreenPlanarReflectionSrc &&
+                "PlanarMirrorMath.buildObliqueProjectionMatrix(" in offscreenPlanarReflectionSrc &&
+                "camera.setCustomProjection(" in offscreenPlanarReflectionSrc &&
+                "camera.setProjection(" in offscreenPlanarReflectionSrc &&
+                "view.isPostProcessingEnabled = false" in offscreenPlanarReflectionSrc &&
+                "view.isShadowingEnabled = false" in offscreenPlanarReflectionSrc &&
+                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in offscreenPlanarReflectionSrc,
+        )
+
         val planarMirrorSrc = readWorldSource("PlanarMirrorPass.kt")
         assertTrue(
-            "PlanarMirrorPass must keep camera.setExposure fixed at FilamentRenderPolicy 1.0 baseline constants without setExposure, apply oblique clipping via setCustomProjection with setProjection fallback, and keep offscreen view flags",
-            "camera.setExposure(" in planarMirrorSrc &&
-                "FilamentRenderPolicy.DEFAULT_CAMERA_APERTURE_FSTOP" in planarMirrorSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS" in planarMirrorSrc &&
-                "FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO" in planarMirrorSrc &&
-                "fun setExposure(" !in planarMirrorSrc &&
-                "PlanarMirrorMath.buildPerspectiveProjectionMatrix(" in planarMirrorSrc &&
-                "PlanarMirrorMath.buildObliqueProjectionMatrix(" in planarMirrorSrc &&
-                "camera.setCustomProjection(" in planarMirrorSrc &&
-                "camera.setProjection(" in planarMirrorSrc &&
-                "view.isPostProcessingEnabled = false" in planarMirrorSrc &&
-                "view.isShadowingEnabled = false" in planarMirrorSrc &&
-                "view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)" in planarMirrorSrc,
+            "PlanarMirrorPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
+            "OffscreenPlanarReflectionPass(" in planarMirrorSrc &&
+                "fun setExposure(" !in planarMirrorSrc,
+        )
+
+        val waterPlanarReflectionSrc = readWorldSource("WaterPlanarReflectionPass.kt")
+        assertTrue(
+            "WaterPlanarReflectionPass must delegate to OffscreenPlanarReflectionPass without exposing setExposure",
+            "OffscreenPlanarReflectionPass(" in waterPlanarReflectionSrc &&
+                "fun setExposure(" !in waterPlanarReflectionSrc,
         )
 
         val localProbeSrc = readWorldSource("LocalProbeCapturePass.kt")
