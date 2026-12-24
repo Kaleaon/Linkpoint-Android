@@ -285,7 +285,7 @@ fun EstateCovenantViewer(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.4f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -341,7 +341,7 @@ fun EstateCovenantViewer(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.45f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 84.dp, max = maxHeight)
@@ -474,7 +474,7 @@ fun BuyLandModal(
                 ThemedSurface(
                     shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
