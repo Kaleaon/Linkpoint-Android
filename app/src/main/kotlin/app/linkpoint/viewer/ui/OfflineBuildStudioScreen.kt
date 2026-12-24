@@ -2062,10 +2062,15 @@ internal fun resolveOfflineBuildStudioSplitMode(
     windowLayoutClass: WindowLayoutClass = WindowLayoutClass.DEFAULT,
     splitSelection: NonWorldSplitSelectionState? = null,
 ): SplitCockpitMode = when {
-    splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+    splitSelection?.isSplitSecondaryPaneVisible == true ||
+        splitSelection?.isSplitDetailPaneActive == true -> SplitCockpitMode.NONE
+
     posture.isTabletop -> SplitCockpitMode.TABLETOP
+
     posture.isBook -> SplitCockpitMode.BOOK
+
     windowLayoutClass.canUseInternalTwoPaneSplit(maxWidthDp.dp, splitSelection) -> SplitCockpitMode.WIDE_HORIZONTAL
+
     else -> SplitCockpitMode.NONE
 }
 
