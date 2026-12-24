@@ -440,11 +440,13 @@
         <item quantity="one">Exported %1$d prim to LOD + physics .zip · files: %2$d</item>
         <item quantity="other">Exported %1$d prims to LOD + physics .zip · files: %2$d</item>
     </plurals>
+    <string name="offline_build_collada_exporting_status">Exporting COLLADA…</string>
     <string name="offline_build_collada_face_limit_error">%1$s exceeds the %3$d-face limit (face count: %2$d). Choose Split meshes or Remap excess to export.</string>
     <string name="offline_build_collada_face_policy_title">8-face limit policy</string>
     <string name="offline_build_collada_format_lod_zip">4-LOD + Physics .zip</string>
     <string name="offline_build_collada_format_single_dae">Single .dae</string>
     <string name="offline_build_collada_format_title">Format</string>
+    <string name="offline_build_collada_inspecting_faces">Checking prim face limits…</string>
     <string name="offline_build_collada_policy_fail">Fail (&gt;8 faces)</string>
     <string name="offline_build_collada_policy_remap">Remap excess</string>
     <string name="offline_build_collada_policy_split">Split meshes</string>
@@ -559,9 +561,16 @@
     <string name="offline_grid_iar_summary">Version %1$s · Folders: %2$s · Items: %3$s · Assets: %4$s</string>
     <string name="offline_grid_iar_working">Reading .iar archive…</string>
     <string name="offline_grid_pfs_open_btn">Open .pfs</string>
+    <string name="offline_grid_pfs_overwrite_confirm_open">Open &amp; Replace</string>
+    <string name="offline_grid_pfs_overwrite_confirm_recover">Recover &amp; Replace</string>
+    <string name="offline_grid_pfs_overwrite_open_message">Opening a .pfs project replaces the current scene, clears undo history, and overwrites your autosave.</string>
+    <string name="offline_grid_pfs_overwrite_open_title">Replace current scene?</string>
+    <string name="offline_grid_pfs_overwrite_recover_message">Recovering from autosave replaces the current scene, clears undo history, and overwrites uncommitted edits.</string>
+    <string name="offline_grid_pfs_overwrite_recover_title">Recover saved project?</string>
     <string name="offline_grid_pfs_recover_btn">Recover autosave</string>
     <string name="offline_grid_pfs_recovery_available">Uncommitted autosave or undo journal detected.</string>
     <string name="offline_grid_pfs_save_btn">Save .pfs</string>
+    <string name="offline_grid_pfs_working_status">Working on .pfs project…</string>
     <string name="offline_hub_accounts_label">Account</string>
     <string name="offline_hub_chat_all_channel">All (%1$d)</string>
     <string name="offline_hub_chat_all_channels_label">All Channels</string>
