@@ -2403,9 +2403,14 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.PANEL -> look.panelBorder
         ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
     }
-    val routeBorderColorToRule = role == ThemedSurfaceRole.CARD &&
-        shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting)
-    val effectiveBorder = if (routeBorderColorToRule) {
+    val suppressCallerBorder = shouldSuppressSurfaceRoleBorder(
+        look = look,
+        role = role,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
+    val effectiveBorder = if (suppressCallerBorder) {
         null
     } else {
         border ?: borderColor?.let { look.borderStroke(it) }
@@ -3068,7 +3073,14 @@ fun ThemedCard(
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     val accentWidth = look.cardAccentBarWidth
-    val resolvedAccentColor = accentBarColor ?: look.cardAccentBarColor
+    val resolvedAccentColor = resolveThemedCardAccentBarColor(
+        look = look,
+        accentBarColor = accentBarColor,
+        useDefaultBorder = useDefaultBorder,
+        border = border,
+        borderColor = borderColor,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+    )
     val accentOutlineWidth = look.cardAccentOutlineWidth
     val resolvedAccentOutlineColor = when {
         accentOutlineWidth <= 0.dp || accentBarColor == null || accentBarColor == Color.Transparent -> Color.Transparent
