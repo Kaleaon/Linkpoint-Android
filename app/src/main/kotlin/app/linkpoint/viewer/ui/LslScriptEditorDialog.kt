@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -136,6 +137,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -1918,6 +1920,7 @@ private fun LslScriptEditorDialogContent(
                                         editorBringIntoViewRequester.bringIntoView()
                                     }
                                 }
+                                val editorInteractionSource = remember { MutableInteractionSource() }
                                 BasicTextField(
                                     value = editorValue,
                                     onValueChange = { next ->
@@ -1928,6 +1931,7 @@ private fun LslScriptEditorDialogContent(
                                         }
                                     },
                                     readOnly = readOnly,
+                                    interactionSource = editorInteractionSource,
                                     onTextLayout = { textLayoutResult = it },
                                     textStyle = editorCodeStyle.copy(
                                         color = cs.onSurface,
@@ -1936,6 +1940,7 @@ private fun LslScriptEditorDialogContent(
                                     visualTransformation = lslTransformation,
                                     modifier = Modifier
                                         .weight(1f)
+                                        .linkpointFocusRing(interactionSource = editorInteractionSource)
                                         .horizontalScroll(hScroll)
                                         .bringIntoViewRequester(editorBringIntoViewRequester)
                                         .onFocusChanged { focusState ->

@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -948,11 +950,16 @@ internal fun ClassicInventoryStickyToolbar(
                             )
                         }
                     }
+                    val searchInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 4.dp)
                             .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFocusRing(
+                                interactionSource = searchInteractionSource,
+                                shape = look.inputShape,
+                            )
                             .then(
                                 if (look.retroControlBevel.enabled) {
                                     Modifier.retroInputWell(
@@ -991,6 +998,7 @@ internal fun ClassicInventoryStickyToolbar(
                                 },
                                 enabled = !mutationBusy,
                                 singleLine = true,
+                                interactionSource = searchInteractionSource,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
                                 cursorBrush = SolidColor(cs.primary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -1060,10 +1068,8 @@ internal fun ClassicInventoryStickyToolbar(
                         val maxActionsWidth = (
                             toolbarMaxWidth - 160.dp - (if (showBackOrClear) 48.dp else 0.dp) - 16.dp
                             ).coerceAtLeast(144.dp)
-                        Row(
-                            modifier = Modifier
-                                .widthIn(max = maxActionsWidth)
-                                .horizontalScroll(rememberScrollState()),
+                        LinkpointHorizontalScrollStrip(
+                            modifier = Modifier.widthIn(max = maxActionsWidth),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             InventoryHeaderToolbarActions(

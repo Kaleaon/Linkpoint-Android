@@ -1387,6 +1387,7 @@ fun ThemedChip(
         Modifier
     }
     val sizedModifier = modifier
+        .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource)
         .then(
@@ -3455,6 +3456,7 @@ fun ThemedIconButton(
     }
     val hasVisibleContainer = containerStyle.containerColor != Color.Transparent || containerStyle.borderColor != null
     val sizedModifier = modifier
+        .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .then(
             if (stateDescription != null) {
                 Modifier.semantics { this.stateDescription = stateDescription }

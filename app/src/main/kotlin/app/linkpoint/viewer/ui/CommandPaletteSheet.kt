@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,7 +48,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +62,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +85,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -101,7 +96,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFieldLabel
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -848,65 +843,31 @@ private fun CommandPaletteSearchBar(
         1f
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = look.inputShape,
-        containerColor = cs.surfaceContainerLow,
+    val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
+    LinkpointInlineTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        fieldLabel = searchPlaceholder,
+        modifier = Modifier.fillMaxWidth(),
+        inputModifier = Modifier.testTag("command_palette_search_input"),
+        placeholder = searchPlaceholder,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        imeAction = ImeAction.Go,
+        onSubmit = onSubmit,
         border = look.borderStroke(
             color = if (isListening) cs.primary else cs.outlineVariant,
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
+        contentPadding = PaddingValues(start = 14.dp, end = 4.dp),
+        minHeight = 52.dp,
+        leadingContent = {
             Icon(
                 imageVector = LinkpointIcons.Action.Search,
                 contentDescription = null,
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            val searchPlaceholder = stringResource(R.string.world_command_palette_search_placeholder)
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                decorationBox = { innerTextField ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = searchPlaceholder,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .linkpointFieldLabel(searchPlaceholder)
-                    .testTag("command_palette_search_input"),
-            )
+        },
+        trailingContent = {
             if (query.isNotEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -964,8 +925,8 @@ private fun CommandPaletteSearchBar(
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -976,10 +937,8 @@ private fun CommandPaletteCategoryRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    LinkpointHorizontalScrollStrip(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -991,6 +950,7 @@ private fun CommandPaletteCategoryRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.chipShape)
+                    .linkpointBringIntoViewOnFocus()
                     .clickable(role = Role.Tab) { onSelect(cat) }
                     .semantics {
                         this.selected = isSelected
@@ -1133,6 +1093,7 @@ private fun BestMatchCard(
                                 slot = slot,
                                 currentValue = slotValues[slot.key].orEmpty(),
                                 onValueChange = { next -> onSlotValueChange(slot.key, next) },
+                                onSubmit = if (!disabled && !isExecuting) onRun else null,
                             )
                         }
                     }
@@ -1148,16 +1109,15 @@ private fun SlotEditorRow(
     slot: CommandSlotSpec,
     currentValue: String,
     onValueChange: (String) -> Unit,
+    onSubmit: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = look.densityTokens
     when (slot.kind) {
         CommandSlotKind.CHOICE -> {
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("command_palette_slot_group_${entryId}_${slot.key}"),
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
@@ -1172,6 +1132,7 @@ private fun SlotEditorRow(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(look.chipShape)
+                            .linkpointBringIntoViewOnFocus()
                             .clickable(role = Role.RadioButton) { onValueChange(opt.value) }
                             .semantics {
                                 selected = isSelected
@@ -1203,58 +1164,24 @@ private fun SlotEditorRow(
         CommandSlotKind.NUMBER,
         CommandSlotKind.BOOLEAN,
         -> {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                shape = look.inputShape,
-                containerColor = cs.surfaceContainerLow,
-                border = look.borderStroke(cs.outlineVariant),
+            LinkpointInlineTextField(
+                value = currentValue,
+                onValueChange = onValueChange,
+                fieldLabel = slot.label,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
+                inputModifier = Modifier.testTag("command_palette_slot_input_${entryId}_${slot.key}"),
+                placeholder = slot.placeholder,
+                textStyle = MaterialTheme.typography.bodySmall,
+                imeAction = ImeAction.Go,
+                onSubmit = onSubmit,
+                leadingContent = {
                     Text(
                         text = "${slot.label}:",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
-                    BasicTextField(
-                        value = currentValue,
-                        onValueChange = onValueChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
-                        cursorBrush = SolidColor(cs.primary),
-                        decorationBox = { innerTextField ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                val placeholder = slot.placeholder
-                                if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
-                                    Text(
-                                        text = placeholder,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .linkpointFieldLabel(slot.label)
-                            .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
-                    )
-                }
-            }
+                },
+            )
         }
     }
 }

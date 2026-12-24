@@ -4,19 +4,24 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -24,6 +29,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -488,4 +494,84 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         ),
         resolved2dClusterPlacements = emptyMap(),
     )
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun compact320dpEssentialsBarScrollsFocusedTrailingChipIntoView() {
+        lateinit var worldState: WorldScreenState
+        val keyboardInputModeManager = object : InputModeManager {
+            override var inputMode: InputMode = InputMode.Keyboard
+                private set
+
+            override fun requestInputMode(inputMode: InputMode): Boolean {
+                this.inputMode = inputMode
+                return true
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides keyboardInputModeManager) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 320.dp,
+                            heightDp = 533.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = 320.dp,
+                        )
+                    }
+                    Box(modifier = Modifier.width(320.dp)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            worldState.activeTool = ActiveWorldTool.COMMAND_PALETTE
+            host.setComplexityXRayEnabled(true)
+            worldState.complexityXRayEnabled = true
+            worldState.liveFaceState = LiveFacePuppeteerState(
+                userRequested = true,
+                cameraActive = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_top_essentials_bar").assertIsDisplayed()
+        val trailingChip = composeRule.onNodeWithTag("world_live_face_chip")
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+
+        val boundsBeforeFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected trailing chip to start past the 320dp viewport before focus scroll (right=${boundsBeforeFocus.right})",
+            boundsBeforeFocus.right > 320.dp,
+        )
+
+        val _ = trailingChip.requestFocus()
+        composeRule.waitForIdle()
+        val _ = trailingChip.assertIsFocused()
+
+        val boundsAfterFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused trailing chip to scroll left into the 320dp viewport " +
+                "(before=${boundsBeforeFocus.right}, after=${boundsAfterFocus.right})",
+            boundsAfterFocus.right < boundsBeforeFocus.right && boundsAfterFocus.right <= 321.dp,
+        )
+        assertTrue(
+            "Expected focused trailing chip left edge to remain on-screen (left=${boundsAfterFocus.left})",
+            boundsAfterFocus.left >= (-1).dp,
+        )
+    }
 }
