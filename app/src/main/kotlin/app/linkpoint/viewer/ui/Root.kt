@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +136,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
-import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -217,7 +217,7 @@ fun LinkpointApp(
     host: ViewerHost,
     onInitialContentReady: () -> Unit = {},
 ) {
-    val hostActivity = LocalContext.current.findActivity()
+    val hostActivity = LocalActivity.current
     LaunchedEffect(host, hostActivity) {
         val activeActivity = hostActivity ?: return@LaunchedEffect
         host.pendingCredentialSave.collect { pending ->
