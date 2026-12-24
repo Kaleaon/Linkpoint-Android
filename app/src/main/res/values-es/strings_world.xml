@@ -89,6 +89,7 @@
     <string name="automation_match_parcel_label">Filtro de parcela (vacío para cualquiera)</string>
     <string name="automation_match_region_label">Filtro de región (vacío para cualquiera)</string>
     <string name="automation_maturity_adult">Adulto</string>
+    <string name="automation_maturity_any">Cualquier madurez</string>
     <string name="automation_maturity_general">General</string>
     <string name="automation_maturity_moderate">Moderado</string>
     <string name="automation_maturity_tiers_label">Niveles de clasificación</string>
@@ -955,6 +956,7 @@
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
     <string name="world_action_drop_desc">Soltar en el terreno del mundo</string>
     <string name="world_action_error_request_failed">Error en la solicitud</string>
+    <string name="world_action_inspect_attachments">Inspeccionar adjuntos</string>
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Propietario</string>
@@ -1467,6 +1469,7 @@
     <string name="world_build_rez_studio_plan_blocker_disconnected">Reconéctate a una región antes de crear un plan de estudio.</string>
     <string name="world_build_rez_studio_plan_blocker_empty">Este plan de estudio no contiene prims para crear.</string>
     <string name="world_build_rez_studio_plan_blocker_linkset_limit">El número de prims del conjunto enlazado (%1$d) supera el máximo permitido (%2$d).</string>
+    <string name="world_build_rez_studio_plan_blocker_no_anchor">Esperando tu posición en la región antes de materializar.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Esperando los datos de la parcela activa del simulador.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">La creación de objetos está restringida actualmente por RLVa.</string>
     <string name="world_build_rez_studio_plan_budget_label">Presupuesto objetivo: %1$d LI (%2$d restantes)</string>
@@ -2766,6 +2769,30 @@
     <string name="world_inline_gfx_shadows_sun">SOL</string>
     <string name="world_inline_subview_cam_cd">Ajustes rápidos de cámara</string>
     <string name="world_inline_subview_gfx_cd">Controles rápidos de gráficos</string>
+    <string name="world_inspect_attachments_blacklist">Lista negra</string>
+    <string name="world_inspect_attachments_clear_search_cd">Borrar búsqueda</string>
+    <string name="world_inspect_attachments_close_cd">Cerrar inspección de adjuntos</string>
+    <string name="world_inspect_attachments_compact_metrics">%1$s · %2$s ARC · %3$s triángulos · por %4$s</string>
+    <string name="world_inspect_attachments_creator_label">Creador: %1$s</string>
+    <string name="world_inspect_attachments_creator_profile">Perfil del creador</string>
+    <string name="world_inspect_attachments_derender_cd">Ocultar %1$s</string>
+    <string name="world_inspect_attachments_derender_temp">Ocultar temporalmente</string>
+    <plurals name="world_inspect_attachments_header_summary">
+        <item quantity="one">%1$s · %2$s ARC · %3$d adjunto</item>
+        <item quantity="many">%1$s · %2$s ARC · %3$d adjuntos</item>
+        <item quantity="other">%1$s · %2$s ARC · %3$d adjuntos</item>
+    </plurals>
+    <string name="world_inspect_attachments_hidden_badge">Oculto</string>
+    <string name="world_inspect_attachments_loading">Cargando…</string>
+    <string name="world_inspect_attachments_mesh_badge">Malla</string>
+    <string name="world_inspect_attachments_metrics">%1$s · %2$s ARC · %3$s triángulos</string>
+    <string name="world_inspect_attachments_no_matches">No hay adjuntos que coincidan.</string>
+    <string name="world_inspect_attachments_owner_profile">Perfil del propietario</string>
+    <string name="world_inspect_attachments_search_placeholder">Buscar adjuntos o creadores</string>
+    <string name="world_inspect_attachments_sort_attach_point">Punto de anclaje</string>
+    <string name="world_inspect_attachments_sort_complexity">Complejidad</string>
+    <string name="world_inspect_attachments_sort_name">Nombre</string>
+    <string name="world_inspect_attachments_title">Inspeccionar adjuntos</string>
     <string name="world_inspector_action_derender">Ocultar</string>
     <string name="world_inspector_action_reset_scripts">Reiniciar scripts</string>
     <string name="world_inspector_card_geometry">Transformación y geometría</string>
@@ -3629,6 +3656,8 @@
     <string name="world_phototools_panel_title">Estudio de fotoherramientas</string>
     <string name="world_phototools_passthrough_camera_error">No se pudo iniciar la vista previa de la cámara.</string>
     <string name="world_phototools_passthrough_hint">Inclina para encuadrar, arrastra para girar o subir, pellizca para escalar, toca para centrar.</string>
+    <string name="world_phototools_passthrough_paused_battery_saver">Cámara en vivo pausada mientras el ahorro de batería está activo.</string>
+    <string name="world_phototools_passthrough_paused_memory">Cámara en vivo pausada para liberar memoria.</string>
     <string name="world_phototools_passthrough_paused_thermal">Cámara en vivo pausada por alta temperatura del dispositivo.</string>
     <string name="world_phototools_passthrough_recenter">Centrar</string>
     <string name="world_phototools_passthrough_switch_camera_front">Cámara frontal</string>

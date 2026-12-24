@@ -167,7 +167,7 @@ internal fun WearableSlotStackCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.5f),
+        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -243,7 +243,7 @@ internal fun WearableSlotStackCard(
                     role = ThemedSurfaceRole.TILE,
                     shape = MaterialTheme.shapes.extraSmall,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant.copy(alpha = 0.35f),
+                    borderColor = cs.outlineVariant,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -343,7 +343,7 @@ internal fun AttachmentSummaryRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant.copy(alpha = 0.45f),
+        borderColor = cs.outlineVariant,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

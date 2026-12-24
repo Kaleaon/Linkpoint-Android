@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="blacklist_clear_temporary">مؤقتة</string>
+    <plurals name="blacklist_clear_temporary_confirm_message">
+        <item quantity="zero">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="one">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="two">هل تريد استعادة %1$d عنصرين مخفيين مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="few">هل تريد استعادة %1$d عناصر مخفية مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="many">هل تريد استعادة %1$d عنصرًا مخفيًا مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+        <item quantity="other">هل تريد استعادة %1$d عنصر مخفي مؤقتًا؟ يمكنك التراجع عن هذا فورًا.</item>
+    </plurals>
+    <string name="blacklist_clear_temporary_confirm_title">مسح الإخفاءات المؤقتة؟</string>
+    <plurals name="blacklist_clear_temporary_snackbar">
+        <item quantity="zero">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="one">تم مسح %1$d إخفاء مؤقت</item>
+        <item quantity="two">تم مسح %1$d إخفاءين مؤقتين</item>
+        <item quantity="few">تم مسح %1$d إخفاءات مؤقتة</item>
+        <item quantity="many">تم مسح %1$d إخفاءً مؤقتًا</item>
+        <item quantity="other">تم مسح %1$d إخفاء مؤقت</item>
+    </plurals>
+    <string name="blacklist_copy_uuid_cd">نسخ المعرف UUID للعنصر %1$s</string>
     <string name="blacklist_empty">لا توجد أشياء، أو أفاتار، أو أصول مُدرجة في القائمة السوداء.</string>
     <string name="blacklist_empty_filtered">لا توجد قيود مُدرجة في القائمة السوداء تطابق التصفية الحالية.</string>
     <string name="blacklist_filter_all">كل شيء</string>
@@ -8,6 +26,9 @@
     <string name="blacklist_filter_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_play_sound">تشغيل الصوت</string>
     <string name="blacklist_restore">استعادة</string>
+    <string name="blacklist_restore_permanent_confirm_message">هل تريد إزالة %1$s من القائمة السوداء الدائمة؟ سيتم عرضه مجددًا فورًا.</string>
+    <string name="blacklist_restore_permanent_confirm_title">استعادة عنصر في القائمة السوداء الدائمة؟</string>
+    <string name="blacklist_restored_snackbar">تمت استعادة %1$s</string>
     <string name="blacklist_scope_permanent">دائم</string>
     <string name="blacklist_scope_temporary">الموارد الخارجة عن الميزانية</string>
     <string name="blacklist_search_label">البحث بالاسم، جامعة الدول العربية، أو المنطقة</string>
@@ -30,6 +51,7 @@
         <item quantity="other">%1$d مؤقت</item>
     </plurals>
     <string name="blacklist_type_all">جميع الأنواع</string>
+    <string name="blacklist_unnamed_entry">%1$s بدون اسم</string>
     <string name="calendar_duration_custom_label">مخصص (دقيقة)</string>
     <string name="calendar_duration_label">المدة</string>
     <string name="calendar_duration_minutes_chip">%1$d د</string>
