@@ -202,6 +202,11 @@
     <string name="block_keypad_bounds_min_error">Der Wert muss mindestens %1$s sein</string>
     <string name="block_keypad_bounds_range_error">Gib einen Wert zwischen %1$s und %2$s ein</string>
     <string name="block_keypad_clear_value_cd">Wert löschen</string>
+    <string name="block_keypad_decimal_cd">Dezimaltrennzeichen</string>
+    <string name="block_keypad_hardware_hint">Ziffern über Tastatur eingeben • Eingabe zum Bestätigen</string>
+    <string name="block_keypad_hide_onscreen_pad">Bildschirmtastatur ausblenden</string>
+    <string name="block_keypad_next_axis">Nächste Achse</string>
+    <string name="block_keypad_show_onscreen_pad">Bildschirmtastatur anzeigen</string>
     <string name="bom_layer_channel_clear_local_preview">Vorschau löschen</string>
     <string name="bom_layer_channel_local_preview_active">Lokale Vorschau aktiv (L$0, nur Client)</string>
     <string name="bom_layer_sketch_bom">BoM skizzieren</string>
@@ -2712,6 +2717,22 @@
         <item quantity="other">%1$d Skripte zurückgesetzt</item>
     </plurals>
     <string name="world_inspector_uuid_label">Objekt-UUID</string>
+    <string name="world_inventory_restore_no_copy_blocked">Das Wiederherstellen des nicht kopierbaren Objekts \"%1$s\" an seiner letzten Position ist in Second Life blockiert, um dauerhaften Verlust zu verhindern. Verwende stattdessen In Welt rezzen.</string>
+    <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
+        <item quantity="one">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$d ausgewähltes Objekt ist nicht kopierbar (%2$s).</item>
+        <item quantity="other">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$d ausgewählte Objekte sind nicht kopierbar (%2$s).</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_dialog_body_single">Das Wiederherstellen nicht kopierbarer Objekte an ihrer letzten Position in Second Life kann zu dauerhaftem Verlust führen, wenn die Region das Platzieren ablehnt. %1$s ist nicht kopierbar.</string>
+    <string name="world_inventory_restore_no_copy_dialog_title">Nicht kopierbares Objekt in Second Life geschützt</string>
+    <plurals name="world_inventory_restore_no_copy_restore_copyable">
+        <item quantity="one">%1$d kopierbares Objekt wiederherstellen</item>
+        <item quantity="other">%1$d kopierbare Objekte wiederherstellen</item>
+    </plurals>
+    <string name="world_inventory_restore_no_copy_rez_instead">Stattdessen in Welt rezzen</string>
+    <string name="world_inventory_restore_to_last_position">An letzter Position wiederherstellen</string>
+    <string name="world_inventory_restore_to_last_position_desc">Objekt an vorherigen Regionskoordinaten und Drehung platzieren</string>
+    <string name="world_inventory_restore_to_world">In Welt wiederherstellen</string>
+    <string name="world_inventory_restored_to_last_position">%1$s an letzter Position wiederhergestellt</string>
     <string name="world_inventory_rez_in_world">Rez in der Welt</string>
     <string name="world_inventory_rez_in_world_desc">Platziere das Objekt vor deinem Avatar</string>
     <string name="world_joystick_mode_strafe">Seitwärts</string>

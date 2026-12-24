@@ -105,7 +105,6 @@ object PhoneCatalogVisualSnapshotSpec {
     val EXPANDED_REPRESENTATIVE_BUCKETS: List<String> = listOf(
         BUCKET_FLIP_PHONE_320DP,
         BUCKET_FLIP_PHONE_320DP_SHELL_CHROME,
-        BUCKET_FONT_SCALE_200_PHONE_360DP,
         BUCKET_COMPACT_PHONE_360DP_LIGHT,
     )
 
@@ -345,23 +344,6 @@ class PhoneCatalogVisualSnapshotTest {
                 viewportHeightDp = 533f,
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun fontScale200PercentPhone360dpRepresentativePhoneScreens() {
-        captureEntries(
-            entries = representativeEntries(),
-            config = FormFactorMatrixConfig(
-                name = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_200_PHONE_360DP,
-                viewportWidthDp = 360f,
-                viewportHeightDp = 800f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 2.0f,
                 useSplitHost = false,
                 useShellChrome = true,
             ),

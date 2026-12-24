@@ -76,7 +76,8 @@ import java.util.TimeZone
  *    [LocalWindowPosture] and [NonWorldSplitHost]
  * 3. `600dp` foldable `TABLETOP` posture (`w600dp-h800dp-port`) with realistic horizontal hinge
  *    bounds via [LocalWindowPosture] and [NonWorldSplitHost] (expanded and collapsed)
- * 4. `720dp` flat unfolded foldable (`w720dp-h900dp-port`) with wide horizontal split verification
+ * 4. `720dp` flat unfolded foldable (`w720dp-h900dp-port`) with single-pane flat verification
+ *    below the `768dp` split threshold
  * 5. `1024dp` tablet (`w1024dp-h768dp-land`) with wide split verification at `1.0x`, `1.5x`, and
  *    `2.0x` font scales
  * 6. `800dp` portrait tablet (`w800dp-h1280dp-port`) single-pane and `>= 600.dp` screen splits
@@ -285,22 +286,6 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w320dp-h533dp")
-    fun flipPhone320dpShellChromeAll23CanonicalScreensRenderWithoutOverflow() {
-        runMatrixAcrossAll23CanonicalScreens(
-            FormFactorMatrixConfig(
-                name = "flip_phone_sc3218_320dp_shell_chrome",
-                viewportWidthDp = 320f,
-                viewportHeightDp = 533f,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = 1.0f,
-                useSplitHost = false,
-                useShellChrome = true,
-            ),
-        )
-    }
-
-    @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpShellChromeAll23CanonicalScreensRenderWithoutOverflow() {
         runMatrixAcrossAll23CanonicalScreens(
@@ -344,6 +329,23 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 2.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpShellChromeM3ExpressiveFontScale200PercentAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "compact_phone_360dp_shell_chrome_font_scale_2.0x",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 2.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                layoutPack = LayoutPacks.M3_EXPRESSIVE,
             ),
         )
     }
@@ -1507,6 +1509,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.BOOK,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1522,6 +1525,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.TABLETOP,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
                 sidePaneVisible = true,
             ),
         )
@@ -1538,6 +1542,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.TABLETOP,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
                 sidePaneVisible = false,
             ),
         )
@@ -1554,6 +1559,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
@@ -1584,6 +1590,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 postureKind = DevicePostureKind.FLAT,
                 fontScale = 1.0f,
                 useSplitHost = true,
+                useShellChrome = true,
             ),
         )
     }
