@@ -86,7 +86,6 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -856,34 +855,39 @@ private fun CommandPaletteSearchBar(
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.world_command_palette_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
-                    cursorBrush = SolidColor(cs.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .padding(vertical = 12.dp)
-                        .testTag("command_palette_search_input"),
-                )
-            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = cs.onSurface),
+                cursorBrush = SolidColor(cs.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.world_command_palette_search_placeholder),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("command_palette_search_input"),
+            )
             if (query.isNotEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -1184,7 +1188,7 @@ private fun SlotEditorRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
@@ -1193,26 +1197,38 @@ private fun SlotEditorRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
                     )
-                    Box(modifier = Modifier.weight(1f)) {
-                        val placeholder = slot.placeholder
-                        if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
-                            Text(
-                                text = placeholder,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        BasicTextField(
-                            value = currentValue,
-                            onValueChange = onValueChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
-                            cursorBrush = SolidColor(cs.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
-                        )
-                    }
+                    val placeholder = slot.placeholder
+                    BasicTextField(
+                        value = currentValue,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = cs.onSurface),
+                        cursorBrush = SolidColor(cs.primary),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (currentValue.isEmpty() && !placeholder.isNullOrBlank()) {
+                                    Text(
+                                        text = placeholder,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("command_palette_slot_input_${entryId}_${slot.key}"),
+                    )
                 }
             }
         }
