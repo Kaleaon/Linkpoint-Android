@@ -356,6 +356,7 @@ class LocalUiSoundsTest {
         // Exact cooldown boundary -> allowed
         clock.advance(1L)
         assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
         assertEquals(3, pool.playCalls.size)
         sounds.release()
     }
@@ -395,16 +396,19 @@ class LocalUiSoundsTest {
         // Trigger all 4 at the same timestamp -> only first 3 play.
         val results = effects.map { sounds.play(it) }
         assertEquals(listOf(true, true, true, false), results)
+        testScope.runCurrent()
         assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
 
         // Before shortest stream (CHAT_MESSAGE = 45 ms) finishes -> still capped.
         clock.advance(44L)
         assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
         assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
 
         // At 45 ms CHAT_MESSAGE ends -> slot opens and IM_RECEIVED plays.
         clock.advance(1L)
         assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
         assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
         sounds.release()
     }
@@ -439,6 +443,7 @@ class LocalUiSoundsTest {
         assertEquals(0, pool.playCalls.size)
 
         pool.completeLoad(pool.loadedSampleIds[0], status = 0)
+        testScope.runCurrent()
         assertEquals(1, pool.playCalls.size)
 
         // Mute UI sounds while TELEPORT is loading -> pending playback is cancelled on load complete.
@@ -447,6 +452,7 @@ class LocalUiSoundsTest {
         assertEquals(2, pool.loadedSampleIds.size)
         settings.value = settings.value.copy(uiSoundsOn = false)
         pool.completeLoad(pool.loadedSampleIds[1], status = 0)
+        testScope.runCurrent()
         assertEquals(1, pool.playCalls.size)
 
         // Re-enable UI sounds and release while ALERT is loading -> pending playback is cancelled.
@@ -456,6 +462,7 @@ class LocalUiSoundsTest {
         assertEquals(3, pool.loadedSampleIds.size)
         sounds.release()
         pool.completeLoad(pool.loadedSampleIds[2], status = 0)
+        testScope.runCurrent()
         assertEquals(1, pool.playCalls.size)
     }
 
@@ -491,6 +498,7 @@ class LocalUiSoundsTest {
         clock.advance(500L)
         settings.value = AudioSettings(masterVolume = 0.2f, uiSoundsVolume = 0.9f)
         assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+        testScope.runCurrent()
         assertEquals(1, synthCount.get())
         assertEquals(2, pool.playCalls.size)
         assertEquals(0.9f, pool.playCalls[1].leftVolume, 0.001f)
@@ -502,11 +510,13 @@ class LocalUiSoundsTest {
         assertFalse(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         settings.value = settings.value.copy(uiSoundsOn = true, uiSoundsVolume = 0f)
         assertFalse(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+        testScope.runCurrent()
         assertEquals(2, pool.playCalls.size)
 
         clock.advance(500L)
         settings.value = settings.value.copy(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.6f)
         assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+        testScope.runCurrent()
         assertEquals(3, pool.playCalls.size)
         assertEquals(0.6f, pool.playCalls[2].leftVolume, 0.001f)
         assertEquals(0.6f, pool.playCalls[2].rightVolume, 0.001f)
@@ -585,6 +595,7 @@ class LocalUiSoundsTest {
 
         sounds.release()
         sounds.release()
+        testScope.runCurrent()
 
         assertEquals(1, pool.releaseCount.get())
         assertEquals(activeStreamIds, pool.stoppedStreams)
@@ -620,6 +631,7 @@ class LocalUiSoundsTest {
         assertEquals(1, pool.playCalls.size)
 
         scope.cancel()
+        dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, pool.releaseCount.get())
     }
 
@@ -665,6 +677,7 @@ class LocalUiSoundsTest {
         now += 100L
         settings.value = settings.value.copy(uiSoundsVolume = 0.4f)
         sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        scope.runCurrent()
         assertEquals(1, pool.loadedPaths.size)
         assertEquals(2, pool.playCalls.size)
         assertEquals(0.4f, pool.playCalls.last().leftVolume, 0.001f)
@@ -730,6 +743,7 @@ class LocalUiSoundsTest {
         // After 35 ms window elapses, tick queries policy once and plays.
         now = 1_035L
         sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
+        scope.runCurrent()
         assertEquals(queriesAfterFirst + 1, bridgeQueries.get())
         assertEquals(2, pool.playCalls.size)
         sounds.release()
@@ -788,6 +802,7 @@ class LocalUiSoundsTest {
         // Disable sound effects before load completes -> unlocked policy check rejects and releases inFlightPlays.
         soundEffectsEnabled = false
         pool.completeLoad(pool.loadedSampleIds.single(), status = 0)
+        scope.runCurrent()
         assertTrue("Policy check during pending load must run outside LocalUiSounds.lock", reentrantCallSucceeded)
         assertEquals(0, pool.playCalls.size)
 
@@ -797,6 +812,7 @@ class LocalUiSoundsTest {
         repeat(LocalUiSounds.MAX_UI_STREAMS) { idx ->
             now += 20L
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+            scope.runCurrent()
             assertEquals(idx + 1, pool.playCalls.size)
         }
         sounds.release()
@@ -828,15 +844,18 @@ class LocalUiSoundsTest {
         val readyRetroId = pool.loadedSampleIds[0]
         val loadingRetroId = pool.loadedSampleIds[1]
         pool.completeLoad(readyRetroId, status = 0)
+        scope.runCurrent()
         assertEquals(1, pool.playCalls.size)
 
         // Switch active profile to TACTICAL_SCIFI: ready RETRO sample unloads immediately, loading one waits.
         now += 100L
         sounds.playInteraction(UiInteractionSound.TAB_SWITCH, NavChrome.LCARS_SPLIT_FRAME)
+        scope.runCurrent()
         assertEquals(listOf(readyRetroId), pool.unloadedSampleIds.toList())
 
         // Once the deferred RETRO sample finishes loading, it unloads cleanly without playing.
         pool.completeLoad(loadingRetroId, status = 0)
+        scope.runCurrent()
         assertEquals(listOf(readyRetroId, loadingRetroId), pool.unloadedSampleIds.toList())
         assertEquals(1, pool.playCalls.size)
 
@@ -844,6 +863,7 @@ class LocalUiSoundsTest {
         scope.advanceUntilIdle()
         assertEquals(3, pool.loadedSampleIds.size)
         pool.completeLoad(pool.loadedSampleIds[2], status = 0)
+        scope.runCurrent()
         assertEquals(2, pool.playCalls.size)
         sounds.release()
     }
@@ -1044,6 +1064,7 @@ class LocalUiSoundsTest {
 
         // Completion releases player and abandons focus.
         createdPlayers[0].simulateCompletion()
+        testScope.runCurrent()
         assertEquals(1, createdPlayers[0].releaseCount)
         assertFalse(coordinator.isFocusHeld)
 
@@ -1206,6 +1227,7 @@ class LocalUiSoundsTest {
         assertTrue(coordinator.isFocusHeld)
 
         sounds.onAppBackgrounded()
+        testScope.runCurrent()
         assertEquals(1, createdPlayers[2].stopCount)
         assertEquals(1, createdPlayers[2].releaseCount)
         assertFalse(coordinator.isFocusHeld)
@@ -1216,6 +1238,7 @@ class LocalUiSoundsTest {
         testScope.runCurrent()
         assertEquals(4, createdPlayers.size)
         sounds.release()
+        testScope.runCurrent()
         assertEquals(1, createdPlayers[3].stopCount)
         assertEquals(1, createdPlayers[3].releaseCount)
         assertFalse(coordinator.isFocusHeld)
@@ -1607,6 +1630,7 @@ class LocalUiSoundsTest {
                 cooldownBucket = UiSoundCooldownBucket.PRIVATE_IM,
             ),
         )
+        testScope.runCurrent()
         assertEquals(4, pool.playCalls.size)
 
         // Advance past IM stream durations before testing 4 concurrent ALERT-family buckets (<= MAX_UI_STREAMS).
@@ -1643,6 +1667,7 @@ class LocalUiSoundsTest {
                 cooldownBucket = UiSoundCooldownBucket.MCP_APPROVAL,
             ),
         )
+        testScope.runCurrent()
         // Advance past the 160ms RADAR_ALERT stream duration while staying within its 250ms cooldown.
         clock.advance(120L)
         assertFalse(
@@ -1659,6 +1684,7 @@ class LocalUiSoundsTest {
                 cooldownBucket = UiSoundCooldownBucket.ALERT,
             ),
         )
+        testScope.runCurrent()
         assertEquals(8, pool.playCalls.size)
 
         sounds.release()
@@ -1784,6 +1810,7 @@ class LocalUiSoundsTest {
         testScope.runCurrent()
         assertEquals(1, pool.loadedSampleIds.size)
         pool.completeLoad(pool.loadedSampleIds[0])
+        testScope.runCurrent()
         assertEquals(1, pool.playCalls.size)
         val activeStreamId = pool.playCalls.single().streamId
 
@@ -1803,6 +1830,7 @@ class LocalUiSoundsTest {
 
         // Preempt via stop() (as on voice CONNECTING/CONNECTED or FOREGROUND_RINGTONE).
         sounds.stop()
+        testScope.runCurrent()
 
         assertTrue(activeStreamId in pool.stoppedStreams)
         assertEquals(1, customPlayer.stopCount)
@@ -1814,10 +1842,12 @@ class LocalUiSoundsTest {
 
         // Late SoundPool load completion after stop() must not play.
         pool.completeLoad(pendingSampleId)
+        testScope.runCurrent()
         assertEquals(1, pool.playCalls.size)
 
         // Background transition invalidates cached policy state.
         sounds.onAppBackgrounded()
+        testScope.runCurrent()
         assertEquals(1, bridge.invalidateCachedStateCount)
 
         sounds.release()
@@ -1850,10 +1880,12 @@ class LocalUiSoundsTest {
             assertEquals(1, player.startCount)
 
             teardown(sounds, player)
+            testScope.runCurrent()
             assertEquals(1, player.stopCount)
             assertEquals(1, player.releaseCount)
 
             sounds.release()
+            testScope.runCurrent()
             assertEquals(1, player.stopCount)
             assertEquals(1, player.releaseCount)
         }
@@ -1943,6 +1975,7 @@ class LocalUiSoundsTest {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
             focusCoordinator.requestSpokenReadoutFocus(spokenOwner) {},
         )
+        testScope.runCurrent()
         assertTrue(activeStreamId in pool.stoppedStreams)
         assertEquals(1, firstPlayer.stopCount)
         assertEquals(1, firstPlayer.releaseCount)
@@ -1988,6 +2021,7 @@ class LocalUiSoundsTest {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
             focusCoordinator.requestVoiceFocus(voiceOwner) {},
         )
+        testScope.runCurrent()
         assertEquals(1, thirdPlayer.stopCount)
         assertEquals(1, thirdPlayer.releaseCount)
         assertFalse(policyCoordinator.isFocusHeld)
@@ -2039,6 +2073,7 @@ class LocalUiSoundsTest {
         assertTrue(bridge.isNoisyReceiverRegistered)
 
         bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        testScope.runCurrent()
         assertTrue(stream1 in pool.stoppedStreams)
         assertEquals(1, player1.stopCount)
         assertEquals(1, player1.releaseCount)
@@ -2056,6 +2091,7 @@ class LocalUiSoundsTest {
         assertTrue(bridge.isNoisyReceiverRegistered)
 
         bridge.dispatchUiChimeFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        testScope.runCurrent()
         assertEquals(1, player2.stopCount)
         assertEquals(1, player2.releaseCount)
         assertFalse(policyCoordinator.isFocusHeld)
@@ -2073,6 +2109,7 @@ class LocalUiSoundsTest {
         assertTrue(bridge.isNoisyReceiverRegistered)
 
         bridge.dispatchAudioBecomingNoisy()
+        testScope.runCurrent()
         assertTrue(stream3 in pool.stoppedStreams)
         assertEquals(1, player3.stopCount)
         assertEquals(1, player3.releaseCount)
@@ -2083,6 +2120,7 @@ class LocalUiSoundsTest {
 
         // release() unregisters the stop callback cleanly.
         sounds.release()
+        testScope.runCurrent()
         val lease = focusCoordinator.acquireUiChimeLease()
         assertTrue(lease != null)
         bridge.dispatchAudioBecomingNoisy()
@@ -2134,6 +2172,7 @@ class LocalUiSoundsTest {
             assertTrue(sounds.play(UiSoundEffect.TELEPORT))
             testScope.runCurrent()
             pool.completeLoad(pool.loadedSampleIds[0])
+            testScope.runCurrent()
             val activeStreamId = pool.playCalls.single().streamId
 
             assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
@@ -2150,6 +2189,7 @@ class LocalUiSoundsTest {
             // Toggling Android touch sound effects off must NOT interrupt active custom chimes or streams.
             bridge.soundEffectsOn = false
             sounds.onSystemAudioPolicyChanged()
+            testScope.runCurrent()
             assertTrue("touch sound toggle must not stop stream for $label", pool.stoppedStreams.isEmpty())
             assertEquals(0, customPlayer.stopCount)
             assertEquals(0, customPlayer.releaseCount)
@@ -2158,6 +2198,7 @@ class LocalUiSoundsTest {
             // Transition to blocked OS policy stops streams, pending loads, and custom tones without cache invalidation.
             applyBlock(bridge)
             sounds.onSystemAudioPolicyChanged()
+            testScope.runCurrent()
             assertTrue("active stream should stop on $label", activeStreamId in pool.stoppedStreams)
             assertEquals(1, customPlayer.stopCount)
             assertEquals(1, customPlayer.releaseCount)
@@ -2168,10 +2209,12 @@ class LocalUiSoundsTest {
 
             // Pending load completing after policy stop must not play.
             pool.completeLoad(pendingSampleId)
+            testScope.runCurrent()
             assertEquals(1, pool.playCalls.size)
 
             // Repeat policy callback while idle must remain idempotent.
             sounds.onSystemAudioPolicyChanged()
+            testScope.runCurrent()
             assertEquals(1, customPlayer.stopCount)
             assertEquals(1, customPlayer.releaseCount)
             assertEquals(1, bridge.focusAbandonCount)
@@ -2241,6 +2284,7 @@ class LocalUiSoundsTest {
         // Switching to OS Silent ringer mode immediately stops the active VIP custom tone.
         bridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
         sounds.onSystemAudioPolicyChanged()
+        testScope.runCurrent()
         assertEquals(1, createdPlayers[0].stopCount)
         assertEquals(1, createdPlayers[0].releaseCount)
 
@@ -2309,11 +2353,13 @@ class LocalUiSoundsTest {
         assertTrue(sounds.play(UiSoundEffect.ALERT, bypassDnd = true))
         testScope.runCurrent()
         pool.completeLoad(pool.loadedSampleIds[0])
+        testScope.runCurrent()
         val vipStreamId = pool.playCalls[0].streamId
 
         assertTrue(sounds.play(UiSoundEffect.TELEPORT, bypassDnd = false))
         testScope.runCurrent()
         pool.completeLoad(pool.loadedSampleIds[1])
+        testScope.runCurrent()
         val nonBypassStreamId = pool.playCalls[1].streamId
 
         assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT, bypassDnd = true))
@@ -2335,6 +2381,7 @@ class LocalUiSoundsTest {
         // Entering OS DND stops only the non-bypass stream, pending effect, and lease while preserving all VIP playback.
         bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
         sounds.onSystemAudioPolicyChanged()
+        testScope.runCurrent()
 
         assertTrue(nonBypassStreamId in pool.stoppedStreams)
         assertFalse(vipStreamId in pool.stoppedStreams)
@@ -2347,15 +2394,18 @@ class LocalUiSoundsTest {
 
         // Completing pending loads after DND entry drops the non-bypass effect but still plays the pending VIP effect.
         pool.completeLoad(pendingNonBypassSampleId)
+        testScope.runCurrent()
         assertEquals(2, pool.playCalls.size)
 
         pool.completeLoad(pendingVipSampleId)
+        testScope.runCurrent()
         assertEquals(3, pool.playCalls.size)
         assertEquals(pendingVipSampleId, pool.playCalls[2].sampleId)
         assertEquals(3, policyCoordinator.activeLeases)
 
         // Completing VIP custom tone and letting VIP SoundPool streams finish releases focus cleanly.
         vipCustomPlayer.simulateCompletion()
+        testScope.runCurrent()
         assertEquals(2, policyCoordinator.activeLeases)
         testScope.advanceUntilIdle()
         assertFalse(policyCoordinator.isFocusHeld)
@@ -2576,8 +2626,134 @@ class LocalUiSoundsTest {
             assertEquals(1, createdPools[2].playCalls.size)
 
             sounds.release()
+            testScope.runCurrent()
         } finally {
             val _ = tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `play, playPreview, onLoadComplete, stop, and onAppBackgrounded execute zero audio focus or noisy receiver IPC on caller thread`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val clock = FakeClock(nowMs = 100_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // 1) First-load onLoadComplete must NOT call focus acquisition or SoundPool.play on the callback thread.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.runCurrent()
+        assertEquals(1, pool.loadedSampleIds.size)
+        assertEquals(0, bridge.focusRequestCount)
+        assertEquals(0, pool.playCalls.size)
+
+        pool.completeLoad(pool.loadedSampleIds[0], status = 0)
+        assertEquals("onLoadComplete must not run focus IPC synchronously on callback thread", 0, bridge.focusRequestCount)
+        assertEquals("onLoadComplete must not run SoundPool.play synchronously on callback thread", 0, pool.playCalls.size)
+        assertFalse("onLoadComplete must not register noisy receiver synchronously", bridge.isNoisyReceiverRegistered)
+
+        testScope.runCurrent()
+        assertEquals(1, bridge.focusRequestCount)
+        assertEquals(1, pool.playCalls.size)
+        assertTrue(bridge.isNoisyReceiverRegistered)
+
+        // 2) stop() must invalidate synchronously without running focus abandon IPC on caller thread.
+        sounds.stop()
+        assertEquals("stop() must not run focus abandon IPC synchronously on caller thread", 0, bridge.focusAbandonCount)
+        assertTrue("stop() must not unregister noisy receiver synchronously on caller thread", bridge.isNoisyReceiverRegistered)
+        testScope.runCurrent()
+        assertEquals(1, bridge.focusAbandonCount)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+        assertEquals(1, pool.stoppedStreams.size)
+
+        // 3) Ready-sample playPreview() must NOT run focus IPC or SoundPool.play synchronously on caller thread.
+        clock.advance(500L)
+        sounds.playPreview(UiSoundEffect.TELEPORT)
+        assertEquals("playPreview() must not run focus IPC synchronously on caller thread", 1, bridge.focusRequestCount)
+        assertEquals("playPreview() must not run SoundPool.play synchronously on caller thread", 1, pool.playCalls.size)
+        testScope.runCurrent()
+        assertEquals(2, bridge.focusRequestCount)
+        assertEquals(2, pool.playCalls.size)
+
+        // 4) onAppBackgrounded() must NOT run focus abandon or policy cache invalidation synchronously on caller thread.
+        sounds.onAppBackgrounded()
+        assertEquals("onAppBackgrounded() must not run focus abandon IPC synchronously", 1, bridge.focusAbandonCount)
+        assertEquals("onAppBackgrounded() must not invalidate policy cache before worker runs", 0, bridge.invalidateCachedStateCount)
+        testScope.runCurrent()
+        assertEquals(2, bridge.focusAbandonCount)
+        assertEquals(1, bridge.invalidateCachedStateCount)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        sounds.release()
+        testScope.runCurrent()
+    }
+
+    @Test
+    fun `rapid play and onAppBackgrounded preserves FIFO order and never leaks focus leases or orphan streams`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.8f))
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(nowMs = 200_000L)
+        val bridge = FakeSystemAudioBridge()
+        val policyCoordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = policyCoordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Pre-warm TELEPORT sample so subsequent plays enqueue directly onto the serialized worker.
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+
+        // Rapid alternating play() + onAppBackgrounded() before the worker runs must skip stale plays and leak nothing.
+        val playsBeforeBurst = pool.playCalls.size
+        val requestsBeforeBurst = bridge.focusRequestCount
+        repeat(8) {
+            clock.advance(500L)
+            assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+            sounds.onAppBackgrounded()
+        }
+        testScope.advanceUntilIdle()
+
+        assertEquals("Superseded plays queued before onAppBackgrounded must not start orphan streams", playsBeforeBurst, pool.playCalls.size)
+        assertEquals("Superseded plays must be skipped before acquiring focus", requestsBeforeBurst, bridge.focusRequestCount)
+        assertFalse(policyCoordinator.isFocusHeld)
+        assertEquals(0, policyCoordinator.activeLeases)
+        assertFalse(bridge.isNoisyReceiverRegistered)
+
+        sounds.release()
+        testScope.advanceUntilIdle()
     }
 }

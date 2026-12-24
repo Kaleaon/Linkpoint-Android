@@ -2368,6 +2368,7 @@ if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s-
 end
 
 required_common_verification_tasks = %w[
+  :build-logic:compileKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
   resolveVerificationDependencies
@@ -2410,6 +2411,9 @@ required_strict_verification_tasks = [":core:settingsTest"] + required_common_ve
     settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
     if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
       errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
+    end
+    if write_cmd_matches.any? { |cmd| !cmd.match?(/(?:^|\s)--no-build-cache(?:\s|$)/) }
+      errors << "#{rel_path}: local --write-verification-metadata command must pass --no-build-cache"
     end
     required_write_verification_tasks.each do |task|
       task_re = /(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/
@@ -2882,6 +2886,9 @@ else
     unless cmd.match?(/(?:^|\s)--no-configuration-cache(?:\s|$)/)
       errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-configuration-cache"
     end
+    unless cmd.match?(/(?:^|\s)--no-build-cache(?:\s|$)/)
+      errors << "refresh-verification-metadata.yml (job compute-refresh): every --write-verification-metadata command must pass --no-build-cache"
+    end
   end
 
   settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
@@ -2901,6 +2908,12 @@ else
     if strict_cmds.none? { |cmd| cmd.match?(task_re) }
       errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include #{task}"
     end
+  end
+
+  build_logic_compile_re = /(?:^|\s):build-logic:compileKotlin(?:\s|$)/
+  build_logic_strict_cmds = strict_cmds.select { |cmd| cmd.match?(build_logic_compile_re) }
+  if build_logic_strict_cmds.any? && build_logic_strict_cmds.none? { |cmd| cmd.match?(/(?:^|\s)--no-build-cache(?:\s|$)/) }
+    errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification command running :build-logic:compileKotlin must pass --no-build-cache"
   end
 
   settings_gradle_path = File.join(repo_root, "settings.gradle.kts")
