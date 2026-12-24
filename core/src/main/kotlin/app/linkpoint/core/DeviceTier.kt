@@ -158,6 +158,7 @@ data class DeviceTierDefaults(
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+    val offlineOutboxStagedBuildsMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
     val inventorySnapshotMaxBytesPerAccount: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
     val inventorySnapshotMaxTotalBytes: Long = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
     val inventorySnapshotMaxItemsPerAccount: Int = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -312,6 +313,8 @@ data class DeviceTierDefaults(
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_OFFLINE_OUTBOX_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 32L * 1024L * 1024L
+        const val DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES: Long = 128L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 2L * 1024L * 1024L
         const val DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT: Long = 8L * 1024L * 1024L
         const val CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
@@ -608,6 +611,7 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = CONSTRAINED_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -739,6 +743,7 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
@@ -870,6 +875,7 @@ data class DeviceTierDefaults(
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
+            offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
             inventorySnapshotMaxBytesPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_BYTES_PER_ACCOUNT,
             inventorySnapshotMaxTotalBytes = DEFAULT_INVENTORY_SNAPSHOT_MAX_TOTAL_BYTES,
             inventorySnapshotMaxItemsPerAccount = DEFAULT_INVENTORY_SNAPSHOT_MAX_ITEMS_PER_ACCOUNT,
