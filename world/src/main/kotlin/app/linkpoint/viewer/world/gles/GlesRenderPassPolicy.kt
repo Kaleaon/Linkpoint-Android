@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.exposureLuminanceProxy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -494,5 +495,68 @@ internal inline fun uploadGlesClearcoatSheenUniforms(
         )
     ) {
         uploadSheen(sheenLoc, effectiveSheenR, effectiveSheenG, effectiveSheenB, effectiveSheenRoughness)
+    }
+}
+
+/**
+ * Pure-Kotlin policy gate deciding whether ES 3.0 avatar skin subsurface scattering
+ * (`uSubsurfaceParams` / `uSubsurfaceColor`) is permitted for the active [DeviceTier], power mode,
+ * [AdaptiveFrameGovernor.BudgetTier], and thermal state.
+ *
+ * Uses [RenderTierPolicy.allowAvatarSkinSubsurface] so [DeviceTier.CONSTRAINED] stays disabled at
+ * both compile time (`gles30_low`) and draw submission, while `STANDARD` and `HIGH_END` clamp
+ * subsurface uniforms to zero under battery saver, [AdaptiveFrameGovernor.BudgetTier.CONSERVE], or
+ * thermal throttling without recompiling shaders.
+ */
+internal fun isGlesAvatarSkinSubsurfaceAllowed(
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    batterySaverEnabled: Boolean = false,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+    thermalThrottling: Boolean = false,
+): Boolean = RenderTierPolicy.forTier(deviceTier).allowAvatarSkinSubsurface &&
+    !batterySaverEnabled &&
+    budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+    !thermalThrottling
+
+/**
+ * Pure-Kotlin draw-submission helper that uploads Filament-parity default skin subsurface uniforms
+ * (`Materials.DEFAULT_SKIN_SUBSURFACE_*`) for eligible opaque/masked skin faces when
+ * [allowAvatarSkinSubsurface] is `true`, clamps them to zero otherwise, deduplicates uploads
+ * through [drawShadowState], and skips GL uniform writes whenever a uniform location is `-1`.
+ */
+internal inline fun uploadGlesAvatarSkinSubsurfaceUniforms(
+    drawShadowState: GlesDrawShadowState,
+    subsurfaceParamsLoc: Int,
+    subsurfaceColorLoc: Int,
+    avatarSkinSubsurface: Boolean,
+    isTransparent: Boolean = false,
+    allowAvatarSkinSubsurface: Boolean,
+    uploadSubsurfaceParams: (loc: Int, thickness: Float, power: Float) -> Unit,
+    uploadSubsurfaceColor: (loc: Int, r: Float, g: Float, b: Float) -> Unit,
+) {
+    val active = allowAvatarSkinSubsurface && avatarSkinSubsurface && !isTransparent
+    val effectiveThickness = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_THICKNESS else 0f
+    val effectivePower = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_POWER else 0f
+    if (subsurfaceParamsLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceParams(
+            subsurfaceParamsLoc,
+            effectiveThickness,
+            effectivePower,
+        )
+    ) {
+        uploadSubsurfaceParams(subsurfaceParamsLoc, effectiveThickness, effectivePower)
+    }
+    val effectiveR = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R else 0f
+    val effectiveG = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_G else 0f
+    val effectiveB = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_B else 0f
+    if (subsurfaceColorLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceColor(
+            subsurfaceColorLoc,
+            effectiveR,
+            effectiveG,
+            effectiveB,
+        )
+    ) {
+        uploadSubsurfaceColor(subsurfaceColorLoc, effectiveR, effectiveG, effectiveB)
     }
 }

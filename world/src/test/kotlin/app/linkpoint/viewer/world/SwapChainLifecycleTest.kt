@@ -1269,7 +1269,10 @@ class SwapChainLifecycleTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = { events += "initialTimeout:$it" },
             onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
-            destroySceneResources = { events += "destroySceneResources" },
+            destroySceneResources = {
+                events += "destroySceneResources"
+                true
+            },
             abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
             flushAllTextures = { events += "flushAllTextures" },
             destroyAllSwapChains = { coordinator.destroyAll() },
@@ -1312,7 +1315,10 @@ class SwapChainLifecycleTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = { events += "initialTimeout" },
             onPostSwapChainFlushTimeout = { events += "postTimeout" },
-            destroySceneResources = { events += "destroySceneResources" },
+            destroySceneResources = {
+                events += "destroySceneResources"
+                true
+            },
             abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
             destroyAllSwapChains = { coordinator.destroyAll() },
             abandonAllSwapChains = { coordinator.abandonAll() },
@@ -1356,7 +1362,10 @@ class SwapChainLifecycleTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = { events += "initialTimeout:$it" },
             onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
-            destroySceneResources = { events += "destroySceneResources" },
+            destroySceneResources = {
+                events += "destroySceneResources"
+                true
+            },
             abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
             flushAllTextures = { events += "flushAllTextures" },
             destroyAllSwapChains = {
@@ -1410,7 +1419,10 @@ class SwapChainLifecycleTest {
             hasAnySwapChain = { coordinator.hasAnySwapChain },
             onInitialFlushTimeout = { events += "initialTimeout:$it" },
             onPostSwapChainFlushTimeout = { events += "postTimeout:$it" },
-            destroySceneResources = { events += "destroySceneResources" },
+            destroySceneResources = {
+                events += "destroySceneResources"
+                true
+            },
             abandonResourcesCpuOnly = { events += "abandonResourcesCpuOnly" },
             flushAllTextures = { events += "flushAllTextures" },
             destroyAllSwapChains = { coordinator.destroyAll() },
@@ -1454,6 +1466,7 @@ class SwapChainLifecycleTest {
             destroySceneResources = {
                 healthyEvents += "videoRecorder.destroy(abandonSwapChain=false)"
                 healthyEvents += "destroySceneResources"
+                true
             },
             abandonResourcesCpuOnly = {
                 healthyEvents += "videoRecorder.destroy(abandonSwapChain=true)"
@@ -1492,6 +1505,7 @@ class SwapChainLifecycleTest {
             destroySceneResources = {
                 stalledEvents += "videoRecorder.destroy(abandonSwapChain=false)"
                 stalledEvents += "destroySceneResources"
+                true
             },
             abandonResourcesCpuOnly = {
                 stalledEvents += "videoRecorder.destroy(abandonSwapChain=true)"
@@ -1515,6 +1529,72 @@ class SwapChainLifecycleTest {
                 "abandon:initial-flush-timeout",
             ),
             stalledEvents,
+        )
+    }
+
+    @Test
+    fun `destroyFilamentRendererBounded aborts native teardown when video recorder flush times out mid-teardown`() {
+        val events = mutableListOf<String>()
+        val destroyedSwapChains = mutableListOf<FakeSwapChain>()
+        val coordinator = SwapChainLifecycleCoordinator<FakeSwapChain>(
+            flushAndWait = { true },
+            destroySwapChain = { destroyedSwapChains += it },
+        )
+        val _ = coordinator.onSurfaceCreated { FakeSwapChain("win-active") }
+
+        val recorderDestroy: () -> Boolean = {
+            events += "videoRecorder.destroy(abandonSwapChain=false)->timeout"
+            false
+        }
+
+        val completed = destroyFilamentRendererBounded(
+            timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
+            flushAndWait = {
+                events += "flush"
+                true
+            },
+            hasAnySwapChain = { coordinator.hasAnySwapChain },
+            onInitialFlushTimeout = { events += "initialTimeout" },
+            onPostSwapChainFlushTimeout = { events += "postTimeout" },
+            destroySceneResources = {
+                if (!recorderDestroy()) {
+                    return@destroyFilamentRendererBounded false
+                }
+                events += "destroyDrawn"
+                true
+            },
+            abandonResourcesCpuOnly = {
+                events += "videoRecorder.destroy(abandonSwapChain=true)"
+                events += "abandonResourcesCpuOnly"
+            },
+            flushAllTextures = { events += "flushAllTextures" },
+            destroyAllSwapChains = {
+                events += "destroyAllSwapChains"
+                coordinator.destroyAll()
+            },
+            abandonAllSwapChains = {
+                events += "abandonAllSwapChains"
+                coordinator.abandonAll()
+            },
+            releaseScratchBuffers = { events += "releaseScratchBuffers" },
+            destroyEngineAndCoreHandles = { events += "destroyEngineAndCoreHandles" },
+            onAbandonStalledBackend = { stage -> events += "abandon:$stage" },
+        )
+
+        assertFalse("Mid-teardown recorder flush timeout must abandon native teardown", completed)
+        assertFalse(coordinator.hasAnySwapChain)
+        assertTrue("No SwapChain may be natively destroyed after mid-teardown timeout", destroyedSwapChains.isEmpty())
+        assertEquals(
+            listOf(
+                "flush",
+                "videoRecorder.destroy(abandonSwapChain=false)->timeout",
+                "videoRecorder.destroy(abandonSwapChain=true)",
+                "abandonResourcesCpuOnly",
+                "abandonAllSwapChains",
+                "releaseScratchBuffers",
+                "abandon:scene-teardown-flush-timeout",
+            ),
+            events,
         )
     }
 

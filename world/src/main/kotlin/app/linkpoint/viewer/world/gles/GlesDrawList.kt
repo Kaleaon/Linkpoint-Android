@@ -251,6 +251,8 @@ data class GlesDrawItem<T>(
     val sheenColorG: Float = 0f,
     val sheenColorB: Float = 0f,
     val sheenRoughnessFactor: Float = 0f,
+    /** True when this face is an eligible classic or non-PBR BoM avatar skin face for ES 3.0 subsurface shading. */
+    val avatarSkinSubsurface: Boolean = false,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
@@ -753,6 +755,7 @@ object GlesDrawListPlanner {
         val sheenColorG: Float,
         val sheenColorB: Float,
         val sheenRoughnessFactor: Float,
+        val avatarSkinSubsurface: Boolean,
         val hasNormalMap: Boolean,
         val normalTexGlId: Int,
         val normalTexFlipY: Boolean,
@@ -852,6 +855,7 @@ object GlesDrawListPlanner {
             sheenColorG = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorG) else 0f,
             sheenColorB = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenColorB) else 0f,
             sheenRoughnessFactor = if (isLit && !item.legacySpecularMode) normalizeZero(item.sheenRoughnessFactor) else 0f,
+            avatarSkinSubsurface = isLit && item.avatarSkinSubsurface && !item.isTransparent,
             hasNormalMap = isLit && item.hasNormalMap,
             normalTexGlId = if (isLit && item.hasNormalMap) item.normalTexGlId else 0,
             normalTexFlipY = isLit && item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY,
@@ -1399,6 +1403,7 @@ fun <T> applyUploadedTexturesToDrawItems(
         var newColorB = item.colorB
         var newAlphaCutoff = item.alphaCutoff
         var newIsTransparent = item.isTransparent
+        var newAvatarSkinSubsurface = item.avatarSkinSubsurface
         var newUsesAvatarPlaceholder = item.usesAvatarPlaceholderTint
         var newNormalGlId = item.normalTexGlId
         var newHasNormalMap = item.hasNormalMap
@@ -1447,6 +1452,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                             GlesDiffuseAlphaPolicy.BLEND_ON_ALPHA -> {
                                 if (!newIsTransparent) {
                                     newIsTransparent = true
+                                    newAvatarSkinSubsurface = false
                                     bucketChanged = true
                                     itemChanged = true
                                     onItemBecameTransparent?.invoke(item.localId)
@@ -1569,6 +1575,7 @@ fun <T> applyUploadedTexturesToDrawItems(
                     colorB = newColorB,
                     alphaCutoff = newAlphaCutoff,
                     isTransparent = newIsTransparent,
+                    avatarSkinSubsurface = newAvatarSkinSubsurface,
                     normalTexGlId = newNormalGlId,
                     mrTexGlId = newMrGlId,
                     emissiveTexGlId = newEmissiveGlId,
